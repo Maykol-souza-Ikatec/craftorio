@@ -281,6 +281,30 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-change-side.after mark { color: var(--text); background: color-mix(in srgb, var(--green) 22%, transparent); }
 .docs-change-review-actions { gap: 6px; }
 .docs-change-git { color: var(--muted); }
+/* #327 the open decisions as option cards in the section pane (design C2) */
+.docs-decision-box { flex: 0 0 auto; max-height: 55%; overflow: auto; }
+.docs-decision-box:empty { display: none; }
+.docs-decisions { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.docs-decisions-head { display: flex; align-items: center; gap: 8px; }
+.docs-decisions-title { font-size: 13px; }
+.docs-decisions-help { margin: 0; }
+.docs-decision-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-left: 2px solid var(--yellow); border-radius: var(--radius); }
+.docs-decision-card[data-answered="true"] { border-left-color: var(--green); }
+.docs-decision-card[aria-current="true"] { border-color: var(--accent); border-left-color: var(--accent); }
+.docs-decision-question { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.docs-decision-id { margin-right: 4px; font-size: 12px; color: var(--muted); }
+.docs-decision-options { display: flex; flex-direction: column; gap: 8px; }
+.docs-decision-option { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; text-align: left; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.docs-decision-option:hover { border-color: var(--accent); }
+.docs-decision-option:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.docs-decision-option[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); }
+.docs-decision-radio { flex: none; width: 14px; height: 14px; border: 2px solid var(--muted); border-radius: 50%; }
+.docs-decision-option[aria-pressed="true"] .docs-decision-radio { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--panel-2); }
+.docs-decision-text { flex: 1; min-width: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.docs-decision-rec { flex: none; color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.docs-decision-other-field { display: flex; flex-direction: column; gap: 4px; }
+.docs-decision-other-text { width: 100%; resize: vertical; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+.docs-decision-other-text:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .docs-section-item { position: relative; }
 .docs-section-item:has(.docs-section-pending) { padding-right: 32px; }
 .docs-section-pending { position: absolute; top: 6px; right: 8px; }

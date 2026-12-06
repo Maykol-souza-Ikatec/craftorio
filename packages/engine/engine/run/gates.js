@@ -328,15 +328,23 @@ const methods = {
   // The gate stays open: only resolveApproval ends the step. Resolves to the turn's result
   // ({ text, ... }); with the step's `output_schema` (the answer of each request), its parsed `output`
   // too. Refuses an unknown gate or a gate of another step type.
+  // #327 opts.decisions: [{ id, question, choice, other }] the chosen options of the document's open
+  // decisions, all recorded in this ONE turn: the step's `decisions_prompt` rendered with them follows the
+  // request. A decision without an id or a choice is refused before any turn.
   async requestEdit(id, text, opts = {}) {
     const a = this.approvals.get(id);
     const step = a && this.wf.steps.find((s) => s.id === a.stepId);
     if (!step || step.type !== 'human_edit') throw new Error(`No open human_edit gate ${id}.`);
     const request = String(text ?? '').trim();
     if (!request) throw new Error('An edit request needs a text.');
+    const decisions = Array.isArray(opts.decisions) ? opts.decisions : [];
+    for (const d of decisions) {
+      if (!String(d?.id ?? '').trim() || !String(d?.choice ?? '').trim()) throw new Error('Each decision needs an id and a chosen option.');
+    }
     const message = String(a.gate?.message || '').trim();
     const schema = step.output_schema || null;
     let prompt = `${message ? `${message}\n\n` : ''}The owner asks for a change:\n\n${request}`;
+    if (decisions.length && step.decisions_prompt) prompt += `\n\n${render(step.decisions_prompt, { ...this.ctx, decisions }).trim()}`;
     if (schema) {
       prompt += '\n\n---\nAt the end of your response you MUST include a ```json block with an object that validates against this JSON Schema:\n```json\n'
         + `${JSON.stringify(schema, null, 2)}\n\`\`\``;

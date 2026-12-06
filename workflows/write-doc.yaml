@@ -19,7 +19,8 @@
 # 4. edit:     a human_edit gate. Each request of the Documents screen (a selection, its text and
 #              pasted images) is a writer turn that answers with the replaced lines; the service
 #              swaps them in both files and makes one commit per request. Only the person ends it
-#              with Send to review.
+#              with Send to review. #327 the chosen options of the open decisions (the option cards,
+#              "Record N decisions") are ONE request: its `decisions_prompt` lists every decision.
 # 5. review:   the reviewer anchors its notes to the sections (`anchor`), scored on the skill's rubric.
 # 6. approval: the person accepts (Accept intent / Sign off spec / Accept plan on the Documents screen) or sends
 #              the document back to the edit.
@@ -400,6 +401,16 @@ steps:
     message: |
       Edit the {{ inputs.document }} of `{{ inputs.item }}` with the writer: select a passage, ask
       for a change, undo what you do not want. Send it to review when it reads right.
+    # #327 "Record N decisions": the chosen option of each open decision, every one in this ONE request
+    # (requestEdit's opts.decisions, rendered after the request's text)
+    decisions_prompt: |
+      Record these chosen options of the document's open decisions, all of them in this one answer:
+      {% for d in decisions %}
+      - {{ d.id }}. {{ d.question }}: {{ d.choice }}{% if d.other %} (the owner's own answer, not one of the listed options){% endif %}
+      {% endfor %}
+      For each decision, replace its Recommended and Alternatives lines with one `**Chosen:**` line holding
+      the chosen option (`**Escolhido:**` in the translation), keep its label and question, and change
+      nothing else in the section.
     output_schema:
       type: object
       required: [source_text, translation_text, reply]

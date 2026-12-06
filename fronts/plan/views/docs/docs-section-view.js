@@ -71,17 +71,25 @@
       if (!o || !box) return;
       const list = sectionsOf(o);
       const i = sectionAt(o, list);
-      const states = DocsSections.states(list, { changes: changeRanges(o), reviewed: o.reviewed });
+      // #327 'decisions' only for the sections with OPEN decisions (the source's, matched by index in PT)
+      const md = o.data?.source?.markdown || '';
+      const open = window.DocsDecisions ? DocsDecisions.openBySection(md) : null;
+      const src = open ? DocsSections.split(md) : [];
+      const marked = open ? list.map((s, k) => ({ ...s, decisions: open[src[k]?.id] || 0 })) : list;
+      const states = DocsSections.states(marked, { changes: changeRanges(o), reviewed: o.reviewed });
       const pending = ctx.pendingBySection?.(o) || {}; // #326 the changes each section still has to review
       box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending })}`; // i18n-ignore
       const nav = $('#docs-section-nav');
       if (nav) nav.innerHTML = i < 0 || o.source ? '' : DocsPanels.sectionNav({ prev: list[i - 1] || null, next: list[i + 1] || null });
     }
 
-    // a section chosen in the list or with a previous / next link: shown in the pane (the Markdown source left)
+    // a section chosen in the list or with a previous / next link: shown in the pane (the Markdown source left);
+    // #327 an id of the other language's text (the source's or the translation's) picks the section of its index
     function chooseSection(id) {
       const o = docs.open;
-      const at = sectionsOf(o).findIndex((s) => s.id === id);
+      const other = (o.lang === 'pt' ? o.data?.source?.markdown : o.data?.translation?.markdown) || '';
+      let at = sectionsOf(o).findIndex((s) => s.id === id);
+      if (at < 0 && other) at = DocsSections.split(other).findIndex((s) => s.id === id);
       if (at < 0) return;
       o.section = at;
       o.source = false;

@@ -221,18 +221,28 @@ module.exports = (ctx) => [
   },
   // #647: the owner's edit request at an open human_edit gate (write-doc's editor): one turn of the
   // gate's agent with the text (and pasted images); the gate stays open, answers the turn's result
+  // #327 decisions: the chosen options of the document's open decisions, recorded in that ONE turn
   {
     channel: 'run:request-edit',
     method: 'requestEdit',
-    params: ['runId', 'id', 'text', 'images'],
+    params: ['runId', 'id', 'text', 'images', 'decisions'],
     schema: {
-      params: args({ runId: RUN_ID, id: GATE_ID, text: STRING, images: nullable(IMAGES) }, ['runId', 'id', 'text']),
+      params: args({
+        runId: RUN_ID,
+        id: GATE_ID,
+        text: STRING,
+        images: nullable(IMAGES),
+        decisions: nullable(listOf(shape({ id: STRING, question: STRING, choice: STRING, other: FLAG }, ['id']))),
+      }, ['runId', 'id', 'text']),
       result: ANY,
     },
-    fn: ({ runId, id, text, images }) => {
+    fn: ({ runId, id, text, images, decisions }) => {
       const run = ctx.active.get(requireId(runId, 'run id'));
       if (!run?.approvals.has(id)) throw clientError(`No open gate ${id} in run ${runId}.`);
-      return run.requestEdit(id, requireText(text, 'request'), { images: Array.isArray(images) ? images : [] });
+      return run.requestEdit(id, requireText(text, 'request'), {
+        images: Array.isArray(images) ? images : [],
+        decisions: Array.isArray(decisions) ? decisions : undefined,
+      });
     },
   },
   // resume a run from a step (a new run, no supervisor call) and what the dialog offers;

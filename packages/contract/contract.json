@@ -1,5 +1,5 @@
 {
- "hash": "17e6bffd169c",
+ "hash": "96d2da9a9524",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -16615,7 +16615,8 @@
     "runId",
     "id",
     "text",
-    "images"
+    "images",
+    "decisions"
    ],
    "schema": {
     "params": {
@@ -16661,6 +16662,39 @@
              "path"
             ]
            }
+          ]
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "decisions": {
+       "oneOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "question": {
+            "type": "string"
+           },
+           "choice": {
+            "type": "string"
+           },
+           "other": {
+            "type": [
+             "boolean",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "id"
           ]
          }
         },

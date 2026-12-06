@@ -38,6 +38,7 @@
 // the bottom bar (DocsPanels.nextStepBar, a status line saying why it is off) and the writer's chat in a drawer,
 // closed until its button or a selected passage (the English or, #321, the pt-BR text) opens it; #322 every
 // disabled control has a title saying what it waits for. #326 the writer's changes reviewed one at a time in the section pane (docs-changes.js, DocsChanges).
+// #327 the open decisions as option cards in the section pane, every answer recorded in one writer pass (docs-decisions.js, DocsDecisions).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, openModal, closeModal, showToast, showView, confirmDialog), markdownHtml (artifact-render.js),
 // DocModel (packages/shared/doc-model.js), CurrentProject and AgentChat.
@@ -51,7 +52,7 @@
   // unreviewed, notes and checks (the reviewer's), messages, selection, requesting (a request in
   // flight), tab (edit | diff | preview), lang (en | pt), source (the markdown shown), mode (now |
   // queue), queue (the queued requests), pendingNotes (applied at the next edit gate), changeOpen,
-  // #325 section (the chosen section's index), reviewed (the section ids marked reviewed: none is kept yet) }
+  // #325 section (the chosen section's index), reviewed (the section ids marked reviewed: none is kept yet), #327 answers, decisionFocus, pendingDecisions (docs-decisions.js) }
   // #650 view: the list's tab (items | intents), intents: docs:intents' rows; #182 sort: the Items' order (oldest | date)
   // #319 filter: the cards' filter group (all | you | running | done | stopped)
   const docs = { projectId: null, items: [], intents: [], view: 'items', sort: 'oldest', filter: 'all', seq: 0, open: null, chat: null, busy: false, early: [] };
@@ -198,7 +199,7 @@
     docs.open = {
       item, doc, data: null, runId: runId || null, creating, base: null, gate: null, changes: [], unreviewed: [], notes: [], checks: [], messages: [], selection: null, problems: [],
       tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
-      section: 0, reviewed: [],
+      section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null,
     };
     $('#docs-list-area').classList.add('hidden');
     $('#docs-editor-area').classList.remove('hidden');
@@ -263,7 +264,7 @@
     renderSections();
     renderToolbar();
     renderReader();
-    review.render();
+    review.render(); decisions.render();
     renderChip();
     renderQueue();
     renderChanges();
@@ -318,8 +319,9 @@
   // ---- #325 the sections and the writer's drawer (docs-section-view.js) ----------------------------
   const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer } = DocsSectionView.create({
     docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar, // i18n-ignore
-    pendingBySection: (o) => review.pendingBySection(o), renderReview: () => { review.render(); renderGate(); } });
+    pendingBySection: (o) => review.pendingBySection(o), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer }); // #326 one change at a time
+  const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
 
   // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
@@ -753,7 +755,7 @@
 
   // #263 what the primary action does (DocsPrimary.click)
   const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
-    accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
+    record: () => decisions.record(), accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
   async function stopRun() {
@@ -798,6 +800,7 @@
     if (reviewed) return markReviewed(reviewed.dataset.docsReviewed);
     const adjust = el('[data-docs-adjust]'); // #326 Ask for an adjustment
     if (adjust) return review.adjust(adjust.dataset.docsAdjust);
+    if (decisions.click(el)) return undefined; // #327 an option, "Other", Accept all recommendations
     const primary = el('[data-docs-gate], [data-docs-primary]');
     if (primary) return DocsPrimary.click(primary, primaryHandlers(o));
     if (el('[data-docs-stop]')) return stopRun();
@@ -806,9 +809,9 @@
     if (next?.dataset.docsNext === 'backlog') return proposeIssues(o.item);
     if (next) return showView(next.dataset.docsNext);
     const tab = el('[data-docs-tab]');
-    if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); review.render(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }
+    if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); review.render(); decisions.render(); renderGate(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }
     const lang = el('[data-docs-lang]');
-    if (lang) { o.lang = lang.dataset.docsLang; o.selection = null; renderToolbar(); renderSections(); review.render(); renderChip(); return renderReader(); }
+    if (lang) { o.lang = lang.dataset.docsLang; o.selection = null; renderToolbar(); renderSections(); review.render(); decisions.render(); renderChip(); return renderReader(); }
     if (el('[data-docs-toc]')?.dataset.docsToc === 'source') return toggleSource();
     const step = el('[data-docs-step-open]');
     if (step) {
@@ -822,7 +825,7 @@
       if (note) return onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
     }
     const change = el('[data-docs-change]');
-    if (change) { o.changeOpen = change.dataset.docsChange; o.tab = 'diff'; o.selection = null; renderToolbar(); review.render(); renderChip(); return renderChanges(); }
+    if (change) { o.changeOpen = change.dataset.docsChange; o.tab = 'diff'; o.selection = null; renderToolbar(); review.render(); decisions.render(); renderChip(); return renderChanges(); }
     return undefined;
   }
 
@@ -851,11 +854,8 @@
       renderGate();
       renderHead();
       // the review notes applied at the approval gate: sent now that the writer waits again
-      if (ev.edit && o.pendingNotes.length) {
-        const list = o.pendingNotes;
-        o.pendingNotes = [];
-        for (const n of list) await applyNote(n);
-      }
+      if (ev.edit && o.pendingNotes.length) { const list = o.pendingNotes; o.pendingNotes = []; for (const n of list) await applyNote(n); }
+      if (ev.edit) await decisions.flush(); // #327 the decisions recorded before the writer ran
     } else if (ev.type === 'approval.resolved') {
       if (o.gate?.approval_id === ev.approval_id) o.gate = null;
       renderGate();

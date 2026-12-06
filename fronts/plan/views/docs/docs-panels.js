@@ -94,11 +94,17 @@
   // only filled button (docs-next-step): a gate answer carries data-docs-gate (Send to review at a run's edit
   // gate, the accept at its approval gate), every one data-docs-primary="<action>"; a disabled one says why in
   // its title (and in the bar's status line, nextStepBar)
+  // #327 `secondary` ({ gate, label, disabled, why }): a ghost button before it (Send to review beside "Record N
+  // decisions" at the edit gate)
+  function secondaryButton(s) {
+    if (!s) return '';
+    return `<button type="button" class="btn ghost docs-secondary" data-testid="docs-send-to-review" data-docs-gate="${esc(s.gate)}"${s.disabled ? off(s.why || '') : ''}>${esc(s.label)}</button>`; // i18n-ignore
+  }
   function primaryButton(primary) {
     if (!primary) return '';
     const gate = primary.gate ? ` data-docs-gate="${esc(primary.gate)}"` : '';
     const state = primary.disabled ? off(primary.why || '') : '';
-    return `<button type="button" id="docs-next-step" class="btn primary docs-primary" data-testid="docs-next-step" data-docs-primary="${esc(primary.action)}"${gate}${state}>${esc(primary.label)}</button>`; // i18n-ignore
+    return `${secondaryButton(primary.secondary)}<button type="button" id="docs-next-step" class="btn primary docs-primary" data-testid="docs-next-step" data-docs-primary="${esc(primary.action)}"${gate}${state}>${esc(primary.label)}</button>`; // i18n-ignore
   }
 
   // #325 the bottom bar: the status line on the left (why the next step is off, or `note`), the next step on
@@ -165,7 +171,8 @@
   }
 
   // #325 the editor's frame: the section list (with the changes by request and the review) on the left, the section
-  // pane (toolbar, reader iframe, Diff page, mocks, previous / next) on the right, the writer's drawer (closed) and
+  // pane (toolbar, #326 the change to review, #327 the open decisions' cards, reader iframe, Diff page, mocks,
+  // previous / next) on the right, the writer's drawer (closed) and
   // the foot with the drawer's button and the next step bar (#docs-gate); docs.js fills each box
   const editorHtml = () => `
     <div id="docs-editor-area" class="hidden">
@@ -181,6 +188,7 @@
           <section id="docs-section-pane" class="docs-section-pane" data-testid="docs-section-pane" aria-label="${t('docs.the_document')}">
             <div id="docs-toolbar-box" class="docs-toolbar-box"></div>
             <div id="docs-change-box" class="docs-change-box"></div>
+            <div id="docs-decision-box" class="docs-decision-box"></div>
             <iframe id="docs-reader" class="docs-reader" sandbox="allow-same-origin" title="${t('docs.the_document')}"></iframe>
             <section id="docs-diff" class="docs-diff" data-testid="doc-diff" aria-label="${t('docs.diff')}"></section>
             <section id="docs-mocks" class="docs-mocks hidden" data-testid="doc-mocks" aria-label="${t('docs.mocks')}"></section>

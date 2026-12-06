@@ -1,0 +1,373 @@
+// @ts-check
+// Documents screen (#327, views/docs/docs.js): the open decisions of a document as option cards in the section pane,
+// recorded in ONE writer pass (design C2, on the sections layout of #325 and the change review of #326).
+// Pure part (Node and page): parse(markdown) → the OPEN decisions ({ id, question, section, line, options: [{ text,
+// recommended }] }), each `**D<n>. question**` row (DocModel.isDecisionRow's rule) under an "Open questions" /
+// "Decisões em aberto" / "Perguntas em aberto" `##` section (DocsSections.split's id and lines), outside fenced code;
+// its options as written (the **Recommended:** / **Recomendado:** answer, then each alternative), one with a
+// **Chosen:** / **Escolhido:** line left out. answers: { [id]: { option: n } | { other: text } }. nextOpen(list,
+// answers, after) → the next decision without a valid answer (the focus after an answer); acceptAll → every decision
+// on its recommended option (new object); recordState → { count, disabled, why } for "Record N decisions" (why: an
+// i18n key, whyParams its parameters); batch → [{ id, question, choice, other }] what the writer's ONE turn gets
+// (run:request-edit's decisions); subject → the request's one line, "Record the chosen option for D1: …" (its commit
+// is a chosen option, DocsChanges.kindOf, and enters reviewed); openBySection(markdown) → { [section id]: n }.
+// Page part: cardsHtml({ decisions, answers, focus }) → the cards (one option per button, aria-pressed, the
+// recommended one badged, "Other" with its free text, the focused card aria-current) and Accept all recommendations;
+// create(ctx) → the editor's cards in #docs-decision-box (the chosen section's), their clicks, "Other"'s typing, and
+// the ONE writer turn (run:request-edit with the batch, then one docs:apply-request), a run started first when none.
+// Uses app.js globals ($, esc, t, api, errMsg) in the page. Browser: window.DocsDecisions; Node: module.exports.
+(function (root) {
+  'use strict';
+
+  /** @type {Record<string, any>} */
+  const g = /** @type {Record<string, any>} */ (/** @type {unknown} */ (root)); // the page's window or Node's globalThis
+  const sections = () => (typeof module === 'object' && module.exports ? require('./docs-sections.js') : g.DocsSections);
+
+  const FENCE = /^\s*(```|~~~)/; // DocModel's FENCE
+  const DECISION = /^\*\*(D\d+)\.\s*(.*?)\*\*(.*)$/; // DocModel's isDecisionRow (`**D<n>.`), with its question
+  const OPEN_SECTION = /^(open-questions|decisoes-em-aberto|perguntas-em-aberto)(-\d+)?$/; // DocsSections.split's ids
+  const RECOMMENDED = /\*\*(Recommended|Recomendado):\*\*\s*(.*)$/; // DocModel's RECOMMENDED
+  const CHOSEN = /\*\*(Chosen|Escolhido):\*\*/;
+  const ALTERNATIVE = /^\s*-\s*(Alternative|Alternativa):\s*(.+)$/;
+  const ALTERNATIVES = /^\s*-\s*(Alternatives|Alternativas):\s*$/;
+  const ITEM = /^\s+-\s+(.+)$/;
+
+  // an option's or a question's plain text: no bold, italics or backticks, a trailing period dropped
+  /** @param {string} s */
+  const plain = (s) => String(s || '').replace(/\*\*|\*|`/g, '').trim().replace(/\.$/, '').trim();
+
+  /**
+   * @typedef {{ text: string, recommended: boolean }} Option
+   * @typedef {{ id: string, question: string, section: string, line: number, options: Option[] }} Decision
+   * @typedef {Record<string, { option?: number, other?: string } | undefined>} Answers
+   */
+
+  /** @param {string | undefined | null} markdown @returns {Decision[]} */
+  function parse(markdown) {
+    const rows = String(markdown || '').split('\n').map((r) => r.replace(/\r$/, ''));
+    /** @type {Decision[]} */
+    const out = [];
+    for (const s of sections().split(markdown || '')) {
+      if (!OPEN_SECTION.test(s.id)) continue;
+      let fenced = false;
+      /** @type {(Decision & { chosen?: boolean }) | null} */
+      let cur = null;
+      let inAlts = false;
+      const close = () => { if (cur && !cur.chosen) { delete cur.chosen; out.push(cur); } cur = null; };
+      for (let n = s.start; n <= s.end; n += 1) {
+        const row = rows[n - 1] ?? '';
+        const fence = FENCE.test(row);
+        if (fence) fenced = !fenced;
+        if (fence || fenced) continue;
+        const d = DECISION.exec(row);
+        if (d) {
+          close();
+          cur = { id: d[1], question: plain(d[2]), section: s.id, line: n, options: [] };
+          inAlts = false;
+          const rec = RECOMMENDED.exec(d[3]);
+          if (rec && plain(rec[2])) cur.options.push({ text: plain(rec[2]), recommended: true });
+          if (CHOSEN.test(d[3])) cur.chosen = true;
+          continue;
+        }
+        if (!cur) continue;
+        if (CHOSEN.test(row)) { cur.chosen = true; continue; }
+        const rec = RECOMMENDED.exec(row);
+        if (rec) { inAlts = false; if (plain(rec[2])) cur.options.push({ text: plain(rec[2]), recommended: true }); continue; }
+        const alt = ALTERNATIVE.exec(row);
+        if (alt) { inAlts = false; cur.options.push({ text: plain(alt[2]), recommended: false }); continue; }
+        if (ALTERNATIVES.test(row)) { inAlts = true; continue; }
+        const item = inAlts ? ITEM.exec(row) : null;
+        if (item) { cur.options.push({ text: plain(item[1]), recommended: false }); continue; }
+        if (row.trim()) inAlts = false;
+      }
+      close();
+    }
+    return out;
+  }
+
+  // { [section id]: n } the open decisions each section holds (the section list's 'decisions' state)
+  /** @param {string | undefined | null} markdown */
+  function openBySection(markdown) {
+    /** @type {Record<string, number>} */
+    const out = {};
+    for (const d of parse(markdown)) out[d.section] = (out[d.section] || 0) + 1;
+    return out;
+  }
+
+  // a valid answer: an option of the decision, or an "Other" text that is not blank
+  /** @param {Decision} d @param {Answers} answers */
+  function valid(d, answers) {
+    const a = answers?.[d.id];
+    if (!a) return false;
+    if (Number.isInteger(a.option)) return Number(a.option) >= 0 && Number(a.option) < d.options.length;
+    return typeof a.other === 'string' && !!a.other.trim();
+  }
+
+  /** @param {Decision[]} decisions @param {Answers} answers @param {string | null} [after] */
+  function nextOpen(decisions, answers, after = null) {
+    const list = decisions || [];
+    const at = after ? list.findIndex((d) => d.id === after) : -1;
+    const order = [...list.slice(at + 1), ...list.slice(0, at + 1)];
+    return order.find((d) => !valid(d, answers))?.id || null;
+  }
+
+  /** @param {Decision[]} decisions @param {Answers} answers @returns {Answers} */
+  function acceptAll(decisions, answers) {
+    /** @type {Answers} */
+    const out = { ...(answers || {}) };
+    for (const d of decisions || []) {
+      const i = d.options.findIndex((o) => o.recommended);
+      if (i >= 0) out[d.id] = { option: i };
+    }
+    return out;
+  }
+
+  // the decision whose "Other" has no text, if any
+  /** @param {Decision[]} decisions @param {Answers} answers */
+  const otherEmpty = (decisions, answers) => (decisions || []).find((d) => {
+    const a = answers?.[d.id];
+    return !!a && !Number.isInteger(a.option) && typeof a.other === 'string' && !a.other.trim();
+  }) || null;
+
+  /** @param {Decision[]} decisions @param {Answers} answers */
+  function recordState(decisions, answers) {
+    const list = decisions || [];
+    const count = list.filter((d) => valid(d, answers)).length;
+    const disabled = count < list.length;
+    const why = !disabled ? '' : otherEmpty(list, answers) ? 'docs.decisions_why_other_empty' : 'docs.decisions_why_unanswered';
+    return { count, disabled, why };
+  }
+
+  // the parameters of recordState's reason: the decision whose "Other" has no text, how many have no answer
+  /** @param {Decision[]} decisions @param {Answers} answers */
+  function whyParams(decisions, answers) {
+    const list = decisions || [];
+    return { id: otherEmpty(list, answers)?.id || '', count: list.filter((d) => !valid(d, answers)).length };
+  }
+
+  /** @param {Decision[]} decisions @param {Answers} answers */
+  function batch(decisions, answers) {
+    return (decisions || []).filter((d) => valid(d, answers)).map((d) => {
+      const a = answers[d.id] || {};
+      const other = !Number.isInteger(a.option);
+      return { id: d.id, question: d.question, choice: other ? String(a.other).trim() : d.options[Number(a.option)].text, other };
+    });
+  }
+
+  /** @param {Decision[]} decisions @param {Answers} answers */
+  function subject(decisions, answers) {
+    const parts = batch(decisions, answers).map((b) => `${b.id}: ${b.choice.replace(/\s+/g, ' ')}`);
+    return `Record the chosen option for ${parts.join('; ')}`;
+  }
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = {
+      acceptAll,
+      batch,
+      nextOpen,
+      openBySection,
+      parse,
+      recordState,
+      subject,
+      whyParams,
+    };
+    return;
+  }
+
+  // ---- the page ---------------------------------------------------------------------------------------
+  /** @param {Decision} d @param {Answers} answers @param {string | null} focus */
+  function cardHtml(d, answers, focus) {
+    const a = answers?.[d.id];
+    const chosen = a && Number.isInteger(a.option) ? Number(a.option) : null;
+    const isOther = !!a && chosen === null && typeof a.other === 'string';
+    const id = esc(d.id);
+    const qid = `docs-decision-q-${id}`;
+    const option = (/** @type {Option} */ o, /** @type {number} */ i) => `
+        <button type="button" class="docs-decision-option" data-testid="docs-decision-option" data-docs-decision="${id}" data-docs-option="${i}"${o.recommended ? ' data-recommended="true"' : ''} aria-pressed="${chosen === i}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text">${esc(o.text)}</span>${o.recommended ? `<span class="badge docs-decision-rec">${t('docs.decision_recommended')}</span>` : ''}</button>`;
+    const other = `
+        <button type="button" class="docs-decision-option" data-testid="docs-decision-other" data-docs-decision="${id}" data-docs-option="other" aria-pressed="${isOther}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text">${t('docs.decision_other')}</span></button>`;
+    const field = isOther ? `
+        <label class="docs-decision-other-field"><span class="muted small">${t('docs.decision_other_label')}</span>
+          <textarea rows="2" class="docs-decision-other-text" data-testid="docs-decision-other-text" data-docs-decision="${id}" placeholder="${esc(t('docs.decision_other_placeholder'))}">${esc(a?.other || '')}</textarea></label>` : '';
+    return `
+      <article class="docs-decision-card" data-testid="docs-decision-card" data-docs-decision="${id}"${valid(d, answers) ? ' data-answered="true"' : ''}${focus === d.id ? ' aria-current="true"' : ''} aria-labelledby="${qid}">
+        <p id="${qid}" class="docs-decision-question"><span class="mono docs-decision-id">${id}</span> ${esc(d.question)}</p>
+        <div class="docs-decision-options" role="group" aria-labelledby="${qid}">${d.options.map(option).join('')}${other}${field}
+        </div>
+      </article>`;
+  }
+
+  /** @param {{ decisions: Decision[], answers: Answers, focus: string | null }} args */
+  function cardsHtml({ decisions, answers, focus }) {
+    if (!decisions?.length) return '';
+    return `
+      <section class="docs-decisions" data-testid="docs-decisions" aria-labelledby="docs-decisions-title">
+        <div class="docs-decisions-head">
+          <b id="docs-decisions-title" class="docs-decisions-title">${t('docs.decisions_title')}</b>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm" data-testid="docs-decisions-accept-all" data-docs-decisions-accept-all title="${esc(t('docs.decisions_accept_all_help'))}">${t('docs.decisions_accept_all')}</button>
+        </div>
+        ${decisions.map((d) => cardHtml(d, answers, focus)).join('')}
+        <p class="muted small docs-decisions-help">${t('docs.decisions_help')}</p>
+      </section>`; // i18n-ignore
+  }
+
+  // the editor's part (docs.js): create(ctx) → { render, click, record, flush }. ctx: { docs (docs.js' state),
+  // sectionsOf(o), sectionAt(o, list), renderGate, reload, startWriter, editorError }. The open document's o.answers
+  // (the answers given, kept until recorded), o.decisionFocus (the current card), o.pendingDecisions (answers recorded
+  // with no run: sent once its writer waits at the edit gate)
+  /** @param {any} ctx */
+  function create(ctx) {
+    const { docs } = ctx;
+    /** @param {any} o @returns {Decision[]} */
+    const all = (o) => parse(o?.data?.source?.markdown);
+
+    // the chosen section's open decisions (in PT the source's section of the same index); none outside the Edit tab
+    /** @param {any} o */
+    function shown(o) {
+      if (!o || o.tab !== 'edit' || o.source) return [];
+      const list = all(o);
+      if (!list.length) return [];
+      const id = sections().split(o.data.source.markdown)[ctx.sectionAt(o, ctx.sectionsOf(o))]?.id;
+      return list.filter((d) => d.section === id);
+    }
+
+    // "Other"'s text typed: kept, the card marked answered and the next step bar drawn again (not the cards: the
+    // field keeps its focus)
+    /** @param {Event} e */
+    function onInput(e) {
+      const o = docs.open;
+      const el = /** @type {HTMLTextAreaElement | null} */ (e.target);
+      const id = el?.dataset?.docsDecision;
+      if (!o || !el || !id || el.tagName !== 'TEXTAREA') return;
+      o.answers = { ...(o.answers || {}), [id]: { other: String(el.value || '') } };
+      const card = el.closest?.('[data-testid="docs-decision-card"]');
+      if (String(el.value || '').trim()) card?.setAttribute('data-answered', 'true'); else card?.removeAttribute('data-answered');
+      ctx.renderGate();
+    }
+
+    function render() {
+      const o = docs.open;
+      const box = $('#docs-decision-box');
+      if (!o || !box) return;
+      const list = shown(o);
+      o.decisionsShown = list.length > 0; // the next step bar's "Record N decisions" (DocsPrimary)
+      const answers = o.answers || {};
+      const focus = list.some((d) => d.id === o.decisionFocus) ? o.decisionFocus : nextOpen(list, answers);
+      box.innerHTML = cardsHtml({ decisions: list, answers, focus });
+      box.oninput = onInput;
+      const move = o.moveDecisionFocus;
+      o.moveDecisionFocus = null;
+      if (move === 'other') box.querySelector?.(`textarea[data-docs-decision="${focus}"]`)?.focus?.();
+      else if (move) box.querySelector?.('[data-testid="docs-decision-card"][aria-current="true"] button')?.focus?.();
+    }
+
+    // a click in the editor (`el`: closest(selector) of the click's target): an option, "Other" or Accept all
+    // recommendations; true when it was one of them
+    /** @param {(sel: string) => any} el */
+    function click(el) {
+      const o = docs.open;
+      if (!o) return false;
+      if (el('[data-docs-decisions-accept-all]')) {
+        o.answers = acceptAll(all(o), o.answers || {});
+        o.decisionFocus = nextOpen(shown(o), o.answers);
+        o.moveDecisionFocus = 'card';
+      } else {
+        const opt = el('[data-docs-option]');
+        const id = opt?.dataset?.docsDecision;
+        if (!id) return false;
+        const prev = (o.answers || {})[id];
+        const other = opt.dataset.docsOption === 'other';
+        o.answers = { ...(o.answers || {}), [id]: other ? { other: typeof prev?.other === 'string' ? prev.other : '' } : { option: Number(opt.dataset.docsOption) } };
+        // "Other" keeps the card for its text; an option moves on to the next unanswered decision
+        o.decisionFocus = other ? id : nextOpen(shown(o), o.answers, id);
+        o.moveDecisionFocus = other ? 'other' : 'card';
+      }
+      render();
+      ctx.renderGate();
+      return true;
+    }
+
+    // the ONE writer turn of `answers`: the lines from the first decision to the end of its section replaced, one
+    // commit whose subject is a chosen option (it enters reviewed, #326)
+    /** @param {any} o @param {Answers} answers */
+    async function send(o, answers) {
+      const list = all(o);
+      const b = batch(list, answers);
+      if (!b.length || !o.gate?.edit || !o.runId) return;
+      const md = o.data.source.markdown;
+      const ids = new Set(b.map((x) => x.id));
+      const chosen = list.filter((d) => ids.has(d.id));
+      const ends = sections().split(md).filter((/** @type {any} */ s) => chosen.some((d) => d.section === s.id)).map((/** @type {any} */ s) => s.end);
+      const lines = { start: Math.min(...chosen.map((d) => d.line)), end: Math.max(...ends) };
+      const request = subject(list, answers);
+      const prompt = [
+        request,
+        `Lines ${lines.start}-${lines.end} of ${o.data.source.file}:`,
+        md.split('\n').slice(lines.start - 1, lines.end).join('\n'),
+        'Answer source_text with the lines that replace these lines, translation_text with the same lines in Português (Brasil), reply with one sentence.',
+      ].join('\n');
+      o.messages = [...o.messages, { role: 'user', text: b.map((x) => `${x.id}: ${x.choice}`).join('\n'), ts: new Date().toISOString() }];
+      docs.chat?.setMessages?.(o.messages);
+      o.requesting = true;
+      ctx.renderGate();
+      try {
+        const turn = await api.requestEdit(o.runId, o.gate.approval_id, prompt, undefined, b);
+        const out = turn?.output || {};
+        if (typeof out.source_text !== 'string') throw new Error(t('docs.the_writer_gave_no_text'));
+        const tr = o.data.translation ? g.DocModel.alignedLines(md, o.data.translation.markdown, lines) : null;
+        const done = await api.applyDocRequest(docs.projectId, o.item, o.doc, `req-${Date.now()}`, request, { lines, text: out.source_text },
+          tr && typeof out.translation_text === 'string' ? { lines: tr, text: out.translation_text } : null, o.runId);
+        if (docs.open !== o) return;
+        o.problems = done?.problems || [];
+        o.messages = [...o.messages, { role: 'agent', text: out.reply || turn.text || '', ts: new Date().toISOString() }];
+        docs.chat?.setMessages?.(o.messages);
+        o.answers = {};
+        o.decisionFocus = null;
+        o.requesting = false;
+        await ctx.reload();
+      } catch (e) {
+        o.messages = o.messages.slice(0, -1);
+        docs.chat?.setMessages?.(o.messages);
+        ctx.editorError(errMsg(e));
+      } finally {
+        if (o.requesting) { o.requesting = false; ctx.renderGate(); }
+      }
+    }
+
+    // "Record N decisions": every answer in one pass; a document no run is writing gets its writer first (the
+    // answers kept in o.pendingDecisions until its edit gate, flush)
+    async function record() {
+      const o = docs.open;
+      if (!o || o.requesting || o.answering || recordState(all(o), o.answers || {}).disabled) return;
+      if (o.gate?.edit && o.runId) { await send(o, o.answers); return; }
+      if (o.runId || o.starting || o.gate) return;
+      o.pendingDecisions = { answers: o.answers };
+      await ctx.startWriter();
+    }
+
+    // the writer waits at the edit gate: the answers recorded with no run are sent now
+    async function flush() {
+      const o = docs.open;
+      if (!o?.pendingDecisions || !o.gate?.edit || !o.runId) return;
+      const { answers } = o.pendingDecisions;
+      o.pendingDecisions = null;
+      await send(o, answers);
+    }
+
+    return { click, flush, record, render };
+  }
+
+  g.DocsDecisions = {
+    acceptAll,
+    batch,
+    cardsHtml,
+    create,
+    nextOpen,
+    openBySection,
+    parse,
+    recordState,
+    subject,
+    whyParams,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

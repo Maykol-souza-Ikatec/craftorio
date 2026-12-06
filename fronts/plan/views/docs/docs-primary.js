@@ -5,7 +5,8 @@
 // with its reason; a draft or proposed document no run is writing is accepted (Accept intent / Sign off
 // spec / Accept plan, after a confirmation: docs:accept without a runId writes the front matter and
 // commits, nothing is pushed); an accepted one offers the next stage (Write the spec / Write the plan /
-// Create the issues, or opens that document when it exists); the last stage has none. State only: the
+// Create the issues, or opens that document when it exists); the last stage has none. #327 a document with open
+// decisions (at the edit gate, or with no run) offers "Record N decisions" (docs-decisions.js). State only: the
 // toolbar's markup is DocsPanels.toolbar's, the clicks docs.js's. Uses app.js globals (t, errMsg,
 // confirmDialog), DocsList and DocsPanels. Browser: window.DocsPrimary.
 (() => {
@@ -31,6 +32,24 @@
     return Array.isArray(g.choices) ? !g.choices.length : g.step_id !== 'approval';
   }
 
+  // #327 "Record N decisions" (N: every open decision of the document) while its cards are shown or answered, at the run's
+  // edit gate (Send to review then a secondary button beside it) or with no run writing it (a draft: the click starts
+  // its writer); off with the reason while an answer is missing (DocsDecisions.recordState) or the writer works
+  function recordAction(o, it, busy, wait) {
+    const D = window.DocsDecisions;
+    const decisions = D ? D.parse(o.data?.source?.markdown) : [];
+    const noRun = !o.gate && !o.runId && !o.starting && !DocsList.runOf(it, o.doc);
+    const answers = o.answers || {};
+    // only while the cards are in view (o.decisionsShown, docs-decisions.js) or an answer waits to be recorded
+    const engaged = o.decisionsShown || Object.keys(answers).length || o.pendingDecisions;
+    if (!decisions.length || !engaged || isAccepted(o) || !(o.gate?.edit || noRun || o.pendingDecisions)) return null;
+    const st = D.recordState(decisions, answers);
+    const working = !!o.pendingDecisions && !o.requesting;
+    const why = busy ? wait : working ? t('docs.the_writer_is_working') : st.why ? t(st.why, D.whyParams(decisions, answers)) : '';
+    const secondary = o.gate?.edit ? { gate: 'send_to_review', label: t('docs.send_to_review'), disabled: busy, why: wait } : null;
+    return { action: 'record_decisions', label: t('docs.decisions_record', { count: decisions.length }), disabled: busy || working || st.disabled, why, secondary };
+  }
+
   // { action, label, disabled, why } (null: none); `items` docs:list's rows (the next document may exist)
   function primaryAction(o, items) {
     if (o.doc === 'maintain' || (o.gate && !o.gate.edit && yesNoGate(o.gate)) || atLastStage(o, items)) return null;
@@ -38,9 +57,11 @@
     const wait = t('docs.primary_wait_request');
     // #325 the approval gate's accept is the next step bar's (the sign-off panel keeps its own answers)
     if (o.gate && !o.gate.edit) return { action: 'accept', label: acceptLabel(o.doc), gate: 'accept', disabled: busy, why: wait };
+    const it = items.find((i) => i.item === o.item);
+    const record = recordAction(o, it, busy, wait);
+    if (record) return record;
     // #696 off while a request's commit is pending
     if (o.gate?.edit) return { action: 'send_to_review', label: t('docs.send_to_review'), gate: 'send_to_review', disabled: busy, why: wait };
-    const it = items.find((i) => i.item === o.item);
     // a run writes this document (opened here without it too): no accept under it; once accepted at its
     // gate, the next stage's label until the run ends (its merge)
     if (o.starting || o.runId || DocsList.runOf(it, o.doc)) return { action: 'wait', label: isAccepted(o) ? nextLabel(o.doc) : acceptLabel(o.doc), disabled: true, why: t('docs.the_writer_is_working') };
@@ -53,10 +74,11 @@
   }
 
   // a click on a gate answer (data-docs-gate, the edit gate's Send to review too) or on the primary action
-  // (data-docs-primary): the handler docs.js gives { answer(choice), accept(), write(doc), open(doc), issues() }
+  // (data-docs-primary): the handler docs.js gives { answer(choice), accept(), write(doc), open(doc), issues(), record() }
   function click(el, on) {
     if (el.dataset.docsGate) return on.answer(el.dataset.docsGate);
     const action = el.dataset.docsPrimary || '';
+    if (action === 'record_decisions') return on.record(); // #327
     if (action === 'accept_without_run') return on.accept();
     if (action === 'issues') return on.issues();
     const [verb, doc] = action.split('_');
