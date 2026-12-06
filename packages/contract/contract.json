@@ -1,5 +1,5 @@
 {
- "hash": "e5bdc77630d8",
+ "hash": "17e6bffd169c",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -19163,6 +19163,9 @@
          "soon": {
           "type": "boolean"
          },
+         "paused": {
+          "type": "boolean"
+         },
          "applies": {
           "type": "boolean"
          },
@@ -19243,6 +19246,7 @@
           "type": "string",
           "enum": [
            "soon",
+           "paused",
            "not_applicable",
            "not_installed",
            "never",

@@ -15,7 +15,8 @@
 // - setFiled records the issue a finding was filed as; noteDone when that issue closed or its PR merged (the
 //   owner's decision of 2026-11-29: fixed at the merge, without waiting for the next run).
 // - view: the findings as the tab reads them, each with its state (new: first seen in the last run; known;
-//   fixed; accepted), sorted by severity, and the counts.
+//   fixed; accepted), sorted by severity, and the counts. A finding that only temporarily disabled tools report
+//   (security-tools.js PAUSED) is left out, and stays in the store for when the tool comes back.
 // - isMalicious (#159): a dependency with a MAL- id; sameDependency: a package and a shared CVE / GHSA id.
 // Fixed findings leave the store after KEEP_FIXED_DAYS. No process, no network: only the store's file.
 
@@ -26,6 +27,7 @@ const fs = require('fs');
 const path = require('path');
 const reviewGate = require('./review-gate');
 const { compareVersions, isMajorUpgrade, SEVERITIES } = require('./security-parsers');
+const { isPaused } = require('./security-tools');
 
 const VERSION = 1;
 const DAY = 864e5;
@@ -297,9 +299,13 @@ const isMalicious = (f) => f.kind === 'dependency' && (f.ids || []).some((id) =>
  * shares), `fixedDate` and `acceptedExpired` (its accepted risk ended at its date). `filedOf(filed)` adds where
  * a filed finding's issue is (its stage, its issue's and PR's state).
  */
+// whether the tab shows finding `f`: not when every tool that reports it is temporarily disabled (a review note, with
+// no tool, is shown)
+const shownNow = (f) => !(f.tools || []).length || !f.tools.every((id) => isPaused(id));
+
 function view(state, { now = new Date(), filedOf = (x) => x } = {}) {
   const recent = now.getTime() - RECENT_FIXED_DAYS * DAY;
-  const findings = Object.values(state.findings).map((f) => {
+  const findings = Object.values(state.findings).filter(shownNow).map((f) => {
     const { reports, firstRun, ...rest } = f;
     const s = stateOf(f, state, now);
     const fixedDate = s === 'fixed' ? f.fixedAt || f.filed?.doneAt || null : null;

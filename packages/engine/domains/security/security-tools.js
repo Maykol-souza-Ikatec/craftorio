@@ -37,6 +37,19 @@ const TOOLS = [
 
 // the phase whose tools run today; a later phase's tools are listed as coming
 const AVAILABLE_PHASE = 2;
+// Temporarily disabled (the owner, 2026-12-06: their audit rules flood the tab with false positives): listed with
+// state `paused` ("Temporarily disabled"), never run by Run all, Update the stale ones or the rescan after a merge,
+// and their findings are left out of the tab (security-findings.js view). Take a tool off this list to bring it back.
+// A simulation (CRAFTORIO_SIMULATION_ONLY: the tests, the screenshots) keeps every tool, so the recorded outputs of
+// security-demo.js still read as before.
+const PAUSED = new Set([
+  'semgrep',
+  'zizmor',
+]);
+// the simulation switch read as engine/simulation.js simulationOnly reads it (this utility area may not require it)
+const simulationOnly = (env) => /^(1|true|yes|on)$/i.test(String(env.CRAFTORIO_SIMULATION_ONLY || '').trim());
+/** Whether tool `id` is temporarily disabled (PAUSED), outside a simulation. */
+const isPaused = (id, env = process.env) => PAUSED.has(id) && !simulationOnly(env);
 // infrastructure as code Trivy's misconfiguration scanner reads at the project's top folder (Terraform, Compose)
 const IAC_FILE = /^(.+\.tf|docker-compose.*\.ya?ml|compose\.ya?ml)$/i;
 
@@ -138,19 +151,20 @@ const SUGGESTED_BY = {
 };
 
 /**
- * A row per tool for a project: { id, name, category, phase, cli, soon, applies, suggestedBy }.
- * `suggestedBy` is the file or fact that suggested it ('git' for a git repository), null when it does not apply.
+ * A row per tool for a project: { id, name, category, phase, cli, soon, paused, applies, suggestedBy }.
+ * `suggestedBy` is the file or fact that suggested it ('git' for a git repository), null when it does not apply;
+ * `paused`: temporarily disabled (PAUSED), never run.
  * @param {ReturnType<typeof detect>} detected
  */
 function toolsFor(detected) {
   return TOOLS.map((tool) => {
     const suggestedBy = SUGGESTED_BY[tool.id]?.(detected) || null;
-    return { ...tool, soon: tool.phase > AVAILABLE_PHASE, applies: !!suggestedBy, suggestedBy };
+    return { ...tool, soon: tool.phase > AVAILABLE_PHASE, paused: isPaused(tool.id), applies: !!suggestedBy, suggestedBy };
   });
 }
 
 /**
- * A tool's row as the tab reads it: toolsFor's row with its state (soon, not_applicable, running, queued,
+ * A tool's row as the tab reads it: toolsFor's row with its state (soon, paused, not_applicable, running, queued,
  * not_installed, failed, never, stale, ok), its last run and how to install a missing CLI.
  * `facts`: { cli, saved (the store's entry of the tool), installed, job ('running' | 'queued' | null),
  * commitsSince, remoteCommitsSince (#169: on origin/<default branch>), stale, install: { command, text, textKey,
@@ -167,6 +181,7 @@ function rowOf(tool, { cli = tool.cli, saved = null, installed = true, job = nul
     error: saved?.status === 'failed' ? saved.error || 'failed' : null, simulated: !!saved?.simulated, skipped: saved?.skipped || [],
   };
   if (tool.soon) return { ...row, state: 'soon' };
+  if (tool.paused) return { ...row, state: 'paused' };
   if (!tool.applies) return { ...row, state: 'not_applicable' };
   if (job) return { ...row, installed: true, state: job };
   if (!installed) return { ...row, installed: false, state: 'not_installed', installCommand: install.command || null, installText: install.command ? null : install.text || null, installTextKey: install.command ? null : install.textKey || null, installDownload: !!install.download && !install.command, installError: install.error || null };
@@ -185,6 +200,7 @@ module.exports = {
   ALERTS_PLATFORM,
   AVAILABLE_PHASE,
   detect,
+  isPaused,
   NPM_LOCKS,
   OSV_LOCKS,
   rowOf,

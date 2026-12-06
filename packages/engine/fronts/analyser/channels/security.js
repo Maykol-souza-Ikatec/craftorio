@@ -3,7 +3,8 @@
 // and deterministic (no agent, no model), and their results kept as findings that become issues.
 // - security:tools: a row per tool (packages/engine/domains/security/security-tools.js): whether it applies and
 //   what suggested it, whether its CLI is installed (with its install command, domains/machine/install-commands.js),
-//   its state (soon, not_installed, never, ok, stale: commits since its run, running, failed), its last run.
+//   its state (soon, paused: temporarily disabled, not_installed, never, ok, stale: commits since its run, running,
+//   failed), its last run.
 //   #169: stale counts the commits on origin/<default branch> after its run too (`remoteCommitsSince`: seed-runs.js commitsSince on the remote ref, no fetch).
 //   #196: a missing OSV-Scanner or gitleaks with no package manager command (Linux, macOS without Homebrew) has
 //   `installDownload`, and `installError` after a failed download (kept in memory until it installs).
@@ -120,9 +121,9 @@ const REVIEW_FINDING = shape({
 }, ['cwe', 'severity', 'file']);
 const TOOL_ID = { type: 'string', enum: tools.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
 const TOOL = shape({
-  id: STRING, name: STRING, category: STRING, phase: INT, soon: BOOL, applies: BOOL, suggestedBy: nullable(STRING), cli: nullable(STRING),
+  id: STRING, name: STRING, category: STRING, phase: INT, soon: BOOL, paused: BOOL, applies: BOOL, suggestedBy: nullable(STRING), cli: nullable(STRING),
   installed: nullable(BOOL), installCommand: nullable(STRING), installText: nullable(STRING), installTextKey: nullable(STRING), installDownload: BOOL, installError: nullable(STRING),
-  state: { type: 'string', enum: ['soon', 'not_applicable', 'not_installed', 'never', 'ok', 'stale', 'running', 'queued', 'failed'] },
+  state: { type: 'string', enum: ['soon', 'paused', 'not_applicable', 'not_installed', 'never', 'ok', 'stale', 'running', 'queued', 'failed'] },
   lastRun: nullable(STRING), durationMs: nullable(NUMBER), count: nullable(INT), commitsSince: nullable(INT), remoteCommitsSince: nullable(INT), error: nullable(STRING),
   simulated: BOOL, skipped: listOf(STRING),
 }, ['id', 'name', 'category', 'phase', 'soon', 'applies', 'state']);
@@ -183,7 +184,7 @@ module.exports = (ctx) => {
     const p = projectOf(projectId);
     const detected = tools.detect(p);
     const tool = tools.toolsFor(detected).find((t) => t.id === toolId);
-    if (!tool || tool.soon || !tool.applies) throw clientError(`The security tool ${toolId} does not apply to this project.`);
+    if (!tool || tool.soon || tool.paused || !tool.applies) throw clientError(`The security tool ${toolId} does not apply to this project.`);
     const cli = securityRun.cliOf(tool.id, detected);
     if (!cli || !installs.installDownload(cli, simulation.e2ePlatform())) throw clientError(`${tool.name} does not install with Craftorio's download on this machine.`);
     let out;
@@ -219,7 +220,7 @@ module.exports = (ctx) => {
 
   // what the service knows of a tool that runs here (security-tools.js rowOf draws its state from it)
   async function toolRow(p, detected, tool, state, remoteRef) {
-    if (tool.soon || !tool.applies) return tools.rowOf(tool);
+    if (tool.soon || tool.paused || !tool.applies) return tools.rowOf(tool);
     const saved = state.tools[tool.id] || null;
     const cli = securityRun.cliOf(tool.id, detected);
     const run = running.get(p.id);
@@ -250,7 +251,8 @@ module.exports = (ctx) => {
     const p = projectOf(projectId);
     if (running.has(p.id)) throw clientError('The security tools of this project are already running.');
     const detected = tools.detect(p);
-    const rows = tools.toolsFor(detected).filter((t) => !t.soon && t.applies);
+    // a temporarily disabled tool (security-tools.js PAUSED) never runs, even when asked by name
+    const rows = tools.toolsFor(detected).filter((t) => !t.soon && !t.paused && t.applies);
     const asked = Array.isArray(toolIds) && toolIds.length ? rows.filter((t) => toolIds.includes(t.id)) : rows;
     if (!asked.length) throw clientError('No security tool applies to this project.');
     /** @type {{ queue: string[], current: string | null }} */
@@ -650,7 +652,7 @@ module.exports = (ctx) => {
       if (Date.now() > end) throw new Error(`the tools of ${p.id} were still running`);
       await new Promise((r) => setTimeout(r, RESCAN_POLL_MS));
     }
-    const applying = new Set(tools.toolsFor(tools.detect(p)).filter((t) => !t.soon && t.applies).map((t) => t.id));
+    const applying = new Set(tools.toolsFor(tools.detect(p)).filter((t) => !t.soon && !t.paused && t.applies).map((t) => t.id));
     const asked = toolIds.filter((id) => applying.has(id));
     return asked.length ? run({ projectId: p.id, toolIds: asked }) : null;
   }

@@ -54,7 +54,8 @@
   const target = (f) => (f.kind === 'dependency' ? `${f.package}${f.version ? ` ${f.version}` : ''}` : place(f) || f.rule);
   const titleOf = (f) => (f.kind === 'secret' ? k('secret_title', { rule: f.title || f.rule }) : f.title || mainId(f));
   const suggested = (row) => (row.suggestedBy === 'git' ? k('suggested_git') : row.suggestedBy || '');
-  const runnable = (row) => !row.soon && row.applies;
+  // a temporarily disabled tool (security-tools.js PAUSED) has no Run and is left out of Run all and Update
+  const runnable = (row) => !row.soon && !row.paused && row.applies;
   const stale = (row) => runnable(row) && ['never', 'stale', 'failed'].includes(row.state);
   const busyRow = (row) => row.state === 'running' || row.state === 'queued';
 
@@ -65,6 +66,7 @@
   function statusOf(row) {
     switch (row.state) {
       case 'soon': return [k('state_soon', { phase: row.phase }), 'psec-soon'];
+      case 'paused': return [k('state_paused'), 'psec-soon'];
       case 'not_applicable': return [k('state_not_applicable'), ''];
       case 'not_installed': return [k('state_not_installed'), 'warn'];
       case 'running': return [k('state_running'), 'live'];
@@ -185,6 +187,7 @@
       n('failed') ? plural(n('failed'), 'tools_failed') : '',
       n('not_installed') ? plural(n('not_installed'), 'tools_not_installed') : '',
       rows.filter((r) => r.soon && r.applies).length ? plural(rows.filter((r) => r.soon && r.applies).length, 'tools_soon') : '',
+      rows.filter((r) => r.paused && r.applies).length ? plural(rows.filter((r) => r.paused && r.applies).length, 'tools_paused') : '',
     ].filter(Boolean).join(' · ');
   }
 
