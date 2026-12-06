@@ -37,7 +37,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
@@ -109,6 +109,18 @@ Given('a local git repository of a web front end is ready to import', async ({ e
 Given('a local git repository with some code is ready to import', async ({ e2e }) => {
   if (!e2e.scratch) throw new Error('no scratch folder: open the app first');
   e2e.localRepo = makeRepository(e2e.scratch, 'sample-repo', { withCode: true });
+});
+
+// #286: the repository made by a step above, tagged before the import (its last commit, lightweight tags, the same
+// machine-free git config as makeRepository): its release process is read from the tags
+Given('the repository is tagged {string} and {string}', async ({ e2e }, a, b) => {
+  if (!e2e.localRepo) throw new Error('no local repository: use "a local git repository … is ready to import" first');
+  const folder = fileURLToPath(e2e.localRepo);
+  const config = path.join(e2e.scratch, 'empty.gitconfig');
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: config };
+  for (const tag of [a, b]) execFileSync('git', ['tag', tag], { cwd: folder, env, encoding: 'utf8' });
+  const tags = execFileSync('git', ['tag', '--list'], { cwd: folder, env, encoding: 'utf8' }).split('\n');
+  expect(tags, 'the repository tags').toEqual(expect.arrayContaining([a, b]));
 });
 
 // #30: an npm project whose package-lock.json is committed and whose node_modules is not (never
@@ -577,6 +589,14 @@ Then('I can change the suggested {string} workflow', async ({ e2e }, kind) => {
   for (const tile of await tiles.all()) await expect(tile).toBeEnabled();
   await expect(row.locator('[data-testid="wizard-workflow-tile"][aria-pressed="true"]'), `one choice picked for the "${kind}" workflow`).toHaveCount(1);
   await expect(row.getByTestId('wizard-workflow-select'), `the selector of the "${kind}" workflow`).toBeEnabled();
+});
+
+// #286: step 3's data-testid="wizard-release-process" (NEW): the release process read from the repository on
+// import (its tags, CI files, changesets…), its detected flow's label (onboarding.choice_release_*, "Manual")
+Then('the wizard shows the detected release process {string}', async ({ e2e }, flow) => {
+  const section = wizard(e2e.window).getByTestId('wizard-release-process');
+  await expect(section, 'the release process of the analysis step').toBeVisible({ timeout: IMPORT_TIMEOUT });
+  await expect(section).toContainText(flow, { timeout: IMPORT_TIMEOUT });
 });
 
 // ---- #291: step 3's "Workflow per issue type" grid (spec R14, mockup wizard-workflows-by-type.png of

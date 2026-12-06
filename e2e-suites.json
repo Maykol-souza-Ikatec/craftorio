@@ -194,7 +194,7 @@
       ],
       "budget": {
         "scenarios": 15,
-        "stepDefinitions": 90
+        "stepDefinitions": 92
       }
     },
     {
@@ -303,7 +303,7 @@
       ],
       "budget": {
         "scenarios": 23,
-        "stepDefinitions": 92
+        "stepDefinitions": 95
       }
     },
     {

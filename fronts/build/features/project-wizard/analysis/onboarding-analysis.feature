@@ -33,10 +33,14 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
     Then the wizard's suggested workflows wait, not shown, under the analyzing overlay, with no spinner
     And the wizard lets me continue to the review
 
-  @issue-725
-  Scenario: Defining the workflows manually shows them ready to change at once, and Continue becomes available
+  # #286: extended. The repository is tagged v1.0.0-rc.1 and v1.0.0 before the import: its release process is read
+  # as release candidates then stable (rc-stable), shown on the step, and the "release" workflow starts on that flow,
+  # still editable.
+  @issue-725 @issue-286
+  Scenario: Defining the workflows manually shows them ready to change at once, the release flow read from the tags, and Continue becomes available
     Given the app is open
     And a local git repository with some code is ready to import
+    And the repository is tagged "v1.0.0-rc.1" and "v1.0.0"
     When I open the project wizard
     And I choose to import a repository in the wizard
     And I enter the local repository and the project name "manual-725"
@@ -48,6 +52,8 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
     And I can change the suggested "fix" workflow
     And I can change the suggested "release" workflow
     And I can change the suggested "ci" workflow
+    And the wizard shows the detected release process "Release candidate · then stable"
+    And the suggested "release" workflow has "Release candidate · then stable" picked
     And the wizard lets me continue to the review
 
   # Analyze the repository starts the analysis (the paid project map included; #730: no refactor ranking);

@@ -137,8 +137,12 @@ Feature: Releases
     Then the "Release name" field holds the version suggested after "1.1.2", with the reason
     And the cut line dialog is still open
 
-  @issue-436
-  Scenario: Suggest version on the Releases screen fills the version field, saying why
+  # #286: extended. The release process read from the demo repository (a package.json with only a start script, no
+  # tag, no CI file, no CHANGELOG; the release history file is not read for it) is "Manual", with the findings
+  # no-tag-build and no-changelog. Read-only until applied: Apply files an issue of type ci in the project's
+  # backlog (see fronts/build/features/steps/releases.steps.js).
+  @issue-436 @issue-286
+  Scenario: Suggest version on the Releases screen fills the version field, saying why, and the release process card files a suggested change as a ci issue
     Given the app is open
     And the project shipped these releases:
       | version | date       | issues |
@@ -147,6 +151,9 @@ Feature: Releases
     When I open "Releases" in the sidebar
     And I click "Suggest version" next to the release version
     Then the release version holds the version suggested after "1.1.2", with the reason
+    And the Releases screen shows the release process "Manual" with the findings "no-tag-build" and "no-changelog", each offering "Apply"
+    When I click "Apply" on the release process finding "no-changelog"
+    Then the release process finding "no-changelog" shows the issue it filed, of type "ci"
 
   # #454: saving the cut line dialog ("Release here"). Stage 3 of the demo roadmap ("Reports and
   # health") has no cut line. A saved cut line shows a toast with Undo. A refused save (the roadmap

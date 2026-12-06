@@ -350,6 +350,50 @@ When('I click {string} on the Releases screen', async ({ e2e }, name) => {
   await button.click();
 });
 
+// ---- #286: the "Release process" card (the release process read from the repository on import) --------------------
+// What the screen exposes (NEW, the developer implements it):
+// - <article data-testid="release-process">: the card; data-testid="release-process-flow" holds the detected flow's
+//   label (the release-flow labels of onboarding.choice_release_*, "Manual" for a project released by hand);
+// - one data-testid="release-process-finding" per finding (a gap or a risk with its suggested change), its id in
+//   data-finding="no-tag-build|no-changelog|versions-out-of-sync|prerelease-latest", each with a button "Apply";
+// - Apply files an issue of type ci in the project's backlog (labelled "type:ci", packages/shared/issue-types.js);
+//   the finding then shows data-testid="release-process-filed", naming the filed issue ("#<n>").
+// Read-only until applied: before Apply no finding shows a filed issue.
+const releaseProcess = (page) => page.getByTestId('release-process');
+const processFinding = (page, id) => releaseProcess(page).locator(`[data-testid="release-process-finding"][data-finding="${id}"]`);
+
+Then('the Releases screen shows the release process {string} with the findings {string} and {string}, each offering {string}', async ({ e2e }, flow, a, b, action) => {
+  const page = e2e.window;
+  await expect(releaseProcess(page), 'the "Release process" card').toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(releaseProcess(page).getByTestId('release-process-flow')).toContainText(flow, { timeout: LOAD_TIMEOUT });
+  for (const id of [a, b]) {
+    const finding = processFinding(page, id);
+    await expect(finding, `the finding "${id}"`).toHaveCount(1);
+    await expect(finding).toHaveText(/\S/);
+    await expect(finding.getByRole('button', { name: action, exact: true }), `"${action}" on the finding "${id}"`).toBeEnabled();
+  }
+  await expect(releaseProcess(page).getByTestId('release-process-filed'), 'nothing is filed before Apply').toHaveCount(0);
+});
+
+When('I click {string} on the release process finding {string}', async ({ e2e }, name, id) => {
+  const button = processFinding(e2e.window, id).getByRole('button', { name, exact: true });
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await button.click();
+});
+
+// the finding names the filed issue (#<n>), and that issue is in the project's backlog with the type asked
+Then('the release process finding {string} shows the issue it filed, of type {string}', async ({ e2e }, id, type) => {
+  const filed = processFinding(e2e.window, id).getByTestId('release-process-filed');
+  await expect(filed, `the finding "${id}" shows the filed issue`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(filed).toContainText(/#\d+/);
+  const number = Number((await filed.innerText()).match(/#(\d+)/)[1]);
+  const file = path.join(e2e.scratch, 'workspace', 'backlog', `${e2e.project.id}.json`);
+  await expect.poll(() => {
+    const issue = JSON.parse(fs.readFileSync(file, 'utf8')).issues.find((i) => i.number === number);
+    return issue ? (issue.labels || []).map((l) => (typeof l === 'string' ? l : l.name)) : [];
+  }, { message: `the issue #${number} is in the backlog with the label "type:${type}"`, timeout: LOAD_TIMEOUT }).toContain(`type:${type}`);
+});
+
 // one bump of `previous` (x.y.z): patch, minor or major, and the reason names that bump and `previous`
 async function expectSuggestion(field, reason, previous) {
   const [M, m, p] = previous.split('.').map(Number);
