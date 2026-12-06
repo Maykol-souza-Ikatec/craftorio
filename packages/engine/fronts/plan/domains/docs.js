@@ -57,6 +57,7 @@ const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-g
 const DocModel = require('@craftorio/shared/doc-model');
 const { DOCS_FOLDER, workItemFolder } = require('@craftorio/engine/engine/work-item');
 const { parseRepoUrl } = require('@craftorio/shared/platforms');
+const { compareSemver, releaseSemver } = require('@craftorio/engine/domains/releases/semver');
 const { gitOut } = require('@craftorio/engine/service/common');
 
 const DOCS = ['intent', 'spec', 'plan']; // #633: the plan, the pre-flow's third document
@@ -175,6 +176,7 @@ function listItems(dir, { folder } = {}) {
     let stage = null;
     let title = null;
     let issue = null;
+    let summary = '';
     for (const doc of LISTED) {
       const text = readText(path.join(work, entry.name, `${doc}.md`));
       if (text === null) continue;
@@ -186,6 +188,8 @@ function listItems(dir, { folder } = {}) {
       docs.push({ doc, file: `${docsFolder(folder)}/${entry.name}/${doc}.md`, status, translation: fm.translation || null });
       stage = fm.stage || doc;
       if (doc !== 'test') title = titleOf(text) || title;
+      // #319 the card's one-line summary: the intent's first paragraph under its first H2, from the text in hand
+      if (doc === 'intent') summary = DocModel.summaryOf(text);
       // #12 the issue (or the epic's phase issue) the first document names in its `issue:` field
       issue = issue || DocModel.issueRef(fm.issue)?.text || null;
     }
@@ -193,7 +197,7 @@ function listItems(dir, { folder } = {}) {
     // stage and pill) for the editor's stepper
     const text = docs.length ? readText(path.join(work, entry.name, 'maintain.md')) : null;
     const maintain = text === null ? null : { file: `${docsFolder(folder)}/${entry.name}/maintain.md`, status: statusOf(DocModel.frontMatter(text).status) || 'no incidents' };
-    if (docs.length) items.push({ item: entry.name, ...labelled(entry.name), ...(title ? { title } : {}), stage, docs, ...(issue ? { issue } : {}), ...(maintain ? { maintain } : {}) });
+    if (docs.length) items.push({ item: entry.name, ...labelled(entry.name), ...(title ? { title } : {}), ...(summary ? { summary } : {}), stage, docs, ...(issue ? { issue } : {}), ...(maintain ? { maintain } : {}) });
   }
   return items.sort((a, b) => a.item.localeCompare(b.item));
 }
@@ -230,10 +234,19 @@ function withIssueStates(items, backlog) {
 
 // #319 the Documents card's delivery data (DocModel.itemState), only what the engine already keeps: the epic's issues
 // (the synced Backlog's epics[].members: issues [{ number, state, url }]) and whether one is on the Roadmap (roadmap,
-// from onRoadmap(number), left out without a Roadmap), the open PR of one of them (the Backlog's pullRequests: pr
-// { number, url, state: 'open' }, without CI state), the release that shipped all of them (release { version }).
+// from onRoadmap(number), left out without a Roadmap), the open, non-draft PR of one of them (the Backlog's
+// pullRequests: pr { number, url, state: 'open' }, without CI state), the most recent release once all of them
+// shipped (release { version }).
 // Not known here, so left out: a merged PR waiting for a release, the next release, the build run.
-function withDelivery(items, { backlog = null, onRoadmap = null, releases = [] } = {}) {
+// whether release a shipped after b: its date (releases.json's ISO `date`), else its semver (compareSemver)
+function newerRelease(a, b) {
+  if (a?.date && b?.date && a.date !== b.date) return String(a.date) > String(b.date);
+  const va = releaseSemver(a?.version);
+  const vb = releaseSemver(b?.version);
+  return !!(va && vb) && compareSemver(va, vb) > 0;
+}
+
+function withDelivery(items,{ backlog = null, onRoadmap = null, releases = [] } = {}) {
   const find = backlogIssue(backlog);
   const epics = Array.isArray(backlog?.epics) ? backlog.epics : [];
   const shipped = Array.isArray(releases) ? releases : [];
@@ -249,11 +262,14 @@ function withDelivery(items, { backlog = null, onRoadmap = null, releases = [] }
       if (typeof onRoadmap === 'function') out.roadmap = out.issues.some((i) => onRoadmap(i.number));
     }
     const targets = members.length ? members : [own];
-    const pull = targets.map((i) => (Array.isArray(i.pullRequests) ? i.pullRequests[0] : null)).find(Boolean);
-    if (pull?.number) out.pr = { number: Number(pull.number), state: 'open', ...(pull.url ? { url: pull.url } : {}) };
+    // a draft PR is still the agents' work, not a merge waiting for the owner
+    const pull = targets.flatMap((i) => (Array.isArray(i.pullRequests) ? i.pullRequests : [])).find((p) => p?.number && !p.draft);
+    if (pull) out.pr = { number: Number(pull.number), state: 'open', ...(pull.url ? { url: pull.url } : {}) };
     const releaseOf = (n) => shipped.find((r) => (r?.issues || []).some((i) => Number(i?.number) === Number(n)));
     const all = targets.map((i) => releaseOf(i.number));
-    if (all.every(Boolean) && all[0]?.version) out.release = { version: String(all[all.length - 1].version) };
+    // shipped once every issue is in a release: the most recent of them
+    const latest = all.every(Boolean) ? all.reduce((a, b) => (newerRelease(b, a) ? b : a), all[0]) : null;
+    if (latest?.version) out.release = { version: String(latest.version) };
     return out;
   });
 }

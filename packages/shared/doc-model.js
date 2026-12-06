@@ -289,6 +289,12 @@
     return { headings, labels };
   }
 
+  // an open decision's row, as the writers write it (**D1. <question>**), outside code blocks:
+  // the lint's Recommended rule and decisionCount (#319) read the same rows
+  function isDecisionRow(row) {
+    return !row.fenced && /^\*\*D\d+\./.test(row.text);
+  }
+
   function lintDoc({ kind, markdown, exists }) {
     const problems = [];
     const fields = frontMatter(markdown);
@@ -324,7 +330,7 @@
 
     const body = bodyRows(markdown);
     body.forEach((row, i) => {
-      if (row.fenced || !/^\*\*D\d+\./.test(row.text)) return;
+      if (!isDecisionRow(row)) return;
       let recommended = RECOMMENDED.test(row.text);
       for (let j = i + 1; !recommended && j < body.length; j += 1) {
         const next = body[j];
@@ -515,10 +521,10 @@
     return rows.join('\n');
   }
 
-  // #319 the open decisions a draft lists: its **D<n>.** lines outside code blocks; null without text
+  // #319 the open decisions a draft lists: its decision rows (isDecisionRow, the lint's rule); null without text
   function decisionCount(markdown) {
     if (typeof markdown !== 'string') return null;
-    return bodyRows(markdown).filter((row) => !row.fenced && /^\s*(?:[-*]\s+)?\*\*D\d+\.\*\*/.test(row.text)).length;
+    return bodyRows(markdown).filter(isDecisionRow).length;
   }
 
   // #319 an item card's one-line summary: the first paragraph under the document's first H2, '' without one

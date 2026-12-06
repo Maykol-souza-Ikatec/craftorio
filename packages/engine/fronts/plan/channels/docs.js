@@ -113,25 +113,16 @@ module.exports = (ctx) => {
   function listWithRuns(projectId) {
     const loc = location(projectId);
     if (loc.missing) return []; // #308 never the product's own docs/work
-    const items = new Map(docs.listItems(loc.repo, { folder: loc.folder }).map((it) => [it.item, withSummary(loc.repo, loc.folder, it)]));
+    const items = new Map(docs.listItems(loc.repo, { folder: loc.folder }).map((it) => [it.item, it]));
     for (const run of docRuns(projectId)) {
       const there = run.dir ? docs.listItems(run.dir, { folder: run.folder }).find((it) => it.item === run.item) : null;
       const date = DocModel.itemDate(run.item);
-      const it = (there && withSummary(run.dir, run.folder, there)) || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
+      const it = there || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
       items.set(run.item, { ...it, runId: run.runId, runDoc: run.doc, ...run.state });
     }
     const synced = syncedBacklog(projectId);
     const listed = docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), synced);
     return docs.withDelivery(listed, { backlog: synced, onRoadmap: roadmapCheck(projectId), releases: shippedReleases(projectId) });
-  }
-
-  // #319 the card's one-line summary: the intent's first paragraph under its first H2 (DocModel.summaryOf)
-  function withSummary(dir, folder, it) {
-    if (!it.docs?.some((d) => d.doc === 'intent')) return it;
-    try {
-      const summary = DocModel.summaryOf(docs.readDoc(dir, { item: it.item, doc: 'intent', folder }).source.markdown);
-      return summary ? { ...it, summary } : it;
-    } catch { return it; }
   }
 
   // #319 whether an issue number is on the project's Roadmap, null without a workspace Backlog folder

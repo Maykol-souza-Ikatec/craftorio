@@ -243,9 +243,14 @@
       sync();
       return $('#docs-new-idea')?.focus?.();
     }
-    if (at('#docs-new-writers')) { c.writers = !c.writers; return render(); }
+    // render() replaces the composer's markup: the keyboard focus goes back to the control just used
+    if (at('#docs-new-writers')) { c.writers = !c.writers; render(); return $('#docs-new-writers')?.focus?.(); }
     const count = at('[data-writer-count]');
-    if (count) { c.writerCount = WRITER_COUNTS.includes(count.dataset.writerCount) ? count.dataset.writerCount : SEVERAL_WRITERS; return render(); }
+    if (count) {
+      c.writerCount = WRITER_COUNTS.includes(count.dataset.writerCount) ? count.dataset.writerCount : SEVERAL_WRITERS;
+      render();
+      return $(`[data-writer-count="${c.writerCount}"]`)?.focus?.();
+    }
     if (at('#docs-new-start')) return start();
     if (at('#docs-new-stop')) return stop();
     if (at('#docs-new-open')) {

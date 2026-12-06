@@ -5,11 +5,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const DocModel = require('../doc-model');
 
-test('decisionCount counts **D<n>.** lines, not code blocks nor Recommended markers', () => {
+test('decisionCount counts the writer\'s **D<n>. question** lines, not code blocks nor Recommended markers', () => {
   const md = [
     '# Title', '', '## Open decisions', '',
-    '**D1.** First.', '**Recommended:** a.', '- **D2.** Second.', '',
-    '```', '**D3.** in code', '**Recommended:** b', '```',
+    '**D1. Which store keeps the drafts?**', '**Recommended:** a.', '',
+    '**D2.** Second.', '',
+    '```', '**D3. in code?**', '**Recommended:** b', '```',
   ].join('\n');
   assert.equal(DocModel.decisionCount(md), 2);
   assert.equal(DocModel.decisionCount('# No decisions'), 0);

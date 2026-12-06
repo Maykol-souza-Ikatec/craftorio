@@ -325,6 +325,7 @@ const UNCHECKED = [
   'fronts/plan/views/discovery/discovery-commit.js',
   'fronts/plan/views/discovery/discovery.js',
   'fronts/plan/views/docs/docs-add-repo.js',
+  'fronts/plan/views/docs/docs-card-actions.js',
   'fronts/plan/views/docs/docs-diff.js',
   'fronts/plan/views/docs/docs-list.js',
   'fronts/plan/views/docs/docs-new-item.js',

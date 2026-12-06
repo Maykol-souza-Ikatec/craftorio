@@ -18,7 +18,7 @@
 // #182 a new item (New item, writeDocForCard) is docs/work/<today>-<name>/ (DocModel.datedItem); docs-sort orders the list.
 // #671 the screens follow the spec's mockups (craftorio-docs intents/2026-10-31-write-doc/images/): the list rows show their
 // SDLC stage chain (#319: one centred column, the New item composer on top, docs-new-item.js (DocsNewItem), and the
-// items as cards with their five-stage track, state badge, actions and filters, DocModel.itemState); the
+// items as cards with their five-stage track, state badge, actions (docs-card-actions.js) and filters, DocModel.itemState); the
 // editor has the item's six SDLC steps, the contents with each requirement, the toolbar (Edit / Diff /
 // Preview, EN / PT, Versions, Send to review) and the writer panel (Apply now or Queue, Attach image)
 // (living-doc, mock-2); each change by request is a versioned card whose detail holds Undo this change
@@ -114,28 +114,11 @@
     $('#docs-list').innerHTML = notice || DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort, { filter: docs.filter, pinned: window.DocsNewItem?.pinned?.() });
   }
 
-  // #319 a card's action (data-action): the documents' open in the editor (a gate's answer focused there: the owner
-  // confirms it, never the card), the build's on their own screens
-  const VIEW_OF = { merge: 'pulls', 'view-pr': 'pulls', roadmap: 'roadmap', 'view-issues': 'backlog', 'create-release': 'releases' };
-  const GATE_OF = { accept: 'accept', signoff: 'accept', back: 'revise', 'back-to-edit': 'revise', 'send-review': 'send_to_review' };
-  function onAction(id, item) {
-    const it = docs.items.find((i) => i.item === item);
-    if (!it) return undefined;
-    if (id === 'write-spec' || id === 'write-plan') return startDoc(item, id === 'write-plan' ? 'plan' : 'spec', null);
-    if (id === 'create-issues') return proposeIssues(item);
-    if (VIEW_OF[id]) return showView(VIEW_OF[id]);
-    if (id === 'open-site') return it.release?.url ? window.open(it.release.url, '_blank', 'noopener') : undefined;
-    const run = ['open-run', 'answer', 'retry', 'view-error'].includes(id) ? it.build?.runId : id === 'resume' ? it.runId : null;
-    if (run) return window.showRun(run);
-    // the rest opens the document the item's run writes, else its latest one (at its gate when it has one)
-    const doc = DocsList.actionDoc(it);
-    return openDoc(item, doc, DocsList.runOf(it, doc)).then(() => GATE_OF[id] && document.querySelector(`[data-docs-gate="${GATE_OF[id]}"]`)?.focus?.());
-  }
-
   function onListClick(e) {
     if (DocsAddRepo.click(e, refresh)) return undefined;
+    // #319 a card's action: docs-card-actions.js (DocsCardActions)
     const action = e.target.closest('[data-action]');
-    if (action && !action.disabled) return onAction(action.dataset.action, action.dataset.item);
+    if (action && !action.disabled) return DocsCardActions.run(action.dataset.action, docs.items.find((i) => i.item === action.dataset.item), { startDoc, proposeIssues, openDoc });
     const open = e.target.closest('[data-docs-open]');
     if (open) return openDoc(open.dataset.item, open.dataset.docsOpen, open.dataset.run || null);
     return undefined;
