@@ -118,6 +118,16 @@
    */
   const currentStage = (roadmap) => stagesOf(roadmap).findIndex(isOpen);
   /**
+   * #331: index of the next open stage new work can join: the first enabled, non-release stage after the
+   * current one whose items have not started (all planned, no run); -1 when there is none (or no current stage).
+   */
+  const openStageAfterCurrent = (roadmap) => {
+    const cur = currentStage(roadmap);
+    if (cur < 0) return -1;
+    return stagesOf(roadmap).findIndex((s, k) => k > cur && !isRelease(s) && !s.disabled && itemsOf(s).length > 0
+      && itemsOf(s).every((x) => x.status === 'planned' && !x.runId));
+  };
+  /**
    * #552: index of the stage whose run is in progress (an item `running`, not waiting at a human gate:
    * #395 counts that one as finished), the later one when two stages have one; -1 when nothing runs.
    * The screen's highlight; currentStage still decides what the automation starts next.
@@ -666,6 +676,7 @@
     moveStage,
     nextAfterSkip,
     nextStage,
+    openStageAfterCurrent,
     pageOf,
     pauseChoices,
     pausingAfterStage,
