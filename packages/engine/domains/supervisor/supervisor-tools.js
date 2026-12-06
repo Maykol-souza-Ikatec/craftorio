@@ -32,18 +32,31 @@ const CARD_ONLY = ['display', 'display_key', 'transitions'];
 // Nor a step's type when it is the default `agent` (#279: the commit_check step pushed the list over MAX_CHARS again):
 // a step with no type reads as an agent step, as the engine reads it.
 const isDefault = (k, v) => k === 'type' && v === 'agent';
+// Nor a parallel step's `agent` (#287: revert.yaml pushed the list over MAX_CHARS again): the card's label, its
+// `agents` joined with ' · ', which the step keeps.
+const isCardLabel = (step, k) => k === 'agent' && Array.isArray(step.agents) && step.agents.length > 0;
 // Nor an agent's session when it is the default `persistent` (#283: test.yaml pushed the list over MAX_CHARS again):
 // an agent with no session reads as persistent, as the engine reads it (packages/engine/engine/run/sessions.js).
 // Nor the default ` · web: off` and ` · mcp: none` of its capabilities summary (packages/engine/engine/capabilities.js)
 // (#283: deps.yaml and test.yaml together pushed the list over MAX_CHARS again): a summary without them reads as no
 // web and no MCP servers.
-const compactCapabilities = (s) => (typeof s === 'string' ? s.replace(' · web: off', '').replace(' · mcp: none', '') : s);
-const compactAgents = (agents) => Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent')).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x]))]));
-const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
+// Nor the Maven and Gradle wrapper launchers next to mvn and gradle (#287: revert.yaml pushed the list over MAX_CHARS
+// again): mvn and gradle already say the agent builds with them; read_workflow has the full allowlist.
+// Nor python3 and py next to python, nor npx next to npm (#287: the same, by a few hundred characters more): the
+// Python launchers of Linux/macOS and Windows and the runner npm ships; python and npm already say it.
+const WRAPPER_LAUNCHERS = / (\.\/mvnw|mvnw\.cmd|\.\/gradlew|gradlew\.bat|python3|py|npx)(?= |$)/g;
+const compactCapabilities = (s) => (typeof s === 'string' ? s.replace(' · web: off', '').replace(' · mcp: none', '').replace(WRAPPER_LAUNCHERS, '') : s);
+// Nor its empty skills (#287: revert.yaml pushed the list over MAX_CHARS again): an agent with no skills reads the
+// same, as compactStep drops a step's empty fields.
+const compactAgents = (agents) => Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x]))]));
+const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && !isCardLabel(step, k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a
 // string, as setup.js reads it (it only special-cases run and array).
+// Nor an output's `type: string` (#287: revert.yaml pushed the list over MAX_CHARS again): as for the inputs, an
+// output with no type reads as a string.
+const compactOutputs = (outputs) => Object.fromEntries(Object.entries(outputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'type' && x === 'string')))]));
 const compactInputs = (inputs) => Object.fromEntries(Object.entries(inputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'required' && x === false) && !(f === 'default' && x === '') && !(f === 'type' && x === 'string')))]));
 
 /** The tools over a service ctx (packages/engine/service/index.js): [{ name, description, inputSchema, run(args) }]. */
@@ -74,8 +87,10 @@ function supervisorTools(ctx) {
       // them over again): fields the description does not name; read_workflow has them.
       // Nor the inputs' label_key, help_key and options_key (#284: deps.yaml pushed them over again; #283: test.yaml
       // too): the i18n keys of the label, help line and options it already drops; read_workflow has them.
+      // Nor the inputs' project flag (#287: revert.yaml pushed them over again): that Settings › Workflow parameters
+      // shows the field per project; the run report has the values a run resolved, read_workflow the flag.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags, inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if')), outputs: withoutUi(outputs, 'value', 'description'), agents: compactAgents(withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on')), steps: (steps || []).map(compactStep) }))),
+        { file, origin, name, version, description, category, tags, inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if', 'project')), outputs: compactOutputs(withoutUi(outputs, 'value', 'description')), agents: compactAgents(withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on')), steps: (steps || []).map(compactStep) }))),
     },
     {
       name: 'read_workflow',

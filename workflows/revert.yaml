@@ -33,7 +33,7 @@ kind: Workflow
 metadata:
   name: revert
   version: 0.1.0
-  description: "Undoes a merged change: finds the commits of the issue or run, reverts them with git revert (never a history rewrite; conflicts go to the developer), proves the whole suite passes and the regression that motivated it is gone, then reopens the issue with a link. Local: merged and pushed; Remote: a pull request."
+  description: "Reverts an issue's or run's merged commits, proves the regression is gone, reopens the issue."
   tags: [revert, build, local, remote, worktree]
   category: build
 
