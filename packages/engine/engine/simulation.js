@@ -40,6 +40,19 @@ function e2eSuiteDelay(stepId, signal, env = process.env) {
   });
 }
 
+// #344: the E2E hooks of the simulated mockup designer (fronts/plan/features/steps/mockups.steps.js, its turn in
+// packages/engine/fronts/plan/domains/mockup-designer.js): CRAFTORIO_E2E_DESIGNER_DELAY_MS=<ms>, how long each
+// simulated turn takes (0 otherwise); CRAFTORIO_E2E_DESIGNER_FAIL=<n>, how many first simulated turns of the
+// process' life fail (0 otherwise)
+function e2eDesignerDelayMs(env = process.env) {
+  const ms = Number(env.CRAFTORIO_E2E_DESIGNER_DELAY_MS);
+  return ms > 0 && simulationOnly(env) ? ms : 0;
+}
+function e2eDesignerFail(env = process.env) {
+  const n = Number.parseInt(String(env.CRAFTORIO_E2E_DESIGNER_FAIL || ''), 10);
+  return n > 0 && simulationOnly(env) ? n : 0;
+}
+
 // #74: the E2E hook of a simulated onboarding (features/steps/onboarding.steps.js):
 // CRAFTORIO_E2E_ONBOARDING_COSTS=<JSON { profile, projectMap }>, what each analysis is estimated at and records as
 // its cost, with no model call (areas/project-onboarding.js, areas/workflow-interview.js, architecture:estimate); null otherwise
@@ -116,6 +129,8 @@ function e2eDownloadError(env = process.env) {
 module.exports = {
   e2eCiNoPr,
   e2eDependencyChanges,
+  e2eDesignerDelayMs,
+  e2eDesignerFail,
   e2eDownloadError,
   e2eGitPush,
   e2eGitSsh,

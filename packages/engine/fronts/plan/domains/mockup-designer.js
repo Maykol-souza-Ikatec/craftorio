@@ -9,7 +9,7 @@
 // (MockupModel.parseDesignerReply), which the domain commits (one commit per turn, D10) and lints (D11).
 // Each turn's cost goes on the assistant's chat entry (costUsd, Q-8) and in chat/usage.jsonl (agent
 // designer, packages/engine/domains/agents/agents-usage.js). Simulated (CRAFTORIO_SIMULATION_ONLY): the
-// same session bookkeeping, a marked turn and no model call, $0.
+// same session bookkeeping, a marked turn and no model call, $0 (#344: slowed or failed by the E2E hooks).
 // designerTurn({ workspace, projectId, slug, payload, projectFolder, provider, model, skillsDirs, simulated, now, runTurn })
 //   (#194: provider claude | codex | grok, the turn runs on that CLI; the session records provider and model)
 //   → { commit, problems, reply, costUsd, sessionId, startReason, totalUsd }.
@@ -91,6 +91,18 @@ function simulatedTurn({ html, payload, sessionId }) {
   return { text: `${reply}\n\n\`\`\`html\n${marked}\n\`\`\``, costUsd: 0, usage: {}, providerSessionId: sessionId || `mock-designer-${Date.now().toString(36)}` };
 }
 
+// #344 the E2E hooks of a simulated turn (simulation only, engine/simulation.js): it takes
+// CRAFTORIO_E2E_DESIGNER_DELAY_MS, and the first CRAFTORIO_E2E_DESIGNER_FAIL turns of the process' life fail
+// like a real turn whose answer has no screen (after the owner's entry, before the designer's)
+let simulatedTurns = 0;
+async function e2eHooks() {
+  const sim = require('@craftorio/engine/engine/simulation');
+  const ms = sim.e2eDesignerDelayMs();
+  if (ms) await new Promise((resolve) => { setTimeout(resolve, ms); });
+  simulatedTurns += 1;
+  if (simulatedTurns <= sim.e2eDesignerFail()) throw new Error('The simulated designer failed (e2e): the model answered no html');
+}
+
 async function designerTurn({ workspace, projectId, slug, payload, projectFolder = null, provider = 'claude', model = DEFAULT_MODEL, skillsDirs = [], simulated = false, now = Date.now(), runTurn = null }) {
   const dir = mockups.ensureProject(workspace, projectId);
   const history = mockups.readChat(workspace, projectId, slug);
@@ -101,6 +113,7 @@ async function designerTurn({ workspace, projectId, slug, payload, projectFolder
   const message = `## This turn\n${JSON.stringify(payload)}`;
   const prompt = resume ? message : [RULES, skillBody(skillsDirs), handoffNote(history), `The screen: screens/${slug}/index.html`, message].filter(Boolean).join('\n\n');
   mockups.appendChat(workspace, projectId, slug, { role: 'user', text: payload.message, payload });
+  if (simulated) await e2eHooks();
   const res = simulated
     ? simulatedTurn({ html: mockups.screenHtml(workspace, projectId, slug), payload, sessionId: resume ? st.sessionId : null })
     : await modelTurn({ dir, slug, prompt, sessionId: resume ? st.sessionId : null, model, projectFolder, runTurn, providerId: provider });

@@ -2,18 +2,21 @@
 /* global esc, t */
 // The Mockups editor's shell (#343, canvas first, the Documents editor's shell of #325), apart from
 // mockup-editor.js: its markup (the slim header with the variants and health popovers, the canvas with the
-// floating toolbar of mockups-toolbar.js, the side panel with Versions, Kit and the chat, the bottom bar with
-// the one next step, the name and attach dialogs), Focus mode (setFocus: the canvas only, a "Leave focus"
-// chip), the side panel's toggles (Ask the designer, Versions, Kit), the header's popovers and the More menu
+// floating toolbar of mockups-toolbar.js, the side panel with Kit, the bottom bar with the one next step, the
+// name and attach dialogs; #344 the canvas' version chip and floating selection bar, and the two bottom drawers:
+// the designer (moment, context, queue, chat) and the versions strip), Focus mode (setFocus: the canvas only, a
+// "Leave focus" chip), the toggles (Ask the designer, Versions, Kit), the header's popovers and the More menu
 // (Menu.menuHtml / bindMenu / place: Export .zip, Attach to a Discovery card, the linked document's line when
 // the mockups:list item names a `document` ({ path, title? }, #334; opens it with api.openPath), Prepare issues
 // refused until frozen, Share refused until the security review, Delete this screen; a refused entry says why).
 // window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine }) → { markup,
-// setFocus, renderSide, togglePanel, openChat, toggleChat, togglePopover, closePopovers, openMore, closeMore,
-// toggleMore }: ed is the editor's state, q its root's querySelector; the hooks are the editor's actions.
+// setFocus, renderSide, togglePanel, openChat, closeChat, toggleChat, togglePopover, closePopovers, openMore,
+// closeMore, toggleMore }: ed is the editor's state, q its root's querySelector; the hooks are the editor's actions.
 // Test ids: mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-bottom-bar,
-// mockups-next-step, mockups-more-menu, mockups-linked-document, mockups-focus-exit, mockups-side, mockups-versions-panel,
-// mockups-editor-kit-panel, mockup-name-dialog, mockup-attach-dialog.
+// mockups-next-step, mockups-more-menu, mockups-linked-document, mockups-focus-exit, mockups-side,
+// mockups-editor-kit-panel, mockup-name-dialog, mockup-attach-dialog; #344 mockups-designer-drawer,
+// mockups-designer-context, mockups-designer-moment, mockups-designer-queue, mockups-versions-strip,
+// mockups-version-chip, mockups-selection-bar.
 (() => {
   const icon = (/** @type {string} */ name) => window.Icons.icon(name);
 
@@ -51,6 +54,50 @@
         </div>`;
   }
 
+  // #344 the floating bar a selected element shows over the canvas (Figma-like): Ask the designer, Link to a
+  // screen, Promote to the kit; clicking an element no longer opens the drawer on its own
+  function selectionBarMarkup() {
+    return `
+              <div id="mockups-selection-bar" class="mockups-selection-bar hidden" role="toolbar" aria-label="${esc(t('mockups.selection'))}" data-testid="mockups-selection-bar">
+                <span id="mockups-selection-name" class="mono small mockups-selection-name"></span>
+                ${barButton(t('mockups.ask_designer'), 'chat', 'data-mockups-selection-ask')}
+                ${barButton(t('mockups.selection_link'), 'flow', 'data-mockups-selection-link')}
+                ${barButton(t('mockups.selection_promote'), 'kit', 'id="mockups-selection-promote" data-mockups-selection-promote')}
+              </div>`;
+  }
+
+  // #344 the two bottom drawers, right above the bottom bar and as wide as the editor (the writer drawer of #328):
+  // the designer (its moment, the selected element as context, the queue, the chat with the cost in its head) and
+  // the versions strip (the versions as cards in a row, the variants, Compare as a mode, the Flows)
+  function drawersMarkup() {
+    return `
+        <section id="mockups-designer-drawer" class="mockups-drawer hidden" data-testid="mockups-designer-drawer" aria-label="${esc(t('mockups.ask_designer'))}">
+          <div class="row mockups-drawer-head">
+            <h2 class="mockups-panel-title">${icon('chat')}<span>${t('mockups.ask_designer')}</span></h2>
+            <p id="mockups-designer-context" class="small muted mockups-designer-context" data-testid="mockups-designer-context"></p>
+            <span class="spacer"></span>
+            <button type="button" class="btn sm ghost" data-mockups-designer-close>${icon('close')}<span>${t('common.close')}</span></button>
+          </div>
+          <p id="mockups-designer-moment" class="small mockups-designer-moment hidden" data-testid="mockups-designer-moment" role="status"></p>
+          <div id="mockups-designer-queue" class="mockups-designer-queue hidden" data-testid="mockups-designer-queue"></div>
+          <div id="mockup-chat" class="mockup-chat" data-testid="mockup-chat"></div>
+        </section>
+        <section id="mockups-versions-strip" class="mockups-drawer hidden" data-testid="mockups-versions-strip" aria-label="${esc(t('mockups.versions'))}">
+          <div class="row mockups-drawer-head">
+            <h2 id="mockups-strip-title" class="mockups-panel-title">${t('mockups.versions')}</h2>
+            <span class="spacer"></span>
+            <button type="button" class="btn sm" id="mockup-compare-open" data-testid="mockup-compare-open" data-mockup-compare aria-pressed="false" disabled>${icon('compare')}<span>${t('mockups.compare')}</span></button>
+            <button type="button" class="btn sm ghost" data-mockups-versions aria-label="${esc(t('common.close'))}" title="${esc(t('common.close'))}">${icon('close')}</button>
+          </div>
+          <ol id="mockup-versions" class="mockups-version-row" data-testid="mockup-versions"></ol>
+          <p id="mockups-strip-variants" class="row small mockups-strip-variants"></p>
+          <details class="mockups-flows-box" data-testid="mockup-flows">
+            <summary>${icon('flow')} ${t('mockups.flows')}</summary>
+            <div id="mockup-flows" class="mockup-flows"></div>
+          </details>
+        </section>`;
+  }
+
   function markup(/** @type {any} */ ed) { // the editor's state object (mockup-editor.js `ed`)
     return `
       <div class="mockup-editor" data-testid="mockup-editor">
@@ -85,33 +132,24 @@
               </div>
               <div id="mockup-compare" class="mockup-compare hidden" data-testid="mockup-compare"></div>
               <div id="mockup-designer" class="mockup-designer hidden"></div>
+              <span id="mockups-version-chip" class="badge mockups-version-chip hidden" data-testid="mockups-version-chip" role="status"></span>
+              ${selectionBarMarkup()}
             </div>
             ${window.MockupsToolbar.markup(ed)}
           </div>
-          <aside id="mockups-side" class="mockup-side" data-testid="mockups-side">
-            <section id="mockups-versions-panel" class="mockup-versions-box hidden" data-testid="mockups-versions-panel" aria-label="${esc(t('mockups.versions'))}">
-              <div class="row mockups-panel-head">
-                <h2 class="mockups-panel-title">${t('mockups.versions')}</h2>
-                <button type="button" class="btn sm" id="mockup-compare-open" data-testid="mockup-compare-open" data-mockup-compare disabled>${icon('compare')}<span>${t('mockups.compare')}</span></button>
-              </div>
-              <ol id="mockup-versions" class="mockup-versions" data-testid="mockup-versions"></ol>
-              <details class="mockups-flows-box" data-testid="mockup-flows">
-                <summary>${icon('flow')} ${t('mockups.flows')}</summary>
-                <div id="mockup-flows" class="mockup-flows"></div>
-              </details>
-            </section>
+          <aside id="mockups-side" class="mockup-side hidden" data-testid="mockups-side">
             <section id="mockups-editor-kit-panel" class="mockup-versions-box hidden" data-testid="mockups-editor-kit-panel" aria-label="${esc(t('mockups.kit_tab'))}">
               <h2 class="mockups-panel-title">${t('mockups.kit_tab')}</h2>
               <p id="mockups-kit-source" class="small"></p>
               <p class="muted small">${t('mockups.kit_panel_help')}</p>
               <button type="button" id="mockups-kit-promote" class="btn sm" data-mockup-promote>${icon('kit')}<span>${t('mockups.promote')}</span></button>
             </section>
-            <div id="mockup-chat" class="mockup-chat" data-testid="mockup-chat"></div>
           </aside>
         </div>
+        ${drawersMarkup()}
         <footer id="mockups-bottom-bar" class="mockups-bottom-bar" data-testid="mockups-bottom-bar">
-          ${barButton(t('mockups.ask_designer'), 'chat', 'id="mockups-designer-btn" data-mockups-designer aria-pressed="true"')}
-          ${barButton(t('mockups.versions'), 'history', 'id="mockups-versions-btn" data-mockups-versions aria-pressed="false"')}
+          ${barButton(t('mockups.ask_designer'), 'chat', 'id="mockups-designer-btn" data-mockups-designer aria-expanded="false" aria-controls="mockups-designer-drawer"')}
+          ${barButton(t('mockups.versions'), 'history', 'id="mockups-versions-btn" data-mockups-versions aria-expanded="false" aria-controls="mockups-versions-strip"')}
           ${barButton(t('mockups.kit_tab'), 'kit', 'id="mockups-kit-btn" data-mockups-kit aria-pressed="false"')}
           ${barButton(t('mockups.more'), 'more', 'id="mockups-more-btn" data-mockups-more aria-haspopup="menu" aria-expanded="false"')}
           <span class="spacer"></span>
@@ -142,20 +180,25 @@
       refit();
     }
 
-    // the side panel: the chat (Ask the designer), Versions or Kit above it; the stage takes the room left
+    // #344 the designer drawer (Ask the designer) and the versions strip (Versions) at the bottom, Kit in the side
+    // panel; the stage takes the room left
     function renderSide() {
-      q('#mockups-versions-panel')?.classList.toggle('hidden', ed.panel !== 'versions');
+      q('#mockups-designer-drawer')?.classList.toggle('hidden', !ed.chatOpen);
+      q('#mockups-versions-strip')?.classList.toggle('hidden', ed.panel !== 'versions');
       q('#mockups-editor-kit-panel')?.classList.toggle('hidden', ed.panel !== 'kit');
-      q('#mockup-chat')?.classList.toggle('hidden', !ed.chatOpen);
-      q('#mockups-side')?.classList.toggle('hidden', !ed.chatOpen && !ed.panel);
-      q('#mockups-designer-btn')?.setAttribute('aria-pressed', String(ed.chatOpen));
-      q('#mockups-versions-btn')?.setAttribute('aria-pressed', String(ed.panel === 'versions'));
+      q('#mockups-side')?.classList.toggle('hidden', ed.panel !== 'kit');
+      q('#mockups-designer-btn')?.setAttribute('aria-expanded', String(!!ed.chatOpen));
+      q('#mockups-versions-btn')?.setAttribute('aria-expanded', String(ed.panel === 'versions'));
       q('#mockups-kit-btn')?.setAttribute('aria-pressed', String(ed.panel === 'kit'));
       refit();
     }
     const togglePanel = (/** @type {string} */ panel) => { ed.panel = ed.panel === panel ? null : panel; renderSide(); };
     function openChat() {
       ed.chatOpen = true;
+      renderSide();
+    }
+    function closeChat() {
+      ed.chatOpen = false;
       renderSide();
     }
     function toggleChat() {
@@ -236,6 +279,7 @@
     const toggleMore = () => (ed.menu ? closeMore() : openMore());
 
     return {
+      closeChat,
       closeMore,
       closePopovers,
       openChat,

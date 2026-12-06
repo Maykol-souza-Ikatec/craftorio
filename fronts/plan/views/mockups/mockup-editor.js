@@ -62,9 +62,17 @@
 // Delete this screen. Focus mode (F, not while typing; Esc or mockups-focus-exit leaves) keeps the canvas only.
 // Test ids (#343): mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-toolbar,
 // mockups-zoom-label, mockups-bottom-bar, mockups-next-step, mockups-more-menu, mockups-focus-exit,
-// mockups-side, mockups-versions-panel, mockups-editor-kit-panel (the shell's markup and panels: mockups-shell.js).
+// mockups-side, mockups-editor-kit-panel (the shell's markup and panels: mockups-shell.js).
+// #344 the designer is a bottom drawer, closed by default (Ask the designer, or the floating selection bar a clicked
+// element shows: Ask the designer with the element as context, Link to a screen, Promote to the kit), the cost in the
+// chat's head; a turn is local (ed.turn): the canvas keeps the current version under a "v3 on its way" chip, the
+// drawer says "Drawing v3 · elapsed · usually ~", requests sent meanwhile wait in its queue and go together once the
+// turn ends; a failed turn says why ("v3 failed · v2 kept") and the next step is Try again. Versions is a bottom
+// strip (cards in a row, the variants, Compare as its toggle). Pure parts: mockups-designer.js. Test ids (#344):
+// mockups-designer-drawer, mockups-designer-cost, mockups-designer-moment, mockups-designer-context,
+// mockups-designer-queue, mockups-version-chip, mockups-selection-bar, mockups-versions-strip, mockups-version.
 // Uses app.js globals at call time (esc, api, errMsg, showToast, fmtCost), AgentChat, MockupModel, Menu, Icons,
-// MockupsToolbar, MockupsShell (created at mount), MockupsActions (mockups.js).
+// MockupsToolbar, MockupsShell (created at mount), MockupsDesigner, MockupsActions (mockups.js).
 (() => {
   const query = () => { try { return new URLSearchParams(window.location?.search || ''); } catch { return new URLSearchParams(); } };
   const isWindowPage = () => query().get('window') === 'mockup';
@@ -93,8 +101,12 @@
     // (a Discovery card holds a version), panel ('versions' | 'kit' | null), chatOpen, the open More menu, the
     // stage's resize observer
     zoom: 'fit', fitPct: 100, focus: false, stepFor: null, reviewed: false, frozen: null, attachedCard: false,
-    panel: null, chatOpen: true, menu: null, observer: null,
+    panel: null, chatOpen: false, menu: null, observer: null,
+    // #344 turn: the chat's turn on its way ({ version, startedAt, message }) or failed ({ failed, error, message,
+    // version }), null otherwise; queue: MockupsDesigner.createQueue (made at mount); refs: images of queued requests
+    turn: null, queue: null, refs: [],
   };
+  const MD = () => window.MockupsDesigner;
   const icon = (name) => window.Icons.icon(name);
   const frames = () => window.MockupModel.FRAMES;
   const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
@@ -152,6 +164,9 @@
     const compare = q('#mockup-compare-open');
     compare.disabled = ed.versions.length < 2;
     compare.title = compare.disabled ? t('mockups.compare_needs_two') : '';
+    // #344 Compare is a mode of the versions strip: a toggle
+    compare.setAttribute('aria-pressed', String(!!ed.compare));
+    compare.innerHTML = MD().compareHtml(!!ed.compare);
     window.MockupsToolbar.apply(ed, q); // Draw | Interact pressed
   }
 
@@ -167,8 +182,13 @@
 
   // #343 the one filled next step: Review this screen → Freeze → Prepare issues (attached) / Start a development run
   // attr: the step's own action attribute on the button (onClick's actions: data-mockup-review-screen, …)
-  const STEP_ATTRS = ['data-mockup-review-screen', 'data-mockup-freeze', 'data-mockup-prepare-issues', 'data-mockup-start-run'];
+  // #344 before them: Try again after a failed turn, Send the queue when it waits (design frames Cd, Cf)
+  const STEP_ATTRS = ['data-mockup-review-screen', 'data-mockup-freeze', 'data-mockup-prepare-issues', 'data-mockup-start-run', 'data-mockup-retry-turn', 'data-mockup-send-queue'];
   function nextStep() {
+    const d = designerState();
+    if (d?.failed && ed.versions.length) return { label: t('mockups.try_again'), iconName: 'history', run: retryTurn, help: MD().failedText({ current: ed.versions.length, reason: d.error }), attr: STEP_ATTRS[4] };
+    const queued = ed.queue?.queued().length || 0;
+    if (queued && !ed.queue.busy()) return { label: t('mockups.send_queue', { count: queued }), iconName: 'chat', run: () => ed.queue.flush(), help: t('mockups.send_queue_help'), attr: STEP_ATTRS[5] };
     if (!ed.reviewed) return { label: t('mockups.review_screen'), iconName: 'check', run: openReview, attr: STEP_ATTRS[0] };
     if (!ed.frozen) return { label: t('mockups.freeze'), iconName: 'freeze', run: freeze, help: t('mockups.freeze_help'), attr: STEP_ATTRS[1] };
     return ed.attachedCard
@@ -179,7 +199,9 @@
     const btn = q('#mockups-next-step');
     if (!btn) return;
     const step = nextStep();
-    const why = ed.designer || !ed.versions.length ? t('mockups.next_step_wait') : '';
+    // #344 while the designer draws, the step waits and says why (the moment)
+    const d = designerState();
+    const why = !ed.versions.length ? t('mockups.next_step_wait') : d && !d.failed ? momentText(d) : '';
     STEP_ATTRS.forEach((a) => btn.removeAttribute?.(a));
     btn.setAttribute?.(step.attr, '');
     btn.innerHTML = `${icon(step.iconName)}<span>${esc(step.label)}</span>`;
@@ -235,7 +257,8 @@
     if (!box) return;
     const e = window.MockupModel.estimateCost('chat-edit', { provider: ed.provider, model: ed.model });
     const estimate = t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' });
-    box.innerHTML = `<p class="muted small mockup-chat-cost" data-testid="mockup-chat-cost">${esc(t('mockups.chat_cost', { estimate, total: money(ed.totalUsd) }))}</p>`;
+    // #344 discreet, in the designer drawer (no header line)
+    box.innerHTML = `<p id="mockups-designer-cost" class="muted small mockup-chat-cost" data-testid="mockups-designer-cost"><span data-testid="mockup-chat-cost">${esc(t('mockups.chat_cost', { estimate, total: money(ed.totalUsd) }))}</span></p>`;
     const pills = ed.chat?.slot?.('pills');
     if (!pills) return;
     pills.innerHTML = chatModelSelect();
@@ -252,16 +275,15 @@
     renderCost();
   }
 
+  // #344 the versions strip: its title on the variant, the versions as cards in a row, the variants
   function renderVersions() {
     const list = q('#mockup-versions');
     if (!list) return;
-    list.innerHTML = ed.versions.map((v, i) => `
-      <li class="row">
-        <span class="mono small" title="${esc(v.commit)}">${esc(String(v.commit).slice(0, 7))}</span>
-        <span class="small mockup-version-msg" title="${esc(v.message || '')}">${esc(v.message || '')}</span>
-        ${i === 0 ? `<span class="badge neutral">${t('mockups.current')}</span>` : `<button type="button" class="btn sm ghost" data-mockup-restore="${esc(v.commit)}">${icon('history')}<span>${t('mockups.restore')}</span></button>`}
-        <button type="button" class="btn sm ghost" data-testid="mockup-attach" data-mockup-attach="${esc(v.commit)}" aria-label="${esc(t('mockups.attach_named', { commit: String(v.commit).slice(0, 7) }))}">${icon('paperclip')}<span>${t('mockups.attach')}</span></button>
-      </li>`).join('');
+    list.innerHTML = MD().versionCardsHtml(ed.versions);
+    const title = q('#mockups-strip-title');
+    if (title) title.textContent = t('mockups.versions_strip', { variant: ed.variant || 'main' });
+    const variants = q('#mockups-strip-variants');
+    if (variants) variants.innerHTML = MD().variantsHtml(ed.variants, ed.variant);
   }
 
   // ---- #835 flows: link the selected element to another screen; Interact follows the links ---------
@@ -336,13 +358,15 @@
     box.querySelectorAll('iframe').forEach((f) => f.addEventListener('load', () => f.contentWindow?.postMessage({ type: 'mockup:highlight', mids: ed.compare?.changed || [] }, '*')));
     box.classList.remove('hidden');
     showCanvas(false);
+    renderTools();
   }
 
   function closeCompare() {
     ed.compare = null;
     const box = q('#mockup-compare');
     if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
-    showCanvas(!ed.designer);
+    showCanvas(!ed.designer || ed.versions.length > 0);
+    if (q('#mockup-compare-open')) renderTools();
   }
 
   // ---- #835 the name dialog: New variant, Promote to kit, New flow --------------------------------
@@ -441,10 +465,20 @@
       promote.disabled = ed.selection.length !== 1;
       promote.title = promote.disabled ? t('mockups.promote_select_one') : t('mockups.promote_help');
     }
+    // #344 the floating selection bar and the drawer's context: the selected element (its kit name or text)
+    const sel = ed.selection;
+    const name = sel.map((s) => s.kit || s.text || s.selector?.split(' > ').pop() || s.mid).join(', ');
+    q('#mockups-selection-bar')?.classList.toggle('hidden', !sel.length || ed.mode === 'interact');
+    const selName = q('#mockups-selection-name');
+    if (selName) selName.textContent = name;
+    const barPromote = q('#mockups-selection-promote');
+    if (barPromote) { barPromote.disabled = sel.length !== 1; barPromote.title = barPromote.disabled ? t('mockups.promote_select_one') : t('mockups.promote_help'); }
+    const context = q('#mockups-designer-context');
+    if (context) context.textContent = sel.length ? t('mockups.designer_context', { element: sel.map((s) => [s.kit, s.text].filter(Boolean).join(' · ') || s.mid).join(', ') }) : t('mockups.designer_context_none');
     const box = ed.chat?.slot?.('compose');
     if (!box) return;
     // #192 why the chat cannot be written in while the first version is drawn (or after its run failed)
-    const reason = ed.designer
+    const reason = ed.designer && !ed.versions.length
       ? `<p class="muted small mockup-chat-disabled" data-testid="mockup-chat-disabled-reason">${t(ed.designer.failed ? 'mockups.chat_disabled_failed' : 'mockups.chat_disabled_drawing')}</p>`
       : '';
     box.innerHTML = reason + ed.selection.map((s, i) => `
@@ -477,8 +511,7 @@
     if (!add) ed.selection = [picked];
     else if (at >= 0) ed.selection.splice(at, 1);
     else ed.selection.push(picked);
-    if (!ed.chatOpen && !ed.focus) shell.openChat(); // the selection chip is in the chat
-    renderChips();
+    renderChips(); // #344 the selection bar shows; the drawer stays as it was
     ed.chat?.refresh?.();
   }
 
@@ -502,11 +535,51 @@
     const at = Date.parse(iso || '');
     return Number.isNaN(at) ? '—' : fmtDur(Math.max(0, Date.now() - at));
   };
+  // #344 the designer's state: the chat's own turn (ed.turn), else the screen's run (mockups:list `designer`)
+  const designerState = () => ed.turn || ed.designer;
+  const startedMs = (d) => (typeof d.startedAt === 'number' ? d.startedAt : Date.parse(d.startedAt || ''));
+  const momentText = (d) => MD().drawingText({ version: ed.versions.length + 1, elapsedMs: Math.max(0, Date.now() - (startedMs(d) || Date.now())), usualMs: MD().usualMs(ed.history) });
+  // #344 on a screen that has a version: the canvas chip, the drawer's moment and its queue
+  function renderMoment() {
+    const d = ed.versions.length ? designerState() : null;
+    const current = ed.versions.length;
+    const chip = q('#mockups-version-chip');
+    if (chip) {
+      chip.textContent = d ? MD().versionChip({ current, drawing: !d.failed, failed: !!d.failed }) : '';
+      chip.className = `badge mockups-version-chip ${d?.failed ? 'danger' : 'info'}${d ? '' : ' hidden'}`;
+      chip.setAttribute('data-mockups-version-chip', d ? (d.failed ? 'failed' : 'incoming') : '');
+    }
+    const line = q('#mockups-designer-moment');
+    if (line) {
+      line.classList.toggle('hidden', !d);
+      line.classList.toggle('error', !!d?.failed);
+      line.setAttribute('role', d?.failed ? 'alert' : 'status');
+      line.innerHTML = !d ? '' : d.failed ? `${icon('alert')}<span>${esc(MD().failedText({ current, reason: d.error }))}</span>`
+        : `<span class="spinner" aria-hidden="true"></span><span>${esc(momentText(d))}</span>`;
+    }
+    const queue = q('#mockups-designer-queue');
+    if (queue) {
+      const texts = ed.queue?.queued() || [];
+      queue.classList.toggle('hidden', !texts.length);
+      queue.innerHTML = MD().queueHtml(texts);
+    }
+  }
+
   function renderDesigner() {
     const box = q('#mockup-designer');
-    const d = ed.designer;
-    if (ed.tick && (!d || d.failed)) { clearInterval(ed.tick); ed.tick = null; }
+    const live = designerState();
+    if (ed.tick && (!live || live.failed)) { clearInterval(ed.tick); ed.tick = null; }
+    // #192 the loader and the failure take the canvas' place only before the first version
+    const d = ed.versions.length ? null : ed.designer;
     showCanvas(!d && !ed.compare);
+    renderMoment();
+    if (live && !live.failed && !ed.tick && typeof setInterval === 'function') {
+      ed.tick = setInterval(() => {
+        const el = q('[data-mockup-elapsed]');
+        if (el && ed.designer && !ed.designer.failed) el.textContent = elapsedText(ed.designer.startedAt);
+        renderMoment();
+      }, 1000);
+    }
     if (box) {
       box.classList.toggle('hidden', !d);
       const title = esc(ed.screens.find((s) => s.slug === ed.slug)?.title || ed.slug || '');
@@ -533,15 +606,9 @@
             <p class="muted small">${esc(t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' }))}</p>
             ${d.runId ? `<button type="button" class="btn sm" data-testid="mockup-designer-open-run" data-mockup-open-run>${t('mockups.open_run')}</button>` : ''}
           </div>`;
-        if (!ed.tick && typeof setInterval === 'function') {
-          ed.tick = setInterval(() => {
-            const el = q('[data-mockup-elapsed]');
-            if (el && ed.designer && !ed.designer.failed) el.textContent = elapsedText(ed.designer.startedAt);
-          }, 1000);
-        }
       }
     }
-    ed.chat?.setBusy?.(!!d);
+    ed.chat?.setBusy?.(!!d); // #344 with a version the chat stays writable: a request sent while drawing waits in the queue
     renderChips();
   }
 
