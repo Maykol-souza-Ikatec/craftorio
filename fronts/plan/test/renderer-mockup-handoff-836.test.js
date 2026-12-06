@@ -87,7 +87,7 @@ test('#836 the editor offers "Review this screen"', async () => {
 
 test('#836 the editor offers "Start a development run"', async () => {
   const { app, press } = await editor();
-  await press('mockupReviewScreen');
+  await press('mockupsNextStep');
   await press('mockupReviewConfirm');
   await press('mockupsNextStep');
   assert.equal(text(app.el('#mockups-next-step').innerHTML), 'Start a development run');
@@ -103,27 +103,27 @@ test('#836 the editor offers "Prepare issues"', async () => {
 
 test('#836 Review this screen shows the review\'s estimate ($0.10 to $0.40) first', async () => {
   const { press, markup } = await editor();
-  await press('mockupReviewScreen');
+  await press('mockupsNextStep');
   const estimate = textAfter(markup(), 'mockup-cost-estimate');
   assert.deepEqual([estimate.includes('$0.10'), estimate.includes('$0.40')], [true, true], estimate);
 });
 
 test('#836 Review this screen reviews nothing while its estimate waits for the confirm', async () => {
   const { app, press, markup } = await editor();
-  await press('mockupReviewScreen');
+  await press('mockupsNextStep');
   assert.deepEqual([markup().includes('data-testid="mockup-cost-estimate"'), app.callsTo('reviewMockupScreen').length], [true, 0]);
 });
 
 test('#836 confirming the estimate reviews the screen once', async () => {
   const { app, press } = await editor();
-  await press('mockupReviewScreen');
+  await press('mockupsNextStep');
   await press('mockupReviewConfirm');
   assert.deepEqual(app.callsTo('reviewMockupScreen').map((a) => [a[0], a[1]]), [['p1', SLUG]]);
 });
 
 test('#836 the review\'s findings are drawn', async () => {
   const { press, markup } = await editor();
-  await press('mockupReviewScreen');
+  await press('mockupsNextStep');
   await press('mockupReviewConfirm');
   const html = markup();
   assert.equal(html.includes('data-testid="mockup-review-finding"'), true);

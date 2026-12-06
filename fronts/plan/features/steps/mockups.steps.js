@@ -1146,8 +1146,16 @@ When('I drag the mockup\'s canvas sideways', async ({ e2e }) => {
   const box = await area.boundingBox();
   expect(box, 'the canvas is drawn').toBeTruthy();
   e2e.canvasBefore = await canvasPosition(win);
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
+  // #343 review: the drag starts over the screen itself (its iframe), where a person grabs it, inside the canvas
+  const screen = await win.getByTestId('mockup-canvas').boundingBox();
+  expect(screen, 'the screen is drawn').toBeTruthy();
+  const left = Math.max(box.x, screen.x);
+  const top = Math.max(box.y, screen.y);
+  const right = Math.min(box.x + box.width, screen.x + screen.width);
+  const bottom = Math.min(box.y + box.height, screen.y + screen.height);
+  expect(right > left && bottom > top, 'part of the screen is visible in the canvas').toBe(true);
+  const x = (left + right) / 2;
+  const y = (top + bottom) / 2;
   await win.mouse.move(x, y);
   await win.mouse.down();
   await win.mouse.move(x - Math.min(300, box.width / 3), y - Math.min(100, box.height / 4), { steps: 10 });

@@ -358,3 +358,110 @@ test('#343 every action of the old header and right column stays reachable', asy
   const actions = ['Nova variante', 'Comparar', 'Versões', 'Flows', 'Exportar .zip', 'Anexar a um card do Discovery', 'Excluir esta tela'];
   assert.deepEqual(actions.filter((a) => !all.includes(a)), []);
 });
+
+// ---- review findings (round 1) ----------------------------------------------------------------------------------
+
+// picks the entry `id` of the open Mais menu (window.Menu's data-menu-id; the fake DOM has no real entry to click)
+async function pickMore(app, press, id) {
+  await press('mockupsMore');
+  await app.settle(5);
+  const menu = app.el('.ui-menu');
+  menu.contains = () => true;
+  const item = { getAttribute: (k) => (k === 'data-menu-id' ? id : null), closest() { return this; } };
+  menu.dispatchEvent({ type: 'click', target: item, preventDefault() {}, stopPropagation() {} });
+  await app.settle(10);
+}
+// the box that keeps the scaled screen's room in the stage takes none: hidden, or no height
+function sizerTakesNoRoom(app) {
+  const s = app.el('#mockup-frame-sizer');
+  return s.classList.contains('hidden') || s.hidden === true || s.style.display === 'none' || ['', '0', '0px'].includes(String(s.style.height || ''));
+}
+
+test('#343 with Compare open the two versions start at the top of the stage, not under an empty canvas-sized box', async () => {
+  const OLDER = 'b17f00dbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const { app, press } = await editor({ api: {
+    listMockupVersions: async () => [{ commit: COMMIT, message: 'Smaller title' }, { commit: OLDER, message: 'First' }],
+    compareMockupVersions: async () => ({ before: {}, after: {}, changed: ['m1'] }),
+  } });
+  await press('mockupCompare');
+  const shown = !app.el('#mockup-compare').classList.contains('hidden');
+  assert.deepEqual([shown, sizerTakesNoRoom(app)], [true, true], `sizer height ${app.el('#mockup-frame-sizer').style.height}`);
+});
+
+test('#343 the first version\'s loader and its failure (#192) start at the top of the stage, not under an empty canvas-sized box', async () => {
+  const seen = [];
+  for (const designer of [{ runId: 'r1', startedAt: new Date().toISOString() }, { runId: 'r1', failed: true, error: 'boom' }]) {
+    const { app } = await editor({ api: {
+      listMockupVersions: async () => [],
+      listMockups: async () => [{ slug: SLUG, title: TITLE, components: 'static-kit', designer }],
+      estimateMockupCost: async () => ({ model: 'opus', min: 0.4, max: 1.2 }),
+    } });
+    seen.push([designer.failed ? 'failed' : 'drawing', !app.el('#mockup-designer').classList.contains('hidden'), sizerTakesNoRoom(app)]);
+  }
+  assert.deepEqual(seen, [['drawing', true, true], ['failed', true, true]]);
+});
+
+test('#343 a screen attached to a Discovery card from Mais in the same session ends on "Preparar as issues" once reviewed and frozen', async () => {
+  const cards = [{ id: 'card-1', title: 'Pedidos', attachments: [] }];
+  const { app, press } = await editor({ api: {
+    listDiscoveryCards: async () => cards.map((c) => ({ ...c, attachments: [...c.attachments] })),
+    mockupAttachment: async (projectId, slug, commit) => ({ name: `${slug}@${String(commit).slice(0, 7)}.mockup.json`, commit, title: TITLE }),
+    addDiscoveryAttachment: async (projectId, cardId, _dir, name) => { cards.find((c) => c.id === cardId).attachments.push(name); return { name }; },
+  } });
+  app.sandbox.btoa = (s) => Buffer.from(String(s), 'binary').toString('base64'); // the browser's, absent from the sandbox
+  await pickMore(app, press, 'attach');
+  app.el('#mockup-attach-card').value = 'card-1';
+  app.el('#mockup-attach-form').dispatchEvent({ type: 'submit', preventDefault() {} });
+  await app.settle(10);
+  await press('mockupsNextStep');
+  await press('mockupReviewConfirm');
+  await press('mockupsNextStep');
+  assert.deepEqual([app.callsTo('addDiscoveryAttachment').map((a) => [a[1], a[3]]), nextStep(app)],
+    [[['card-1', `${SLUG}@c41e2a9.mockup.json`]], 'Preparar as issues']);
+});
+
+test('#343 at 100% a drag that starts over the screen itself (the canvas iframe) pans the stage', async () => {
+  const { install } = require('../views/mockups/mockup-inspector.js');
+  const { app, press } = await editor();
+  // the canvas' window: the inspector runs in it; what it posts reaches the editor as a message from the canvas
+  const winListeners = {};
+  const docListeners = {};
+  const canvasWindow = { postMessage: (data) => { for (const fn of winListeners.message || []) fn({ source: parent, data: JSON.parse(JSON.stringify(data)) }); } };
+  const parent = { postMessage: (data) => app.sandbox.dispatchEvent({ type: 'message', source: canvasWindow, data: JSON.parse(JSON.stringify(data)) }) };
+  const frameWin = {
+    parent,
+    addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
+    removeEventListener: (type, fn) => { winListeners[type] = (winListeners[type] || []).filter((f) => f !== fn); },
+    document: {
+      addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
+      removeEventListener: (type, fn) => { docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn); },
+      querySelector: () => null,
+      documentElement: {},
+      body: {},
+    },
+  };
+  assert.equal(install(frameWin), true);
+  const canvas = app.el('#mockup-canvas');
+  canvas.contentWindow = canvasWindow;
+  canvas.dispatchEvent({ type: 'load', target: canvas });
+  await app.settle(5);
+  await press('mockupsZoom', '100');
+  const screenEl = { nodeType: 1, tagName: 'DIV', localName: 'div', attrs: {}, dataset: {}, getAttribute: () => null, hasAttribute: () => false, matches: () => false, closest: () => null, parentElement: null };
+  const fire = (type, x) => {
+    const ev = { type, clientX: x, clientY: 300, screenX: x, screenY: 300, pageX: x, pageY: 300, button: 0, buttons: type.endsWith('up') ? 0 : 1, pointerId: 1, target: screenEl, preventDefault() {}, stopPropagation() {} };
+    for (const fn of [...(docListeners[type] || []), ...(winListeners[type] || [])]) fn(ev);
+  };
+  for (const [kind, x] of [['down', 500], ['move', 450], ['move', 400], ['up', 400]]) { fire(`pointer${kind}`, x); fire(`mouse${kind}`, x); }
+  await app.settle(5);
+  assert.equal(Math.round(Number(app.el('#mockup-stage').scrollLeft) || 0), 100);
+});
+
+test('#343 the linked document line in Mais opens the document the screen is linked to', async () => {
+  const DOC = '/ws/projects/p1/documents/orders-design.md';
+  const { app, press } = await editor({ api: {
+    listMockups: async () => [{ slug: SLUG, title: TITLE, components: 'static-kit', document: { path: DOC, title: 'Design dos pedidos' } }],
+    openPath: async () => '',
+  } });
+  await pickMore(app, press, 'document');
+  assert.deepEqual(app.callsTo('openPath'), [[DOC]]);
+});
