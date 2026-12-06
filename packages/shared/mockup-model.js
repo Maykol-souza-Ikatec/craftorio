@@ -14,6 +14,7 @@
 // flowTarget(flow, screen, mid) (Interact mode: the target screen or null); esc (HTML escape); COLOR;
 // SLUG (a screen's, variant's or flow's name) and COMMIT (a version's sha), the one copy of each rule;
 // attachmentName / parseAttachmentName ('<slug>@<sha7>.mockup.json', a Discovery card's frozen version),
+// attachedTo(card, slug, commit?) (#343: the card holds a version of the screen, that version when given),
 // frozenThumbnail(name, text) (the thumbnail stored in that attachment: what discovery:attachment shows)
 // and attachmentThumbnail({ title, commit }) (its SVG data URL).
 // #191 the Kit tab's catalogue: KIT_KINDS, kitKind / kitVariant / kitCatalogue(components) (the tree by kind:
@@ -316,6 +317,13 @@
     const m = ATTACHMENT.exec(String(name ?? ''));
     return m ? { slug: m[1], commit: m[2] } : null;
   }
+  // #343 whether a Discovery card holds a version of the screen `slug` (`commit` given: that version exactly)
+  function attachedTo(card, slug, commit = null) {
+    return (card?.attachments || []).some((n) => {
+      const a = parseAttachmentName(n);
+      return !!a && a.slug === slug && (!commit || String(commit).startsWith(a.commit));
+    });
+  }
   // the thumbnail a '*.mockup.json' attachment froze with its version (an SVG data URL), null for another file
   function frozenThumbnail(name, text) {
     if (!/\.mockup\.json$/i.test(String(name ?? ''))) return null;
@@ -529,6 +537,7 @@
     FRAMES,
     SLUG,
     addMids,
+    attachedTo,
     attachmentName,
     attachmentThumbnail,
     buildChatMessage,

@@ -345,19 +345,20 @@
     if (kitRun || mk.screens.some((s) => s.designer?.runId === ev.run_id)) refresh();
   }
 
-  // #835 the static .zip export (screens, kit, flows), saved as a file by the page
-  async function exportZip() {
+  // #835 the static .zip export (screens, kit, flows), saved as a file by the page (#343: the editor's More
+  // menu too, MockupsActions.exportZip, with its own error line)
+  async function exportZip(projectId = mk.projectId, onError = errorLine) {
     try {
-      const b64 = await api.exportMockupsZip(mk.projectId);
+      const b64 = await api.exportMockupsZip(projectId);
       const bytes = Uint8Array.from(atob(String(b64 || '')), (c) => c.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: `mockups-${mk.projectId}.zip` });
+      const a = Object.assign(document.createElement('a'), { href: url, download: `mockups-${projectId}.zip` });
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(t('mockups.exported'), `mockups-${mk.projectId}.zip`);
-    } catch (e) { errorLine(errMsg(e)); }
+      showToast(t('mockups.exported'), `mockups-${projectId}.zip`);
+    } catch (e) { onError(errMsg(e)); }
   }
 
   // ---- actions ----------------------------------------------------------------------------------
@@ -581,10 +582,7 @@
     const { projectId, slug, commit, crops = [] } = target || {};
     try {
       const cards = await api.listDiscoveryCards(projectId);
-      const attachedTo = (c, exact) => (c.attachments || []).some((n) => {
-        const a = window.MockupModel?.parseAttachmentName?.(n);
-        return a && a.slug === slug && (!exact || String(commit || '').startsWith(a.commit));
-      });
+      const attachedTo = (c, exact) => (exact && !commit ? false : window.MockupModel.attachedTo(c, slug, exact ? String(commit) : null));
       const attached = (cards || []).filter((c) => attachedTo(c, false));
       if (!attached.length) { showToast(t('mockups.prepare_needs_card'), slug || ''); return; }
       // only a Ready card can be committed (#258): the exact version first
@@ -599,6 +597,7 @@
 
   // D5: a Discovery card's "Mock this card" (views/discovery/discovery.js): a screen from its title and text
   window.MockupsActions = {
+    exportZip: (projectId, onError) => exportZip(projectId, onError),
     fromCard: async ({ projectId, cardId, title, text = '' }) => {
       const out = await create({ projectId, title, prompt: text, source: { kind: 'discovery', card: cardId || null } });
       if (projectId && window.CurrentProject?.get?.() !== projectId) window.CurrentProject?.set?.(projectId, { redraw: false });
