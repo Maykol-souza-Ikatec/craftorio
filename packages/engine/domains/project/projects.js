@@ -35,7 +35,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { fileURLToPath } = require('url');
+const {
+  engineGitEnv,
+  withSafeGit,
+} = require('../../engine/engine-git');
 const {
   cloneArgs,
   cloneFolder,
@@ -322,6 +327,22 @@ function patchDocs(next, patch, dir, id) {
   const docs = cleanDocs(patch.docs, dir, id);
   if (docs) next.docs = docs;
   else delete next.docs;
+  // #304 local documents: the workspace folder is made now, a git repository without a remote
+  if (docs?.mode === 'local') initLocalDocs(localDocsDir(dir, id));
+}
+
+// #304 the folder of a project's local-only documents: <workspace>/documents/<id>, never inside a repository
+const localDocsDir = (projectsDir, id) => path.join(path.dirname(path.resolve(projectsDir)), 'documents', String(id));
+
+// #304 a local git repository on main with one empty commit (the Documents channel's commits and the runs'
+// worktrees need a branch), no remote, so nothing is ever pushed; an existing repository is left as it is
+function initLocalDocs(folder) {
+  if (fs.existsSync(path.join(folder, '.git'))) return;
+  fs.mkdirSync(folder, { recursive: true });
+  const git = (args) => execFileSync('git', withSafeGit(args), { cwd: folder, env: engineGitEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  git(['init', '-q']);
+  git(['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  git(['-c', 'user.name=Craftorio', '-c', 'user.email=craftorio@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'docs: start the local documents']);
 }
 
 /** The project's on/off settings of `patch` applied to `next` (updateProject). */
@@ -440,8 +461,10 @@ function cleanFork(v, repo) {
 // The folder's rule (relative, no `..` nor `.git`) is cleanDocsFolder, shared with the manifest's docs.
 // #290 `push: true` (commit and push the documents repository automatically) only in the repo mode, kept only
 // when it is exactly true: off is the default and the product's own repository is never pushed.
+// #304 { mode: 'local' }: documents only on this machine, in the workspace (localDocsDir), never pushed.
 function cleanDocs(v, dir, id) {
   if (!v || typeof v !== 'object') return null;
+  if (v.mode === 'local') return { mode: 'local' };
   const folder = cleanDocsFolder(v.folder);
   if (v.mode === 'repo') {
     const other = String(v.project || '').trim();
@@ -710,6 +733,7 @@ module.exports = {
   FOLDER_IMPORT_LIMIT_BYTES,
   folderChanges,
   listProjects,
+  localDocsDir,
   ownedFolder,
   projectDefaultWorkflow,
   projectManifest,

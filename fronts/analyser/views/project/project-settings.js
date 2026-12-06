@@ -107,16 +107,19 @@
 
   // #308 with a manifest that declares the location, '' follows the manifest and '.' is the owner's explicit
   // "this repository" (saved, so it wins over the manifest); without one, '' is this repository as before
+  const LOCAL_DOCS = '~local';
   const manifestDeclared = (p) => loaded?.id === p.id && (loaded.docs?.source === 'manifest' || loaded.docs?.manifest === true);
   function docsSelect(p) {
     const others = (state.projects || []).filter((x) => x.id !== p.id && x.folder).map((x) => [x.id, x.name || x.id]);
     const declared = manifestDeclared(p);
-    const options = declared ? [['', t('project.settings_docs_manifest')], ['.', t('project.settings_docs_here')], ...others] : [['', t('project.settings_docs_here')], ...others];
-    const value = p.docs?.mode === 'repo' ? p.docs.project : declared && p.docs?.mode === 'project' ? '.' : '';
+    // #304 "Local only" ('~local', not a project id): documents in the workspace, never in a repository
+    const local = [LOCAL_DOCS, t('project.settings_docs_local')];
+    const options = declared ? [['', t('project.settings_docs_manifest')], ['.', t('project.settings_docs_here')], local, ...others] : [['', t('project.settings_docs_here')], local, ...others];
+    const value = p.docs?.mode === 'repo' ? p.docs.project : p.docs?.mode === 'local' ? LOCAL_DOCS : declared && p.docs?.mode === 'project' ? '.' : '';
     return window.Select.markup('id="ps-docs" data-testid="project-docs"', options, value);
   }
   // the repository id picked in #ps-docs ('' for this repository or the manifest's)
-  const pickedRepo = () => { const v = $('#ps-docs')?.value || ''; return v === '.' ? '' : v; };
+  const pickedRepo = () => { const v = $('#ps-docs')?.value || ''; return v === '.' || v === LOCAL_DOCS ? '' : v; };
 
   function documents(p) {
     const repo = p.docs?.mode === 'repo' ? p.docs.project : '';
@@ -147,6 +150,8 @@
     const folder = val('#ps-docs-folder');
     // #308 "this repository" picked over a manifest: kept as the owner's choice, docs/work included (cleanDocs)
     if (project === '.') return { mode: 'project', folder: folder || 'docs/work', explicit: true };
+    // #304 local only: the workspace's folder, docs/work in it, never pushed
+    if (project === LOCAL_DOCS) return { mode: 'local' };
     if (project) return { mode: 'repo', project, folder: folder || 'docs/work', ...($('#ps-docs-push')?.checked ? { push: true } : {}) };
     // #308 push turned on for the manifest's documents repository: saved as the owner's own setting
     const fromManifest = cur?.p ? manifestDocs(cur.p) : null;

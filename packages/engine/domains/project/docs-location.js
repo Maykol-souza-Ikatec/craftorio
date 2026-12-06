@@ -3,7 +3,9 @@
 //   - none, or { mode: 'project', folder? }: the project's own repository, `folder` (docs/work by default);
 //   - { mode: 'repo', project: <id>, folder? }: another workspace project's repository (a documents repository,
 //     e.g. Craftorio's craftorio-docs with its items under `intents/`); the app commits there, and pushes
-//     only with #290's `push: true` (Project Settings › Documents, "Commit and push automatically", off by default).
+//     only with #290's `push: true` (Project Settings › Documents, "Commit and push automatically", off by default);
+//   - #304 { mode: 'local' }: only on this machine, <workspace>/documents/<id> (projects.localDocsDir, a git folder
+//     without a remote made when the setting is saved): separate, never pushed.
 // - docsLocation(projectsDir, projectOrId) → { mode, repo, folder, docsProjectId, separate, push }: `repo` the git
 //   folder the documents are in (absolute), `folder` relative to it with `/`, `push` true only for a separate
 //   repository with the setting on; throws a plain error when the documents project is unknown or has no folder yet.
@@ -31,13 +33,15 @@ const { repoCloneUrl } = require('@craftorio/shared/onboarding-model');
 function docsSetting(project) {
   const d = project?.docs;
   if (d && d.mode === 'repo' && d.project) return { mode: 'repo', project: String(d.project), folder: d.folder || DOCS_FOLDER, push: d.push === true };
+  // #304 local only: the workspace's folder of the project (projects.localDocsDir), never pushed
+  if (d && d.mode === 'local') return { mode: 'local', project: null, folder: DOCS_FOLDER, push: false };
   return { mode: 'project', project: null, folder: (d && d.mode === 'project' && d.folder) || DOCS_FOLDER, push: false };
 }
 
 // #308 whether the project record carries the owner's own Settings choice (it wins over the manifest)
 const hasSetting = (project) => {
   const d = project?.docs;
-  return !!d && ((d.mode === 'repo' && !!d.project) || d.mode === 'project');
+  return !!d && ((d.mode === 'repo' && !!d.project) || d.mode === 'project' || d.mode === 'local');
 };
 
 // #308 the workspace project whose repository is `repo` (its record's repo / source, or its folder's origin;
@@ -88,6 +92,10 @@ function docsLocation(projectsDir, projectOrId) {
   const source = hasSetting(project) ? 'settings' : 'default';
   // #308 the owner's choice won over a manifest that declares one: Project Settings offers to follow it again
   const declared = source === 'settings' && !!project.folder && !!readManifest(project.folder).docs ? { manifest: true } : {};
+  // #304 local only: a git folder of the workspace, separate from the product, no remote
+  if (setting.mode === 'local') {
+    return { mode: 'local', repo: projects.localDocsDir(projectsDir, project.id), folder: setting.folder, docsProjectId: null, separate: true, push: false, source, ...declared };
+  }
   if (setting.mode !== 'repo') {
     return { mode: 'project', repo: project.folder || null, folder: setting.folder, docsProjectId: null, separate: false, push: false, source, ...declared };
   }

@@ -22,7 +22,8 @@
   const STEPS = ['repository', 'analysis', 'review'];
   const MODEL_PICKS = ['source', 'repository', 'name', 'analyzeLater'];
   // #142: alsoApp, "Also use the app's workflows" survives Review and accept's close
-  const OWN_PICKS = ['workflowsMode', 'workflows', 'kind', 'idea', 'workModel', 'alsoApp', 'types'];
+  // #304: docs, where the documents live ({ where, repo?, name?, visibility? })
+  const OWN_PICKS = ['workflowsMode', 'workflows', 'kind', 'idea', 'workModel', 'alsoApp', 'types', 'docs'];
 
   window.ProjectWizardResume = function ({ close, cur, names, remember, render, toAnalysis }) {
     const sent = new Map(); // projectId → the last step and picks sent (JSON)

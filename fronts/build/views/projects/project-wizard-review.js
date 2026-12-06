@@ -7,7 +7,7 @@
 //   (wizard-review-city with wizard-open-city, wizard-review-findings, wizard-review-backlog, the costs), then the
 //   idea for the Inbox on one line (wizard-review-idea); #142: a repository's own workflows in the project card,
 //   one wizard-review-workflow data-file data-accepted each (Accepted / Needs review), the app's chips only with
-//   "Also use the app's workflows" (column.askApp());
+//   "Also use the app's workflows" (column.askApp()); #304 wizard-review-docs, where the documents live;
 // - sectionState(job, read): ready, failed / skipped, later or pending;
 // - createIssue(index, prioritize): #730 files the finding's issue, its row then shows the issue's link.
 // Uses app.js globals (api, errMsg, esc, showToast, state, t), window.OnboardingModel and window.ArchitectureFactsView.
@@ -103,6 +103,14 @@
       if (cur() === c) renderSoon();
     }
 
+    // #304 where the documents live, as step 1 answered it (this repository, another one, local only)
+    function docsLine() {
+      const d = cur().docs || {};
+      const where = t(`onboarding.new_docs_${['repo', 'local'].includes(d.where) ? d.where : 'project'}`);
+      const other = d.where === 'repo' ? (d.repo === 'new' ? d.name : ((typeof state === 'object' && state?.projects) || []).find?.((p) => p.id === d.project)?.name || d.project) : '';
+      return `<p class="muted small" data-testid="wizard-review-docs">${esc(t('onboarding.new_docs'))}: ${esc(where)}${other ? ` · <span class="mono">${esc(other)}</span>` : ''}</p>`;
+    }
+
     // mock-6's first card: the project, how it is worked on (what the analyses read so far; #781: the Health tab's language bar) and its workflows
     function projectCard() {
       const name = cur().model.name;
@@ -122,7 +130,7 @@
       }).join('');
       const app = column.askApp() ? `<div class="wizard-chips">${flows}</div>${column.awaitingNotice('short')}` : '';
       return `<section class="wizard-review-section wizard-review-project" data-testid="wizard-review-project">
-          <div class="wizard-review-well"><h4>${esc(t('onboarding.review_how', { name }))}</h4>${how}${languages}</div>
+          <div class="wizard-review-well"><h4>${esc(t('onboarding.review_how', { name }))}</h4>${how}${languages}${docsLine()}</div>
           ${kindField()}
           <div class="wizard-review-well"><h4>${esc(t('onboarding.review_workflows'))}</h4>${repo ? `<ul class="wizard-review-list">${repo}</ul>` : ''}${app}</div>
         </section>`;
