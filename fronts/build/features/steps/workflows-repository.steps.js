@@ -129,16 +129,93 @@ Then('the workflow {string} is not listed on the Workflows screen', async ({ e2e
   await expect.soft(visible(cardsOf(e2e.window)).filter({ has: e2e.window.getByRole('heading', { name: nameRe(name) }) })).toHaveCount(0);
 });
 
-Then('the {string} section explains {string}', async ({ e2e }, name, text) => {
-  const explanation = section(e2e.window, name).getByTestId('workflow-category-explanation');
-  await expect.soft(explanation).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect.soft(explanation).toContainText(new RegExp(escapeRe(text), 'i'));
+// ---- the Definitions tab's groups (#289) --------------------------------------------------------------
+// The per-category sections' one-line explanations (#485) gave way to four groups. data-testids:
+//   workflow-group           a group, data-group="code-build|ship-maintain|planning-design|monitor-improve",
+//                            its heading "Code & Build" / "Ship & Maintain" / "Planning & Design" / "Monitor & Improve"
+//   workflow-type-card       in Code & Build, one card per issue type, data-type="<type>"; data-installed="false"
+//                            when the type's workflow is not installed
+//   workflow-type-chip       the card's type chip (text = the type)
+//   workflow-type-badge      the card's badge, "Default" or "Adjusted" (the project's own choice for the type)
+//   workflow-type-filter     Code & Build's filter buttons, data-filter="all|adjusted|missing",
+//                            labels All / Adjusted / Not installed
+//   workflow-import-card     the "Import a workflow" card inside Code & Build
+// The other workflows keep their workflow-card (data-file="<file>.yaml") inside their group.
+
+const workflowsView = (page) => page.locator('#view-workflows');
+const groups = (page) => visible(workflowsView(page).getByTestId('workflow-group'));
+const group = (page, name) => groups(page)
+  .filter({ has: page.getByRole('heading', { name: new RegExp(`^\\s*${escapeRe(name)}\\s*$`, 'i') }) }).first();
+const listOf = (text) => text.split(',').map((s) => s.trim()).filter(Boolean);
+const FILTER_KEYS = { all: 'all', adjusted: 'adjusted', 'not installed': 'missing' };
+const typeCards = (page) => visible(group(page, 'Code & Build').getByTestId('workflow-type-card'));
+
+// the groups in page order; the last two side by side (their tops level, the second to the right)
+Then('the Workflows screen shows the groups {string} in order, the last two side by side', async ({ e2e }, list) => {
+  const page = e2e.window;
+  const names = listOf(list);
+  await expect(groups(page)).toHaveCount(names.length, { timeout: LOAD_TIMEOUT });
+  for (const [i, name] of names.entries()) {
+    await expect(groups(page).nth(i).getByRole('heading', { name: new RegExp(`^\\s*${escapeRe(name)}\\s*$`, 'i') }).first()).toBeVisible();
+  }
+  const [a, b] = await Promise.all(names.slice(-2).map((n) => group(page, n).boundingBox()));
+  expect(a && b, 'both side-by-side groups are laid out').toBeTruthy();
+  expect(Math.abs(a.y - b.y), `"${names.at(-2)}" and "${names.at(-1)}" start at the same height`).toBeLessThan(8);
+  expect(b.x, `"${names.at(-1)}" sits to the right of "${names.at(-2)}"`).toBeGreaterThanOrEqual(a.x + a.width - 1);
 });
 
-Then('the {string} section is shown with its explanation', async ({ e2e }, name) => {
-  const explanation = section(e2e.window, name).getByTestId('workflow-category-explanation');
-  await expect(explanation).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(explanation).not.toHaveText(/^\s*$/);
+// one card per issue type, each with its type chip and a Default/Adjusted badge
+Then('the {string} group shows a card for each issue type {string}', async ({ e2e }, name, list) => {
+  const page = e2e.window;
+  const types = listOf(list);
+  const cards = visible(group(page, name).getByTestId('workflow-type-card'));
+  await expect(cards).toHaveCount(types.length, { timeout: LOAD_TIMEOUT });
+  for (const type of types) {
+    const c = cards.and(page.locator(`[data-type="${type}"]`));
+    await expect(c).toHaveCount(1);
+    await expect.soft(c.getByTestId('workflow-type-chip')).toHaveText(new RegExp(`^\\s*${escapeRe(type)}\\s*$`, 'i'));
+    await expect.soft(c.getByTestId('workflow-type-badge')).toHaveText(/^\s*(Default|Adjusted)\s*$/);
+  }
+});
+
+Then('the {string} group offers the filters {string} and a card to import a workflow', async ({ e2e }, name, list) => {
+  const g = group(e2e.window, name);
+  const filters = visible(g.getByTestId('workflow-type-filter'));
+  const labels = listOf(list);
+  await expect(filters).toHaveText(labels.map((l) => new RegExp(`^\\s*${escapeRe(l)}(\\s+\\d+)?\\s*$`, 'i')), { timeout: LOAD_TIMEOUT });
+  for (const [i, label] of labels.entries()) {
+    await expect.soft(filters.nth(i)).toHaveAttribute('data-filter', FILTER_KEYS[label.toLowerCase()] || /./);
+  }
+  const importCard = visible(g.getByTestId('workflow-import-card'));
+  await expect(importCard).toHaveCount(1);
+  await expect(importCard).toContainText(/import a workflow/i);
+});
+
+// in that group and in no other one
+Then('the workflow {string} is in the {string} group only', async ({ e2e }, file, name) => {
+  const page = e2e.window;
+  const byFile = `[data-testid="workflow-card"][data-file="${file}"]`;
+  await expect(visible(group(page, name).locator(byFile))).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  await expect(visible(groups(page).locator(byFile))).toHaveCount(1);
+});
+
+// the screen only (the sidebar keeps its own entries, e.g. "AI Arena")
+Then('the Workflows screen does not show {string}', async ({ e2e }, text) => {
+  await expect(groups(e2e.window).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(visible(workflowsView(e2e.window).getByText(text))).toHaveCount(0);
+});
+
+When('I filter the issue types by {string}', async ({ e2e }, label) => {
+  await visible(group(e2e.window, 'Code & Build').getByTestId('workflow-type-filter'))
+    .filter({ hasText: new RegExp(`^\\s*${escapeRe(label)}(\\s+\\d+)?\\s*$`, 'i') }).first().click();
+});
+
+// "Not installed": every card shown has data-installed="false", and the installed type is hidden
+Then('only the issue types not installed are shown, not {string}', async ({ e2e }, installed) => {
+  const page = e2e.window;
+  const cards = typeCards(page);
+  await expect(cards.and(page.locator(`[data-type="${installed}"]`))).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+  await expect(cards.and(page.locator(':not([data-installed="false"])'))).toHaveCount(0);
 });
 
 // ---- what waits for the owner's acceptance (#794) -----------------------------------------------------
