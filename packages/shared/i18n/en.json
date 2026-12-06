@@ -4322,6 +4322,7 @@
   "onboarding.new_docs_visibility": "Visibility",
   "onboarding.new_docs_visibility_private": "Private",
   "onboarding.new_docs_visibility_public": "Public",
+  "onboarding.new_docs_which": "Which repository",
   "onboarding.new_empty": "Empty",
   "onboarding.new_empty_text": "No commits yet.",
   "onboarding.new_folder_label": "The project goes to",

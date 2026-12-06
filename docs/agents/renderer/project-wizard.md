@@ -117,6 +117,7 @@ the left, the step's action on the right.
    on the project: the review's Project kind opens on it, never on "Detect from the files". Next calls
    `onboarding:create` (`create` in `project-onboarding.js`: the local repository, then the remote only when
    asked and signed in; a failed remote leaves `remote.status = 'failed'` and the local project). The project is ready at once, the stepper's third pill reads "Workflows" and step 3 follows.
+   #304: both step 1s end with where the documents live: [project-wizard-docs.md](project-wizard-docs.md).
 3. **analysis** (`fronts/build/views/projects/project-wizard.js` `analysisStep()`): one screen at a time, by the
    workflows' state (`wizard-analysis` `data-state`, `workflowsColumnState` of the model, #725):
    - `choose`: the step's title, the question and two big cards, Analyze with AI

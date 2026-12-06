@@ -102,6 +102,7 @@ var api;
 /** @type {PageFunction} */ var ProjectWizardCli;
 /** @type {PageFunction} */ var ProjectWizardColumn;
 /** @type {PageFunction} */ var ProjectWizardCosts;
+/** @type {PageFunction} */ var ProjectWizardDocs;
 /** @type {PageFunction} */ var ProjectWizardFolder;
 /** @type {PageFunction} */ var ProjectWizardNewFolder;
 /** @type {PageFunction} */ var ProjectWizardRepos;

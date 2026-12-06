@@ -52,7 +52,7 @@
 //   saved as the project's kind) with their wizard-chip buttons (aria-pressed on the
 //   pick, OnboardingModel.CREATE_ANSWERS / CREATE_DEFAULTS). Next (api.createOnboarding) creates it, ready at
 //   once: step 3 ("Workflows") without the clone; a private repository not made shows wizard-remote-warning.
-// - #304 where the documents live, on the repository step of both (wizard-docs): wizard-question data-question="docs"
+// - #304 where the documents live, on the repository step of both (wizard-docs, project-wizard-docs.js): wizard-question data-question="docs"
 //   ("This repository" by default | "Another repository" | "Local only"), then data-question="docs-repo" ("An existing
 //   one": the select wizard-docs-repo of the workspace's other projects; "A new one": wizard-docs-new-name and
 //   data-question="docs-visibility", Private by default, wizard-docs-lockdown when private). Finish saves `docs`.
@@ -335,7 +335,7 @@
           <ul class="wizard-points">${[1, 2, 3].map((n) => `<li>${esc(t(`onboarding.import_next_${n}`))}</li>`).join('')}</ul>
           <div class="wizard-field"><span>${esc(t('onboarding.folder_into_label'))}</span>
             <p class="mono wizard-work-model-path" id="wizard-clone-into" data-testid="wizard-clone-into" data-empty="&lt;workspace&gt;/repos/…">${esc(cloneInto())}</p></div>
-          ${docsQuestions()}
+          ${docs.html()}
         </div>
       </div>
       ${o?.status === 'failed' ? errorBlock(o) : ''}
@@ -350,6 +350,8 @@
   const newSlug = () => M.slugify(cur.model.name);
   // #99 (project-wizard-new-folder.js): <workspace>/repos/<name>, #108 <slug>-2…; a folder there already taken
   const newFolder = window.ProjectWizardNewFolder({ cur: () => cur });
+  // #304 (project-wizard-docs.js): where the documents live, on both step 1s, saved at Finish
+  const docs = window.ProjectWizardDocs({ cur: () => cur, question: (q, locked, opts) => question(q, locked, opts), render: () => render() });
   async function loadTaken() {
     const list = await Promise.resolve(api.listProjects?.()).catch(() => null);
     if (!cur || !Array.isArray(list)) return;
@@ -385,7 +387,7 @@
   // one question of the right column: its title and its answers as tiles (an icon, a short title and one
   // line on what it means), the picked one aria-pressed; a tile's accessible name is the answer's whole label
   // #304 `plain`: chips with their label only (the documents' questions), `act` their click, `picked` the chosen value
-  function question(q, locked, { answers = M.CREATE_ANSWERS[q], picked = cur.answers[q], act = 'answer', plain = false } = {}) {
+  function question(q, locked, { answers = M.CREATE_ANSWERS[q], picked = cur.answers[q], act = 'answer', plain = false, title = '' } = {}) {
     const k = q.replace(/-/g, '_'); // #304 docs-repo → onboarding.new_docs_repo
     const tile = (v) => {
       const key = `onboarding.tile_${k}_${String(v).replace(/[^a-z0-9]+/gi, '_')}`;
@@ -398,69 +400,9 @@
           ${body}</button>`;
     };
     return `<div class="wizard-question" data-testid="wizard-question" data-question="${q}" role="group" aria-labelledby="wizard-question-${q}">
-        <span class="wizard-question-title" id="wizard-question-${q}">${esc(t(`onboarding.new_${k}`))}</span>
+        <span class="wizard-question-title" id="wizard-question-${q}">${esc(t(title || `onboarding.new_${k}`))}</span>
         <div class="wizard-chips" data-count="${answers.length}">${answers.map(tile).join('')}</div>
       </div>`;
-  }
-
-  // #304 where the documents live (step 1, create and import): this repository (the default), another one (an
-  // existing workspace project, or a new one, public or private), or local only (the workspace, never a repository);
-  // each follow-up is its own question group, saved at Finish (docsPatch)
-  function docsQuestions() {
-    const d = cur.docs || { where: 'project' };
-    const ask = (q, answers, picked) => question(q, '', { answers, picked, act: 'docs-answer', plain: true });
-    let more = '';
-    if (d.where === 'repo') {
-      more += ask('docs-repo', ['existing', 'new'], d.repo);
-      if (d.repo === 'existing') {
-        const options = [['', t('onboarding.new_docs_pick')], ...docsCandidates().map((p) => [p.id, p.name || p.id])];
-        more += `<label class="wizard-field"><span>${esc(t('onboarding.new_docs_repo_label'))}</span>
-          ${window.Select.markup(`id="wizard-docs-repo" data-testid="wizard-docs-repo" aria-label="${esc(t('onboarding.new_docs_repo_label'))}"`, options, d.project || '')}</label>`;
-      } else if (d.repo === 'new') {
-        more += `<label class="wizard-field"><span>${esc(t('onboarding.new_docs_name_label'))}</span>
-          <input id="wizard-docs-new-name" data-testid="wizard-docs-new-name" type="text" spellcheck="false" value="${esc(d.name || '')}"></label>
-          ${ask('docs-visibility', ['public', 'private'], d.visibility)}
-          ${d.visibility === 'private' ? `<p class="muted small" data-testid="wizard-docs-lockdown">${esc(t('onboarding.new_docs_lockdown'))}</p>` : ''}`;
-      }
-    }
-    return `<div class="wizard-docs" data-testid="wizard-docs">${ask('docs', ['project', 'repo', 'local'], d.where)}${more}</div>`;
-  }
-
-  // #304 the workspace's other projects with a folder, never the one this wizard makes (its id, repository or name)
-  function docsCandidates() {
-    const bare = (u) => String(u || '').trim().replace(/\.git$/, '').toLowerCase();
-    const repo = bare(cur.model.repository);
-    const name = cur.model.name.trim().toLowerCase();
-    return (cur.workspaceProjects || []).filter((p) => p.folder && p.id !== cur.projectId
-      && !(repo && bare(p.repo) === repo) && !(name && String(p.name || '').trim().toLowerCase() === name));
-  }
-
-  // #304 the project's `docs` patch at Finish: none for this repository (cleanDocs, packages/engine/domains/project/projects.js)
-  function docsPatch() {
-    const d = cur.docs || {};
-    if (d.where === 'local') return { mode: 'local' };
-    if (d.where === 'repo' && d.repo === 'existing' && d.project) return { mode: 'repo', project: d.project };
-    if (d.where === 'repo' && d.repo === 'new' && String(d.name || '').trim()) return { mode: 'new', name: String(d.name).trim(), visibility: d.visibility === 'public' ? 'public' : 'private' };
-    return null;
-  }
-
-  // #304 a click on a documents' answer (a new repository starts private); true when it was one
-  function onDocsClick(act, e) {
-    if (act !== 'docs-answer') return false;
-    const chip = e.target.closest('[data-question]');
-    const field = { docs: 'where', 'docs-repo': 'repo', 'docs-visibility': 'visibility' }[chip.dataset.question];
-    cur.docs = { ...(cur.docs || {}), [field]: chip.dataset.value };
-    if (field === 'repo' && chip.dataset.value === 'new' && !cur.docs.visibility) cur.docs.visibility = 'private';
-    render();
-    return true;
-  }
-
-  // #304 the documents' fields (the existing repository picked, the new one's name), no redraw; true when one
-  function onDocsInput(e, id) {
-    if (id === 'wizard-docs-repo') cur.docs = { ...(cur.docs || {}), project: String(e.target.value || '') };
-    else if (id === 'wizard-docs-new-name') cur.docs = { ...(cur.docs || {}), name: String(e.target.value || '') };
-    else return false;
-    return true;
   }
 
   function createStep() {
@@ -489,7 +431,7 @@
         <div class="wizard-column">
           <h3>${esc(t('onboarding.new_questions'))}</h3>
           ${Object.keys(M.CREATE_ANSWERS).map((q) => question(q, locked)).join('')}
-          ${docsQuestions()}
+          ${docs.html()}
         </div>
       </div>`;
   }
@@ -683,7 +625,7 @@
     // #291: the types' workflows, a feat / fix card changed as the Feature / Fix entries (over the record's)
     const known = (typeof state !== 'undefined' && Array.isArray(state.projects) ? state.projects : []).find((p) => p.id === pid) || {};
     const types = column.typesPatch({ ...known, workflows, defaultWorkflow });
-    const docs = docsPatch(); // #304 where the documents live, none for this repository
+    const docsSaved = docs.patch(); // #304 where the documents live, none for this repository
     close();
     if (!pid) return;
     if (running) finished.add(pid);
@@ -693,7 +635,7 @@
     // the project's page opens: its reads (listProjectRuns) then see them; the page opens whether the save succeeds or fails.
     // The saved record goes into state.projects (the backlog's pickers read the set and default there), as project-workflows.js's
     // save() does. #745: the platform picked (a self-hosted host its URL does not name: the Backlog never asks again); #735: the kind
-    const patch = { workflows, defaultWorkflow, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)), ...types, ...(docs ? { docs } : {}) };
+    const patch = { workflows, defaultWorkflow, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)), ...types, ...(docsSaved ? { docs: docsSaved } : {}) };
     new Promise((resolve) => resolve(api.updateProject(pid, patch)))
       .then((saved) => {
         if (typeof state === 'undefined' || !Array.isArray(state.projects)) return;
@@ -897,7 +839,7 @@
     if (!act || !cur) return;
     if (act === 'close' || act === 'cancel') close();
     else if (act === 'source-import') { cur.model = { ...cur.model, source: 'import' }; cur.fromFolder = false; render(); }
-    else if (onCreateClick(act, e) || onDocsClick(act, e) || onRepoClick(act, e) || onLeaveClick(act, e) || onTileClick(act, e)) return;
+    else if ([onCreateClick, docs.onClick, onRepoClick, onLeaveClick, onTileClick].some((handled) => handled(act, e))) return;
     else if (act === 'pick-folder') await fromFolder();
     else if (act === 'source-git-url') { cur.fromFolder = false; toRepository(); }
     else if (act === 'source-folder') { cur.model = { ...cur.model, source: 'import' }; cur.fromFolder = true; render(); }
@@ -942,7 +884,7 @@
     if (e.target?.dataset?.testid === 'wizard-workflow-select') { cur.workflows = { ...cur.workflows, [e.target.dataset.workflowKind]: String(e.target.value || '') }; return; }
     if (workModel.onInput(e)) { render(); return; } // #633: the work model's radios
     if (column.onTypeInput(e)) { render(); root.querySelector(`[data-testid="${e.target.dataset.testid}"]`)?.focus?.(); return; } // #291: a type's workflow, the focus kept
-    if (onCreateInput(e, id) || onDocsInput(e, id)) return;
+    if (onCreateInput(e, id) || docs.onInput(e, id)) return;
     // the list only: the caret stays; #122: the blur's change repeats the last input, and a redraw then would drop
     // the click on the repository whose press blurred the filter
     if (id === 'wizard-repo-filter') { const value = String(e.target.value || ''); if (value !== (cur.repoFilter || '')) { cur.repoFilter = value; repoSlot(); } return; }

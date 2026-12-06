@@ -303,8 +303,8 @@ test('#632 create step: the folder line reads <workspace>/repos/field-notes', { 
 test('#632 create step: "How will you work on it?" asks how changes reach main, CI and how you release', { timeout: 20000 }, async () => {
   const app = await atCreate();
   const groups = allByTestId(wizardMarkup(app), 'wizard-question').map((e) => e.attrs['data-question']);
-  // #57: and the project's kind
-  assert.deepEqual(groups, ['mode', 'ci', 'release', 'kind']);
+  // #57: and the project's kind; #304: then where the documents live
+  assert.deepEqual(groups, ['mode', 'ci', 'release', 'kind', 'docs']);
   const text = wizardText(app);
   const missing = ['How will you work on it?', 'How changes reach main', 'CI (automatic builds and tests)', 'How you release'].filter((s) => !text.includes(s));
   assert.deepEqual(missing, []);
