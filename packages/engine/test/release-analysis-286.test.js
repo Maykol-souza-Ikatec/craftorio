@@ -155,19 +155,50 @@ test('#286 release-please configured: the per-merge flow, versioning and changel
   assert.equal(a.pieces.changelog, 'release-please');
 });
 
-test('#286 a CI job publishing on push to main: the per-merge flow', async (t) => {
+test('#286 a CI job publishing on push to main (no tag job): the per-merge flow, and no no-tag-build (the release is built in CI)', async (t) => {
   const { analyzeReleaseProcess } = load();
   const dir = folderWith(t, { '.github/workflows/publish.yml': MAIN_PUBLISH_WORKFLOW, 'package.json': pkg('1.0.0') });
   const a = await analyzeReleaseProcess(dir, { tags: ['v1.0.0'] });
   assert.equal(a.flow, 'per-merge');
   assert.equal(a.pieces.ci, 'github');
+  assert.equal(a.pieces.ciOnTag, false);
+  assert.equal(ids(a).includes('no-tag-build'), false, JSON.stringify(ids(a)));
 });
 
-test('#286 a release workflow on a schedule: the train flow', async (t) => {
+test('#286 changesets published by changesets/action on push to main: the per-merge flow, versioning by changesets, no no-tag-build', async (t) => {
+  const { analyzeReleaseProcess } = load();
+  const workflow = `name: release
+on:
+  push:
+    branches: [main]
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - uses: changesets/action@v1
+        with:
+          publish: npm run release
+`;
+  const dir = folderWith(t, {
+    '.github/workflows/release.yml': workflow,
+    '.changeset/config.json': JSON.stringify({ changelog: '@changesets/cli/changelog', baseBranch: 'main' }),
+    'package.json': pkg('1.0.0', { scripts: { release: 'changeset publish' } }),
+  });
+  const a = await analyzeReleaseProcess(dir, { tags: ['v1.0.0'] });
+  assert.equal(a.flow, 'per-merge');
+  assert.equal(a.pieces.versioning, 'changesets');
+  assert.equal(a.pieces.ciOnTag, false);
+  assert.equal(ids(a).includes('no-tag-build'), false, JSON.stringify(ids(a)));
+});
+
+test('#286 a release workflow on a schedule: the train flow, and no no-tag-build (the release is built in CI)', async (t) => {
   const { analyzeReleaseProcess } = load();
   const dir = folderWith(t, { '.github/workflows/release.yml': SCHEDULE_WORKFLOW, 'package.json': pkg('1.0.0') });
   const a = await analyzeReleaseProcess(dir, { tags: ['v1.0.0'] });
   assert.equal(a.flow, 'train');
+  assert.equal(ids(a).includes('no-tag-build'), false, JSON.stringify(ids(a)));
 });
 
 test('#286 -rc.N prerelease tags: the rc-stable flow, over a tag workflow', async (t) => {

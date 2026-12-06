@@ -45,3 +45,14 @@ test('#791 projectWorkflows never offers a workflow that takes no task', () => {
 test('#791 projectWorkflows never offers a workflow with an error', () => {
   assert.deepEqual(offered(inSet('feature', 'broken')), ['feature.yaml']);
 });
+
+// #286: the import records the release flow it detected as a release entry with origin 'detected': it names the flow
+// only, not a workflow the owner picked, so it does not narrow the Product Owner's offer
+test('#286 projectWorkflows ignores a release entry the import detected (origin detected), not one the owner picked', () => {
+  const list = LIST.map((w) => (w.name === 'release' ? { ...w, inputs: task } : w));
+  const offer = (project) => Array.from(load().projectWorkflows(list, project), (w) => w.file).sort();
+  const detected = { workflows: [{ name: 'release', variant: 'rc-stable', origin: 'detected' }] };
+  assert.deepEqual(offer(detected), ['feature.yaml', 'fix.yaml', 'release.yaml', 'unrelated.yaml', 'workflows/hero.yaml']);
+  const picked = { workflows: [{ name: 'release', variant: 'rc-stable', origin: 'bundled' }] };
+  assert.deepEqual(offer(picked), ['release.yaml']);
+});

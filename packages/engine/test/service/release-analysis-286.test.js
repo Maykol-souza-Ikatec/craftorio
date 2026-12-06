@@ -10,7 +10,10 @@
 //   whose body names the flow's template (e.g. rc-stable); an unknown flow rejects naming it.
 // - projects:create({ name, folder }) on a repository tagged v1.0.0-rc.1, v1.0.0 and no release workflow given: the
 //   project's release flow is rc-stable (release-overview.js flowOf → 'rc_stable'); a release variant given is kept.
-// Projects whose suggestions are applied have no repository (repo: null), so the issue is a local one (#35).
+//   Applying the same finding again files nothing new: it answers the issue already filed (same number).
+//   With a repository (simulation): the issue goes through the simulated gh into the synced backlog, labelled type:ci.
+// - an import by clone (onboarding:start, projects.js startClone) sets the detected flow once cloned.
+// Most Apply tests use a project with no repository (repo: null), so the issue is a local one (#35).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -121,6 +124,37 @@ test('#286 Apply files one type:ci issue titled the finding\'s suggested change'
   assert.ok(labelsOf(filed[0]).includes('type:ci'), JSON.stringify(filed[0].labels));
 });
 
+test('#286 Apply on a project with a repository (simulated CLI): the issue lands in the synced backlog labelled type:ci', async (t) => {
+  // a GitHub repository: in a simulation the issue goes through the simulated gh (simulatedExec), into the synced backlog
+  const s = await project(t, ['v1.0.0'], { workflow: false, patch: { repo: 'https://github.com/o/analysed', platform: 'github' } });
+  if (!s) return t.skip('no canonical path spelling on this machine');
+  // the backlog a previous sync left (no gh here): the simulated gh files into it
+  fs.mkdirSync(s.ws.backlog, { recursive: true });
+  fs.writeFileSync(path.join(s.ws.backlog, `${s.id}.json`), JSON.stringify({ repo: 'https://github.com/o/analysed', platform: 'github', syncedAt: '2026-12-05T00:00:00.000Z', issues: [] }));
+  const a = await channel(s.api, 'releases:analysis')({ projectId: s.id });
+  const finding = a.findings.find((f) => f.id === 'no-tag-build');
+  assert.ok(finding, `no-tag-build in ${JSON.stringify(a.findings.map((f) => f.id))}`);
+  const before = (await issuesOf(s.api, s.id)).length;
+  const { issue } = await channel(s.api, 'releases:apply-suggestion')({ projectId: s.id, finding: 'no-tag-build' });
+  assert.equal(issue.title, finding.suggestion.title);
+  const after = await issuesOf(s.api, s.id);
+  assert.equal(after.length, before + 1, 'one issue in the synced backlog');
+  const filed = after.filter((i) => i.title === finding.suggestion.title);
+  assert.equal(filed.length, 1);
+  assert.ok(labelsOf(filed[0]).includes('type:ci'), JSON.stringify(filed[0].labels));
+});
+
+test('#286 Apply twice on the same finding files one issue (the second answers the issue already filed)', async (t) => {
+  const s = await project(t, ['v1.0.0'], { workflow: false, patch: { repo: null } });
+  if (!s) return t.skip('no canonical path spelling on this machine');
+  const apply = channel(s.api, 'releases:apply-suggestion');
+  const before = (await issuesOf(s.api, s.id)).length;
+  const first = (await apply({ projectId: s.id, finding: 'no-tag-build' })).issue;
+  const second = (await apply({ projectId: s.id, finding: 'no-tag-build' })).issue;
+  assert.equal((await issuesOf(s.api, s.id)).length, before + 1, 'still one issue');
+  assert.equal(second.number, first.number);
+});
+
 test('#286 Apply of an unknown finding is refused, and files nothing', async (t) => {
   const s = await project(t, ['v1.0.0'], { workflow: false, patch: { repo: null } });
   if (!s) return t.skip('no canonical path spelling on this machine');
@@ -152,6 +186,22 @@ test('#286 import of a repository with rc tags and no release flow given: the pr
   assert.equal(flowOf(readProjectJson(s.ws, s.id)), 'rc_stable');
   const listed = (await s.api['projects:list']()).find((p) => p.id === s.id);
   assert.equal(flowOf(listed), 'rc_stable');
+});
+
+test('#286 import by clone (the wizard\'s onboarding:start) of a repository with rc tags: the release flow is rc-stable once cloned', { timeout: 60000 }, async (t) => {
+  const f = taggedRepo(t, ['v1.0.0-rc.1', 'v1.0.0']);
+  if (!f) return t.skip('no canonical path spelling on this machine');
+  const { service, api } = makeService(t);
+  const ws = service.workspace();
+  const s = await api['onboarding:start']({ name: 'cloned', repo: f.repo });
+  let last;
+  for (let i = 0; i < 600; i++) {
+    last = await api['onboarding:status']({ projectId: s.projectId });
+    if (last.status === 'ready' || last.status === 'failed') break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.equal(last.status, 'ready', `the clone ends ready: ${JSON.stringify(last.status)}`);
+  assert.equal(flowOf(readProjectJson(ws, s.projectId)), 'rc_stable');
 });
 
 test('#286 import naming a release variant keeps it (train), whatever the tags', async (t) => {
