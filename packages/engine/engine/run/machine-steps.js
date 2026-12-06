@@ -26,10 +26,7 @@ const { childEnv } = require('../child-env');
 const { pushTarget } = require('../docs-push'); // #303
 const evidence = require('../../domains/evidence/evidence');
 const expectedFiles = require('../expected-files');
-const {
-  recordDocs,
-  recordStage,
-} = require('../record-docs-step');
+const { recordStep } = require('../record-docs-step');
 const scenarios = require('../scenarios');
 const { screenEntries } = require('../screenshot-step');
 const suiteStep = require('../suite-step');
@@ -687,12 +684,8 @@ const methods = {
     else if (!this.worktree || !this.ctx.worktree_dir) output = skipped('The run has no worktree of its own: nothing is written in the repository folder.');
     else {
       try {
-        output = stage
-          ? await recordStage(docsRepo || this.ctx.worktree_dir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch, folder, docsBranch: docsRepo ? String(inputs.docs_branch || '').trim() || 'main' : '' })
-          : await recordDocs(this.ctx.worktree_dir, {
-            item, run, branch, folder, docsRepo: !!docsRepo, merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
-            runDir: run ? path.join(path.dirname(this.runDir), run) : null,
-          });
+        const summary = step.stage_summary ?render(String(step.stage_summary), this.ctx) : '';
+        output = await recordStep(this.ctx.worktree_dir, { stage, summary, docsRepo, docsBranch: inputs.docs_branch, item, run, branch, folder, inputs, runsDir: path.dirname(this.runDir) });
       } catch (e) {
         output = { ...skipped(`Nothing recorded: ${e.message}`), status: 'invalid' };
       }

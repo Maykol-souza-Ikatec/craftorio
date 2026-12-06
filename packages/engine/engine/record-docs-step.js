@@ -31,6 +31,8 @@
 //   `docs(<item>): test stage <status>`. #303 with a separate documents repository, repoDir is that
 //   repository's checkout (machine-steps.js runRecordDocsStep): committed on `docsBranch` (the branch push_docs
 //   pushes; checked out elsewhere or detached: through a temporary worktree of it), the product untouched.
+// - recordStep(worktreeDir, { stage, summary, docsRepo, docsBranch, item, run, branch, folder, inputs, runsDir }):
+//   the step's choice between the two (runRecordDocsStep's write).
 'use strict';
 
 const fs = require('fs');
@@ -375,8 +377,21 @@ async function recordStage(repoDir, { item, status, summary, branch, date, folde
   return { ...base, status: 'recorded', commit, files, message: `The Test stage of ${name} is ${wanted}: ${files.length} file(s).` };
 }
 
+// The write of a `type: record_docs` step (runRecordDocsStep): with `stage`, sdlc-test's stage record, #303 in the
+// documents checkout `docsRepo` when set (on its branch `docsBranch`, default main); else the run's record in
+// worktreeDir, reading the run's `inputs` (merged_commit, pr_url, issues, evidence) and its folder under `runsDir`.
+/** @param {string} worktreeDir @param {{ stage?: string, summary?: string, docsRepo?: string, docsBranch?: any, item?: string, run?: string, branch?: string, folder?: string, inputs?: Record<string, any>, runsDir?: string }} [options] */
+function recordStep(worktreeDir, { stage, summary, docsRepo, docsBranch, item, run, branch, folder, inputs = {}, runsDir } = {}) {
+  if (stage) return recordStage(docsRepo || worktreeDir, { item, status: stage, summary, branch, folder, docsBranch: docsRepo ? String(docsBranch || '').trim() || 'main' : '' });
+  return recordDocs(worktreeDir, {
+    item, run, branch, folder, docsRepo: !!docsRepo, merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
+    runDir: run && runsDir ? path.join(runsDir, run) : null,
+  });
+}
+
 module.exports = {
   recordDocs,
   recordStage,
+  recordStep,
   STAGE_STATUSES,
 };
