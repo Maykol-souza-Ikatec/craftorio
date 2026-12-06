@@ -327,6 +327,55 @@ test('#326 Ask for an adjustment on a change of two paragraphs: the chip holds e
   assert.equal(squash(chip), squash(passage), `chip "${squash(chip)}" vs sent passage "${squash(passage)}"`);
 });
 
+// the passage the writer receives for the chip's selection (the request's JSON payload line), '' when none was sent
+async function sendAndReadPassage(app) {
+  await sendFromChat(app, 'Shorter, please.', () => app.callsTo('requestEdit').length > 0);
+  const calls = app.callsTo('requestEdit');
+  if (!calls.length) return null;
+  const line = String(calls[0][2]).split('\n').find((l) => l.startsWith('{') && l.includes('"passage"')) || '{}';
+  return String(JSON.parse(line).passage || '');
+}
+async function chooseSection(app, id) {
+  clicks += 1;
+  await app.click(`#t-section-${clicks}`, { dataset: { docsSection: id, testid: 'docs-section-item' }, attrs: { 'data-docs-section': id, 'data-testid': 'docs-section-item' }, within: ['#docs-section-list', '#docs-editor'] });
+  await app.settle(10);
+}
+const chipDrawn = (app) => fragment([...app.elements.values(), ...app.created].map((e) => String(e.innerHTML || '')).join('\n'), 'data-testid="doc-selection-chip"') !== '';
+
+test('#326 Ask for an adjustment on a change that emptied its section: never an empty selection, and sending does not fail', async () => {
+  const emptied = S1.replace('The editor draws the document in a sandboxed page.\n\n', '');
+  const app = await withChanges({
+    changes: [{ commit: 'c7aaaaaaaa', messageId: 'req-7', subject: 'Empty the design section', files: [`docs/work/${ITEM}/spec.md`] }],
+    reads: { c7aaaaaaaa: { before: S1, after: emptied } },
+    source: emptied,
+  });
+  await chooseSection(app, 'design');
+  assert.notEqual(review(app), '', 'no review for the emptied Design section');
+  await press(app, 'docs-change-adjust');
+  if (!chipDrawn(app)) return; // no selection made: nothing to send, nothing empty
+  assert.notEqual(chipSelection(app).trim(), '', 'an empty selection in the chip');
+  const passage = await sendAndReadPassage(app);
+  assert.notEqual(passage, null, 'the request with the chip\'s selection was not sent');
+  assert.notEqual(passage.trim(), '', 'an empty passage sent to the writer');
+});
+
+test('#326 Ask for an adjustment when the changed passage is no longer in the document: the chip still holds the passage sent', async () => {
+  // the file moved on after the change (R1 rewritten again): the change's first line is not found in the source
+  const moved = S1.replace('The list of the work items and their documents, also offline.', 'Every work item with its documents, offline too.');
+  const app = await withChanges({
+    changes: [{ commit: 'c8bbbbbbbb', messageId: 'req-8', subject: 'Say it works offline', files: [`docs/work/${ITEM}/spec.md`] }],
+    reads: { c8bbbbbbbb: { before: BASE, after: S1 } },
+    source: moved,
+  });
+  await press(app, 'docs-change-adjust');
+  const chip = chipSelection(app);
+  assert.notEqual(chip.trim(), '', 'no selection after Ask for an adjustment');
+  const passage = await sendAndReadPassage(app);
+  assert.notEqual(passage, null, 'the request was not sent');
+  assert.equal(squash(chip), squash(passage), `chip "${squash(chip)}" vs sent passage "${squash(passage)}"`);
+  assert.equal(passage.includes('## '), false, `the passage holds a heading: "${passage}"`);
+});
+
 test('#326 opening the Diff tab from a change card of Changes by request hides the one-at-a-time review', async () => {
   const app = await withChanges();
   assert.notEqual(review(app), '', 'no review before opening the card');

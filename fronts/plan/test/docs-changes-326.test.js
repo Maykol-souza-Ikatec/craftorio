@@ -207,3 +207,14 @@ test('#326 textDiff on a table: the cells as text, no pipes or separator row, on
   }
   assert.deepEqual([marked(d.before), marked(d.after)], [['draft'], ['accepted']]);
 });
+
+test('#326 textDiff on a table cell with an escaped pipe: the pipe is the cell\'s text, not a column', () => {
+  const { textDiff } = loadDiff();
+  const table = (v) => `| Command | Note |\n| --- | --- |\n| a \\| b | ${v} |`;
+  const d = textDiff(table('old'), table('new'));
+  for (const side of [joined(d.before), joined(d.after)]) {
+    assert.equal(side.includes('a | b'), true, `the escaped pipe is lost: "${side}"`);
+    assert.equal(side.includes('\\'), false, `the escape is left: "${side}"`);
+  }
+  assert.deepEqual([marked(d.before), marked(d.after)], [['old'], ['new']]);
+});
