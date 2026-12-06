@@ -212,6 +212,15 @@ test('#327 subject: one line naming every chosen option; the change it commits i
   assert.deepEqual(Array.from(list2, (i) => [i.kind, i.reviewed]), [['option', true]]);
 });
 
+test('#327 lintDoc: a recorded decision (its **Chosen:** / **Escolhido:** answer, no **Recommended:** line left) is no "recommended" problem', () => {
+  const { lintDoc } = require('@craftorio/shared/doc-model');
+  const recorded = (rows) => ['---', 'item: demo', 'stage: design', 'translation: spec.pt-BR.md', '---', '', '# Spec: demo', '', '## Open questions', '', ...rows, ''].join('\n');
+  const flagged = (md) => lintDoc({ kind: 'spec', markdown: md }).problems.filter((p) => p.rule === 'recommended').map((p) => p.line);
+  assert.deepEqual(flagged(recorded(['**D1. Offline?** **Chosen:** yes.'])), [], 'inline **Chosen:**');
+  assert.deepEqual(flagged(recorded(['**D1. Offline?**', '- **Escolhido:** sim.'])), [], 'a "- **Escolhido:**" line under the row');
+  assert.deepEqual(flagged(recorded(['**D1. Offline?** Should the list work offline?'])), [11], 'an open decision with no recommendation is still flagged');
+});
+
 // ---- the cards (the page part) --------------------------------------------------------------------------
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 function page() {

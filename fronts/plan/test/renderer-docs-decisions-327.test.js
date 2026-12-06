@@ -52,18 +52,19 @@ const RECORDED = SPEC_MD.replace('Should the list work offline? **Recommended:**
 const EDIT_GATE = { type: 'approval.requested', approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } };
 const WRITER_TURN = { output: { source_text: '**D1. Offline list?** **Chosen:** yes.\n\n**D2. Where the export lives**\n- **Chosen:** a button on the list.', translation_text: '**D1. Lista offline?** **Escolhido:** sim.\n\n**D2. Onde fica a exportação**\n- **Escolhido:** um botão na lista.', reply: 'Recorded.' } };
 
-async function withDecisions({ lang = 'en' } = {}) {
+// run: false → a draft no write-doc run is writing (no gate followed); api: overrides of the fake window.api
+async function withDecisions({ lang = 'en', run = true, api = {} } = {}) {
   const state = { changes: [] };
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
       getSettings: async () => ({ lastProject: 'p1' }),
-      listDocItems: async () => [{ item: ITEM, stage: 'design', runId: 'r1', runDoc: 'spec', docs: [
+      listDocItems: async () => [{ item: ITEM, stage: 'design', ...(run ? { runId: 'r1', runDoc: 'spec' } : {}), docs: [
         { doc: 'intent', file: `docs/work/${ITEM}/intent.md`, status: 'accepted', translation: 'intent.pt-BR.md' },
         { doc: 'spec', file: `docs/work/${ITEM}/spec.md`, status: 'draft', translation: 'spec.pt-BR.md' },
       ] }],
-      listActiveRuns: async () => [{ runId: 'r1', gates: [{ approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } }] }],
+      listActiveRuns: async () => (run ? [{ runId: 'r1', gates: [{ approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } }] }] : []),
       readDoc: async () => ({ item: ITEM, doc: 'spec', status: 'draft', source: { file: `docs/work/${ITEM}/spec.md`, markdown: SPEC_MD }, translation: { file: `docs/work/${ITEM}/spec.pt-BR.md`, markdown: SPEC_PT } }),
       listDocChanges: async () => ({ changes: state.changes, unreviewed: state.changes.map((c) => c.commit), base: 'abc123' }),
       readDocAt: async (project, item, doc, commit) => ({ item, doc, commit, file: `docs/work/${ITEM}/spec.md`, before: SPEC_MD, after: RECORDED }),
@@ -74,16 +75,19 @@ async function withDecisions({ lang = 'en' } = {}) {
       },
       markDocReviewed: async (runId, commit) => [commit],
       resolveApproval: async () => ({}),
+      ...api,
     },
   });
   await app.boot();
   if (lang !== 'en') app.sandbox.I18n.setLanguage(lang);
   app.run("showView('docs')");
   await app.settle(10);
-  await app.click('#docs-list', { dataset: { item: ITEM, docsOpen: 'spec', run: 'r1' } });
+  await app.click('#docs-list', { dataset: { item: ITEM, docsOpen: 'spec', ...(run ? { run: 'r1' } : {}) } });
   await app.settle(10);
-  await app.run(`DocsActions.follow('r1', ${JSON.stringify([EDIT_GATE])})`);
-  await app.settle(10);
+  if (run) {
+    await app.run(`DocsActions.follow('r1', ${JSON.stringify([EDIT_GATE])})`);
+    await app.settle(10);
+  }
   await chooseSection(app, lang === 'en' ? 'open-questions' : 'decisoes-em-aberto');
   return app;
 }
@@ -228,5 +232,24 @@ test('#327 Record sends every answer in ONE writer turn and ONE commit, a chosen
   const commits = app.callsTo('applyDocRequest');
   assert.equal(commits.length, 1, `commits: ${commits.length}`);
   assert.equal(String(commits[0][4]).startsWith('Record the chosen option for '), true, String(commits[0][4]));
+  // the translation's lines replaced: from D1 to the end of "Decisões em aberto" (lines 9-15 of SPEC_PT, its
+  // trailing blank line 16 allowed), not only D1's block
+  const tr = commits[0][6];
+  assert.deepEqual([tr?.lines?.start, tr?.lines?.end >= 15 && tr?.lines?.end <= 16], [9, true], JSON.stringify(tr?.lines ?? null));
+  assert.equal(String(tr?.text ?? ''), WRITER_TURN.output.translation_text);
   assert.equal(count(remaining(app)), 0, `remaining "${remaining(app)}"`);
+});
+
+test('#327 a document no run is writing: "Record" whose writer fails to start is usable again, not "The writer is working"', async () => {
+  const app = await withDecisions({ run: false, api: { startRun: async () => { throw new Error('the run could not start'); } } });
+  await acceptAll(app);
+  assert.deepEqual([nextStep(app).text, nextStep(app).disabled], ['Record 2 decisions', false]);
+  await record(app);
+  await app.settle(10);
+  assert.equal(app.callsTo('startRun').length, 1, 'Record did not start the writer');
+  assert.equal(app.callsTo('requestEdit').length, 0);
+  const step = nextStep(app);
+  assert.deepEqual([step.text, step.disabled], ['Record 2 decisions', false], `next step "${step.text}" disabled=${step.disabled} title="${step.title}"`);
+  assert.equal(liveText(app, 'docs-next-step-status').includes('The writer is working'), false, liveText(app, 'docs-next-step-status'));
+  assert.equal(step.title.includes('The writer is working'), false, step.title);
 });
