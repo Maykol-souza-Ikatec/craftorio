@@ -103,6 +103,8 @@
     }, true);
     win.document.addEventListener('pointermove', (e) => {
       if (!drag) return;
+      // released outside the canvas: the pointerup never came; the pointer is back with no button pressed
+      if (e.buttons === 0) { drag = null; return; }
       const x = Number(e.screenX) || 0;
       const y = Number(e.screenY) || 0;
       if (!drag.moving && Math.hypot(x - drag.x, y - drag.y) < PAN_START) return;

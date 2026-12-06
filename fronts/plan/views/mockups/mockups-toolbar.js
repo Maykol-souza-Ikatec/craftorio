@@ -113,24 +113,29 @@
   function wirePan(stage) {
     if (!stage?.addEventListener) return;
     let drag = null;
+    // a release outside the stage (another panel, another window) ends the drag too: the window's pointerup
+    // while dragging, or a move with no button pressed when the pointer comes back
+    const end = (e) => {
+      if (!drag) return;
+      drag = null;
+      window.removeEventListener?.('pointerup', end);
+      stage.releasePointerCapture?.(e.pointerId);
+      stage.classList.remove('mockups-panning');
+    };
     stage.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.button !== 1) return;
       if (e.target?.closest?.('button, a, input, select, textarea, iframe, .mockup-compare, .mockup-designer')) return;
       drag = { x: e.clientX, y: e.clientY, left: Number(stage.scrollLeft) || 0, top: Number(stage.scrollTop) || 0 };
       stage.setPointerCapture?.(e.pointerId);
       stage.classList.add('mockups-panning');
+      window.addEventListener?.('pointerup', end);
     });
     stage.addEventListener('pointermove', (e) => {
       if (!drag) return;
+      if (e.buttons === 0) { end(e); return; }
       stage.scrollLeft = drag.left - (e.clientX - drag.x);
       stage.scrollTop = drag.top - (e.clientY - drag.y);
     });
-    const end = (e) => {
-      if (!drag) return;
-      drag = null;
-      stage.releasePointerCapture?.(e.pointerId);
-      stage.classList.remove('mockups-panning');
-    };
     stage.addEventListener('pointerup', end);
     stage.addEventListener('pointercancel', end);
   }
