@@ -302,6 +302,17 @@ test('#319 starting at Plano writes the plan; "Vários writers" on sends writers
   assert.equal(run?.inputs?.writers, '3');
 });
 
+// the composer redraws its markup on a toggle: the keyboard focus goes back to the control just used
+test('#319 the keyboard focus stays on "Vários writers" and goes to the idea after an example chip', async () => {
+  const app = await documents();
+  const focused = [];
+  for (const id of ['docs-new-writers', 'docs-new-idea']) app.el(`#${id}`).focus = () => { focused.push(id); };
+  await press(app, '#docs-new-writers', { testid: 'docs-new-writers' });
+  assert.deepEqual(focused, ['docs-new-writers']);
+  await press(app, '[data-testid="docs-new-chip"]', { testid: 'docs-new-chip', idea: 'Uma ideia de exemplo' });
+  assert.deepEqual(focused, ['docs-new-writers', 'docs-new-idea']);
+});
+
 // ---- moment 2: while the writer works ---------------------------------------------------------------
 test('#319 moment 2: four steps, Stop, the screen stays usable (no editor) and the new item is the first card', async () => {
   const app = await writing();

@@ -37,6 +37,17 @@ test('withDelivery shows the most recent release once every issue shipped', () =
   assert.equal(docs.withDelivery([item], { backlog: backlog({}), releases: releases.slice(1) })[0].release, undefined);
 });
 
+test('withDelivery takes the release shipped last, not the highest version, for a backport', () => {
+  // v1.2.1 is a backport released after v1.3.0: the dates decide, the semver only breaks a missing date
+  const releases = [
+    { version: 'v1.3.0', date: '2026-12-04T00:00:00Z', issues: [{ number: 11 }] },
+    { version: 'v1.2.1', date: '2026-12-05T00:00:00Z', issues: [{ number: 12 }] },
+  ];
+  assert.deepEqual(docs.withDelivery([item], { backlog: backlog({}), releases })[0].release, { version: 'v1.2.1' });
+  const oneUndated = [releases[0], { version: 'v1.2.1', issues: [{ number: 12 }] }];
+  assert.deepEqual(docs.withDelivery([item], { backlog: backlog({}), releases: oneUndated })[0].release, { version: 'v1.3.0' });
+});
+
 test('listItems gives the intent\'s summary from the text it reads', () => {
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'docs-319-'));
   const folder = path.join(dir, 'docs', 'work', '2026-12-06-x');
