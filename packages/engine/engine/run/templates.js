@@ -181,11 +181,12 @@ tpl.addFilter('developer_table_gaps', (output) => {
   return [...requirements, ...reuse];
 });
 
-// The steps whose agent writes the run's change on its branch (#130): `develop` (feature, fix) and `refactor`
-// (refactor.yaml), the first one a run has. The shared fragments (pr-pipeline, check-pipeline), the PR monitor's
+// The steps whose agent writes the run's change on its branch (#130): `develop` (feature, fix), `optimize`
+// (perf.yaml, #281) and `refactor` (refactor.yaml), the first one a run has. The shared fragments (pr-pipeline, check-pipeline), the PR monitor's
 // fix round (pr-fix.js) and the #116 commit check read the developer through it.
 const DEVELOPER_STEPS = [
   'develop',
+  'optimize',
   'refactor',
 ];
 // The developer step's output of a run's `steps` ({} when none answered yet).

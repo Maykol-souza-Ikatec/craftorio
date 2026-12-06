@@ -81,6 +81,7 @@ const { methods: commitCheckStepMethods } = require('./run/commit-check-step');
 const { methods: dependencyCheckStepMethods } = require('./run/dependency-check-step');
 const { methods: formatCheckStepMethods } = require('./run/format-check-step');
 const { methods: machineStepsMethods } = require('./run/machine-steps');
+const { methods: measureStepMethods } = require('./run/measure-step');
 const { methods: projectMapStepsMethods } = require('./run/project-map-steps');
 const { methods: refactorProposalsStepsMethods } = require('./run/refactor-proposals-steps');
 const { methods: releaseStepsMethods } = require('./run/release-steps');
@@ -147,7 +148,7 @@ const testedSummary = (ctx) => (ctx.vars?.tested ? { tested: ctx.vars.tested, te
 // never a human_edit gate (#647), which only the person ends
 const supervisedGate = (step, exhausted) => step.type === 'human_approval' && (step.kind === 'escalation' || !!exhausted);
 
-/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof commitCheckStepMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof formatCheckStepMethods & typeof gatesMethods & typeof machineStepsMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
+/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof commitCheckStepMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof formatCheckStepMethods & typeof gatesMethods & typeof machineStepsMethods & typeof measureStepMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
   // budget: { [provider id]: { name, limitUsd, limitTokens, blockOnLimit, usedUsd, usedTokens } }
   // (this month's usage before this run, see packages/engine/domains/usage/usage.js); prices: USD per 1M tokens by model.
@@ -972,6 +973,7 @@ mixin(
   dependencyCheckStepMethods,
   formatCheckStepMethods,
   machineStepsMethods,
+  measureStepMethods,
   projectMapStepsMethods,
   refactorProposalsStepsMethods,
   releaseStepsMethods,

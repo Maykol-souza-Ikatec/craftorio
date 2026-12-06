@@ -6,6 +6,7 @@
 // - dependency_check (#166): the dependencies the diff adds or changes (run/dependency-check-step.js);
 // - docs_check (#757): the docs the issues expect that the diff does not touch;
 // - format_check (#282): the Style workflow's proof that the diff is formatting only (run/format-check-step.js);
+// - measure (#281): the Perf workflow's baseline and after measures, median and spread of N runs (run/measure-step.js);
 // - project_map (#372): the project map's facts, validation and save;
 // - push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run);
 // - push_docs (#290): sdlc-record pushes a separate documents repository when the project allows it (never fails the run);
@@ -26,6 +27,7 @@ const PLAIN_MACHINE_STEPS = {
   dependency_check: 'runDependencyCheckStep',
   docs_check: 'runDocsCheckStep',
   format_check: 'runFormatCheckStep',
+  measure: 'runMeasureStep',
   project_map: 'runProjectMapStep',
   push_base: 'runPushBaseStep',
   push_docs: 'runPushDocsStep',

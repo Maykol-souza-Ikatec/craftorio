@@ -60,6 +60,7 @@
     'format_check',
     'human_approval',
     'human_edit',
+    'measure',
     'pr_monitor',
     'project_map',
     'push_base',
@@ -108,7 +109,7 @@
 
   // Where a step field applies: every step type, a list of types, or every type except some
   const AGENT_STEPS = { except: MACHINE_STEP_TYPES };
-  const NO_AGENT_TYPES = ['check', 'commit_check', 'dependency_check', 'docs_check', 'format_check', 'pr_monitor', 'project_map', 'push_base', 'push_docs', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
+  const NO_AGENT_TYPES = ['check', 'commit_check', 'dependency_check', 'docs_check', 'format_check', 'measure', 'pr_monitor', 'project_map', 'push_base', 'push_docs', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
   // The protected gates: only the person ends them; human_edit (#647) also takes the person's edit
   // requests, each a turn of its named agent, while it waits
   const GATE = ['human_approval', 'human_edit'];
@@ -171,6 +172,12 @@
     // `type: suite` (#177): the project's whole test suite, once per visit; `type: check` (#404): the
     // project's rule checks (empty = its package.json `check` script)
     entry('steps[].command', ['check', 'suite'], 'text', 'command must be a string (a template; empty = found from the project\'s files).', { template: true, elsewhere: 'skip' }),
+    // `type: measure` (#281): the measure command, run `runs` times; `checkout: base` runs it on the base
+    // (the baseline), `compare` is the baseline's output it gates against with `target` (a gain in percent)
+    entry('steps[].command', ['measure'], 'non-blank text', 'command must be the measure command (a template), on a measure step.', { template: true, required: true, elsewhere: 'skip' }),
+    entry('steps[].timeout', ['measure'], 'duration', 'timeout must be a duration such as 10m.', { template: true, elsewhere: 'skip' }),
+    entry('steps[].checkout', ['measure'], 'one of', 'checkout must be "base" (the baseline on the base) or "run" (the run\'s checkout), on a measure step.', { values: ['base', 'run'], elsewhere: 'skip' }),
+    text('compare', ['measure']),
     entry('steps[].timeout', ['check', 'suite'], 'duration', 'timeout must be a duration such as 30m.', { template: true, elsewhere: 'skip' }),
     // #212: affected = the affected test files each visit, the whole suite once when they pass;
     // #324: failed = whole first, then the files that failed in the previous round and the whole suite
@@ -183,6 +190,8 @@
     entry('steps[].expect', ['suite'], 'one of', 'expect must be "red", with files (the red check of tests written before the code), or "green" (the green check of tests that pin the current behaviour).', { values: ['red', 'green'], elsewhere: 'skip' }),
     // #283: the stability check: the listed files run that many times, alone (a flaky one fails it)
     entry('steps[].runs', ['suite'], 'request count', 'runs must be a whole number of runs such as 3, with files (the stability check).', { elsewhere: 'skip' }),
+    // #281: how many times a measure step runs its command (the median and spread of those runs)
+    entry('steps[].runs', ['measure'], 'request count', 'runs must be a whole number of runs such as 5 (a template), on a measure step.', { template: true, elsewhere: 'skip' }),
     // `type: test_ids` (#246): the test ids the E2E step definitions use and the renderer lacks
     folder('steps', ['test_ids', 'visual_baselines']),
     folder('renderer'),
@@ -212,6 +221,8 @@
     entry('steps[].scanners', ['security_rerun'], 'non-empty list', 'scanners must be a non-empty list of security tool ids (e.g. npm-audit, osv-scanner).', { elsewhere: 'skip' }),
     // `type: pr_monitor` (#809): the PR/MR the run waits to see merged (a template; empty: the ci or pr_open step's pr_url)
     text('target', ['pr_monitor']),
+    // `type: measure` (#281): the gain the issue asks for, in percent (a template; empty: any significant gain)
+    text('target', ['measure']),
     // `type: project_map` (#372): the project map's machine steps, `from` the step whose output they read
     entry('steps[].action', ['project_map'], 'one of', `action must be one of ${PROJECT_MAP_ACTIONS.join(', ')}, on a project_map step.`, { values: PROJECT_MAP_ACTIONS, required: true, elsewhere: 'skip' }),
     // `type: refactor_proposals` (#378): the Refactor proposals workflow's machine steps, `from` as above

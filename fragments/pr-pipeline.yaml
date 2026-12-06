@@ -56,6 +56,10 @@ steps:
       {% endif %}
       {# #203: the code review's non-blocking security findings (review-gate.js notes) go in the PR/MR body #}
       {{ steps | security_notes_pr }}
+      {# #281: a Perf run's before/after table (the measure step) goes in the PR/MR body #}
+      {% if steps.measure and steps.measure.output and steps.measure.output.table %}Put this before/after measure table in the PR/MR body, as it is:
+      {{ steps.measure.output.table }}
+      {% endif %}
       {% if inputs.mode == 'fork' %}Fork + PR: `origin` is the owner's fork, `upstream` the original repository (no push access to it).
       {% if inputs.parent_pr %}This branch builds on the earlier pull request {{ inputs.parent_pr }} (its parent branch: `{{ inputs.parent_branch }}`).
       0. Check whether it merged (`gh pr view {{ inputs.parent_pr }} --json state`, `glab mr view` on GitLab).
@@ -169,6 +173,10 @@ steps:
       {% endif %}
       {# #203: the code review's non-blocking security findings (review-gate.js notes) go in the PR/MR body #}
       {{ steps | security_notes_pr }}
+      {# #281: a Perf run's before/after table (the measure step) goes in the PR/MR body #}
+      {% if steps.measure and steps.measure.output and steps.measure.output.table %}Put this before/after measure table in the PR/MR body, as it is:
+      {{ steps.measure.output.table }}
+      {% endif %}
       {% if inputs.mode == 'fork' %}Fork + PR: `origin` is the owner's fork, `upstream` the original repository (no push access to it).
       {% if inputs.parent_pr %}This branch builds on the earlier pull request {{ inputs.parent_pr }} (its parent branch: `{{ inputs.parent_branch }}`).
       0. Check whether it merged (`gh pr view {{ inputs.parent_pr }} --json state`, `glab mr view` on GitLab). Merged:
