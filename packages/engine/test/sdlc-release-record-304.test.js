@@ -231,6 +231,20 @@ test('#304 the record_release step answers invalid when the released intent fail
   assert.deepEqual([out.status, r.git('rev-list', '--count', `${before}..HEAD`)], ['invalid', '0']);
 });
 
+// ---- after the accept: the separate documents repository pushed only with docs_push yes ------------------------
+
+test('#304 sdlc-release pushes the documents after the local merge, only with docs_push yes, and never fails the run there', () => {
+  const wf = loadWorkflow(WORKFLOW);
+  const gate = wf.steps.find((s) => s.type === 'human_approval');
+  const push = wf.steps.find((s) => s.type === 'push_docs');
+  const approved = (gate?.transitions || []).find((tr) => tr.when === 'approved');
+  assert.deepEqual([wf.inputs?.docs_push?.default, wf.inputs?.docs_push?.enum, !!push, approved?.merge, approved?.goto === push?.id],
+    ['no', ['yes', 'no'], true, 'local', true]);
+  assert.deepEqual([render(String(push.push), ctx({ docs_push: 'yes' })), render(String(push.push), ctx({ docs_push: 'no' }))], ['yes', 'no']);
+  assert.deepEqual((push.transitions || []).map((tr) => tr.goto), ['end']);
+  assert.deepEqual((push.transitions || []).filter((tr) => tr.status === 'failed'), []);
+});
+
 // ---- the gate shows the release step's result -------------------------------------------------------------
 
 test('#304 sdlc-release\'s approval gate shows the result of the release step', () => {

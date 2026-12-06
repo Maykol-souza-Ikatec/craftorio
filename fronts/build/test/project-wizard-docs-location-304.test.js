@@ -231,6 +231,24 @@ test('#304 a new private documents repository says it is locked down like crafto
   assert.equal(textOf(note).includes('craftorio-docs'), true, `the note names craftorio-docs (${textOf(note)})`);
 });
 
+// #304 (review): Craftorio does not create the new repository yet; "A new one" says so before Finish
+// (data-testid="wizard-docs-new-manual"), whatever its visibility, and an existing repository never shows it
+test('#304 a new documents repository says, before Finish, that Craftorio does not create it yet', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  await newRepository(app, 'Public');
+  const note = control(app, 'wizard-docs-new-manual');
+  assert.ok(note, 'the wizard shows data-testid="wizard-docs-new-manual"');
+  assert.equal(/does not create/i.test(textOf(note)), true, `the note says the repository is not created (${textOf(note)})`);
+  assert.equal(textOf(note).includes('Project Settings'), true, `the note says where to pick it later (${textOf(note)})`);
+});
+
+test('#304 an existing documents repository shows no note about creating it by hand', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  await answer(app, DOCS_QUESTION, 'Another repository');
+  await answer(app, 'Which repository', 'An existing one');
+  assert.equal(control(app, 'wizard-docs-new-manual') == null, true);
+});
+
 test('#304 choosing a new private repository saves its name and private visibility', { timeout: 30000 }, async () => {
   const app = await atStepOne();
   await newRepository(app, 'Private');
