@@ -54,6 +54,7 @@
 // - addTableRow(markdown, headings, row): the row in the first table of the section titled one of
 //   `headings` (`## …` lines), in place of its "nothing yet" row (every cell `—` but the last), else
 //   after its last row; the markdown unchanged without that section.
+// - #319 itemState(item), filterCounts(items): a work item's state on the Documents cards (doc-item-state.js).
 // Browser: window.DocModel; Node: module.exports.
 (function (root) {
   'use strict';
@@ -543,6 +544,7 @@
     tableCell,
     version,
   };
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.DocModel = api;
+  // #319 itemState and filterCounts (doc-item-state.js, loaded before this file in the browser)
+  if (typeof module === 'object' && module.exports) module.exports = Object.assign(api, require('./doc-item-state'));
+  else root.DocModel = Object.assign(api, root.DocItemState || {});
 })(typeof window !== 'undefined' ? window : globalThis);

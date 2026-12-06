@@ -48,22 +48,14 @@
   // #261 `cls` adds a class and the full status as the tooltip (the editor head cuts a long status)
   const statusBadge = (status, testid = '', cls = '') => `<span class="badge${status === 'draft' ? '' : ' docs-done'}${cls ? ` ${cls}` : ''}"${testid ? ` data-testid="${testid}"` : ''}${cls ? ` title="${statusLabel(status)}"` : ''}>${statusLabel(status)}</span>`;
 
-  function itemActions(it) {
-    const intent = it.docs.find((d) => d.doc === 'intent');
-    const spec = it.docs.find((d) => d.doc === 'spec');
-    // the document a run in progress writes opens with that run (its gate, its queue)
+  // #319 the documents an item's card opens: its documents and the one its write-doc run writes (with that run)
+  const openableDocs = (it) => {
     const names = it.docs.map((d) => d.doc);
-    if (it.runId && !names.includes(it.runDoc)) names.push(it.runDoc);
-    const run = (doc) => (runOf(it, doc) ? ` data-run="${esc(it.runId)}"` : '');
-    const open = names.map((doc) => `<button type="button" class="btn sm ghost" data-docs-open="${esc(doc)}" data-item="${esc(it.item)}"${run(doc)}>${DocsPanels.openLabel(doc)}</button>`);
-    if (intent?.status === 'accepted' && !spec) open.push(`<button type="button" class="btn sm primary" data-docs-write-spec data-item="${esc(it.item)}">${t('docs.write_the_spec')}</button>`);
-    // #633 the plan (plan.md) is written from the signed-off spec, at its own gate
-    // #12 nor once the item's issues are all closed (built without a plan.md)
-    if (spec && signedOff(spec.status) && !names.includes('plan') && !issuesClosed(it) && !isDone(it)) open.push(`<button type="button" class="btn sm" data-testid="docs-write-plan" data-docs-write-plan data-item="${esc(it.item)}">${t('docs.write_the_plan')}</button>`);
-    // #12 an item whose documents name its issue already has it: no second epic
-    if (spec && signedOff(spec.status) && !issueOf(it)) open.push(`<button type="button" class="btn sm primary" data-docs-issues data-item="${esc(it.item)}">${t('docs.create_epic_and_phase_issues')}</button>`);
-    return open.join('');
-  }
+    if (it.runId && it.runDoc && !names.includes(it.runDoc)) names.push(it.runDoc);
+    return names;
+  };
+  // #319 the document a card's action opens: the one its run writes, else its latest document
+  const actionDoc = (it) => (it.runId && it.runDoc) || it.docs[it.docs.length - 1]?.doc || 'intent';
 
   // #12 the item's issue from its documents' `issue:` field (DocModel.issueRef), null without one
   const issueOf = (it) => (it.issue ? window.DocModel?.issueRef?.(it.issue) || null : null);
@@ -92,11 +84,6 @@
 
   // #12 the platform states docs:list adds from the Backlog's synced issues (issueState, epicState), unknown: open
   const closed = (state) => state === 'closed';
-  // every issue the item names (its issue and the epic it names) is closed
-  const issuesClosed = (it) => {
-    const ref = issueOf(it);
-    return !!ref && closed(it.issueState) && (!ref.epic || closed(it.epicState));
-  };
   // its epic is closed: the epic it names, else its issue (an item's own issue is its epic, "#625")
   const epicClosed = (it) => {
     const ref = issueOf(it);
@@ -105,28 +92,120 @@
   // #12 a built plan whose test passed, or a closed epic: the item is done
   const isDone = (it) => epicClosed(it) || (it.docs.some((d) => d.doc === 'plan' && d.status === 'built') && it.docs.some((d) => d.doc === 'test' && d.status === 'passed'));
 
-  // #671 the stage chain of a row, "Plan ✓ · Design": the steps up to the item's, done ones checked
-  function stagesHtml(it) {
-    const latest = it.docs[it.docs.length - 1];
-    // #12 a done item's chain reaches Test, every step checked
-    const finished = isDone(it);
-    const at = Math.max(STAGE_STEP[it.stage] ?? Math.max(0, stepOfDoc(latest?.doc)), finished ? STAGE_STEP.test : 0);
-    const current = it.docs.find((d) => d.doc === SDLC[at].doc);
-    const done = (i) => finished || i < at || (i === at && !!current && isAcceptedStatus(current.doc, current.status));
-    return SDLC.slice(0, at + 1).map((s, i) => `<span class="docs-stage${done(i) ? ' done' : ''}">${s.name()}${done(i) ? ' ✓' : ''}</span>`).join('<span class="docs-sep">·</span>'); // i18n-ignore
+  // ---- #319 the item cards (frozen mockup documentos-proposta@2026-12-06) -----------------------------------
+  // the five stages of the track (DocModel.itemState's), each with its name and a status said in words too
+  const TRACK = ['intent', 'spec', 'plan', 'build', 'shipped'];
+  const STATUS_WORD = { done: 'docs.legend_done', running: 'docs.legend_running', waiting: 'docs.legend_waiting', failed: 'docs.legend_failed', skipped: 'docs.legend_skipped', pending: 'docs.status_pending' };
+  const LEGEND = ['done', 'running', 'waiting', 'failed', 'skipped'];
+  const FILTERS = ['all', 'you', 'running', 'done', 'stopped'];
+  const stateKey = (state) => String(state || '').replace(/-/g, '_');
+  const number = (n) => Number(n).toLocaleString(uiLocale());
+
+  // the badge's tone and its words, with the data the engine gave (a score, a PR and its CI, a version…)
+  function badgeHtml(it, s) {
+    if (!s.state) return '';
+    const tone = s.state === 'failed' ? 'fail' : s.state === 'stopped' ? 'idle' : s.filter === 'done' ? 'done' : s.waitsForOwner ? 'you' : 'run';
+    const part = (key, params) => ` · ${t(key, params)}`; // i18n-ignore
+    let extra = '';
+    if (['awaiting-accept', 'spec-signoff'].includes(s.state) && it.review?.score !== undefined) extra = part('docs.badge_score', { score: number(it.review.score) });
+    if (s.state === 'sent-back' && it.review?.notes) extra = part('docs.badge_notes', { count: it.review.notes });
+    if (s.state === 'spec-writing' && s.stages.intent.status === 'skipped') extra = part('docs.badge_started_at_spec');
+    if (s.state === 'plan-accepted') extra = part('docs.badge_issues', { count: (it.issues || []).length });
+    if (s.state === 'pr-waiting' && ['success', 'failure', 'pending'].includes(it.pr?.ci)) extra = part(`docs.badge_ci_${it.pr.ci}`);
+    if (s.state === 'failed' && it.build?.error) extra = ` · ${esc(it.build.error)}`; // i18n-ignore
+    const words = `${t(`docs.badge_${stateKey(s.state)}`, { number: it.pr?.number ?? '', version: it.release?.version ?? '' })}${extra}`;
+    return `<span class="docs-badge ${tone}" data-testid="docs-item-badge" title="${esc(words)}">${words}</span>`;
   }
 
-  // #671 the pill of the latest document: "<file> · <state>", "editing" while a writer run has it
-  function pillHtml(it) {
-    const latest = it.docs[it.docs.length - 1];
-    const editing = it.runId && it.runDoc;
-    const doc = editing ? it.runDoc : latest?.doc;
-    if (!doc) return '';
-    const status = editing ? null : latest.status;
-    const tone = editing ? ' editing' : status === 'draft' ? '' : ' done';
-    const file = editing ? docFile(doc) : fileName(latest.file) || docFile(doc);
-    return `<span class="docs-pill${tone}" data-testid="docs-item-pill" title="${esc(latest?.file || file)}">${esc(file)} · ${editing ? t('docs.pill_editing') : statusLabel(status).toLowerCase()}</span>`; // i18n-ignore
+  // the detail line: what the state means, with the data the engine gave
+  function detailText(it, s) {
+    if (!s.state) {
+      const latest = it.docs[it.docs.length - 1];
+      return latest ? `${esc(fileName(latest.file) || docFile(latest.doc))} · ${statusLabel(latest.status).toLowerCase()}` : ''; // i18n-ignore
+    }
+    const key = `docs.detail_${stateKey(s.state)}`;
+    if (s.state === 'spec-writing' && s.stages.intent.status === 'skipped') return t('docs.detail_spec_skipped_intent');
+    if (s.state === 'awaiting-accept' && it.review?.notes) return t('docs.detail_review_notes', { count: it.review.notes });
+    if (s.state === 'spec-signoff' && it.mockups > 0) return `${t(key)} · ${t('docs.detail_mockups', { count: it.mockups })}`; // i18n-ignore
+    if (s.state === 'plan-accepted') return t(key, { issues: (it.issues || []).map((i) => `#${i.number}`).join(', ') }); // i18n-ignore
+    if (s.state === 'building' && it.build?.steps) return t('docs.detail_building_steps', { done: it.build.steps.done, total: it.build.steps.total });
+    if (s.state === 'run-gate' && it.build?.gate?.question) return t('docs.detail_run_gate_question', { question: esc(it.build.gate.question) });
+    if (s.state === 'failed' && it.build?.error) return t('docs.detail_failed_error', { error: esc(it.build.error) });
+    if (s.state === 'on-main' && it.nextRelease) return t('docs.detail_on_main_next', { number: it.pr?.number ?? '', version: esc(it.nextRelease) });
+    return t(key, { number: it.pr?.number ?? '', version: esc(it.release?.version ?? '') });
   }
+
+  // a stage's sub-line in words, from its key and its data (`2/4` steps)
+  function subText(st) {
+    if (!st.key) return '';
+    if (st.key === 'steps') {
+      const [done, total] = String(st.sub || '').split('/');
+      return t('docs.sub_steps', { done, total });
+    }
+    return t(`docs.sub_${st.key}`, { value: esc(st.sub ?? '') });
+  }
+
+  // the five-stage track: colour, the stage's name (a written document's opens it, one button per document) and its sub-line
+  function trackHtml(it, stages) {
+    const docs = openableDocs(it);
+    const run = (doc) => (runOf(it, doc) ? ` data-run="${esc(it.runId)}"` : '');
+    return `<ol class="docs-track" aria-label="${esc(t('docs.track'))}">${TRACK.map((k) => {
+      const st = stages[k] || { status: 'pending' };
+      const name = t(`docs.stage_${k}`);
+      const label = docs.includes(k)
+        ? `<button type="button" class="docs-track-name" data-docs-open="${k}" data-item="${esc(it.item)}"${run(k)} aria-label="${esc(DocsPanels.openLabel(k))}" title="${esc(DocsPanels.openLabel(k))}">${name}</button>`
+        : `<span class="docs-track-name">${name}</span>`;
+      return `
+          <li class="docs-track-stage ${st.status}" data-stage="${k}" data-status="${st.status}"><span class="docs-seg" aria-hidden="true"></span>${label}<span class="sr-only"> · ${t(STATUS_WORD[st.status] || STATUS_WORD.pending)}</span><span class="docs-track-sub">${subText(st)}</span></li>`;
+    }).join('')}</ol>`;
+  }
+
+  // the state's actions, the primary first; a later phase's stays visible and disabled (Archive, a site never given)
+  const ACTION_LABEL = { 'write-spec': 'docs.write_the_spec', 'write-plan': 'docs.write_the_plan', 'create-issues': 'docs.create_epic_and_phase_issues' };
+  function actionsHtml(it, s) {
+    const doc = actionDoc(it);
+    return s.actions.map((id, i) => {
+      const label = id === 'accept' && doc === 'plan' ? t('docs.accept_plan') : t(ACTION_LABEL[id] || `docs.action_${stateKey(id)}`);
+      const primary = i === 0 && (s.waitsForOwner || s.state === 'building');
+      const off = id === 'archive' || (id === 'open-site' && !it.release?.url);
+      const testid = id === 'write-plan' ? 'docs-write-plan' : `docs-action-${id}`;
+      return `<button type="button" class="btn sm${primary ? ' primary' : ''}" data-testid="${testid}" data-action="${id}" data-item="${esc(it.item)}"${off ? ` disabled title="${esc(t('docs.later_phase'))}"` : ''}>${label}</button>`;
+    }).join('');
+  }
+
+  function cardHtml(it, project) {
+    const s = window.DocModel.itemState(it);
+    const tone = s.state === 'failed' ? ' failed' : s.waitsForOwner ? ' waits' : '';
+    const title = it.title || itemLabel(it.item);
+    return `
+      <article class="docs-item-card${tone}" data-testid="docs-item-card" data-item="${esc(it.item)}" data-state="${esc(s.state || '')}">
+        <div class="docs-card-head">
+          <div class="docs-card-main">
+            <div class="docs-card-title-row">
+              <h3 class="docs-item-title" data-testid="docs-item-title" title="${esc(title)}">${esc(title)}</h3>
+              ${badgeHtml(it, s)}
+            </div>
+            ${it.summary ? `<p class="docs-item-summary" data-testid="docs-item-summary" title="${esc(it.summary)}">${esc(it.summary)}</p>` : ''}
+          </div>
+          ${dateHtml(it)}
+        </div>
+        ${trackHtml(it, s.stages)}
+        <div class="docs-card-foot">
+          <span class="docs-item-detail" data-testid="docs-item-detail">${detailText(it, s)}</span>
+          ${issueLink(it, project)}
+          ${isDone(it) ? `<span class="badge docs-done" data-testid="docs-item-done">${t('docs.item_done')}</span>` : ''}
+          <div class="row docs-item-actions">${actionsHtml(it, s)}</div>
+        </div>
+      </article>`;
+  }
+
+  // the filters with their counts (DocModel.filterCounts), the chosen one pressed
+  function filtersHtml(counts, active = 'all') {
+    return `<div id="docs-filters" class="docs-filters" role="group" aria-label="${esc(t('docs.filters'))}">${FILTERS.map((f) => `<button type="button" class="docs-filter${f === active ? ' active' : ''}" aria-pressed="${f === active}" data-testid="docs-filter-${f}" data-docs-filter="${f}">${t(`docs.filter_${f}`)} <span class="docs-filter-count">${counts?.[f] ?? 0}</span></button>`).join('')}</div>`;
+  }
+
+  // the track's colours, each said in words
+  const legendHtml = () => `<div class="docs-legend" data-testid="docs-legend">${LEGEND.map((s) => `<span class="docs-legend-item ${s}"><b aria-hidden="true"></b>${t(STATUS_WORD[s])}</span>`).join('')}</div>`;
 
   const noProject = () => `<div class="empty-state"><b>${t('docs.no_project_chosen')}</b><p class="muted">${t('docs.choose_a_project_in_the_header')}</p></div>`;
 

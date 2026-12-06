@@ -1,7 +1,7 @@
 /* global api, $, errMsg, t */
 // #308 Documents screen (views/docs/docs.js): the repository's manifest (.craftorio/project.yaml `docs`) names a
 // documents repository that is not a workspace project (docs:location's `missing`). notice() draws the notice in the
-// list area (DocsList.missingRepoHtml: "<project>'s documents live in <repo>" with Add <name>) and hides New item, so
+// list area (DocsList.missingRepoHtml: "<project>'s documents live in <repo>" with Add <name>) and hides the New item composer, so
 // no write-doc run starts meanwhile (runs:start refuses it too); click() handles its
 // Add button (data-docs-add-repo, delegated from #docs-list): projects:create with checkAccess (a private or
 // unreachable repository is refused before anything is cloned, the reason shown in the notice and #docs-list-error),
@@ -17,10 +17,10 @@
   const cloneUrlOf = (repo) => window.OnboardingModel.repoCloneUrl(repo);
 
   // the notice for docs:location's answer, with why the last Add failed
-  // the notice, '' when the project's documents are not missing; New item (#btn-docs-new) hides while they are
+  // the notice, '' when the project's documents are not missing; #319 the New item composer (#docs-new-item) hides while they are
   function notice(projectId, location, projectName) {
     const missing = !!(projectId && location?.missing);
-    document.getElementById('btn-docs-new')?.classList.toggle('hidden', missing);
+    document.querySelector('#docs-new-item')?.classList.toggle('hidden', missing);
     return missing ? window.DocsList.missingRepoHtml(location, projectName || projectId, add) : '';
   }
 
