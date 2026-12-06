@@ -16,7 +16,7 @@
 //   Progress row is done and only `issues` leave none pending (the release contains its last issue); else nothing
 //   changes. One commit, DocModel's lint first (as recordStage). A Progress row counts as an issue shipped only
 //   when it is done and names the issue in its Step cell (the first column), never in another cell.
-// - machine-steps.js runRecordReleaseStep(step): version and issues from `from`'s output (default `record`),
+// - WorkflowRun runRecordReleaseStep(step) (run/record-release-step.js): version and issues from `from`'s output (default `record`),
 //   status `skipped` in a simulated run (nothing written), `invalid` when the released intent fails DocModel's lint.
 // - the approval gate's message shows the release step's result (steps.release.output.message).
 const test = require('node:test');
@@ -192,8 +192,10 @@ test('#304 recordRelease: a done row that cites the issue only outside its Step 
 
 function releaseRun(r, { simulated = false, recordOutput = {} } = {}) {
   const machineActions = require('../engine/machine-actions');
-  const { methods } = require('../engine/run/machine-steps');
-  assert.equal(typeof methods.runRecordReleaseStep, 'function', 'machine-steps.js has runRecordReleaseStep');
+  // WorkflowRun.prototype, whichever run module owns the step (#250: one owner per name).
+  const { WorkflowRun } = require('../engine/workflow');
+  const methods = WorkflowRun.prototype;
+  assert.equal(typeof methods.runRecordReleaseStep, 'function', 'WorkflowRun has runRecordReleaseStep');
   const events = [];
   const run = Object.assign(Object.create(methods), {
     runId: 'run-304', mock: simulated, machine: simulated ? machineActions.simulated() : machineActions.real(),
