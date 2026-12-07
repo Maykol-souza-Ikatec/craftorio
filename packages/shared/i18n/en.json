@@ -4053,7 +4053,6 @@
   "mockups.health_clean": "No problems",
   "mockups.health_problems": { "one": "{count} problem", "other": "{count} problems" },
   "mockups.kit_panel_help": "The components this screen is drawn with. Select one element on the canvas to promote it to the kit.",
-  "mockups.axe_unknown": "Axe: unknown (not checked yet)",
   "mockups.draft_chip": "Draft · no kit",
   "mockups.freeze_needs_kit": "Draft without a kit · build the UI kit before freezing",
   "mockups.generate_kit": "Build the project's UI kit",

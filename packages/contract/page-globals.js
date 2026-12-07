@@ -78,6 +78,7 @@ var api;
 /** @type {PageObject} */ var Menu;
 /** @type {PageObject} */ var MockupsActions;
 /** @type {PageObject} */ var MockupsKit;
+/** @type {PageObject} */ var MockupsKitDrawer;
 /** @type {PageObject} */ var MockupsShell;
 /** @type {PageObject} */ var MockupsToolbar;
 /** @type {PageFunction} */ var openSupervisorChat;

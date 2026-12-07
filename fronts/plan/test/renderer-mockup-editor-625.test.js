@@ -26,6 +26,7 @@ async function editor({ history = HISTORY } = {}) {
       getSettings: async () => ({ lastProject: 'p1' }),
       listMockupVersions: async () => [{ commit: 'c41e2a9aaaaaaaa', message: 'Smaller title' }],
       readMockupChat: async () => history,
+      readMockupKit: async () => ({ kit: { tokens: [], components: [], checks: {} } }), // #345 a built kit: Freeze needs one
     },
   });
   app.sandbox.location.search = '?window=mockup&project=p1&slug=orders-dashboard';

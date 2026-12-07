@@ -3,7 +3,9 @@
 // <workspace>/mockups/<projectId>/ (the mockups: channels, packages/engine/fronts/plan/channels/mockups.js). What leads:
 // the screens by title (the gallery, one card each, Open → the editor window, mockups:open-editor; the
 // editor is fronts/plan/views/mockups/mockup-editor.js). Before the visual kit and the first screen, the
-// empty state says what to do next: Build the visual kit (the deterministic machine step, then the
+// empty state says what to do next: Build the project's UI kit (#345: an icon, the build's moments card
+// mockups-kit-moments with the elapsed time and the usual duration, a secondary "Draw a draft without a
+// kit" that opens New mockup; the deterministic machine step, then the
 // ui-kit-map workflow when real) with its D15 estimate shown first (mockups:estimate, build-kit:
 // $1.50–$4.00). New mockup is a dialog (Title, Prompt, Create) with the generate-screen estimate; the
 // simulated designer (CRAFTORIO_SIMULATION_ONLY) writes the screen at once, a real one starts a

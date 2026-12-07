@@ -4053,7 +4053,6 @@
   "mockups.health_clean": "Nenhum problema",
   "mockups.health_problems": { "one": "{count} problema", "other": "{count} problemas" },
   "mockups.kit_panel_help": "Os componentes com que esta tela é desenhada. Selecione um elemento no canvas para promovê-lo ao kit.",
-  "mockups.axe_unknown": "Axe: desconhecido (ainda não verificado)",
   "mockups.draft_chip": "Rascunho · sem kit",
   "mockups.freeze_needs_kit": "Rascunho sem kit · gere o UI kit antes de congelar",
   "mockups.generate_kit": "Gerar o UI kit do projeto",

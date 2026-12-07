@@ -219,6 +219,24 @@ body.mockup-window-page .drawer:not(.open), body.mockup-editor-open .drawer:not(
 .mockups-queue-item { align-items: center; gap: 6px; }
 .mockups-queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mockups-drawer .mockup-chat { padding: 0; min-height: 160px; }
+/* #345 the UI kit (frames Ci, Cj): the no-kit card over the canvas, the build's moments, the Kit drawer's two
+   columns, the bottom bar's hint next to the next step */
+.mockups-kit-empty { position: absolute; z-index: 25; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); }
+.mockups-kit-empty.hidden { display: none; }
+.mockups-kit-empty .mockups-loader { margin: 0; }
+.mockups-kit-sketch-line { align-items: center; gap: 8px; flex-wrap: wrap; }
+.mockups-kit-moments { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; }
+.mockups-kit-moment { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.mockups-kit-moment.done { color: var(--green); }
+.mockups-kit-moment[aria-current="step"] { color: var(--text); font-weight: 600; }
+.mockups-kit-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.mockups-kit-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mockups-kit-list > li { align-items: center; gap: 8px; }
+.mockups-kit-row { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.mockups-kit-row[aria-pressed="true"] { color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mockups-kit-row:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.mockups-next-hint { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mockups-next-hint:empty { display: none; }
 .mockups-version-row { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: row; gap: 8px; overflow-x: auto; }
 .mockups-version-card { flex: none; width: 200px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
 .mockups-version-card.active { border-color: var(--accent); }

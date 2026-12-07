@@ -199,7 +199,7 @@ const stub = new Proxy(function stub() {}, { get: () => stub, apply: () => undef
 const ctx = new Proxy({}, { get: (tg, k) => (k in tg ? tg[k] : k === 'ws' ? null : stub) });
 
 test('#625 every mockups channel is named mockups:*', () => {
-  const names = loadChannels()(ctx).map((c) => c.channel || c.send);
+  const names = loadChannels()(ctx).map((c) => c.channel || c.send || c.event); // #345 a pushed event (mockups:kit-progress) too
   assert.deepEqual(names.filter((n) => !String(n).startsWith('mockups:')), []);
 });
 

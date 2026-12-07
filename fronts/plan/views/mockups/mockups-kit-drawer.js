@@ -45,9 +45,10 @@
       if (!raw) continue;
       const slug = model.slugify(raw);
       const mid = (/\sdata-mid="([^"]*)"/.exec(tag) || [])[1];
-      const entry = found.get(slug) || { slug, name: names.get(slug) || raw, mids: [], inKit: names.has(slug) };
-      if (mid) entry.mids.push(decode(mid));
-      else entry.mids.push('');
+      /** @type {string[]} */
+      const mids = [];
+      const entry = found.get(slug) || { slug, name: names.get(slug) || raw, mids, inKit: names.has(slug) };
+      entry.mids.push(mid ? decode(mid) : '');
       found.set(slug, entry);
     }
     const all = [...found.values()];
@@ -105,7 +106,7 @@
         await window.api.buildMockupKit(ed.projectId);
         ed.kit = await window.api.readMockupKit?.(ed.projectId) || null;
         ed.draft = false;
-      } catch (e) { hooks.errorLine(String(/** @type {any} */ (e)?.message || e)); } finally {
+      } catch (e) { hooks.errorLine(e instanceof Error ? e.message : String(e)); } finally {
         ed.kitBuild = null;
         hooks.redraw();
       }
@@ -174,7 +175,9 @@
       }
       const axe = q('#mockup-axe');
       if (!axe) return;
-      axe.classList.remove('hidden');
+      const kitAxe = Number.isFinite(checks.axe?.violations) ? checks.axe.violations : null;
+      // #625 no axe line until the canvas or the kit build reports one (the lint line says "unknown" meanwhile)
+      axe.classList.toggle('hidden', !ed.axe && kitAxe === null);
       if (ed.axe) {
         const v = ed.axe.violations || [];
         axe.className = `badge ${ed.axe.error || v.length ? 'warning' : 'success'}`;
@@ -182,9 +185,9 @@
         axe.title = ed.axe.error || v.map((/** @type {any} */ x) => `${x.id} (${x.impact || '—'}, ${x.nodes}): ${x.help}`).join('\n');
         return;
       }
-      const kitAxe = Number.isFinite(checks.axe?.violations) ? checks.axe.violations : null;
-      axe.className = `badge ${kitAxe ? 'warning' : kitAxe === 0 ? 'success' : 'neutral'}`;
-      axe.textContent = kitAxe ? t('mockups.axe_problems', { count: kitAxe }) : kitAxe === 0 ? t('mockups.axe_clean') : t('mockups.axe_unknown');
+      if (kitAxe === null) return;
+      axe.className = `badge ${kitAxe ? 'warning' : 'success'}`;
+      axe.textContent = kitAxe ? t('mockups.axe_problems', { count: kitAxe }) : t('mockups.axe_clean');
       axe.title = '';
     }
 

@@ -47,6 +47,7 @@ async function editor({ api = {} } = {}) {
       getSettings: async () => ({ lastProject: 'p1', language: { interface: 'pt-BR' } }),
       listMockupVersions: async () => [{ commit: COMMIT, message: 'Smaller title' }],
       readMockupChat: async () => [],
+      readMockupKit: async () => ({ kit: { tokens: [], components: [], checks: {} } }), // #345 a built kit: Freeze needs one
       listMockupVariants: async () => ({ current: 'main', variants: [{ name: 'main' }] }),
       listMockupFlows: async () => [],
       listMockups: async () => [{ slug: SLUG, title: TITLE, components: 'static-kit' }],

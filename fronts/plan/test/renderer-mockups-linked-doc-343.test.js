@@ -14,6 +14,7 @@ async function moreMenuHtml(screen) {
       getSettings: async () => ({ lastProject: 'p1', language: { interface: 'pt-BR' } }),
       listMockupVersions: async () => [{ commit: 'c41e2a9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', message: 'First' }],
       readMockupChat: async () => [],
+      readMockupKit: async () => ({ kit: { tokens: [], components: [], checks: {} } }), // #345 a built kit: Freeze needs one
       listMockupVariants: async () => ({ current: 'main', variants: [{ name: 'main' }] }),
       listMockupFlows: async () => [],
       listMockups: async () => [{ slug: SLUG, title: 'Painel de pedidos', components: 'static-kit', ...screen }],

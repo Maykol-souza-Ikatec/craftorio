@@ -25,6 +25,7 @@ async function editor({ language = 'pt-BR' } = {}) {
       getSettings: async () => ({ lastProject: 'p1', language: { interface: language } }),
       listMockupVersions: async () => [{ commit: 'c41e2a9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', message: 'First draft' }],
       readMockupChat: async () => [],
+      readMockupKit: async () => ({ kit: { tokens: [], components: [], checks: {} } }), // #345 a built kit: Freeze needs one
       listMockupVariants: async () => ({ current: 'main', variants: [{ name: 'main' }] }),
       listMockupFlows: async () => [],
       listMockups: async () => [{ slug: SLUG, title: 'Resumo do mês', components: 'static-kit' }],
