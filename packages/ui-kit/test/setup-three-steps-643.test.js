@@ -68,6 +68,12 @@ function wizardShown(app) {
   return !!el && el.hidden !== true && /data-step="start"[^>]*aria-current="step"|aria-current="step"[^>]*data-step="start"/.test(String(el.innerHTML || ''));
 }
 
+// #389: the wizard opens only from First project's New project button (a click delegated to #setup-body)
+async function clickNewProject(app) {
+  await app.click('#setup-modal [data-testid="setup-new-project"]', { attrs: { 'data-setup-project': '' }, within: ['#setup-modal #setup-body'] });
+  await app.settle(10);
+}
+
 /** The settings patches the page saved, as plain objects. */
 const patches = (app) => app.callsTo('setSettings').map(([p]) => JSON.parse(JSON.stringify(p || {})));
 
@@ -123,8 +129,7 @@ test('#643 the Setup\'s last step opens the onboarding wizard on New project, no
   assert.equal(app.el('#setup-modal #setup-title').textContent, 'Add your first project');
   assert.equal(wizardShown(app), false, '#389: the wizard does not open by itself');
   assert.match(String(app.el('#setup-modal #setup-body').innerHTML), /setup-empty/, 'the empty state shows');
-  await app.click('#setup-modal [data-testid="setup-new-project"]');
-  await app.settle(10);
+  await clickNewProject(app);
   assert.equal(wizardShown(app), true, 'the wizard (#project-wizard) is shown on its start step');
   assert.equal(app.el('#project-modal-title').textContent, '', 'the old New project dialog was not opened');
 });
@@ -178,8 +183,9 @@ test('#643 when the wizard opened by the Setup closes, First project reads the p
     };`);
   await toVersioning(app);
   assert.equal(wizardShown(app), false, 'no wizard before the last step');
-  await pressNext(app); // Version control -> First project: the wizard opens
+  await pressNext(app); // Version control -> First project
   await app.settle(10);
+  await clickNewProject(app); // #389: the wizard opens on New project
   assert.equal(wizardShown(app), true, 'the wizard opened');
   const reads = app.callsTo('listProjects').length;
   projects.push({ id: 'p9', name: 'Fresh Café', folder: 'C:/p/fresh' }); // what the wizard created
@@ -200,8 +206,10 @@ test('#643 when the last step opens the wizard, the focus is not put back on the
   const next = app.el('#setup-modal #btn-setup-next');
   let focused = 0;
   next.focus = () => { focused += 1; };
-  await pressNext(app); // Version control -> First project: the wizard opens
+  await pressNext(app); // Version control -> First project
   await app.settle(10);
+  focused = 0; // #389: reaching the step focuses Finish; the wizard opens on New project
+  await clickNewProject(app);
   assert.equal(wizardShown(app), true, 'the wizard opened');
   assert.equal(focused, 0, 'Next/Finish was not focused under the wizard');
 });

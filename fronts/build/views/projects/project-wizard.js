@@ -721,6 +721,8 @@
   }
 
   const focusSource = (id) => root?.querySelector?.(`input[name="wizard-source"][value="${id}"]`)?.focus?.({ preventScroll: true }); // #389: kept across the redraw
+  // #389: a source radio picked with the arrow keys (its change) goes the way of a click on its card; true when it was one
+  function onSourceInput(e) { if (e.target?.name !== 'wizard-source') return false; if (e.type === 'change' && e.target.checked !== false) onClick(e); return true; }
   // #632: the Create card and the chips of the create step's questions; true when it was one of them
   function onCreateClick(act, e) {
     if (act === 'source-new') { cur.model = { ...cur.model, source: 'new' }; cur.fromFolder = false; render(); focusSource('new'); return true; }
@@ -860,7 +862,7 @@
   function onInput(e) {
     const id = e.target?.id || e.target?.dataset?.testid;
     if (!cur) return;
-    if (e.target?.name === 'wizard-source') { if (e.type === 'change' && e.target.checked !== false) onClick(e); return; } // #389: a radio picked with the arrows
+    if (onSourceInput(e)) return;
     if (id === 'wizard-review-idea') { cur.idea = String(e.target.value || ''); return; }
     if (e.target?.dataset?.testid === 'wizard-kind-select') { pickKind(String(e.target.value || '')); render(); root.querySelector('[data-testid="wizard-kind-select"]')?.focus?.(); return; } // #735; #781: "Detected" goes at once
     // #630: the owner's pick of a suggested workflow's variant (kept across renders)
