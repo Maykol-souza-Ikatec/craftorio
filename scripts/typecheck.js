@@ -666,6 +666,7 @@ const UNCHECKED = [
   'packages/shared/mockup-model.js',
   'packages/shared/platforms/index.js',
   'packages/shared/po-calibration.js',
+  'packages/shared/pr-auto-merge.js',
   'packages/shared/pr-card.js',
   'packages/shared/project-dir.js',
   'packages/shared/providers/claude.js',

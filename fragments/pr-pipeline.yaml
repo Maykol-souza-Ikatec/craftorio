@@ -2,7 +2,7 @@
 # from software-development's ci and ci_failed: the CI pusher pushes the run's branch and opens the
 # PR/MR, the engine waits on its checks (`wait: pr_checks`) and calls the agent only when one failed;
 # a fix goes to the developer (delegate). pr_monitor (#809) hands the green PR/MR to the team, who merge it on
-# the platform, and ends the run on that merge; #811 a fix the owner asks for from its card goes to the developer and
+# the platform (#422: or merges it itself with the project's auto_merge on), and ends the run on that merge; #811 a fix the owner asks for from its card goes to the developer and
 # comes back to it. #630: pr_open instead of ci when the project's CI does not run on pull requests (the
 # composed set's ci none or release; #184: the bundled workflows' input `ci`): it opens the PR/MR with no wait,
 # its body saying it was not tested on CI. #184: ci itself ends at once, untested, when it sees no check and the
@@ -303,7 +303,11 @@ steps:
   # Approve (transitions.js runPrMonitor, run-pr.js fetchPrMonitor) and shows its CI, review, conflicts,
   # comments and what blocks the merge. A merge ends the run well, a close without merge ends it failed;
   # #208: no PR/MR URL at all fails the step at once (pollPrMonitor), never an endless wait.
-  # It never touches the PR/MR by itself: stopping the run leaves it as it is. In Fork + PR it is upstream's PR.
+  # It never touches the PR/MR by itself (stopping the run leaves it as it is), except with the project's
+  # auto_merge on (#422, inputs.auto_merge, engine/run/pr-auto-merge.js): once every required check is green
+  # and no review is pending it merges it (the project's method; the platform's own auto-merge when the
+  # repository has it on), never bypassing protection: a refusal is shown and the wait goes on; a red check
+  # cancels a pending native auto-merge and queues a CI fix round. In Fork + PR it is upstream's PR.
   # #811: the card lists what the PR asks for; the owner's "Ask for a fix" (and only that click) makes the
   # monitor's output a fix (output.fix, output.fix_prompt: the trusted requests quoted, the owner's note): the
   # developer fixes it on the run's branch and the run comes back here (transitions.js runPrFix, prFixOutcome).

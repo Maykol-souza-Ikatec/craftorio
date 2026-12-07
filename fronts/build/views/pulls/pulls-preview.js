@@ -172,6 +172,16 @@
     return '';
   }
 
+  // #422: what a run's PR waits for before the run merges it (run-pr.js listPulls `autoMerge`, only with the
+  // project's auto-merge on); the platform's reason on hover
+  const AUTO_MERGE_TONE = { waiting_checks: 'wait', conflict: 'bad', merging: 'run' };
+  function autoMergeHtml(p) {
+    const a = p.autoMerge;
+    if (!a?.state) return '';
+    const title = a.reason ? ` title="${esc(a.reason)}"` : '';
+    return `<span class="pulls-pill pulls-tone-${AUTO_MERGE_TONE[a.state] || 'idle'}" data-testid="pull-auto-merge-state"${title}>${esc(L(`auto_merge.${a.state}`))}</span>`;
+  }
+
   function itemHtml(p) {
     const on = p.number === ui.selected;
     const updated = age(p.updatedAt);
@@ -179,7 +189,7 @@
     const origin = originText(p);
     return `<button type="button" class="pulls-item${on ? ' on' : ''}" data-testid="pulls-preview-entry" data-number="${p.number}" data-pp-act="select" aria-pressed="${on}">
       <span class="pulls-item-head"><span class="mono pulls-num">${esc(num(p.number))}</span><b class="text-cut" title="${esc(p.title)}">${esc(p.title)}</b>${p.stack ? pill('idle', L('stack', p.stack)) : ''}</span>
-      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${origin ? pill('run', origin) : ''}${when}</span>
+      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${autoMergeHtml(p)}${origin ? pill('run', origin) : ''}${when}</span>
     </button>`;
   }
 

@@ -1,3 +1,4 @@
+// @ts-check
 // #422, #810: what blocks a PR/MR's merge and what the run's auto-merge does about it, one rule for the app's
 // Merge (packages/engine/domains/run/run-pr.js re-exports these) and the PR monitor (packages/engine/engine/run/
 // pr-auto-merge.js, which may not require the domains):
