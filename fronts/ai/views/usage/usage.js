@@ -29,7 +29,8 @@ function renderUsage() {
   renderUsageRuns();
 }
 
-const shortDate = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TimeZone.current() });
+// #387: in the interface language (TimeZone.formatLocale)
+const shortDate = (iso) => TimeZone.formatLocale(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }, TimeZone.current());
 
 function planBlock(p, u) {
   const pl = p.plan;
@@ -130,10 +131,11 @@ function loadActionsUsage(force = false) {
   return actionsLoading;
 }
 
-const ACTIONS_STATUS_TEXT = { ok: 'Within quota', warn: 'Near quota', over: 'Quota exhausted' };
+// #387: in the interface language
+const ACTIONS_STATUS_TEXT = { get ok() { return t('usage.actions_within_quota'); }, get warn() { return t('usage.actions_near_quota'); }, get over() { return t('usage.actions_quota_exhausted'); } };
 function actionsCard() {
   const a = state.actionsUsage;
-  const fmtMin = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
+  const fmtMin = (n) => I18n.formatNumber(Math.round(Number(n) || 0));
   const head = (status) => `<div class="card-head">
       <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15 14" /></svg></span>
       <b class="card-title">${t('usage.github_actions')}</b>

@@ -6,7 +6,10 @@
 // No DOM here: views/oracle/oracle.js renders it, a test feeds it plain objects.
 // Browser: window.OracleChatModel; Node: module.exports.
 (function (root) {
-  const t = (...a) => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];
+  const i18n = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n);
+  const t = (...a) => i18n()?.t(...a) ?? a[0];
+  // #387: the default cost of a meta line, in the interface language and display currency
+  const defaultCost = (n) => i18n().formatCost(n, undefined, 4);
   // packages/engine/domains/oracle/oracle.js ATTACHMENT_LIMITS (the service checks them again)
   const LIMITS = Object.freeze({ maxBytes: 5 * 1048576, maxCount: 4 });
   const IMAGE_TYPES = ['image/gif', 'image/jpeg', 'image/png', 'image/webp'];
@@ -94,14 +97,14 @@
   const tokenTotal = (tokens = {}) => Object.values(tokens || {}).reduce((s, v) => s + (Number(v) || 0), 0);
 
   /** An Oracle message's meta parts: time · model or "simulated" · cost · tokens. */
-  function metaParts(m, { fmtTime = (t) => t, fmtCost = (n) => `$${Number(n).toFixed(4)}` } = {}) {
+  function metaParts(m, { fmtTime = (t) => t, fmtCost = defaultCost } = {}) {
     const tokens = tokenTotal(m.tokens);
     return [
       m.ts ? fmtTime(m.ts) : '',
       // #121: in the interface language
       m.simulated ? t('oracle_chat_model.simulated') : m.model || '',
       fmtCost(m.costUsd || 0),
-      t('oracle_chat_model.tokens_n', { n: tokens.toLocaleString('en-US') }),
+      t('oracle_chat_model.tokens_n', { n: i18n().formatNumber(tokens) }),
     ].filter(Boolean);
   }
 
@@ -137,7 +140,7 @@
   }
 
   /** A delegation's meta parts: the agent asked · cost · time (the cost before the long time). */
-  function delegationParts(m, { fmtTime = (t) => t, fmtCost = (n) => `$${Number(n).toFixed(4)}` } = {}) {
+  function delegationParts(m, { fmtTime = (t) => t, fmtCost = defaultCost } = {}) {
     const agent = DELEGATES[m.to] ? t(`oracle_chat_model.delegate_${DELEGATES[m.to]}`) : m.to || t('oracle_chat_model.delegate_agent');
     return [t('oracle_chat_model.asked_the_agent', { agent }), fmtCost(m.costUsd || 0), m.ts ? fmtTime(m.ts) : ''].filter(Boolean);
   }

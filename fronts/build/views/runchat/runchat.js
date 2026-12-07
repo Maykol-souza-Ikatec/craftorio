@@ -128,8 +128,9 @@
         : `<li class="think"><i>${esc(a.text)}</i></li>`)).join('')}</ol></details>`);
     }
     // context window: at the first request of the turn → its largest request (a fresh session starts small)
-    const ctx = it.context?.peak ? ` · context ${it.fresh ? 'fresh ' : ''}${fmtK(it.context.start)} → ${fmtK(it.context.peak)}` : '';
-    const foot = it.durationMs ? `${fmtK(it.tokensIn)} in / ${fmtK(it.tokensOut)} out${ctx} · ${showsTokens() ? fmtTokCost(it.tokens || 0) : it.costUnknown ? esc(t('run_list.cost_unknown')) : `$${it.cost.toFixed(2)}`} · ${fmtSecs(it.durationMs)}` : '';
+    // #387: in the interface language, the cost through I18n.formatCost
+    const ctx = it.context?.peak ? ` · ${t(it.fresh ? 'runchat.context_fresh' : 'runchat.context', { start: fmtK(it.context.start), peak: fmtK(it.context.peak) })}` : '';
+    const foot = it.durationMs ? `${t('arena.tokens_in_out', { input: fmtK(it.tokensIn), output: fmtK(it.tokensOut) })}${ctx} · ${showsTokens() ? fmtTokCost(it.tokens || 0) : it.costUnknown ? esc(t('run_list.cost_unknown')) : I18n.formatCost(it.cost)} · ${fmtSecs(it.durationMs)}` : '';
     // the redesign (2026-11-28, the owner's choice): every message on the left, one column to read down, each
     // agent keeping its robot and colour (the model's `side` no longer moves it); #201: in the mould
     return `<div class="rc-msg rc-left rc-m rc-m-agent" data-speaker="agent" data-testid="run-chat-turn" data-agent="${esc(it.agent)}" data-item="${it.id}"${colorStyle(it.agent)}>${agentAvatar({ ...it, side: 'left' })}<div class="rc-b">

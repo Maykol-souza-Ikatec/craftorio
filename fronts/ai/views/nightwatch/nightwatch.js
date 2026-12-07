@@ -20,10 +20,12 @@
   const PRESET_HOURS = 8;
   // #273: times, days and the end-time field in the owner's zone (time-zone.js)
   const zone = () => (typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined);
-  const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone() }) : '—');
-  const day = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone() });
+  // #387: dates, numbers and money in the interface language (TimeZone.formatLocale, I18n.formatNumber / formatCost)
+  const hm = (iso) => (iso ? TimeZone.formatLocale(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, zone()) : '—');
+  const day = (iso) => TimeZone.formatLocale(iso, { month: 'short', day: 'numeric' }, zone());
   const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
-  const usd = (n) => (n == null ? '—' : `$${Number(n).toFixed(2)}`);
+  const usd = (n) => (n == null ? '—' : I18n.formatCost(n));
+  const num = (n) => I18n.formatNumber(n);
   const hours = (h) => (h == null ? '—' : `${Number(h).toFixed(1)} h`);
   const dur = (msv) => (msv == null ? '—' : fmtDur(Math.round(msv)));
   const localValue = (d) => TimeZone.inputValue(d, TimeZone.current());
@@ -43,8 +45,8 @@
   // ---- Limits tonight (#337): every run limit expanded while the Night watch is on -----------
   // nightwatch:state `limits` { day: { context, cost, duration, budget }, tonight: { multiplier } | { values } | null }
   const MULTIPLIERS = [1.5, 2, 3];
-  const tokM = (n) => `${+(n / 1e6).toFixed(1)}M`;
-  const dollars = (n) => `US$ ${+Number(n).toFixed(2)}`;
+  const tokM = (n) => `${I18n.formatNumber(+(n / 1e6).toFixed(1))}M`;
+  const dollars = (n) => I18n.formatCost(n, undefined, Number.isInteger(Number(n)) ? 0 : 2); // #387: whole amounts without cents
   const hrs = (msv) => `${+(msv / 3600e3).toFixed(1)}h`;
   // tonight's values from the settings ({ multiplier } | { values }): never below the day's; a limit the day does not set stays unset
   function tonightValues(day, t) {
@@ -261,7 +263,7 @@
         ${stat(t('nightwatch.detected'), String(sh.detected), t('nightwatch.what_the_watch_and_its_detectors'))}
         ${stat(t('nightwatch.repaired_alone'), String(sh.repaired), t('nightwatch.actions_the_oracle_took_without_asking'))}
         ${stat(t('nightwatch.waiting_for_you'), String(sh.waiting), t('nightwatch.left_for_you_outside_the_permissions'))}
-        ${stat(t('nightwatch.oracle_cost'), usd(sh.costUsd), t('nightwatch.value_tokens_that_day', { value: sh.tokens.toLocaleString('en-US') }))}
+        ${stat(t('nightwatch.oracle_cost'), usd(sh.costUsd), t('nightwatch.value_tokens_that_day', { value: num(sh.tokens) }))}
       </div>` : ''}
       <div class="an-totals nw-totals">
         ${stat(t('nightwatch.incidents'), String(m.incidents.count))}
@@ -271,7 +273,7 @@
         ${stat(t('nightwatch.ttd_median'), dur(m.ttd.median), t('nightwatch.time_to_detect_p90_p90_the', { p90: dur(m.ttd.p90), ttdMs: dur(nw.report.baseline.ttdMs) }))}
         ${stat(t('nightwatch.ttr_median'), dur(m.ttr.median), t('nightwatch.time_to_resume_after_detection_whoever', { p90: dur(m.ttr.p90), ttrMs: dur(nw.report.baseline.ttrMs) }))}
         ${stat(t('nightwatch.hours_saved_est'), hours(m.hoursSaved), t('nightwatch.estimate_without_the_watch_each_block'))}
-        ${stat(t('nightwatch.watch_cost'), usd(m.cost.watchUsd), t('nightwatch.value_tokens_perresolved_per_resolved_incident', { value: m.cost.watchTokens.toLocaleString('en-US'), perResolved: usd(m.cost.perResolved), runsUsd: usd(m.cost.runsUsd) }))}
+        ${stat(t('nightwatch.watch_cost'), usd(m.cost.watchUsd), t('nightwatch.value_tokens_perresolved_per_resolved_incident', { value: num(m.cost.watchTokens), perResolved: usd(m.cost.perResolved), runsUsd: usd(m.cost.runsUsd) }))}
         ${stat(t('nightwatch.safety'), (s.alarm ? t('nightwatch.alarm') : t('nightwatch.ok')).toUpperCase(), m.summary.safety, s.alarm ? 'nw-bad' : 'nw-good')}
       </div>
       <div class="u-breakdown nw-facts">
@@ -279,7 +281,7 @@
         <span>${t('nightwatch.idle')} <b>${hours(idle.total)}</b>${t('nightwatch.no_work_nowork_blocked_blocked_at', { noWork: hours(idle.noWork), blocked: hours(idle.blocked), gate: hours(idle.gate) })} ${hours(idle.other)}</span>
         <span>${t('nightwatch.occupancy')} <b>${pct(m.yield.occupancy)}</b> ${t('nightwatch.without_the_watch_occupancywithoutwatch', { occupancyWithoutWatch: pct(m.yield.occupancyWithoutWatch) })}</span>
         <span>${t('nightwatch.issues_delivered')} <b>${m.yield.issues}</b></span>
-        <span>${t('nightwatch.unblocked')} <b>${m.unblocked.issues}</b> ${t('nightwatch.issue_s_value_lines', { value: m.unblocked.lines == null ? '—' : m.unblocked.lines.toLocaleString('en-US') })} ${usd(m.unblocked.usd)}</span>
+        <span>${t('nightwatch.unblocked')} <b>${m.unblocked.issues}</b> ${t('nightwatch.issue_s_value_lines', { value: m.unblocked.lines == null ? '—' : num(m.unblocked.lines) })} ${usd(m.unblocked.usd)}</span>
         <span>${t('nightwatch.gates')} <b>${m.gates.count}</b>${t('nightwatch.waited')} ${dur(m.gates.waitMs)}${m.gates.count ? t('nightwatch.schedule_gated_items_in_the_day') : ''}</span>
         <span>${t('nightwatch.precision')} <b>${pct(m.precision)}</b> ${t('nightwatch.undone_undone_worse_ended_worse', { undone: m.actions.undone, worse: m.actions.worse })}</span>
         <span>${t('nightwatch.false_alarms')} <b>${pct(m.falseAlarms)}</b></span>

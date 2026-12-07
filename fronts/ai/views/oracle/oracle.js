@@ -62,7 +62,7 @@
   const onDashboard = () => state.view === 'dashboard';
   const inView = () => or.drawer || onDashboard() || !!or.window;
   const view = () => M.chatView({ messages: or.messages, service: or.service, pending: or.pending, error: or.error, drafts: or.drafts, open: inView() });
-  const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+  const money = (n) => I18n.formatCost(n); // #387: the interface language and display currency
   // #143: today's spending and cap ('' with no cap), in tokens (status today.spentTokens / limitTokens) or in US$
   const budgetFigures = (d, tokens) => (tokens
     ? { spent: I18n.formatTokenCost(d.spentTokens), limit: d.limitTokens ? I18n.formatTokenCost(d.limitTokens) : '' }
@@ -106,7 +106,7 @@
   async function startNightWatch() {
     const f = or.nightForm;
     const until = f.until ? new Date(TimeZone.parseInput(f.until, TimeZone.current())) : null;
-    if (!until || !(until > new Date())) { or.nightForm = { ...f, error: 'Pick an end time in the future.' }; render(); return; }
+    if (!until || !(until > new Date())) { or.nightForm = { ...f, error: t('oracle.night_until_in_future') }; render(); return; }
     or.nightForm = { ...f, saving: true, error: null };
     render();
     try {

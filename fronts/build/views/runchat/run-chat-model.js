@@ -587,7 +587,10 @@
     'process.killed'(ev) { this.system(ev, 'warn', ev.message || `The memory guard stopped ${ev.command_line}`); },
 
     'budget.exceeded'(ev) {
-      this.system(ev, ev.blocked ? 'error' : 'warn', `${ev.provider} reached its monthly budget${ev.blocked ? ': turn blocked' : ' (not blocking)'}`);
+      // #387: in the interface language (the English line when no catalog is loaded)
+      const english = `${ev.provider} reached its monthly budget${ev.blocked ? ': turn blocked' : ' (not blocking)'}`;
+      const key = ev.blocked ? 'run_chat_model.budget_exceeded_blocked' : 'run_chat_model.budget_exceeded_not_blocking';
+      this.system(ev, ev.blocked ? 'error' : 'warn', i18n()?.translated(key, english, { provider: ev.provider }) || english);
     },
 
     'workflow.finished'(ev) {
