@@ -125,11 +125,16 @@ test('#360 the zoom is one group "− Caber · N% +": no loose Caber, 100% or 50
 
 test('#360 a click on the zoom value opens its menu with 100% and 50%, and a choice sets the zoom', async () => {
   const { app, press } = await editor();
+  const markup = sliceEl(allMarkup(app), 'mockups-zoom-menu');
+  // drawn closed (class hidden): the fake DOM parses no markup, so its live element starts as the markup says
+  const before = /\bclass="[^"]*\bhidden\b/.test(markup.slice(0, markup.indexOf('>')));
+  if (before) app.el('#mockups-zoom-menu').classList.add('hidden');
   await press('mockupsZoomMenu');
-  const menu = sliceEl(allMarkup(app), 'mockups-zoom-menu');
-  const items = buttons(menu).map((b) => (/data-mockups-zoom="([^"]*)"/.exec(b.attrs) || [])[1]).filter(Boolean);
+  const opened = !app.el('#mockups-zoom-menu').classList.contains('hidden') && app.el('#mockups-zoom-label').getAttribute('aria-expanded') === 'true';
+  const items = buttons(markup).map((b) => (/data-mockups-zoom="([^"]*)"/.exec(b.attrs) || [])[1]).filter(Boolean);
   await press('mockupsZoom', '50');
-  assert.deepEqual([['100', '50'].every((v) => items.includes(v)), zoomLabel(app)], [true, '50%'], menu || '(no zoom menu)');
+  const after = app.el('#mockups-zoom-menu').classList.contains('hidden');
+  assert.deepEqual([before, opened, ['100', '50'].every((v) => items.includes(v)), zoomLabel(app), after], [true, true, true, '50%', true], markup || '(no zoom menu)');
 });
 
 // ---- English -------------------------------------------------------------------------------------------

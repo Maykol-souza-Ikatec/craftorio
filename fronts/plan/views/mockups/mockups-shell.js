@@ -161,7 +161,8 @@
   }
 
   // the header's popovers: [the box, its anchor]
-  const POPOVERS = { health: ['#mockups-health-details', '#mockups-health-pill'], variants: ['#mockups-variants-pop', '#mockup-variant-current'] };
+  // #360 zoom: the toolbar's zoom menu (mockups-toolbar.js), opened by the zoom value
+  const POPOVERS = { health: ['#mockups-health-details', '#mockups-health-pill'], variants: ['#mockups-variants-pop', '#mockup-variant-current'], zoom: ['#mockups-zoom-menu', '#mockups-zoom-label'] };
 
   /**
    * @param {any} ed the editor's state object (mockup-editor.js `ed`)
@@ -217,7 +218,7 @@
       if (ed.chatOpen) q('#mockup-chat textarea')?.focus?.({ preventScroll: true });
     }
 
-    function togglePopover(/** @type {'health' | 'variants'} */ name) {
+    function togglePopover(/** @type {'health' | 'variants' | 'zoom'} */ name) {
       const [box, anchor] = POPOVERS[name];
       const open = q(box)?.classList.contains('hidden');
       closePopovers();

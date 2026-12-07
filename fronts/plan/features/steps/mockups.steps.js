@@ -24,6 +24,8 @@ const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+const { VISUAL_NOW } = require('../../../../features/support/fixed-clock');
+const { fitToBaseline } = require('../../../../features/support/baseline-size');
 
 const LOAD_TIMEOUT = 30000;
 // the simulated designer writes the screen and the gallery lists it
@@ -997,11 +999,12 @@ Then('the Kit tab\'s sample of {string} is served by the engine and shows the co
 //   mockups-canvas        the canvas area (the stage, #mockup-stage) around the screen (mockup-canvas, the iframe at the device's real
 //                         width: Desktop 1440, Tablet 768, Phone 390, scaled by a CSS transform); at 100% it
 //                         scrolls / pans inside itself on a drag, the window never scrolls sideways
-//   mockups-toolbar       floating over the canvas: Draw | Interact, the device size (mockup-frames), the zoom
-//                         and Focus; icon buttons whose tooltip (title, aria-keyshortcuts or description)
+//   mockups-toolbar       floating over the canvas (#360 as the frozen frame Ca): the labelled segment Draw |
+//                         Interact (aria-pressed), the labelled device sizes (mockup-frames), the zoom and
+//                         Focus; buttons with an icon whose tooltip (title, aria-keyshortcuts or description)
 //                         names their shortcut ("Focus (F)")
-//   mockups-zoom-label    in the toolbar, the zoom: "Fit · <n>%" by default; it offers Fit, 100%, 50%,
-//                         Zoom out and Zoom in (buttons, or menu items it opens)
+//   mockups-zoom-label    in the toolbar between Zoom out and Zoom in, the zoom: "Fit · <n>%" by default; a
+//                         button opening mockups-zoom-menu (Fit, 100%, 50%; never loose on the toolbar)
 //   mockups-bottom-bar    left: Ask the designer, Versions (Compare inside), Kit, More (icon buttons); right:
 //                         the one filled next step
 //   mockups-next-step     in the bottom bar, the next step (see EDITOR_ACTIONS), never repeated elsewhere
@@ -1146,17 +1149,39 @@ When('I set the mockup\'s zoom to {string}', async ({ e2e }, level) => {
   const toolbar = win.getByTestId('mockups-toolbar');
   await expect(toolbar).toBeVisible({ timeout: LOAD_TIMEOUT });
   const label = win.getByTestId('mockups-zoom-label');
-  // the zoom's choices: in the toolbar, or in the menu the zoom label opens (never the label itself)
+  const menu = win.getByTestId('mockups-zoom-menu');
+  // #360 one zoom group "− Fit · N% +": the levels are never loose on the toolbar, they are in the menu the
+  // zoom's value opens, which closes once one is chosen
   const except = 'mockups-zoom-label';
-  let option = controlIn(toolbar, level, { except });
-  if (!(await option.count())) {
-    await label.click();
-    option = controlIn(win.locator('body'), level, { except });
-  }
-  await expect(option).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(controlIn(toolbar, level, { except }), `"${level}" is not loose on the toolbar`).toHaveCount(0);
+  await label.click();
+  await expect(label).toHaveAttribute('aria-expanded', 'true');
+  const option = controlIn(menu, level);
+  await expect(option, `the zoom menu offers "${level}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
   await option.click();
+  await expect(menu).toBeHidden();
   if (/^fit$/i.test(level)) await expect(label).toHaveText(/^\s*fit\b/i, { timeout: LOAD_TIMEOUT });
   else if (/^\d+%$/.test(level)) await expect(label).toHaveText(new RegExp(`^\\s*${level.replace('%', '\\s*%')}\\s*$`), { timeout: LOAD_TIMEOUT });
+});
+
+// #360 Draw | Interact is one segment: the chosen one pressed, the other not
+Then('the mockup editor\'s toolbar shows {string} pressed and {string} not', async ({ e2e }, on, off) => {
+  const toolbar = mockupWindow(e2e).getByTestId('mockups-toolbar');
+  await expect(controlIn(toolbar, on)).toHaveAttribute('aria-pressed', 'true', { timeout: LOAD_TIMEOUT });
+  await expect(controlIn(toolbar, off)).toHaveAttribute('aria-pressed', 'false');
+});
+
+// #360 the visual scenarios' opening at a window size of their own (the frozen frames are 1440x900)
+Given('the app is open in the {word} theme in a {int}x{int} window', async ({ e2e }, theme, w, h) => {
+  await e2e.open({ theme, size: `${w}x${h}`, now: VISUAL_NOW });
+});
+
+// modelled on "the board looks like the baseline" (backlog.steps.js): the config's toHaveScreenshot
+Then('the mockup editor\'s {string} looks like the baseline {string}', async ({ e2e }, place, name) => {
+  const scope = await editorPlace(mockupWindow(e2e), place);
+  await expect(mockupWindow(e2e).getByTestId('mockups-zoom-label')).toHaveText(/\d+\s*%/, { timeout: LOAD_TIMEOUT });
+  await fitToBaseline(scope, name);
+  await expect(scope).toHaveScreenshot(name);
 });
 
 When('I drag the mockup\'s canvas sideways', async ({ e2e }) => {

@@ -181,11 +181,21 @@ body.mockup-window-page .drawer:not(.open), body.mockup-editor-open .drawer:not(
 .mockups-frame-sizer { position: relative; margin: 0 auto; }
 .mockups-frame-wrap { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .mockup-canvas { display: block; max-width: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
-.mockups-toolbar { position: absolute; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
-.mockups-tool-group { display: flex; align-items: center; gap: 2px; padding: 0 4px; }
-.mockups-tool-group + .mockups-tool-group { border-left: 1px solid var(--border); }
-.mockups-toolbar button { min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
-.mockups-zoom-label { min-width: 84px; text-align: center; font-size: 12px; color: var(--muted); }
+/* #360 the frozen frame Ca: labelled segments (ui-kit .seg, the active one filled), one zoom group, Focus as a
+   ghost button with its label */
+.mockups-toolbar { position: absolute; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); white-space: nowrap; }
+.mockups-toolbar .seg { align-items: center; }
+.mockups-toolbar .seg button.mockups-seg-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; font-size: 13px; }
+.mockups-toolbar .mockups-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
+.mockups-toolbar .mockups-tool:hover { background: var(--panel-2); }
+.mockups-toolbar .mockups-tool-text { height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.mockups-toolbar .mockups-tool-text:hover { color: var(--text); }
+.mockups-zoom { position: relative; }
+.mockups-toolbar .mockups-zoom-label { height: 28px; min-width: 96px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; box-shadow: 0 0 0 1px var(--border); cursor: pointer; }
+.mockups-zoom-menu { top: 38px; left: 50%; transform: translateX(-50%); min-width: 160px; padding: 6px; gap: 2px; }
+.mockups-zoom-menu .mockups-zoom-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.mockups-zoom-menu .mockups-zoom-item:hover { background: var(--panel-2); }
+.mockups-toolbar button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .mockup-side { width: 360px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel); }
 .mockups-panel-head { align-items: center; justify-content: space-between; gap: 8px; }
 .mockups-panel-title { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

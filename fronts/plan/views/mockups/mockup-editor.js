@@ -849,13 +849,14 @@
     if (attach) { openAttach(attach.dataset.mockupAttach); return; }
     // #343 the toolbar's zoom and Draw | Interact
     const zoom = e.target.closest('[data-mockups-zoom]');
-    if (zoom) { window.MockupsToolbar.setZoom(ed, q, zoom.dataset.mockupsZoom); return; }
+    if (zoom) { window.MockupsToolbar.setZoom(ed, q, zoom.dataset.mockupsZoom); shell.closePopovers(); return; }
     const mode = e.target.closest('[data-mockups-mode]');
     if (mode) { setMode(mode.dataset.mockupsMode); return; }
     const actions = {
       mockupsNextStep: () => nextStep().run(),
       mockupsHealth: () => shell.togglePopover('health'),
       mockupsVariantMenu: () => shell.togglePopover('variants'),
+      mockupsZoomMenu: () => shell.togglePopover('zoom'), // #360 the zoom value opens Fit, 100%, 50%
       mockupsDesigner: () => shell.toggleChat(),
       mockupsVersions: () => shell.togglePanel('versions'),
       mockupsKit: () => shell.togglePanel('kit'),
@@ -915,7 +916,7 @@
     // #343 the canvas' shortcuts (never while typing); Esc leaves Focus and closes the popovers
     window.document?.addEventListener?.('keydown', onKey);
     window.document?.addEventListener?.('click', (e) => {
-      if (ed.root && !e.target?.closest?.('.mockups-popover, [data-mockups-health], [data-mockups-variant-menu]')) shell?.closePopovers();
+      if (ed.root && !e.target?.closest?.('.mockups-popover, [data-mockups-health], [data-mockups-variant-menu], [data-mockups-zoom-menu]')) shell?.closePopovers();
     });
     window.addEventListener('resize', () => { if (ed.root) window.MockupsToolbar.apply(ed, q); });
   }

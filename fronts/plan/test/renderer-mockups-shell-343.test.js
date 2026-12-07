@@ -10,7 +10,8 @@
 //   fronts/plan/views/mockups/mockups-toolbar.js): Desenhar | Interagir, the device sizes (data-mockup-frame,
 //   1440 / 768 / 390), the zoom (label #mockups-zoom-label, data-testid mockups-zoom-label; buttons
 //   data-mockups-zoom="fit" | "100" | "50" | "out" | "in") and Foco (data-mockups-focus); every button has an
-//   <svg> icon and a title naming its shortcut (aria-keyshortcuts, its value inside the title);
+//   <svg> icon and a title naming its shortcut (aria-keyshortcuts, its value inside the title), but the zoom
+//   value, which opens the zoom menu (#360, renderer-mockups-toolbar-360.test.js);
 // - the canvas: the iframe (#mockup-canvas) keeps the frame's real width (1440 / 768 / 390 px); the stage that
 //   holds it (#mockup-stage) is measured (clientWidth / getBoundingClientRect) and the frame scaled to fit
 //   (an element's style.transform `scale(n)` or style.scale); the zoom label starts "Caber · N%"; at 100% a
@@ -178,15 +179,17 @@ test('#343 the floating toolbar has Desenhar, Interagir, the device sizes, the z
   const { app } = await editor();
   const bar = regionText(app, 'mockups-toolbar', 'mockups-toolbar');
   const html = region(app, 'mockups-toolbar', 'mockups-toolbar');
-  const names = buttons(html).map((b) => b.name).join(' | ');
+  // #360 the device buttons say Desktop | Tablet | Phone, their widths in their tooltips
+  const names = buttons(html).map((b) => `${b.name} ${b.title}`).join(' | ');
   assert.deepEqual(['Desenhar', 'Interagir', '1440', '768', '390', 'Caber', 'Foco'].map((s) => `${s}:${(bar + names).includes(s)}`),
     ['Desenhar:true', 'Interagir:true', '1440:true', '768:true', '390:true', 'Caber:true', 'Foco:true'], bar);
 });
 
 test('#343 every toolbar button has an icon and a tooltip naming its shortcut', async () => {
   const { app } = await editor();
-  const all = buttons(region(app, 'mockups-toolbar', 'mockups-toolbar'));
-  const bad = all.filter((b) => !b.svg || !b.title || !b.keys || !b.title.includes(b.keys)).map((b) => b.name || b.html.slice(0, 80));
+  // #360 the zoom value (frame Ca: text only) opens the zoom menu, whose items name their shortcuts
+  const all = buttons(region(app, 'mockups-toolbar', 'mockups-toolbar')).filter((b) => !/\sdata-mockups-zoom-menu\b/.test(b.html));
+  const bad =all.filter((b) => !b.svg || !b.title || !b.keys || !b.title.includes(b.keys)).map((b) => b.name || b.html.slice(0, 80));
   const focus = all.find((b) => /Foco/.test(`${b.name} ${b.title} ${b.aria}`));
   assert.deepEqual([all.length >= 7, bad, focus?.keys.toUpperCase()], [true, [], 'F']);
 });

@@ -60,7 +60,9 @@ Feature: Project mockups in Plan & Design
 
   # #343 canvas first: a new path (zoom, panning and the keyboard's Focus mode) the journey above, already holding
   # four originals, does not walk. The Desktop frame is 1440 px wide at its real size, scaled to fit by default.
-  @issue-343
+  # #360 the toolbar as the frozen frame Ca: the labelled segments Draw | Interact and Desktop | Tablet | Phone,
+  # one zoom group whose value opens Fit, 100% and 50%, Focus with its label.
+  @issue-343 @issue-360
   Scenario: The mockup editor shows the whole screen at its real size scaled to fit, pans inside the canvas at 100%, and Focus hides everything but the way out
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
@@ -68,8 +70,13 @@ Feature: Project mockups in Plan & Design
     And I open the mockup "Orders dashboard" in its editor window
     Then the mockup's canvas is 1440 pixels wide
     And the mockup is shown whole inside the canvas, scaled to fit
-    And the mockup editor's "toolbar" offers "Draw, Interact, Fit, Focus"
+    And the mockup editor's "toolbar" offers "Draw, Interact, Desktop, Tablet, Phone, Focus"
     And the mockup editor's tooltip of "Focus" names the shortcut "F"
+    And the mockup editor's toolbar shows "Draw" pressed and "Interact" not
+    When I choose "Interact" in the mockup editor's "toolbar"
+    Then the mockup editor's toolbar shows "Interact" pressed and "Draw" not
+    When I choose "Draw" in the mockup editor's "toolbar"
+    Then the mockup editor's toolbar shows "Draw" pressed and "Interact" not
     When I set the mockup's zoom to "100%"
     And I drag the mockup's canvas sideways
     Then the mockup's canvas has panned inside itself and the window does not scroll sideways
@@ -80,6 +87,17 @@ Feature: Project mockups in Plan & Design
     Then the mockup editor shows only the canvas and "Leave focus"
     When I press "Escape" in the mockup editor
     Then the mockup editor shows the slim header with only "Orders dashboard", its variant, its version and its health pill, the toolbar and the bottom bar
+
+  # #360 the toolbar's visual baseline at the frozen frames' size (1440x900, dark as Ca.dc.html), compared by the
+  # UI Reviewer with craftorio-docs assets/issues/mockups-redesign/Ca.dc.html; features/__screenshots__, made on
+  # purpose with npm run test:e2e:update -- --grep @issue-360
+  @issue-360 @visual
+  Scenario: The mockup editor's toolbar looks like its baseline, the frozen frame Ca
+    Given the app is open in the dark theme in a 1440x900 window
+    And the project has the mockup "Orders dashboard" with a button "Export"
+    When I open "Mockups" in the sidebar
+    And I open the mockup "Orders dashboard" in its editor window
+    Then the mockup editor's "toolbar" looks like the baseline "mockups-toolbar-ca.png"
 
   # journey (#220): the Kit tab's list (#835), then one of its components opened large (#191)
   @issue-191 @issue-835
