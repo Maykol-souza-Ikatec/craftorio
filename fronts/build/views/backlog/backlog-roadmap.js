@@ -1041,15 +1041,10 @@
     const menuItems = MENU.filter((m) => m.show(r, acts));
     const menu = `<span class="bl-menu-wrap rm-menu-wrap"><button class="btn sm ghost rm-menu-btn" type="button" data-rm-menu data-testid="roadmap-menu-button" aria-label="${t('backlog_roadmap.roadmap_actions')}" title="${t('backlog_roadmap.more_actions')}" aria-haspopup="menu" aria-expanded="${menuOpen}">⋮</button>${menuOpen ? Menu.menuHtml(menuItems.map((m) => ({ id: m.id, iconHtml: MI[m.id], checked: m.checked?.(r), label: t(m.label), title: t(m.title), attrs: `data-rm="${m.id}"` })), { className: 'rm-menu', testid: 'roadmap-menu', label: t('backlog_roadmap.roadmap_actions') }) : ''}</span>`;
     // band 1: on the right only the controls, always in this order: Start / Resume (primary) or Pause (amber), Stop (red), ⋮
-    const row = `<div class="rm-head-row" data-testid="roadmap-bar">${dot}<b>${t('backlog_roadmap.roadmap_2')}</b>${pill}${scopeBadge}${parkedBadgeHtml(r)}<span class="spacer"></span><span class="rm-head-controls">${acts.start.allowed || acts.resume.allowed
+    const row = `<div class="rm-head-row" data-testid="roadmap-bar">${dot}<b>${t('backlog_roadmap.roadmap_2')}</b>${pill}${scopeBadge}${parkedBadgeHtml(r)}<span class="spacer"></span>${P?.buttonHtml() || ''}<span class="rm-head-controls">${acts.start.allowed || acts.resume.allowed
       ? `<button class="btn sm primary" type="button" data-rm="start"${-1 < scoped && acts.resume.allowed ? ` title="${t('backlog_roadmap.resume_stage_value_only', { value: scoped + 1 })}"` : ''}>${t(acts.resume.allowed ? 'backlog_roadmap.resume' : 'backlog_roadmap.start')}</button>` : ''}${acts.pause.allowed ? pauseHtml(r) : ''}${acts.stop.allowed
       ? `<button class="btn sm btn-icon ghost danger" type="button" data-rm="stop" title="${t('backlog_roadmap.back_to_a_plan_nothing_starts')}">${ICON.stop}${t('backlog_roadmap.stop')}</button>` : ''}${menu}</span></div>`;
-    const importBox = `
-      <details class="rm-import"><summary class="small muted">${t('backlog_roadmap.product_owner_proposal')}</summary>
-        <p class="small muted">${t('backlog_roadmap.paste_the_product_owner_s_build')}</p>
-        <textarea id="rm-proposal" rows="5" class="mono small" spellcheck="false"></textarea>
-        <div class="modal-actions"><button class="btn sm ghost" type="button" data-rm="replace">${t('backlog_roadmap.replace_the_roadmap')}</button><button class="btn sm primary" type="button" data-rm="propose">${t('backlog_roadmap.add_to_roadmap')}</button></div>
-      </details>`;
+    const P = view.local && !r.stages.length ? null : window.BacklogRoadmapProposal; // #405: header button + labelled panel (#39: not on an empty local roadmap)
     const epics = data?.epics || [];
     const grouped = byEpic && epics.length > 0 && r.stages.length > 0;
     const toggle = epics.length && r.stages.length ? `<label class="check small rm-by-epic" title="${t('backlog_roadmap.show_the_roadmap_s_items_under')}"><input type="checkbox" data-rm-by-epic${grouped ? ' checked' : ''} /><span>${t('backlog_roadmap.group_by_epic')}</span></label>` : '';
@@ -1123,10 +1118,10 @@
     const left = `${epicSelect}${r.stages.length ? releaseFilterHtml(data, rv) : ''}${window.RoadmapSummary?.byReleaseHtml(r, { open: byReleaseOpen, money: cost, minutes: mins, tokens: inTokens() ? tokens : null }) || ''}${sinceSelect}${viewSeg}${toggle}`;
     const filters = left || count || view.synced ? `<div class="rm-head-filters" data-testid="filter-row">${left}${view.synced ? `<span class="spacer muted small rm-synced" title="${esc(view.synced)}">${esc(view.synced)}</span>` : '<span class="spacer"></span>'}${count}</div>` : '';
     const live = window.BacklogLive, act = live ? live.activityHtml(r, data, { clock, pausedByFailure, failures, offOpen: offOpen.length }) : failures;
-    const head = `<div class="rm-head" data-testid="roadmap-head">${row}${live?.statsHtml(r, { minutes: mins, money: cost }) || ''}${act}${filters}</div>`;
+    const head = `<div class="rm-head" data-testid="roadmap-head">${row}${P?.panelHtml() || ''}${live?.statsHtml(r, { minutes: mins, money: cost }) || ''}${act}${filters}</div>`;
     // #354: the files and lines most runs change (#150) moved to the project's Conflict map tab: a link under the stages
     const cmapHtml = window.ProjectConflictMap ? window.ProjectConflictMap.linkHtml() : '';
-    return `<div class="rm">${head}${lostHtml()}${stages}${liveHtml}${cmapHtml}${view.local && !r.stages.length ? '' : importBox}</div>`; // #39: an empty local roadmap ends with its empty state
+    return `<div class="rm">${head}${lostHtml()}${stages}${liveHtml}${cmapHtml}</div>`; // #39: an empty local roadmap ends with its empty state
   }
 
   // #287: a save refused because its item (or its stage) was removed elsewhere: the reason and the
@@ -1711,7 +1706,7 @@
     try { proposal = JSON.parse(text); } catch { throw new Error(t('backlog_roadmap.the_proposal_is_not_valid_json')); }
     if (act === 'replace' && r.stages.length && !await confirmDialog(t('backlog_roadmap.replace_the_roadmap'), t('backlog_roadmap.the_current_stages_are_removed_and'), t('backlog_roadmap.replace'))) return 'handled';
     const out = await api.proposeRoadmap(ctx.projectId, proposal, act === 'replace');
-    ctx.setData(out);
+    window.BacklogRoadmapProposal?.close(); ctx.setData(out); // #405: the panel closes once the proposal applied
     if (out.dropped?.length || out.awaitingOwner?.length) ctx.setError([[out.dropped, 'backlog_roadmap.already_in_the_roadmap_left_out'], [out.awaitingOwner, 'backlog.outside_issues_awaiting_approval']].filter(([l]) => l?.length).map(([l, key]) => t(key, { issues: l.map((n) => `#${n}`).join(', ') })).join(' · ')); // #90: unapproved outside issues too
     if (act === 'replace') undoToast(ctx, out, t('backlog_roadmap.replaced_the_roadmap'), plural(r.stages.length, 'backlog_roadmap.stages_gave_way'));
   }
@@ -1856,6 +1851,7 @@
     { acts: ['clear'], run: clearClicked },
     { acts: ['versions'], run: async ({ ctx }) => { menuOpen = false; ctx.render(); await openVersions(ctx); return 'handled'; } },
     { acts: ['propose', 'replace'], run: proposeClicked },
+    { selector: '[data-rm-proposal-open]', run: () => { window.BacklogRoadmapProposal?.toggle(); setTimeout(() => globalThis.document?.getElementById?.('rm-proposal')?.focus({ preventScroll: true }), 0); } }, // #405: the header button and the panel's Cancel
     { selector: '[data-rm-item]', run: itemClicked },
     { selector: '[data-rm-mode]', run: modeClicked },
     { selector: '[data-rm-edit]', run: ({ target }) => { editing = target.closest('[data-item]').dataset.item; adding = false; kept = null; } },
