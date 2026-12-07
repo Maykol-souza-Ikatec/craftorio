@@ -1,5 +1,5 @@
 {
- "hash": "9ea4c40ea838",
+ "hash": "6d38470c04d9",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -8207,6 +8207,10 @@
      "type": "object"
     }
    }
+  },
+  {
+   "event": "mockups:kit-progress",
+   "method": "onMockupKitProgress"
   },
   {
    "channel": "mockups:list",
