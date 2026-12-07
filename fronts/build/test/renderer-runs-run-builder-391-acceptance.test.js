@@ -107,6 +107,55 @@ test('#406 Simulation mode, the box turned off: Artifacts says how many simulate
   assert.match(line[1], /data-testid="art-show-sim"/);
 });
 
+// the mode decided at each visit (review of 0ba8559c): turned on after a first visit, the simulated runs
+// show at the next one; the box the person turned off stays off at the next visit while the mode stays on
+const leaveAndCome = async (app, view) => {
+  app.run("showView('home')");
+  await app.settle(20);
+  app.run(view === 'runs' ? "state.workflowsTab = 'runs'; showView('workflows')" : "showView('artifacts')");
+  await app.settle(20);
+};
+async function changeRunsBox(app, checked) {
+  const target = { id: 'rnb-sim', value: checked, checked, tagName: 'INPUT' };
+  for (const fn of app.el('#runsboard-body').listeners.change || []) await fn({ type: 'change', target, preventDefault() {}, stopPropagation() {} });
+  await app.settle(20);
+}
+
+test('#406 Simulation mode turned on after a visit to Runs: the next visit lists the simulated runs', async () => {
+  const app = await openRuns(notSimulated);
+  assert.equal(boardCalls(app).at(-1)?.showSim, false);
+  app.run('state.settings = { ...(state.settings || {}), simulationMode: true }');
+  await leaveAndCome(app, 'runs');
+  assert.equal(boardCalls(app).at(-1)?.showSim, true);
+  assert.match(boardHtml(app), /sim1/);
+});
+
+test('#406 Runs: the "Show simulated" box turned off stays off at the next visit in Simulation mode', async () => {
+  const app = await openRuns();
+  await changeRunsBox(app, false);
+  assert.equal(boardCalls(app).at(-1)?.showSim, false);
+  await leaveAndCome(app, 'runs');
+  assert.equal(boardCalls(app).at(-1)?.showSim, false);
+  assert.match(boardHtml(app), /data-testid="runsboard-hidden-sim"/);
+});
+
+test('#406 Simulation mode turned on after a visit to Artifacts: the next visit asks for the simulated runs', async () => {
+  const app = await openArtifacts(notSimulated);
+  assert.equal(artCalls(app).at(-1)?.showSim, false);
+  app.run('state.settings = { ...(state.settings || {}), simulationMode: true }');
+  await leaveAndCome(app, 'artifacts');
+  assert.equal(artCalls(app).at(-1)?.showSim, true);
+});
+
+test('#406 Artifacts: the "Show simulated" box turned off stays off at the next visit in Simulation mode', async () => {
+  const app = await openArtifacts();
+  app.el('#art-show-sim').onchange({ target: { checked: false } });
+  await app.settle(20);
+  await leaveAndCome(app, 'artifacts');
+  assert.equal(artCalls(app).at(-1)?.showSim, false);
+  assert.match(String(app.el('#art-list').innerHTML), /data-testid="art-hidden-sim"/);
+});
+
 test('#391 Artifacts\' "Show N more" goes through the catalogs: English and Portuguese', () => {
   const app = loadApp({ only: (s) => /i18n|app\.js$/.test(s) });
   const I18n = app.sandbox.I18n;
