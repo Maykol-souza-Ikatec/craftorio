@@ -428,10 +428,11 @@
     const o = docs.open;
     if (o?.mode === 'queue') {
       if (!o.selection) return { ok: false, error: t('docs.select_a_passage_first') };
-      // #328 the request with its section and the passage as selected; applyQueue reads the raw selection again
+      if (!String(text || '').trim()) return { ok: false, error: t('docs.queue_needs_text') }; // the chat keeps the images
+      // #328 the request with the passage and the drawer header's section (in the language read); applyQueue reads the raw selection again
       const payload = window.DocModel.selectionPayload({ selection: o.selection, source: o.data.source, translation: o.data.translation });
       const req = DocsWriter.requestFor({ text, selection: { ...payload, passage: o.selection.text }, markdown: o.data.source.markdown });
-      o.queue = DocsWriter.add(o.queue, { ...req, selection: o.selection, attachments: attachments || [] });
+      o.queue = DocsWriter.add(o.queue, { ...req, section: o.selection.title || req.section, selection: o.selection, attachments: attachments || [] });
       o.selection = null;
       renderChip();
       return { messages: o.messages };
@@ -789,7 +790,7 @@
     } else if (ev.type === 'approval.resolved') {
       if (o.gate?.approval_id === ev.approval_id) o.gate = null;
       renderGate();
-    } else if (DocsList.RUN_ENDED.includes(ev.type)) {
+    } else if (DocsRun.RUN_ENDED.includes(ev.type)) {
       DocsPrimary.forgetRun(o, docs.items); // #263 and the list read again
       o.gate = null; o.pendingDecisions = null; // #327 ended before its edit gate: "Record N decisions" usable again
       renderGate();

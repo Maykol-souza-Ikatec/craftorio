@@ -11,7 +11,10 @@
 // label, its elapsed time and the usual duration (only when known); bandHtml → that moment and its detail line, the band
 // under the editor's header (#docs-run-band); hintText → the next step bar's plain "<moment> · usually takes ~X". Uses
 // app.js globals (esc, t).
-// Browser: window.DocsRun; Node: module.exports (STEP_MOMENTS, current, duration, stretches, usual).
+// RUN_ENDED: the events that end a run (the one list, read by docs.js and docs-new-item.js); a failed writer turn of
+// the edit gate (session.attempt_stopped) ends 'applying' without a duration; a real run's usual durations never read
+// simulated past runs.
+// Browser: window.DocsRun; Node: module.exports (RUN_ENDED, STEP_MOMENTS, current, duration, stretches, usual).
 (function (root) {
   'use strict';
 
@@ -27,8 +30,9 @@
     review: 'reviewing',
     file_issues: 'filing-issues',
   };
-  // DocsList.RUN_ENDED's rule, plus an interrupted run: nothing runs after them
-  const ENDED = new Set(['workflow.finished', 'run.finished', 'run.failed', 'run.cancelled', 'run.interrupted']);
+  // the events that end a run: nothing runs after them (docs.js and docs-new-item.js read DocsRun.RUN_ENDED too)
+  const RUN_ENDED = ['run.cancelled', 'run.failed', 'run.finished', 'run.interrupted', 'workflow.finished'];
+  const ENDED = new Set(RUN_ENDED);
 
   /** @param {any} ev */
   const msOf = (ev) => Date.parse(String(ev?.ts || ''));
@@ -76,6 +80,8 @@
     const openId = st.open?.id;
     if (type === 'session.message_sent' && ev.step_id === 'edit') st.open = { id: 'applying', start: msOf(ev) };
     else if (type === 'session.message_received' && ev.step_id === 'edit') { if (openId === 'applying') finish(st, ev); }
+    // a writer turn that failed: the moment ends, its time is no usual duration
+    else if (type === 'session.attempt_stopped' && ev.step_id === 'edit') { if (openId === 'applying') st.open = null; }
     else if (type === 'approval.resolved') st.open = isAccept(ev) ? { id: 'merging', start: msOf(ev) } : null;
     else if (type === 'approval.requested') {
       if (openId === 'merging' && ev.step_id === 'merge_blocked') finish(st, ev);
@@ -124,7 +130,7 @@
     return rest ? `${Math.floor(s / 60)} min ${rest} s` : `${Math.floor(s / 60)} min`;
   }
 
-  const api = { STEP_MOMENTS, current, duration, stretches, usual };
+  const api = { RUN_ENDED, STEP_MOMENTS, current, duration, stretches, usual };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   // the run's moment, its elapsed time and the usual duration of that moment ('' without a moment)
@@ -211,7 +217,10 @@
         let got = reading;
         try {
           const rows = (await api.listRuns?.({ showSim: true }))?.runs || [];
-          const mine = rows.filter((/** @type {any} */ r) => /^write-doc(\.ya?ml)?$/.test(r.file || r.workflow || '') && r.projectId === ctx.docs.projectId && r.runId !== o.runId);
+          // a simulated run's seconds are no usual duration of a real run; a simulated run reads the real ones too (its
+          // E2E and screenshots show the durations recorded by real runs)
+          const real = !rows.find((/** @type {any} */ r) => r.runId === o.runId)?.mock;
+          const mine = rows.filter((/** @type {any} */ r) => /^write-doc(\.ya?ml)?$/.test(r.file || r.workflow || '') && r.projectId === ctx.docs.projectId && r.runId !== o.runId && !(real && r.mock));
           got = await Promise.all(mine.slice(0, PAST_RUNS).map((/** @type {any} */ r) => api.runEvents(r.runId).catch(() => [])));
         } catch { got = []; }
         if (o.pastRuns === reading) o.pastRuns = got;

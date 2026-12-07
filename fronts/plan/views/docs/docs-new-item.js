@@ -25,7 +25,7 @@
   // finished → the result done and the open decisions current, the edit gate → moment 3
   const STEPS = ['reading', 'problem', 'result', 'decisions'];
   const CHIPS = [1, 2, 3];
-  const ended = (type) => (window.DocsList?.RUN_ENDED || []).includes(type);
+  const ended = (type) => (window.DocsRun?.RUN_ENDED || []).includes(type);
   // the composer's state: moment, the idea and title typed, the start chosen, the run it follows
   const c = { moment: 'idea', idea: '', title: '', titleEdited: false, start: 'intent', writers: false, writerCount: SEVERAL_WRITERS, busy: false, error: '', runId: null, item: null, doc: 'intent', step: 0, startedAt: 0, took: 0, decisions: null, early: [] };
   let hooks = { start: async () => null, changed: async () => {}, open: async () => {}, folder: () => 'docs/work', items: () => [] };

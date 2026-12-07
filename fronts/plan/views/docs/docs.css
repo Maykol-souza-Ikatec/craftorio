@@ -266,8 +266,8 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-queue { display: flex; flex-direction: column; gap: 4px; }
 .docs-queue-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .docs-queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.docs-queue-compact { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.docs-queue-compact li, .docs-queue-list li { display: flex; align-items: center; gap: 6px; }
+.docs-queue-list[hidden] { display: none; }
+.docs-queue-list li { display: flex; align-items: center; gap: 6px; }
 .docs-queue-text { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .docs-chat { min-height: 260px; }
 .docs-writer { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }

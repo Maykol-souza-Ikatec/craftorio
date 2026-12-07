@@ -110,13 +110,9 @@
       '</div>';
   }
 
-  // the collapsed queue: one line per request, its text and the error of a send that failed
-  /** @param {Array<Request & { error?: string }>} list */
-  const compact = (list) => list.map((q) => `<li><span class="docs-queue-text" title="${esc(q.text)}">${esc(q.text)}</span>` + // i18n-ignore
-    (q.error ? `<span class="error small docs-queue-error" title="${esc(q.error)}">${esc(q.error)}</span>` : '') + '</li>').join(''); // i18n-ignore
-
-  // the queue (C3b): its header (the count, the toggle, the apply control) always shown, the requests listed while it
-  // is open, each with its section and its passage, edit / remove, and the error of a send that failed
+  // the queue (C3b): its header (the count, the toggle, the apply control) always shown, the requests always in the
+  // page (hidden while it is collapsed, C3), each with its section and its passage, edit / remove, and the error of a
+  // send that failed
   /** @param {Request[]} queue @param {{ send?: { ok: boolean, why: string }, editing?: string | null, open?: boolean }} [opts] */
   function queueHtml(queue, opts = {}) {
     const send = opts.send || { ok: true, why: '' };
@@ -142,7 +138,7 @@
     return `<div class="docs-writer-queue${open ? ' open' : ''}" data-testid="docs-writer-queue">` + // i18n-ignore
       '<div class="docs-queue-head">' + toggleHtml(list.length, open) + '</div>' + // i18n-ignore
       (!list.length ? (open ? `<p class="muted small">${esc(t('docs.queue_empty'))}</p>` : '') // i18n-ignore
-        : open ? `<ol class="docs-queue-list">${items}</ol>` : `<ol class="docs-queue-compact">${compact(list)}</ol>`) + // i18n-ignore
+        : `<ol class="docs-queue-list"${open ? '' : ' hidden'}>${items}</ol>`) + // i18n-ignore
       // C3b: "Apply the queue" at the bottom right, secondary (the bar's button stays the only filled one), why when off
       (list.length ? '<div class="docs-queue-foot">' + // i18n-ignore
         (!send.ok ? `<span class="muted small docs-queue-why">${esc(t(send.why))}</span>` : '') + // i18n-ignore
@@ -177,7 +173,8 @@
       if (!box) return;
       const field = () => /** @type {HTMLInputElement | null} */ (box.querySelector('[data-docs-queue-input]'));
       const typing = field()?.value; // a redraw while a request is edited keeps what was typed
-      box.innerHTML = o.queue.length ? queueHtml(o.queue, { send: sendOf(o), open: o.drawer?.panel === 'queue', editing: o.queueEditing }) : '';
+      const open = o.drawer?.panel === 'queue'; // an open empty queue says so (C3b), a collapsed one draws nothing
+      box.innerHTML = o.queue.length || open ? queueHtml(o.queue, { send: sendOf(o), open, editing: o.queueEditing }) : '';
       const input = field();
       if (input && typing != null) input.value = typing;
       input?.focus();

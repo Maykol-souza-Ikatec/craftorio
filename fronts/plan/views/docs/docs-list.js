@@ -41,8 +41,6 @@
   const isAcceptedStatus = (doc, status) => !!window.DocModel?.isAcceptedStatus?.(doc, status);
   // a spec's front matter writes its status `signed off` or `signed-off`
   const signedOff = (status) => isAcceptedStatus('spec', status);
-  // #319 the events that end a write-doc run (the editor and the New item composer both follow them)
-  const RUN_ENDED = ['workflow.finished', 'run.finished', 'run.failed', 'run.cancelled'];
   // #263 the run in progress that writes the item's `doc` (docs:list's runId/runDoc), else null
   const runOf = (it, doc) => (it?.runId && it.runDoc === doc ? it.runId : null);
 
@@ -340,7 +338,6 @@
   }
 
   window.DocsList = {
-    RUN_ENDED,
     SDLC,
     STAGE_STEP,
     acceptedStatus,
