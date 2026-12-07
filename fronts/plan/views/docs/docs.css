@@ -433,8 +433,8 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
   .docs-section-list { max-height: 120px; }
 }
 /* demo 2026-12-07 (#384): with open decisions the card takes the section pane; the raw Open questions text is hidden */
-.docs-decision-box:not(:empty) { flex: 1 1 auto; min-height: 260px; }
-.docs-decision-box:not(:empty) ~ .docs-reader { display: none; }
+.docs-decision-box:has(.docs-decision-card) { flex: 1 1 auto; min-height: 260px; }
+.docs-decision-box:has(.docs-decision-card) ~ .docs-reader { display: none; }
 
 /* demo 2026-12-07 (option B): the shown section's open notes float over the reader's top (docs-notes.js renderFloat) */
 .docs-note-float { position: absolute; right: 16px; width: min(440px, calc(100% - 32px)); max-height: 45%; overflow-y: auto; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--amber, #f59e0b); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
