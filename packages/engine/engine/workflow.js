@@ -580,7 +580,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     const st = this.ctx.steps[step.id];
     // /loop iteration: resets whenever the step is (re)entered from another step
     const again = this.prevStepId === step.id;
-    if (!again) { st.iteration = 0; st.loopStartedAt = Date.now(); st.blocked = null; st.probeBaseline = null; }
+    if (!again) { st.iteration = 0; st.loopStartedAt = Date.now(); st.blocked = null; st.probeBaseline = null; st.runnerRerun = null; }
     st.iteration++;
     this.ctx.previous_step = this.prevStepId || null;
     this.prevStepId = step.id;

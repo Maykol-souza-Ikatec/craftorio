@@ -18,6 +18,7 @@ const path = require('path');
 const {
   git,
   mergeLocally,
+  resolveBaseRef,
 } = require('./worktree');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
 const { runProbe } = require('./probes');
@@ -119,12 +120,19 @@ function projectRegistries(dir) {
 
 // #166 `type: dependency_check`: the checkout's package.json/package-lock.json against the merge-base's (like
 // the secret scan: a base that moved on does not show its own changes as the branch's), and the lookups of the
-// real boundaries (OSV-Scanner, `npm audit signatures`, the project's registry); null without a package.json
-async function realDependencyInputs({ dir, base, signal }) {
+// real boundaries (OSV-Scanner, `npm audit signatures`, the project's registry); null without a package.json.
+// #395: a branch base resolves as the run's worktree started from it (worktree.js resolveBaseRef, `remote`: the
+// run's worktree.remote): origin/<base> first for a remote run, the local <base> first for a local one; any other
+// revision (HEAD, a commit) as it is. A base found nowhere gives { missingBase, head } and no comparison: an
+// empty base snapshot would list the whole lockfile as added.
+async function realDependencyInputs({ dir, base, signal, remote = true }) {
   const file = (name) => path.join(dir, name);
   if (!fs.existsSync(file('package.json'))) return null;
   const head = snapshotOf((name) => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : null));
-  const from = (await git(['merge-base', base, 'HEAD'], dir).catch(() => '')) || base;
+  const ref = (base !== 'HEAD' && await resolveBaseRef(dir, base, { remote }))
+    || (!String(base).startsWith('-') && await git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], dir).then(() => base, () => null));
+  if (!ref) return { missingBase: base, head };
+  const from = (await git(['merge-base', ref, 'HEAD'], dir).catch(() => '')) || ref;
   const baseText = {};
   for (const name of ['package.json', 'package-lock.json']) baseText[name] = await git(['show', `${from}:${name}`], dir).catch(() => null);
   const facts = new Map();
@@ -263,7 +271,8 @@ function real() {
       const project = { folder, repo };
       return securityRun.runTool(toolId, { project, detected: securityTools.detect(project), signal, checkout: { target } });
     }),
-    // #166 `type: dependency_check`: { base, head, lookups } of the checkout against `base`, or null (no package.json)
+    // #166 `type: dependency_check`: { base, head, lookups } of the checkout against `base`, or null (no package.json);
+    // #395 { missingBase, head } when `base` exists neither locally nor on origin
     dependencyCheckInputs: (opts) => realDependencyInputs(opts),
     // #414: the run's temp folder (<run>/tmp), created → its path
     runTmp(runDir) {
@@ -298,8 +307,9 @@ function simulated({ sequences = null } = {}) {
     },
     runAction: () => Promise.resolve({ skipped: true, output: '[mock] action not executed' }),
     // #810: nothing reaches the platform; the simulated PR monitor then reads the PR merged or closed
+    // (#397: only after a PR command; a CI re-run, `gh run rerun`, changes nothing)
     prCommand({ args }) {
-      acted = args?.[1] === 'close' ? 'closed' : 'merged';
+      if (['pr', 'mr'].includes(args?.[0])) acted = args?.[1] === 'close' ? 'closed' : 'merged';
       return Promise.resolve({ skipped: true, exit_code: 0, output: `[mock] ${(args || []).slice(0, 2).join(' ')} not executed` });
     },
     probe({ probe, stepId, baseline }) {

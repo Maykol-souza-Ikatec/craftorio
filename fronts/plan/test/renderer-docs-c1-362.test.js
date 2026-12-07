@@ -196,19 +196,21 @@ test('#362 en: the section badge says "2 changes to review", then "1 change to r
 
 // ---- one next step -------------------------------------------------------------------------------------------
 // #366 rebased on #362: "Send to review" is gone (the review runs after the draft); the steps after the changes,
-// "Review again" and the sign-off ("Sign off spec" here), wait the same way: disabled and saying why while changes are
-// left (or not drawn, the change's review being the one filled step); the sign-off the enabled filled step once none is
+// "Review again" and the sign-off ("Go to the Plan" here, #384), wait the same way: disabled and saying why while changes
+// are left (or not drawn, the change's review being the one filled step); once none is, the sign-off is the filled step,
+// still off while the document's decision D1 has no answer (#384: the changes' reason first, then the decisions')
 test('#362 the step after the changes waits, disabled and saying why, until no change is left to review', async () => {
   const app = await withChanges();
-  const after = () => [...sendButtons(app, 'Review again'), ...sendButtons(app, 'Sign off spec')];
+  const after = () => [...sendButtons(app, 'Review again'), ...sendButtons(app, 'Go to the Plan')];
   const waiting = () => after().every((b) => b.disabled && b.why !== '');
-  assert.notEqual(after().length, 0, 'neither Review again nor Sign off spec in the next step bar');
+  assert.notEqual(after().length, 0, 'neither Review again nor Go to the Plan in the next step bar');
   assert.equal(waiting(), true, 'a step after the changes is enabled (or does not say why) with 2 changes to review');
   assert.equal(after().some((b) => b.filled && !b.disabled), false, 'a step after the changes is the filled step with 2 changes to review');
   await press(app, 'docs-change-accept');
   assert.equal(waiting(), true, 'a step after the changes is enabled with 1 change to review');
+  assert.equal(after().some((b) => /decision/.test(b.why)), false, 'the decisions\' reason shown before the changes\' one');
   await press(app, 'docs-change-accept');
-  assert.equal(sendButtons(app, 'Sign off spec').some((b) => !b.disabled && b.filled), true, 'the sign-off is not the enabled filled step once none is left');
+  assert.deepEqual(sendButtons(app, 'Go to the Plan').filter((b) => b.filled), [{ disabled: true, why: '1 decision has no answer yet', filled: true }], 'once no change is left the sign-off is the filled step, off for the open decision');
   assert.equal(sendButtons(app, 'Send to review').length, 0, 'Send to review is back (#366)');
 });
 

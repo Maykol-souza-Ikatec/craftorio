@@ -349,10 +349,11 @@ When(/^I choose "([^"]*)" in the next step bar(, and the reviewer starts reading
     return;
   }
   await expect(button).toHaveCount(0, { timeout: TURN_TIMEOUT });
-  // #329 the new review's verdict is shown and the next step bar's button is the person's again (the next note's
-  // action, or the sign-off); the gate's doc-gate-accept is no longer repeated outside the bar
+  // #329 the new review's verdict is shown and the next step bar's button is the person's again (#384 the sign-off,
+  // waiting for the new review's notes while one is open); the gate's doc-gate-accept is no longer repeated outside the bar
   await expect(reviewVerdict(page)).toBeVisible({ timeout: TURN_TIMEOUT });
-  await expect(primaryAction(page)).toBeEnabled({ timeout: TURN_TIMEOUT });
+  await expect(primaryAction(page)).toHaveCount(1, { timeout: TURN_TIMEOUT });
+  await expect.poll(async () => (await primaryAction(page).isEnabled()) || (await nextStepBar(page).getByTestId('docs-apply-notes').count()) > 0, { timeout: TURN_TIMEOUT, message: 'the next step is for the person again' }).toBe(true);
 });
 
 // #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists
@@ -396,16 +397,33 @@ const primaryAction = (page) => nextStepBar(page).getByTestId('docs-next-step');
 // once the text changed after the review)
 // #362 (frame C1) ', "B" waiting with the reason ...': the bar's secondary B beside the filled step is disabled, its
 // reason in its tooltip, while the writer's changes are left to review (#366 rebased on #362: B is "Review again")
-// #374 ', its status "..."': the bar's status line (docs-next-step-status) beside the enabled step ("D1 · or choose another
-// option above"); "the document's record button reads": the decisions' record button (docs-decisions-record, shown once
-// a decision is answered), enabled and named by its count ("Record 1 decision")
-Then(/^the document's (primary action|record button) reads "([^"]*)"(?:, disabled with the reason "([^"]*)")?(?:, with (no )?"([^"]*)"(?: or "([^"]*)")? beside it|, "([^"]*)" waiting with the reason "([^"]*)")?(?:, its status "([^"]*)")?$/, async ({ e2e }, which, label, reason, none, first, second, waiting, waitWhy, status) => {
+// #374 ', its status "..."': the bar's status line (docs-next-step-status) beside the step; "the document's record
+// button reads": the decisions' record button (docs-decisions-record, shown once a decision is answered), enabled and
+// named by its count ("Record 1 decision")
+// #384 the decisions' actions live in their card: "the decision card's step reads": its one filled button, on the right
+// of its footer ("Next: D2", ', disabled with the reason "Choose an option"' its hint in its tooltip; "Record N
+// decisions" on the last open one); the bar keeps the document's next step ("Go to the Spec" / "Go to the Plan"), off
+// with its reason while decisions or review notes are open; ', with "Apply 1 note" beside it and no "Review again"':
+// the ghost beside it, enabled, and no button so named
+Then(/^the (document's primary action|document's record button|decision card's step) reads "([^"]*)"(?:, disabled with the reason "([^"]*)")?(?:, with (no )?"([^"]*)"(?: (?:or|and) "([^"]*)")? beside it(?: and no "([^"]*)")?|, "([^"]*)" waiting with the reason "([^"]*)")?(?:, its status "([^"]*)")?$/, async ({ e2e }, which, label, reason, none, first, second, absent, waiting, waitWhy, status) => {
   const page = e2e.window;
-  if (which === 'record button') {
+  if (which === 'document\'s record button') {
     const record = decisionsRecord(page);
     await expect(record).toBeVisible({ timeout: RUN_TIMEOUT });
     await expect(record).toHaveAccessibleName(asText(label), { timeout: RUN_TIMEOUT });
     await expect(record).toBeEnabled();
+    return;
+  }
+  if (which === 'decision card\'s step') {
+    const step = cardStep(page);
+    await expect(step).toHaveCount(1, { timeout: RUN_TIMEOUT });
+    await expect(step).toHaveAccessibleName(asText(label), { timeout: RUN_TIMEOUT });
+    if (reason) {
+      await expect(step).toBeDisabled();
+      await expect(step).toHaveAttribute('title', reason);
+    } else {
+      await expect(step).toBeEnabled();
+    }
     return;
   }
   const primary = primaryAction(page);
@@ -417,12 +435,14 @@ Then(/^the document's (primary action|record button) reads "([^"]*)"(?:, disable
     await expect(send).toHaveAttribute('title', waitWhy);
   }
   await expect(primary).toHaveCount(1, { timeout: RUN_TIMEOUT });
-  await expect(primary).toHaveAccessibleName(label, { timeout: RUN_TIMEOUT });
-  for (const name of [first, second].filter(Boolean)) {
-    if (none) {
-      await expect(page.getByRole('main').getByRole('button', { name, exact: true }), `no "${name}"`).toHaveCount(0);
-      continue;
-    }
+  // #384 "N" in a plan's sign-off ("Accept the plan and create N issues") stands for its issues' count
+  const named = /\bN\b/.test(label) ? new RegExp(`^${label.split(/\bN\b/).map(escapeRe).join('\\d+')}$`) : label;
+  await expect(primary).toHaveAccessibleName(named, { timeout: RUN_TIMEOUT });
+  const missing = none ? [first, second] : [absent];
+  for (const name of missing.filter(Boolean)) {
+    await expect(page.getByRole('main').getByRole('button', { name, exact: true }), `no "${name}"`).toHaveCount(0);
+  }
+  for (const name of none ? [] : [first, second].filter(Boolean)) {
     const secondary = barButton(page, name);
     await expect(secondary).toHaveAccessibleName(name);
     await expect(secondary).toBeEnabled();
@@ -440,13 +460,12 @@ Then(/^the document's (primary action|record button) reads "([^"]*)"(?:, disable
   await expect(primary).toBeEnabled();
   const filled = await primary.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(filled, 'the next step is a filled button').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
-  // #374 when the next step is "Record N decisions", the decisions' record button doing the same may be filled too
-  const sameStep = /^Record\b/.test(label) ? 'docs-decisions-record' : 'docs-next-step';
-  const others = await page.getByRole('main').locator('button:visible').evaluateAll((els, [next, same]) => els
-    .filter((el) => el.getAttribute('data-testid') !== 'docs-next-step' && el.getAttribute('data-testid') !== same)
+  // #384 a decision card in view keeps its own one filled step (its footer's), beside the bar's
+  const others = await page.getByRole('main').locator('button:visible').evaluateAll((els, next) => els
+    .filter((el) => el.getAttribute('data-testid') !== 'docs-next-step' && !el.closest('.docs-decisions-foot'))
     .filter((el) => el.getAttribute('aria-pressed') !== 'true' && el.getAttribute('aria-selected') !== 'true' && el.getAttribute('role') !== 'tab')
     .filter((el) => getComputedStyle(el).backgroundColor === next)
-    .map((el) => (el.getAttribute('aria-label') || el.textContent || '').trim()), [filled, sameStep]);
+    .map((el) => (el.getAttribute('aria-label') || el.textContent || '').trim()), filled);
   expect(others, `"${label}" is the only filled button`).toEqual([]);
 });
 
@@ -454,13 +473,13 @@ Then(/^the document's (primary action|record button) reads "([^"]*)"(?:, disable
 // "the writer gets the {int} answers in one request"
 // #374 "the document's record button": the decisions' record button (docs-decisions-record), a partial set; what the
 // decisions' record shows from the click on is recorded for "the decisions' record reads ... while the writer works"
-When(/^I click the document's (primary action|record button)( and confirm)?$/, async ({ e2e }, which, confirmed) => {
+When(/^I click the (document's primary action|document's record button|decision card's step)( and confirm)?$/, async ({ e2e }, which, confirmed) => {
   const page = e2e.window;
-  const primary = which === 'record button' ? decisionsRecord(page) : primaryAction(page);
+  const primary = { "document's record button": decisionsRecord(page), "decision card's step": cardStep(page) }[which] || primaryAction(page);
   await expect(primary).toBeEnabled({ timeout: RUN_TIMEOUT });
   const messages = (role) => chat(page).locator(`[data-testid="agent-chat-message"][data-role="${role}"]`);
   e2e.docChatBefore = { user: await messages('user').count(), agent: await messages('agent').count() };
-  if (which === 'record button') await recordDecisionTexts(page);
+  if (which !== "document's primary action") await recordDecisionTexts(page);
   await primary.click();
   if (!confirmed) return;
   const confirm = page.getByTestId('confirm-modal');
@@ -634,13 +653,21 @@ Then('the editor looks like the baseline {string}', async ({ e2e }, name) => {
 //                          rework before it is sent) and docs-note-discard ("Discard": the note leaves the open notes
 //                          at once, an Undo brings it back)
 //   docs-section-notes     in a docs-section-item, the count of the section's open notes (none or 0 when it has none)
-// The next step bar (#325): with open notes its one filled button is the next note action ("Apply 1 note"); with none
-// open it is the sign-off ("Accept intent", "Sign off spec", "Accept plan"). The big sign-off panel is gone.
+// The next step bar (#325): its one filled button is the sign-off (#384 "Go to the Spec", "Go to the Plan", "Accept
+// plan"), off with "N open notes" while notes are open, "Apply N notes" a ghost beside it. The big sign-off panel is gone.
 // The simulated reviewer (packages/engine/engine/providers.js MOCK_SEQUENCES.score) scores 5.5 at the first review,
 // 7 at the second and 8.6 after, each with one major note whose anchor names no section ("General"): a good verdict
 // (>= 9), a note pinned to a section and a section's count above 0 are covered by the unit tests.
 const reviewVerdict = (page) => editor(page).getByTestId('docs-review-verdict');
 const openNotes = (page) => editor(page).getByTestId('docs-review-notes').getByTestId('docs-review-note');
+// #374 the left column's notes sit in a collapsed "Reviewer's notes · N" (the shown section's float over the reader):
+// opened, as a person does, before a note is read or acted on
+async function showNotes(page) {
+  const fold = editor(page).locator('details.docs-notes-fold');
+  await expect(fold).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  if (!(await fold.evaluate((d) => d.open))) await fold.locator('summary').click();
+  await expect(fold).toHaveJSProperty('open', true);
+}
 const NOTE_ACTIONS = { Apply: 'docs-note-apply', Edit: 'docs-note-edit', Discard: 'docs-note-discard' };
 // the hue ranges (0-360) of each quality's colour (red wraps around 0); amber (hue 30-60) is never one of them
 const QUALITY_HUES = { good: [[90, 170]], acceptable: [[200, 260]], weak: [[340, 360], [0, 20]] };
@@ -703,6 +730,7 @@ Then(/^the review shows (no|\d+) open notes?(?: under "([^"]*)")?$/, async ({ e2
 });
 
 Then('a review note offers {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
+  await showNotes(e2e.window);
   const note = openNotes(e2e.window).first();
   await expect(note).toBeVisible({ timeout: RUN_TIMEOUT });
   await expect(note.getByTestId('docs-note-text')).toHaveText(/\S/);
@@ -721,6 +749,7 @@ Then('the section {string} shows {int} open note(s) in the section list', async 
 // "Apply" | "Edit" | "Discard" on the first open note; its text is kept for "with the review note's text"
 When('I choose {string} on the review note', async ({ e2e }, action) => {
   expect(NOTE_ACTIONS[action], `"${action}" is a review note's action`).toBeTruthy();
+  await showNotes(e2e.window);
   const note = openNotes(e2e.window).first();
   await expect(note).toBeVisible({ timeout: RUN_TIMEOUT });
   e2e.docNoteText = ((await note.getByTestId('docs-note-text').textContent()) || '').trim();
@@ -1313,8 +1342,19 @@ Then('the section pane shows the section {string} with its previous and next sec
 
 // #374 "I open the decision "D<n>" from the section list | with the next decision control": its row in the section list
 // (docs-decision-row) or the focused card's next control (docs-decision-next); its card becomes the one shown
-When(/^I open the (section|decision) "([^"]*)" (from the section list|with the next section link|with the previous section link|with the next decision control)$/, async ({ e2e }, what, section, how) => {
+// #384 "I answer the decision "D<n>" with its recommendation": its card's recommended option (an option's click answers
+// it; the card's "Next" waits for an answer), the card moving on to the next open decision
+When(/^I (open|answer) the (section|decision) "([^"]*)" (from the section list|with the next section link|with the previous section link|with the next decision control|with its recommendation)$/, async ({ e2e }, verb, what, section, how) => {
   const page = e2e.window;
+  if (verb === 'answer') {
+    const card = decisionCard(page, section);
+    await expect(card).toHaveAttribute('aria-current', 'true', { timeout: RUN_TIMEOUT });
+    const option = card.locator('[data-testid="docs-decision-option"][data-recommended="true"]');
+    await expect(option).toHaveCount(1);
+    await option.click();
+    await expect(decisionCard(page, section)).toHaveCount(0, { timeout: RUN_TIMEOUT });
+    return;
+  }
   if (what === 'decision') {
     const control = /list/.test(how) ? decisionRow(page, section) : page.getByTestId('docs-decision-next');
     await expect(control).toBeVisible({ timeout: RUN_TIMEOUT });
@@ -1914,6 +1954,8 @@ const asText = (s) => new RegExp(escapeRe(s), 'i');
 // #374 the section list's row of a decision, the decisions' record button
 const decisionRow = (page, label) => sectionList(page).getByTestId('docs-decision-row').and(page.locator(`[data-docs-decision="${label}"]`));
 const decisionsRecord = (page) => page.getByTestId('docs-decisions-record');
+// #384 the decision card's one filled step, on the right of its footer ("Next: D2", "Record N decisions")
+const cardStep = (page) => page.getByTestId('docs-section-pane').locator('.docs-decisions-foot .btn.primary');
 
 // #374 every text the decisions' record shows from the click on (its button, the next step and its status, and any
 // docs-decisions-* element: its text, aria-label and title), recorded as it changes (a MutationObserver in the window),

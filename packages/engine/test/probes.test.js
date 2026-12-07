@@ -27,8 +27,9 @@ test('ghPrState: conflicts, failures, running and passed checks, no checks', () 
   assert.equal(ghPrState(pr({ statusCheckRollup: [run('IN_PROGRESS', ''), run('COMPLETED', 'SUCCESS', 'lint')] })).state, 'pending');
   assert.match(ghPrState(pr({ statusCheckRollup: [run('IN_PROGRESS', ''), run('COMPLETED', 'SUCCESS', 'lint')] })).detail, /1 of 2 checks still running/);
   const failed = ghPrState(pr({ statusCheckRollup: [run('IN_PROGRESS', ''), run('COMPLETED', 'FAILURE', 'test (windows-latest)')] }));
-  assert.equal(failed.state, 'failed', 'a failure is news even while other checks run');
+  assert.equal(failed.state, 'failing', '#397: a failure while other checks run waits for them (its log is not served yet)');
   assert.match(failed.detail, /test \(windows-latest\)/);
+  assert.equal(ghPrState(pr({ statusCheckRollup: [run('COMPLETED', 'SUCCESS'), run('COMPLETED', 'FAILURE', 'test (windows-latest)')] })).state, 'failed');
   assert.equal(ghPrState(pr({ statusCheckRollup: [run('COMPLETED', 'SUCCESS'), run('COMPLETED', 'SKIPPED', 'b')] })).state, 'passed');
   // commit statuses (StatusContext) have a state instead of status + conclusion
   assert.equal(ghPrState(pr({ statusCheckRollup: [{ __typename: 'StatusContext', context: 'ci/x', state: 'PENDING' }] })).state, 'pending');

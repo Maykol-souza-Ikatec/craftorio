@@ -348,6 +348,7 @@ test('#325 previous / next links walk the sections; none before the first, none 
 });
 
 // ---- one next step ----------------------------------------------------------------------------------
+// #384 the spec's open decision D1 holds the document's next step: off, saying why, until it is recorded
 test('#325 the next-step bar holds the only primary button of the editor (a draft spec, and at the edit gate)', async () => {
   for (const events of [[], [EDIT_GATE]]) {
     const app = await editorApp();
@@ -356,7 +357,7 @@ test('#325 the next-step bar holds the only primary button of the editor (a draf
     assert.deepEqual(primaries.map((c) => c.attrs['data-testid'] || c.text), ['docs-next-step'], `events ${JSON.stringify(events)}`);
     const step = nextStep(app);
     assert.equal(step.inBar, true, 'docs-next-step is not inside docs-next-step-bar');
-    assert.equal(step.disabled, false, `the next step is disabled (events ${JSON.stringify(events)})`);
+    assert.deepEqual([step.disabled, step.title], [true, '1 decision has no answer yet'], `events ${JSON.stringify(events)}`);
   }
 });
 

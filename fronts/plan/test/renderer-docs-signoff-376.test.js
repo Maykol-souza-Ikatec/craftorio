@@ -287,6 +287,20 @@ test('#376 (edit gate) open decisions and no open note: their cards stay in view
   assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the document (#docs-editor-body) is hidden while decisions are open');
 });
 
+// #384 the bar's accept stays the next step while a review note is open (off, "Apply 1 note" a ghost beside it): the
+// open note keeps the document and its notes in view, at the approval gate and at the edit gate
+for (const [where, gate] of [['approval gate', APPROVAL], ['edit gate', EDIT]]) {
+  test(`#384 (${where}) an open review note: the document and its notes stay in view, the accept off beside "Apply 1 note"`, async () => {
+    const app = await documents('en');
+    const noted = { ...REVIEW, output: { ...REVIEW.output, score: 8, notes: [{ severity: 'minor', text: 'Name the changelog.' }] } };
+    await open(app, PLANNED, 'plan', [noted, gate]);
+    assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the document (#docs-editor-body) is hidden behind the sign-off while a note is open');
+    const bar = pageHtml(app);
+    assert.equal(bar.includes('data-testid="docs-apply-notes"'), true, 'no "Apply 1 note" beside the accept');
+    assert.match(fragment(bar, 'data-testid="docs-next-step"'), /disabled title="1 open note"/);
+  });
+}
+
 // ---- review 4 of #376: the writer's drawer and the read-only original beside the sign-off ---------------------
 // The DOM harness does not apply docs.css (".docs-editor:has(.docs-writer-drawer:not([hidden])) .docs-plan-signoff"
 // hides the sign-off while the drawer is open), so the contract is read in the DOM: the sign-off in view means the

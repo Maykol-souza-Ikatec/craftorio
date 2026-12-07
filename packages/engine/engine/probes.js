@@ -5,6 +5,9 @@
 // { state, detail, fingerprint? }:
 //   pr_checks     pending | none (no check registered) | passed | failed | conflict | merged | closed
 //                 | quota_exhausted (GitHub Actions minutes ran out: no check will start this month)
+//                 | failing (#397, GitHub: a check failed while others still run; the engine keeps waiting)
+//                 | runner_failed (#397, GitHub: every failed job's log shows a runner failure; `reruns`: the
+//                 commands that re-run the failed jobs, which the engine runs once before calling an agent)
 //   pr_changes    open | merged | closed, with a fingerprint of what the agent reacts to (head commit,
 //                 mergeability, review decision, comments and reviews, check results)
 //   workflow_run  pending | passed | failed
@@ -48,12 +51,13 @@ const countBuckets = (buckets) => buckets.reduce((a, b) => ({ ...a, [b]: (a[b] |
 
 // `gh pr view --json state,mergeable,mergeStateStatus,headRefOid,statusCheckRollup[,reviewDecision,comments,reviews]`
 function ghPrState(pr) {
-  const checks = (pr.statusCheckRollup || []).map((c) => ({ name: checkName(c), bucket: ghCheckBucket(c) }));
+  const checks = (pr.statusCheckRollup || []).map((c) => ({ name: checkName(c), bucket: ghCheckBucket(c), at: c.completedAt || '' }));
   const n = countBuckets(checks.map((c) => c.bucket));
+  // #397: a failed check keeps its end time, so the same job failing again after a re-run is a change
   const fingerprint = JSON.stringify({
     head: pr.headRefOid || null, state: pr.state || null, mergeable: pr.mergeable || null, merge_state: pr.mergeStateStatus || null,
     review: pr.reviewDecision || null, comments: (pr.comments || []).length, reviews: (pr.reviews || []).length,
-    checks: checks.map((c) => `${c.name}:${c.bucket}`).sort(),
+    checks: checks.map((c) => `${c.name}:${c.bucket}${c.bucket === 'fail' && c.at ? `@${c.at}` : ''}`).sort(),
   });
   const failed = checks.filter((c) => c.bucket === 'fail').map((c) => c.name);
   const s = String(pr.state || '').toUpperCase();
@@ -62,6 +66,8 @@ function ghPrState(pr) {
   if (s === 'MERGED') [state, detail] = ['merged', 'the PR was merged'];
   else if (s === 'CLOSED') [state, detail] = ['closed', 'the PR was closed without merge'];
   else if (pr.mergeable === 'CONFLICTING' || pr.mergeStateStatus === 'DIRTY') [state, detail] = ['conflict', 'the PR conflicts with its base (CI will not start)'];
+  // #397: a failed check while others still run is not handed over yet: GitHub serves its log once the run ends
+  else if (failed.length && n.pending) [state, detail] = ['failing', `checks failed: ${failed.join(', ')}; waiting for ${n.pending} of ${checks.length} checks still running (the failed job's log is readable once they end)`];
   else if (failed.length) [state, detail] = ['failed', `checks failed: ${failed.join(', ')}`];
   else if (!checks.length) [state, detail] = ['none', 'no check registered on the head commit yet'];
   else if (n.pending) [state, detail] = ['pending', `${n.pending} of ${checks.length} checks still running`];
@@ -69,10 +75,47 @@ function ghPrState(pr) {
   return { state, detail, fingerprint, head: pr.headRefOid || null };
 }
 
+// #397: what a failed job's log says when the GitHub runner, not the code, failed it. Short on purpose:
+// extend it when a new case is seen (each one a line a code change cannot cause).
+const RUNNER_FAILURES = [
+  /failed to set up container networking/i,
+  /driver failed programming external connectivity/i,
+  /the runner has received a shutdown signal/i,
+  /lost communication with the server/i,
+  /error response from daemon:.*(?:503|service unavailable|i\/o timeout|tls handshake timeout)/i,
+];
+// a log → its first line matching RUNNER_FAILURES (trimmed), or null
+function runnerFailure(log) {
+  const line = String(log || '').split(/\r?\n/).find((l) => RUNNER_FAILURES.some((re) => re.test(l)));
+  return line ? line.trim().slice(0, 300) : null;
+}
+// the failed Actions jobs of a `gh pr view` rollup → [{ name, ids: { run, job } | null }] (a commit status has no job)
+function ghFailedJobs(pr) {
+  return (pr.statusCheckRollup || []).filter((c) => ghCheckBucket(c) === 'fail').map((c) => ({ name: checkName(c), ids: github.checkRunOf(c.detailsUrl) }));
+}
+// #397 pr_checks `failed` (every check done): when the log of EVERY failed job shows a runner failure, the state is
+// `runner_failed` with `reruns` (the { cli, args } re-running each run's failed jobs) and the engine re-runs them once.
+// readLog({ run, job }) → the job's log text; a log that cannot be read leaves the state `failed` (the agent reads it).
+async function withRunnerFailure(result, pr, t, readLog) {
+  if (result.state !== 'failed') return result;
+  const jobs = ghFailedJobs(pr);
+  if (!jobs.length || jobs.some((j) => !j.ids)) return result;
+  const seen = [];
+  for (const j of jobs) {
+    let line = null;
+    try { line = runnerFailure(await readLog(j.ids)); } catch { /* unreadable: not a known runner failure */ }
+    if (!line) return result;
+    seen.push(`${j.name}: ${line}`);
+  }
+  const runs = [...new Set(jobs.map((j) => j.ids.run))];
+  return { ...result, state: 'runner_failed', detail: `runner failure, not the code (${seen.join('; ')})`, reruns: runs.map((id) => github.runRerunCommand(t, id)) };
+}
+
 // pr_mergeable: the PR/MR state (ghPrState / glMrState) plus what only blocks the merge itself.
 // GitHub: mergeStateStatus BLOCKED (required review or check) / BEHIND (base protection wants it
 // up to date) / UNKNOWN (GitHub is still computing it: pending). GitLab: detailed_merge_status.
 function mergeableState(r, { mergeState, glStatus } = {}) {
+  if (r.state === 'failing') return { state: 'failed', detail: r.detail, head: r.head }; // #397: a failed check blocks the merge at once
   if (['merged', 'closed', 'conflict', 'failed', 'pending'].includes(r.state)) return { state: r.state, detail: r.detail, head: r.head };
   const ms = String(mergeState || '').toUpperCase();
   const gl = String(glStatus || '').toLowerCase();
@@ -129,7 +172,8 @@ function glPipelineState(p) {
 }
 
 // ---- running the CLIs ----------------------------------------------------------------------------
-function run(cmd, args, { cwd, signal, timeout = 60000 }) {
+// text: resolve the output as it is (#397: a job's log), else its parsed JSON
+function run(cmd, args, { cwd, signal, timeout = 60000, text = false }) {
   const resolved = resolveCommand(cmd);
   if (!resolved) {
     const hint = installHint(cmd, process.platform, { brew: homebrewInstalled() });
@@ -140,6 +184,7 @@ function run(cmd, args, { cwd, signal, timeout = 60000 }) {
     // #470 (SEC-5): the allowlisted environment with the platform tokens gh / glab authenticate with
     execShim(file, args, { cwd, signal, timeout, windowsHide: true, env: childEnv(process.env, { platforms: PLATFORM_CLIS }), maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) return reject(new Error(`${cmd} ${args.slice(0, 3).join(' ')}: ${String(stderr || err.message).trim().slice(0, 300)}`));
+      if (text) return resolve(String(stdout));
       try { resolve(JSON.parse(String(stdout).replace(/^﻿/, ''))); } catch { reject(new Error(`${cmd} ${args.slice(0, 3).join(' ')}: the output is not JSON`)); }
     });
   });
@@ -152,7 +197,7 @@ const GH_PR_FIELDS = 'state,mergeable,mergeStateStatus,headRefOid,statusCheckRol
 // state becomes `quota_exhausted`. A quota that cannot be read changes nothing.
 async function withQuota(result, t, quota) {
   const p = findPlatform(t.platform);
-  if (!quota || !p?.actionsQuota || t.host !== p.host || !['none', 'failed'].includes(result.state)) return result;
+  if (!quota || !p?.actionsQuota || t.host !== p.host || !['none', 'failed', 'failing'].includes(result.state)) return result;
   let message = null;
   try { message = await quota(t.repo.split('/')[0]); } catch { /* unknown quota */ }
   return message ? { ...result, state: 'quota_exhausted', detail: message } : result;
@@ -172,23 +217,25 @@ async function runProbe({ probe, target, cwd, signal, quota }) {
   const read = (c) => run(c.cli, c.args, { cwd, signal });
   if (t.kind === 'run') return RUN_STATES[p.id](await read(p.runViewCommand(t)));
   const fields = probe === 'pr_changes' ? `${GH_PR_FIELDS},reviewDecision,comments,reviews` : GH_PR_FIELDS;
-  return REQUEST_PROBES[p.id](await read(p.requestViewCommand(t, fields)), { probe, t, quota });
+  const readLog = (ids) => { const c = p.jobLogCommand(t, ids); return run(c.cli, c.args, { cwd, signal, text: true }); };
+  return REQUEST_PROBES[p.id](await read(p.requestViewCommand(t, fields)), { probe, t, quota, readLog });
 }
 
 // a CI run's JSON → { state, detail }, per platform
 const RUN_STATES = { [github.id]: ghRunState, [gitlab.id]: glPipelineState };
 // a request's JSON → the probe's result, per platform
 const REQUEST_PROBES = {
-  [github.id]: (pr, { probe, t, quota }) => {
+  [github.id]: async (pr, { probe, t, quota, readLog }) => {
     const state = ghPrState(pr);
     if (probe === 'pr_mergeable') return mergeableState(state, { mergeState: pr.mergeStateStatus });
-    return probe === 'pr_checks' ? withQuota(state, t, quota) : state;
+    return probe === 'pr_checks' ? withRunnerFailure(await withQuota(state, t, quota), pr, t, readLog) : state;
   },
   [gitlab.id]: (mr, { probe }) => (probe === 'pr_mergeable' ? mergeableState(glMrState(mr), { glStatus: mr.detailed_merge_status }) : glMrState(mr)),
 };
 
 module.exports = {
   ghCheckBucket,
+  ghFailedJobs,
   ghPrState,
   ghRunState,
   GL_FAILED,
@@ -198,6 +245,9 @@ module.exports = {
   mergeableState,
   parseTarget,
   PROBES,
+  RUNNER_FAILURES,
+  runnerFailure,
   runProbe,
   withQuota,
+  withRunnerFailure,
 };

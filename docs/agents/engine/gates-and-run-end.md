@@ -136,7 +136,12 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   grace, the worktree's CI triggers are read on the run's branch (`engine/ci-triggers.js`, `ciRunsOnPrs`,
   once per visit); with no trigger for the PR/MR, the step finishes at once with `no_trigger_output`
   (no grace, no agent turn). `pr_changes` compares a fingerprint
-  taken right after each agent turn (`afterAgentTurn`). Probe polls do not count as visits
+  taken right after each agent turn (`afterAgentTurn`). `pr_checks` (#397): `failing` (GitHub: a check
+  failed while others still run, its log not served yet) polls like `pending`; a failure handed over
+  becomes the baseline (`st.probeBaseline`), so the same fingerprint later is `unchanged` (no agent);
+  `runner_failed` (every failed job's log matches `RUNNER_FAILURES`) → the engine runs the probe's
+  `reruns` (`gh run rerun --failed`, the machine's `prCommand`) once per head commit and visit, action
+  `rerun`, and a second one reaches the agent. Probe polls do not count as visits
   (mock sequences stay per agent visit). Events `step.probe`; `summary.probes`. The `probe`
   constructor option replaces the run's machine adapter's (tests); simulations use `MOCK_PROBES`
   (packages/engine/engine/machine-actions.js) or

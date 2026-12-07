@@ -21,8 +21,9 @@ const mergeQueue = require('../merge-queue');
 const { restackOnBase, restackOnParent } = require('../worktree');
 const { evalExpr, render, transitionEnd } = require('./templates');
 const { isLooping, loopConfig, parseDuration } = require('./load');
-const { decisionKey, validateSchema } = require('./outputs');
+const { decisionKey } = require('./outputs');
 const { prFixMethods } = require('./pr-fix');
+const { waitProbeMethods } = require('./wait-probe');
 
 // `wait:` on a /loop step: between the agent's turns the engine checks the PR/MR or the CI run
 // itself (packages/engine/engine/probes.js) and calls the agent only on news. What each probe watches, for
@@ -33,8 +34,6 @@ const PROBE_WHAT = {
   workflow_run: 'the CI run',
   pr_mergeable: 'whether the PR/MR can be merged',
 };
-// A PR/MR with no check yet is polled this long after the agent's last turn, then the agent is called (`wait.grace`; #184: only with a PR trigger, ciRunsOnPrs).
-const DEFAULT_WAIT_GRACE = '10m';
 // Instructions in the style of Claude Code's /goal and /loop. The engine is what actually
 // repeats the step and enforces the limits; the agent only needs to know the contract.
 function goalLoopInstructions(step, st, scope) {
@@ -167,39 +166,14 @@ const methods = {
     const target = render(w.target, { ...this.ctx, output: st.output }).trim();
     const r = await this.probeOrError(step, stats, { probe: w.probe, target, quota: this.actionsQuota }, 'the check could not run', target ? '' : `${w.probe}: no target yet (${w.target} is empty)`);
     const state = this.comparedWithLastTurn(w, st, r);
-    const grace = w.grace ?? DEFAULT_WAIT_GRACE;
-    let action = 'agent';
-    let output = null;
-    // the agent's last output with the given fields over it (templates see `probe`: { state, detail })
-    const finishWith = (key) => {
-      const scope = { ...this.ctx, output: st.output, probe: { state, detail: r.detail || state } };
-      const out = { ...st.output, ...Object.fromEntries(Object.entries(w[key]).map(([k, v]) => [k, typeof v === 'string' ? render(v, scope) : v])) };
-      const errs = validateSchema(out, step.output_schema);
-      if (!errs.length) return out;
-      this.emitEvent('log', { level: 'warn', message: `${step.id}: wait.${key} does not match the output schema (${errs.join('; ')}); calling the agent` });
-      return null;
-    };
-    if (state === 'pending' || state === 'unchanged') action = 'poll';
-    else if (state === 'none') ({ action, output } = this.noCheckYet(w, st, grace, finishWith)); // #184
-    else if (state === 'passed' && w.output) output = finishWith('output');
-    // CI cannot run at all (the Actions quota ran out): no agent turn or fix round helps
-    else if (state === 'quota_exhausted' && w.infra_output) output = finishWith('infra_output');
-    if (output) action = 'output';
-    action = this.afterRestack(st, this.holdForStackParent(step, st, action, r), r, state);
-    if (state === 'none' && action === 'agent') r.detail = `${r.detail}, ${grace} after your last turn`;
+    const { action, output } = await this.probeAction(step, st, r, state);
     st.probePolls = (st.probePolls || 0) + 1;
     this.emitEvent('step.probe', {
       step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls,
     });
     if (state === 'error') this.emitEvent('log', { level: 'warn', kind: 'probe_error', step_id: step.id, message: `${step.id}: ${r.detail}; calling the agent instead` });
 
-    if (action === 'poll') {
-      stats.polls++;
-      let next = await this.loopWait(step, st.output, { probed: true });
-      if (this.exhausted?.target === next && this.wf.steps.find((s) => s.id === next)?.type !== 'human_approval') next = await this.superviseExhausted(step, st, next);
-      if (next !== step.id) this.emitEvent('step.transition', { from: step.id, to: next, when: `/loop limit (${loopConfig(step).max_duration})` });
-      return next;
-    }
+    if (action === 'poll' || action === 'rerun') return this.pollAgain(step, st, stats);
     if (action === 'output') {
       stats.completed++;
       this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[{ passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output'])]]);
@@ -209,6 +183,15 @@ const methods = {
     stats.agent_calls++;
     st.probeNews = { detail: r.detail || state, polls: st.probePolls };
     return null;
+  },
+
+  // pollStep with nothing for the agent: wait the /loop interval and check again (the /loop limit may end it)
+  async pollAgain(step, st, stats) {
+    stats.polls++;
+    let next = await this.loopWait(step, st.output, { probed: true });
+    if (this.exhausted?.target === next && this.wf.steps.find((s) => s.id === next)?.type !== 'human_approval') next = await this.superviseExhausted(step, st, next);
+    if (next !== step.id) this.emitEvent('step.transition', { from: step.id, to: next, when: `/loop limit (${loopConfig(step).max_duration})` });
+    return next;
   },
 
   // #738 / #807: what pollStep does before its own probe when the step waits for a parent PR/MR
@@ -394,14 +377,6 @@ const methods = {
     }
   },
 
-  // pr_changes: news = the PR/MR differs from what the agent saw at the end of its last turn
-  comparedWithLastTurn(w, st, r) {
-    if (w.probe !== 'pr_changes' || r.fingerprint === undefined || ['merged', 'closed', 'error'].includes(r.state)) return r.state;
-    if (st.probeBaseline && r.fingerprint === st.probeBaseline) return 'unchanged';
-    r.detail = st.probeBaseline ? `the PR/MR changed since your last turn (${r.detail})` : `the PR/MR could not be compared with your last turn (${r.detail})`;
-    return 'changed';
-  },
-
   // #738 the parent PR/MR pollStep waits for first (wait.parent), '' once it merged or when none
   parentToWaitFor(w, st) {
     return w.parent && !st.parentMerged ? render(w.parent, { ...this.ctx, output: st.output }).trim() : '';
@@ -524,10 +499,12 @@ const methods = {
   },
 
   // After an agent turn of a `wait:` step: the grace period for "no check yet" starts again, and
-  // pr_changes records what the agent saw, so only a later change calls it again.
+  // pr_changes records what the agent saw, so only a later change calls it again; pr_checks keeps the failure
+  // it handed over (#397: pollStep's baseline), so the same failure does not call the agent again.
   async afterAgentTurn(step, st) {
     st.lastAgentAt = Date.now();
     st.probePolls = 0;
+    if (step.wait.probe === 'pr_checks') return;
     st.probeBaseline = null;
     if (step.wait.probe !== 'pr_changes') return;
     const target = render(step.wait.target, { ...this.ctx, output: st.output }).trim();
@@ -568,13 +545,13 @@ const methods = {
   },
 
   // A failed transition action / merge / check with an error route. `action_error` in the template
-  // context: { step, message, at, check?, head?, supervisor?, diagnosis? }. With `recover:`, the
+  // context: { step, message, at, code? (#394 e.g. base_missing), check?, head?, supervisor?, diagnosis? }. With `recover:`, the
   // supervisor decides first (superviseActionError): back to one of those steps, with its record in
   // `action_error.supervisor`, or the failure route (`on_error` / `check.on_fail`, a gate) with its
   // diagnosis. Without a supervisor (or interventions left) the failure route is taken.
   async recoverFromActionError(step, route, e) {
-    /** @type {{ step: string, message: string, at: string, check?: any, head?: string, supervisor?: object, diagnosis?: string }} */
-    const err = { step: step.id, message: e.message, at: new Date().toISOString(), ...(e.check ? { check: e.check } : {}) };
+    /** @type {{ step: string, message: string, at: string, code?: string, check?: any, head?: string, supervisor?: object, diagnosis?: string }} */
+    const err = { step: step.id, message: e.message, at: new Date().toISOString(), ...(typeof e.code === 'string' ? { code: e.code } : {}), ...(e.check ? { check: e.check } : {}) };
     // the branch head the failure left (a failed local merge leaves the branch as it was): the last
     // checked commit, so the next review can cover only what the resolution changes
     if (this.worktree) {
@@ -757,8 +734,9 @@ const methods = {
 ${r.stderr || r.stdout}`.slice(0, 1500));
   },
 };
-// #811: the fix rounds from the PR monitor live in pr-fix.js, #184 the CI trigger read in ../ci-triggers.js (after the literal: `this` stays the run's in each)
-Object.assign(methods, prFixMethods, ciTriggerMethods);
+// #811: the fix rounds from the PR monitor live in pr-fix.js, #184 the CI trigger read in ../ci-triggers.js, #397 what a
+// `wait:` probe's state means in wait-probe.js (after the literal: `this` stays the run's in each)
+Object.assign(methods, prFixMethods, ciTriggerMethods, waitProbeMethods);
 
 // #809: how often the PR monitor reads its PR/MR: about once a minute, every 5 minutes once nothing
 // changed for a day (a PR waiting for days is not read 1440 times a day)

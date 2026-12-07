@@ -261,13 +261,13 @@ module.exports = (ctx) => {
     const checks = namedChecks(before.checks, name, (named) => named.slice(0, 1));
     if (!checks.length) return unknownCheck(name, url);
     const gl = onGitlab(p);
-    const idOf = (c) => (gl ? gitlab.jobIdOf(c.url) : pullDetail.checkRunOf(c.url)?.run);
+    const idOf = (c) => (gl ? gitlab.jobIdOf(c.url) : github.checkRunOf(c.url)?.run);
     const other = checks.find((c) => !idOf(c));
     if (other) return { error: `The check ${other.name} is not a ${gl ? 'GitLab CI' : 'GitHub Actions'} job: rerun it from its own page${other.url ? ` (${other.url})` : ''}.` };
     for (const id of new Set(checks.map(idOf))) {
       const r = gl
         ? await write(p, 'retry this job', gitlab.jobRetryCommand(t, id).args)
-        : await write(github, 'rerun this check', ['run', 'rerun', id, '--failed', '--repo', `${t.host}/${t.repo}`]);
+        : await write(github, 'rerun this check', github.runRerunCommand(t, id).args);
       if (!r.ok) return { error: r.error };
     }
     const after = await checksNow(url, true);
