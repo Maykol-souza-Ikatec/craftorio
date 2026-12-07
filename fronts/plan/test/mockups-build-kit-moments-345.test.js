@@ -40,11 +40,12 @@ function workspace(t) {
 
 // the channels on a workspace with project p1 (a folder with one stylesheet, no Storybook); `emitted` records
 // every event the channels push
-function channels(t) {
+const DEFAULT_CSS = ':root {\n  --amber: #f5b041;\n  --space-1: 16px;\n}\n.btn { background: var(--amber); }\n';
+function channels(t, css = DEFAULT_CSS) {
   const ws = workspace(t);
   const folder = tmp(t, 'mockups-project-345-');
   fs.mkdirSync(path.join(folder, 'src'), { recursive: true });
-  fs.writeFileSync(path.join(folder, 'src', 'ui.css'), ':root {\n  --amber: #f5b041;\n  --space-1: 16px;\n}\n.btn { background: var(--amber); }\n');
+  fs.writeFileSync(path.join(folder, 'src', 'ui.css'), css);
   const projectsDir = tmp(t, 'mockups-projects-345-');
   fs.writeFileSync(path.join(projectsDir, 'p1.json'), JSON.stringify({ name: 'P1', folder }));
   const emitted = [];
@@ -83,4 +84,15 @@ test('#345 the built kit records what its checks found: no Storybook in a projec
   await fn('mockups:build-kit')({ projectId: 'p1' });
   const kit = JSON.parse(fs.readFileSync(path.join(ws, 'mockups', 'p1', 'kit', 'kit.json'), 'utf8'));
   assert.deepEqual(kit.checks?.storybook?.available, false, JSON.stringify(kit.checks));
+});
+
+// review of round 2: the kit's lint reads the kit's own token sheet; a composite token and a token a theme
+// redeclares are the project's design, never lint problems of the kit (lint unreported or 0, never > 0)
+test('#345 the built kit reports no lint problems for its own tokens: a composite shadow and a token a theme redeclares', async (t) => {
+  const css = ':root {\n  --bg: #ffffff;\n  --shadow: 0 4px 6px rgba(0,0,0,.1);\n}\n.dark {\n  --bg: #111111;\n}\n.card { background: var(--bg); box-shadow: var(--shadow); }\n';
+  const { ws, fn } = channels(t, css);
+  await fn('mockups:build-kit')({ projectId: 'p1' });
+  const kit = JSON.parse(fs.readFileSync(path.join(ws, 'mockups', 'p1', 'kit', 'kit.json'), 'utf8'));
+  const problems = kit.checks?.lint?.problems;
+  assert.equal(problems === undefined || problems === null || problems === 0, true, JSON.stringify(kit.checks));
 });

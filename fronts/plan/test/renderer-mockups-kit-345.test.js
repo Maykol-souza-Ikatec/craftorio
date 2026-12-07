@@ -210,6 +210,19 @@ test('#345 without a kit the empty state shows the kit build\'s estimate before 
   assert.deepEqual([/1[.,]50/.test(shown), /4[.,]00/.test(shown), app.callsTo('buildMockupKit').length], [true, true, 0], shown);
 });
 
+// review of round 2: while the designer draws the screen's first version (or after it failed), its loader / failure
+// holds the canvas; the no-kit card never covers it
+for (const [state, designer, testid] of [
+  ['drawing', { runId: 'r-345', startedAt: new Date().toISOString() }, 'mockup-designer-loader'],
+  ['failed', { failed: true, error: 'boom' }, 'mockup-designer-failed'],
+]) {
+  test(`#345 without a kit or a version, a designer ${state} the first version shows its own card, not the no-kit card`, async () => {
+    const { app } = await editor({ api: { listMockups: async () => [{ slug: SLUG, title: TITLE, components: 'static-kit', designer: { ...designer } }] } });
+    const box = String(app.el('#mockup-designer').innerHTML || '');
+    assert.deepEqual([hidden(app, 'mockups-kit-empty'), hidden(app, 'mockup-designer'), box.includes(`data-testid="${testid}"`)], [true, false, true], box);
+  });
+}
+
 // frame Ci: toolsOff / toolsWhy — the bottom bar's Pedir ao designer, Versões and Mais wait for the kit or a draft
 const TOOLS = ['mockups-designer-btn', 'mockups-versions-btn', 'mockups-more-btn'];
 const toolState = (app) => TOOLS.map((id) => {
@@ -313,6 +326,15 @@ test('#345 choosing another component of the Kit drawer replaces the outlines, a
   await press('mockupsKitComponent', 'card-post');
   const afterAgain = posted.filter((m) => m?.type === 'mockup:highlight').map((m) => [...(m.mids || [])].sort()).at(-1);
   assert.deepEqual([afterOther, afterAgain], [['m5'], []], JSON.stringify(posted));
+});
+
+test('#345 opening Pedir ao designer with a component chosen in the Kit drawer clears its outlines on the canvas', async () => {
+  const { press, posted } = await drawer();
+  await press('mockupsKitComponent', 'button-primary');
+  posted.length = 0;
+  await press('mockupsDesigner');
+  const highlights = posted.filter((m) => m?.type === 'mockup:highlight').map((m) => [...(m.mids || [])]);
+  assert.deepEqual(highlights.at(-1), [], JSON.stringify(posted));
 });
 
 test('#345 "Promover ao kit" in the Kit drawer promotes the new component\'s element under the name given', async () => {
