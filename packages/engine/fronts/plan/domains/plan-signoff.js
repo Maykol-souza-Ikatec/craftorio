@@ -8,7 +8,7 @@
 // - stage 'new': a new stage after every existing one (roadmap.propose: the roadmap's state is kept, a running one
 //   goes on and the new items wait their turn); 'next': the issues join the next open stage after the current one
 //   (RoadmapModel.openStageAfterCurrent, roadmap.saveStages: ids and run states kept), a new stage when there is
-//   none; 'none': the roadmap is not touched (nor created). One item per issue, each running `workflow`.
+//   none; 'none': the roadmap is not touched (nor created). One item holding every issue, running `workflow` once (one PR).
 // - no issue filed: nothing is done (no empty epic), { epic: null, linked: [], stage: null };
 // - the epic created and a sub-issue link or the roadmap failing: the error carries `epic` (a retry places them
 //   without a second epic).
@@ -29,8 +29,9 @@ const RoadmapModel = require('@craftorio/shared/roadmap-model');
 
 const STAGES = ['new', 'next', 'none'];
 
-// The created issues as roadmap items: one per issue, so each step of the plan runs on its own.
-const itemsOf = (issues, workflow) => issues.map((i) => ({ workflow, issues: [{ number: i.number, title: i.title, url: i.url }] }));
+// The created issues as ONE roadmap item: the plan's steps ship together in one run and one pull request, as the
+// Backlog's "Uma execução para todas" does (an item with several issues runs them as a group, backlog.js groupTask).
+const itemsOf = (issues, workflow) => [{ workflow, issues: issues.map((i) => ({ number: i.number, title: i.title, url: i.url })) }];
 
 // Puts the issues on the roadmap; returns the stage's { id, number }.
 function placeOnRoadmap({ roadmapDir, projectId, issues, stage, workflow }) {

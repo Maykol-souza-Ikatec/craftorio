@@ -142,6 +142,15 @@ test('#331 placePlanIssues: "new stage" adds a stage with the issues after the e
   assert.ok(after.stages[1].items.every((x) => x.workflow === WORKFLOW && x.status === 'planned' && !x.runId));
 });
 
+test('#331 placePlanIssues: every filed issue goes in ONE roadmap item, so the plan ships in one run and one pull request', async (t) => {
+  const dir = tmp(t, 'signoff-roadmap-');
+  await place(t, { roadmapDir: dir, stage: 'new' });
+  const after = roadmaps.readRoadmap(dir, PROJECT);
+  const stage = after.stages[after.stages.length - 1];
+  assert.equal(stage.items.length, 1);
+  assert.deepEqual(itemIssues(stage.items[0]).map((i) => i.number), [10, 11, 12]);
+});
+
 test('#331 placePlanIssues: an empty roadmap gets stage 1 and stays planned', async (t) => {
   const dir = tmp(t, 'signoff-roadmap-');
   const { res } = await place(t, { roadmapDir: dir, stage: 'next' });
