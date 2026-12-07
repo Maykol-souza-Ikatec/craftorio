@@ -37,7 +37,12 @@ async function runWait(t, { probes, mockSequences, machine }) {
   });
   await run.start();
   const turns = (step) => events.filter((e) => e.type === 'session.message_sent' && e.step_id === step);
-  return { events, turns, finished: events.find((e) => e.type === 'workflow.finished') };
+  // the orchestrator's decision log rows (runDir/decisions.tsv): [ts, agent, step, phase, decision, why, evidence, result]
+  const decisions = () => {
+    const file = path.join(run.runDir, 'decisions.tsv');
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').slice(1).map((l) => l.split('\t')) : [];
+  };
+  return { events, turns, decisions, finished: events.find((e) => e.type === 'workflow.finished') };
 }
 
 test('#402 #397: the ci wait wakes its agent once for a failure, only once its log is there and no job runs', { timeout: 60000 }, async (t) => {
@@ -67,7 +72,7 @@ test('#402 #397: the ci wait wakes its agent once for a failure, only once its l
 
 test('#402 a PR merged or closed during the ci wait does not keep the step polling', { timeout: 60000 }, async (t) => {
   for (const state of ['merged', 'closed']) {
-    const { events, finished } = await runWait(t, {
+    const { events, decisions, finished } = await runWait(t, {
       mockSequences: { ci_status: ['pending', 'success'], state: ['ready'] },
       probes: [
         { state: 'pending', detail: '1 of 1 checks still running', snapshot: snap({ jobs: [job('test', 'in_progress')] }) },
@@ -81,6 +86,12 @@ test('#402 a PR merged or closed during the ci wait does not keep the step polli
     assert.ok(probes.length >= 2, `${state}: the watcher saw the PR ${state}`);
     assert.notEqual(probes[1].action, 'poll', `${state}: the step is finished or handed over, not polled until max_duration`);
     assert.equal(probes.filter((e) => e.state === state).length, 1, `${state}: read once`);
+    if (state === 'merged') {
+      // the step ended with wait.output: the decision log records that output, not wait.infra_output
+      const row = decisions().find((c) => c[1] === 'orchestrator' && c[2] === 'ci' && c[3] === 'wait');
+      assert.ok(row, 'merged: the orchestrator logs the decision that finished ci');
+      assert.equal(row[7], JSON.stringify({ ci_status: 'success' }), 'merged: the logged result is wait.output');
+    }
   }
 });
 
