@@ -298,22 +298,7 @@
     const title = it?.title || o.title || window.DocModel.itemLabel(o.item);
     const current = stepOfDoc(o.doc);
     const has = (doc) => doc && (doc === 'maintain' ? !!it?.maintain : (it?.docs || []).some((d) => d.doc === doc));
-    // #376 an earlier step with its own document (intent, spec, plan) the item never had is skipped, not done: the
-    // list's track rule (doc-item-state.js); build and shipped have none
-    const stateAt = (s, i) => {
-      if (i === current) return 'current';
-      if (i > current) return 'pending';
-      if (s.doc && !has(s.doc)) return 'skipped';
-      return 'done';
-    };
-    const steps = SDLC.map((s, i) => {
-      const cur = i === current;
-      const st = stateAt(s, i);
-      const skipped = st === 'skipped' ? `<span class="muted small docs-step-skipped">${t('docs.legend_skipped')}</span>` : '';
-      const name = `<span class="docs-step-num">${i + 1}</span><span class="docs-step-text"><b>${s.name()}</b><span class="mono small">${s.file}</span>${skipped}</span>`; // #261 the status sits in the title bar, so no step grows
-      const inner = !cur && has(s.doc) ? `<button type="button" class="docs-step-open" data-docs-step-open="${s.doc}">${name}</button>` : name;
-      return `<li class="docs-step${cur ? ' current' : ''}${i < current ? ` ${st}` : ''}" data-testid="doc-step" data-state="${st}"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
-    }).join('<li class="docs-step-arrow" aria-hidden="true">→</li>'); // i18n-ignore
+    const steps = DocsPanels.stepper(current, has); // #376 the skipped steps
     const version = `${esc(docFile(o.doc))} · v${versionOf(o)}${o.gate?.edit ? ` · ${t('docs.pill_editing')}` : ''}`; // i18n-ignore
     const folder = itemFolder(it, o.item, o.data?.source?.file); // #264 the documents' real folder
     $('#docs-editor-head').innerHTML = `
@@ -345,7 +330,8 @@
   };
 
   // ---- #325 the sections and the writer's drawer (docs-section-view.js) ----------------------------
-  const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer } = DocsSectionView.create({
+  function setDrawer(open) { showDrawer(open); if (docs.open) renderSignoff(docs.open); } // #376 the plan's sign-off gives the document back (or takes its place again)
+  const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer: showDrawer } = DocsSectionView.create({
     docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar, // i18n-ignore
     pendingBySection: (o) => review.pendingBySection(o), notesBySection: (o, list) => notes.bySection(o, list), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c) }); // #326 one change at a time
@@ -660,16 +646,12 @@
     return hint;
   }
 
-  // #376 frame C5b: a plan's sign-off (preview, creating, done) takes the document's place, the body hidden meanwhile;
-  // while a review note is open the document (and its notes, to apply or discard) stays in view under the preview
-  function renderSignoff(o) {
-    const html = signoff.html(o);
-    const box = $('#docs-signoff-box');
-    if (box) { box.innerHTML = html; box.hidden = !html; }
-    const body = $('#docs-editor-body');
-    const notesOpen = (window.DocsReview?.open(o.notes || []) || []).length > 0;
-    if (body) body.hidden = !!html && !notesOpen && signoff.replaces(o); // the done state read on reopen leaves the plan readable
-  }
+  // #376 frame C5b: a plan's sign-off takes the document's place (DocsSignoff.render); at a gate only once the accept is
+  // the next step: an open note or decision, a writer's change to review, a request in flight or the writer's drawer
+  // (Back to editing) keep the document in view
+  const textLeft = (o) => !!o.requesting || drawerOpen() || review.remaining() > 0 || DocsDecisions.parse(o.data?.source?.markdown || '').length > 0
+    || DocsPrimary.primaryAction(o, docs.items, { left: review.remaining(), next: review.next() })?.action !== 'accept';
+  const renderSignoff = (o) => signoff.render(o, textLeft);
 
   function renderGate() {
     const o = docs.open;

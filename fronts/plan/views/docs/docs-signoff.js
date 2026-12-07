@@ -28,7 +28,7 @@
 // the document's place (the gate, the creating state, the done state of the open run; not the record's on reopen);
 // the #369 request carries the plan's execution mode. The score's rule and words are DocModel's (scoreQuality).
 // Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), cancel(o), feedback(o, choice), click(el), filed(o),
-// replaces(o), request(o) };
+// render(o, textLeft) (the box and the document's body), replaces(o, textLeft?), request(o) };
 // ctx: { docs, render, error, showView, refresh?, repo? } (refresh: the list read again once the issues were filed;
 // repo: the project's repository URL).
 // The engine side: packages/engine/fronts/plan/channels/plan-signoff.js (docs:signoff-choose, docs:plan-signoff,
@@ -416,12 +416,25 @@
     }
 
     // #376 the sign-off takes the document's place at the plan's gate, while its issues are created and once they are
-    // on the run still open; the done state read from the record on reopen leaves the accepted plan readable
-    function replaces(o) {
+    // on the run still open; the done state read from the record on reopen leaves the accepted plan readable. At an
+    // open gate (approval or edit, not the merge's yes/no) only once nothing is left on the text: textLeft(o) (docs.js)
+    function replaces(o, textLeft) {
       const st = stateOf(o);
       if (!st) return false;
       if (st.record?.result) return !!o?.runId;
-      return creatingNow(o) || !!current(o);
+      if (!creatingNow(o) && !current(o)) return false;
+      const gate = o.gate;
+      if (!gate || !textLeft || o.answering || g.DocsPrimary?.yesNoGate(gate)) return true; // the accept on its way: creating
+      return !textLeft(o);
+    }
+
+    // #376 frame C5b: the sign-off (preview, creating, done) into its box, the document's body hidden while it replaces it
+    function render(o, textLeft) {
+      const out = html(o);
+      const box = $('#docs-signoff-box');
+      if (box) { box.innerHTML = out; box.hidden = !out; }
+      const body = $('#docs-editor-body');
+      if (body) body.hidden = !!out && replaces(o, textLeft);
     }
 
     // the accept's feedback to the run: the issues' language chosen at sign-off (write-doc's file_issues reads it)
@@ -497,6 +510,7 @@
       feedback,
       filed,
       html,
+      render,
       replaces,
       request,
     };

@@ -220,6 +220,21 @@
   const OPEN_LABEL = { intent: 'docs.open_intent', spec: 'docs.open_spec', plan: 'docs.open_plan' };
   const openLabel = (doc) => t(OPEN_LABEL[doc] || OPEN_LABEL.intent);
 
+  // the editor head's SDLC stepper: `current` the open document's step, has(doc) the item has it. #376 an earlier step
+  // with its own document (intent, spec, plan) the item never had is skipped, not done: the list's track rule
+  // (doc-item-state.js); build and shipped have none
+  function stepper(current, has) {
+    const stateAt = (s, i) => (i === current ? 'current' : i > current ? 'pending' : s.doc && !has(s.doc) ? 'skipped' : 'done');
+    return window.DocsList.SDLC.map((s, i) => {
+      const cur = i === current;
+      const st = stateAt(s, i);
+      const skipped = st === 'skipped' ? `<span class="muted small docs-step-skipped">${t('docs.legend_skipped')}</span>` : '';
+      const name = `<span class="docs-step-num">${i + 1}</span><span class="docs-step-text"><b>${s.name()}</b><span class="mono small">${s.file}</span>${skipped}</span>`; // #261 the status sits in the title bar, so no step grows
+      const inner = !cur && has(s.doc) ? `<button type="button" class="docs-step-open" data-docs-step-open="${s.doc}">${name}</button>` : name;
+      return `<li class="docs-step${cur ? ' current' : ''}${i < current ? ` ${st}` : ''}" data-testid="doc-step" data-state="${st}"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
+    }).join('<li class="docs-step-arrow" aria-hidden="true">→</li>'); // i18n-ignore
+  }
+
   window.DocsPanels = {
     GATE,
     NEXT_STAGE,
@@ -230,6 +245,7 @@
     review,
     sectionList,
     sectionNav,
+    stepper,
     toolbar,
   };
 })();
