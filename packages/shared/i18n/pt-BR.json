@@ -7820,6 +7820,11 @@
   "run_meta.default_title": "Título padrão",
   "run_meta.rename_this_run_only_its_display": "Renomear esta execução (apenas o título exibido)",
 
+  "run_slots.hint": "Vagas de execução em uso do limite (Configurações › Execução). Uma execução aguardando um merge ou a resposta de uma pessoa não ocupa vaga: volta a ocupar uma quando há trabalho.",
+  "run_slots.queue_state": "Aguardando · fora da fila",
+  "run_slots.summary": "{used}/{max} trabalhando · {waiting} aguardando",
+  "run_slots.summary_merge": "{used}/{max} trabalhando · {waiting} aguardando merge",
+
   "runchat.account_switch": "passou para {to}: {from} atingiu o limite",
   "runchat.account_switch_until": "passou para {to}: {from} atingiu o limite até {until}",
   "runchat.agent_did": { "one": "O que o agente fez ({count} ação)", "other": "O que o agente fez ({count} ações)" },

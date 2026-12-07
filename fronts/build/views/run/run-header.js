@@ -26,6 +26,13 @@ function renderRunTabRow() {
   renderRunProgressRow(v);
 }
 
+// #423: a live run that only waits holds no run slot ("Waiting · out of the queue"): at an open human gate, or in its
+// PR monitor (#809) between fix rounds (a requested round works, or waits for a slot, until it is fixed or failed)
+function runOnlyWaits(r, v) {
+  if (r?.status !== 'running' || !v) return false;
+  return v.approvals?.size > 0 || (!!v.prMonitor && v.prFixes?.at(-1)?.status !== 'requested');
+}
+
 // The run's title (editable, #84), what resumed it (#384), its PR, its tests' pill, the workflow, Simulated and
 // read-only (a past run opened from disk), on the tab row after the tabs. Not redrawn while the title is edited.
 function renderRunTitle(r) {
@@ -37,6 +44,7 @@ function renderRunTitle(r) {
     + `${r.mock ? ` <span class="badge p-mock">${t('run.simulated')}</span>` : ''}`
     // #288: a breaking run (its input or a breaking issue): migration notes and a human gate before it lands
     + `${r.breaking ? ` <span class="badge p-breaking" data-testid="run-breaking-badge" title="${esc(t('issue_types.breaking_meaning'))}">${esc(t('issue_types.breaking'))}</span>` : ''}`
+    + `${!past && runOnlyWaits(r, selectedView()) ? ` <span class="badge" data-testid="run-queue-state" title="${esc(t('run_slots.hint'))}">${esc(t('run_slots.queue_state'))}</span>` : ''}`
     + `${past ? ` <span class="small muted" title="${t('run.opened_from_its_recorded_events_nothing')}">${t('run.read_only')}</span>` : ''}`;
   if (box._html === html) return;
   box._html = html;

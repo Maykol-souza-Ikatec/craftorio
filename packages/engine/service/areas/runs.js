@@ -378,7 +378,7 @@ module.exports = (ctx) => {
         runId: r.runId, workflow: r.wf.metadata?.name || path.basename(r.file), file: path.basename(r.file), mock: r.mock,
         breaking: !!r.ctx?.breaking, // #288 the run screen's badge
         projectId: r.projectId, issues: r.issues, startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
-        status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), queued: !!r.slotQueued, inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
+        status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), onlyWaits: onlyWaits(r), queued: !!r.slotQueued, inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
         // #368: pausing after the current turn ({ state: 'pausing', step, agents?, command?, at }), else null
         pause: r.pauseState(),
         ...ctx.liveTitle(r), pr: ctx.withPrState(r.pr, r.mock), passedGates: passedGates(r),
