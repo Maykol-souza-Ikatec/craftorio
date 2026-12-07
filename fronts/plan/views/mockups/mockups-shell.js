@@ -9,7 +9,10 @@
 // (Menu.menuHtml / bindMenu / place: Export .zip, Attach to a Discovery card, the linked document's line when
 // the mockups:list item names a `document` ({ path, title? }, #334; opens it with api.openPath), Prepare issues
 // refused until frozen, Share refused until the security review, Delete this screen; a refused entry says why).
-// window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine }) → { markup,
+// #346 the hosts of the issues drawer (#mockups-issues-host, mockups-freeze.js) and the document picker
+// (#mockups-link-host, mockups-link.js), the header's link pill; More starts with the link's lines when linked and
+// offers Link to a document otherwise (hooks.linker: menuFirst, menuLink, picks); Prepare issues for this screen.
+// window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine, linker }) → { markup,
 // setFocus, renderSide, togglePanel, openChat, closeChat, toggleChat, togglePopover, closePopovers, openMore,
 // closeMore, toggleMore }: ed is the editor's state, q its root's querySelector; the hooks are the editor's actions.
 // #345 the Kit is a bottom drawer (mockups-kit-drawer, its content drawn by mockups-kit-drawer.js), the canvas holds
@@ -109,6 +112,7 @@
           <h1 id="mockup-title" class="mockups-title"></h1>
           <button type="button" id="mockup-variant-current" class="badge neutral mono mockups-variant" data-testid="mockup-variant-current" data-mockups-variant-menu aria-haspopup="true" aria-expanded="false" aria-controls="mockups-variants-pop" title="${esc(t('mockups.variant_current'))}"></button>
           <span id="mockup-version" class="badge neutral mono"></span>
+          <button type="button" id="mockups-link-pill" class="badge neutral mockups-link-pill hidden" data-testid="mockups-link-pill" data-mockups-link-pill></button>
           <button type="button" id="mockups-health-pill" class="badge mockups-health" data-testid="mockups-health-pill" data-mockups-health aria-expanded="false" aria-controls="mockups-health-details"></button>
         </header>
         <div id="mockups-variants-pop" class="mockups-popover mockups-variants-pop hidden" role="group" aria-label="${esc(t('mockups.variants'))}">
@@ -143,6 +147,8 @@
           </div>
         </div>
         ${drawersMarkup()}
+        <div id="mockups-issues-host" class="mockups-issues-host hidden"></div>
+        <div id="mockups-link-host" class="mockups-link-host hidden"></div>
         <footer id="mockups-bottom-bar" class="mockups-bottom-bar" data-testid="mockups-bottom-bar">
           ${barButton(t('mockups.ask_designer'), 'chat', 'id="mockups-designer-btn" data-mockups-designer aria-expanded="false" aria-controls="mockups-designer-drawer"')}
           ${barButton(t('mockups.versions'), 'history', 'id="mockups-versions-btn" data-mockups-versions aria-expanded="false" aria-controls="mockups-versions-strip"')}
@@ -164,7 +170,7 @@
   /**
    * @param {any} ed the editor's state object (mockup-editor.js `ed`)
    * @param {(sel: string) => HTMLElement | null} q the editor root's querySelector
-   * @param {{ openAttach: (commit?: string) => void, prepareIssues: () => void, deleteScreen: () => void, errorLine: (msg?: string) => void }} hooks
+   * @param {{ openAttach: (commit?: string) => void, prepareIssues: () => void, deleteScreen: () => void, errorLine: (msg?: string) => void, linker: any }} hooks
    */
   function create(ed, q, hooks) {
     const refit = () => { if (ed.zoom === 'fit') window.MockupsToolbar.apply(ed, q); };
@@ -241,10 +247,12 @@
       const commit = ed.versions[0]?.commit;
       const doc = linkedDocument();
       return [
+        ...hooks.linker.menuFirst(), // #346 linked: the link's line first, Change the link…, Unlink
         { id: 'export', iconHtml: icon('download'), label: t('mockups.export_zip') },
         { id: 'attach', iconHtml: icon('paperclip'), label: t('mockups.attach_to_card'), disabledReason: commit ? '' : t('mockups.next_step_wait') },
         ...(doc ? [{ id: 'document', iconHtml: icon('document'), label: t('mockups.linked_document', { title: doc.title || doc.path.split('/').pop() }), testid: 'mockups-linked-document', title: doc.path, disabledReason: canOpenDocument(doc) ? '' : `${t('mockups.linked_document_unavailable')} · ${doc.path}` }] : []),
-        { id: 'prepare', iconHtml: icon('issues'), label: t('mockups.prepare_issues'), testid: 'mockup-prepare-issues', disabledReason: ed.frozen ? '' : t('mockups.freeze_first'), title: t('mockups.prepare_issues_help') },
+        ...hooks.linker.menuLink(), // #346 unlinked: Link to a document
+        { id: 'prepare', iconHtml: icon('issues'), label: t('mockups.prepare_screen_issues'), testid: 'mockup-prepare-issues', disabledReason: ed.frozen ? '' : t('mockups.freeze_first'), title: t('mockups.prepare_screen_issues_help') },
         { id: 'share', iconHtml: icon('share'), label: t('mockups.share'), disabledReason: t('mockups.live_link_blocked') },
         { divider: true },
         { id: 'delete', iconHtml: icon('trash'), label: t('mockups.delete_this_screen'), danger: true },
@@ -254,6 +262,7 @@
       const host = q('#mockups-more-host');
       const anchor = q('#mockups-more-btn');
       if (!host) return;
+      if (ed.pick) hooks.linker.close(); // #346 Mais closes the document picker (frame Ch)
       host.innerHTML = window.Menu.menuHtml(moreItems(), { label: t('mockups.more'), testid: 'mockups-more-menu', className: 'mockups-more-menu' });
       const menu = host.querySelector('.ui-menu');
       anchor?.setAttribute('aria-expanded', 'true');
@@ -264,6 +273,7 @@
         document: () => Promise.resolve(window.api.openPath(linkedDocument()?.path)).catch((e) => hooks.errorLine(String(e?.message || e))),
         prepare: () => hooks.prepareIssues(),
         delete: () => hooks.deleteScreen(),
+        ...hooks.linker.picks,
       };
       window.Menu.place(menu, anchor);
       // bound once the click that opened it is over (it must not count as a click outside)

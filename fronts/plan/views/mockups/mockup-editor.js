@@ -69,8 +69,12 @@
 // bottom strip with Compare as its toggle. Test ids (#344):
 // mockups-designer-drawer, mockups-designer-cost, mockups-designer-moment, mockups-designer-context,
 // mockups-designer-queue, mockups-version-chip, mockups-selection-bar, mockups-versions-strip, mockups-version.
+// #346 after the review the next step is "Freeze vN", behind the project's UI kit; a freeze offers the issues drawer,
+// never forced (mockups-freeze.js: Freeze without creating issues now → Start a development run; closed → Prepare
+// issues for this screen, also in More); More › Link to a document opens the document picker, whose next step links
+// the screen (mockups-link.js: the linked line first in More, Change the link…, Unlink, outdated after a new version).
 // Uses app.js globals at call time (esc, api, errMsg, showToast, fmtCost), AgentChat, MockupModel, Menu, Icons,
-// MockupsToolbar, MockupsShell (created at mount), MockupsDesigner, MockupsActions (mockups.js).
+// MockupsToolbar, MockupsShell (created at mount), MockupsDesigner, MockupsFreeze, MockupsLink, MockupsActions (mockups.js).
 (() => {
   const query = () => { try { return new URLSearchParams(window.location?.search || ''); } catch { return new URLSearchParams(); } };
   const isWindowPage = () => query().get('window') === 'mockup';
@@ -103,6 +107,8 @@
     // #344 turn: the chat's turn on its way ({ version, startedAt, message }) or failed ({ failed, error, message,
     // version }), null otherwise; queue: MockupsDesigner.createQueue (made at mount; each request keeps its images)
     turn: null, queue: null, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null, promoteMid: null, // #345 mockups-kit-drawer.js
+    // #346 card / repo, issuesOpen / issuesSkipped (mockups-freeze.js; Freeze needs #345's kit), pick (the document picker, mockups-link.js)
+    card: null, repo: '', issuesOpen: false, issuesSkipped: false, pick: null,
   };
   const MD = () => window.MockupsDesigner;
   const icon = (name) => window.Icons.icon(name);
@@ -116,8 +122,9 @@
   const toMain = (msg) => (ed.navigate ? ed.navigate(msg) : api.navigateMainWindow?.(msg));
 
   const errorLine = (msg) => { const p = q('#mockup-error'); if (p) p.textContent = msg || ''; };
-  // #343 the shell (mockups-shell.js): focus mode, the side panels, the popovers, the More menu; made at mount
-  let shell = null;
+  // #343 the shell (mockups-shell.js): focus mode, the side panels, the popovers, the More menu; #346 the freeze and
+  // its issues drawer (mockups-freeze.js), the link to a document (mockups-link.js); made at mount
+  let shell = null, freezer = null, linker = null;
   let kit = null; // #345 the UI kit: the no-kit card, the draft gate, the Kit drawer (mockups-kit-drawer.js); made at mount
 
   // ---- the canvas and its frame -----------------------------------------------------------------
@@ -185,27 +192,30 @@
   // #343 the one filled next step: Review this screen → Freeze → Prepare issues (attached) / Start a development run
   // attr: the step's own action attribute on the button (onClick's actions: data-mockup-review-screen, …)
   // #344 before them: Try again after a failed turn, Send the queue when it waits (design frames Cd, Cf)
-  const STEP_ATTRS = ['data-mockup-review-screen', 'data-mockup-freeze', 'data-mockup-prepare-issues', 'data-mockup-start-run', 'data-mockup-retry-turn', 'data-mockup-send-queue', 'data-mockup-build-kit'];
+  // #346 the document picker's step first (mockups-link.js), then after the review Freeze vN (behind the kit) and the
+  // issues drawer's steps (mockups-freeze.js); a step's `blocked` disables it and says why
+  const STEP_ATTRS = ['data-mockup-review-screen', 'data-mockup-freeze', 'data-mockup-prepare-issues', 'data-mockup-start-run', 'data-mockup-retry-turn', 'data-mockup-send-queue', 'data-mockup-build-kit', 'data-mockup-open-issues', 'data-mockup-link-document'];
   function nextStep() {
     const d = designerState();
     if (d?.failed && ed.versions.length) return { label: t('mockups.try_again'), iconName: 'history', run: retryTurn, help: MD().failedText({ current: ed.versions.length, reason: d.error }), attr: STEP_ATTRS[4] };
     const queued = ed.queue?.queued().length || 0;
     if (queued && !ed.queue.busy()) return { label: t('mockups.send_queue', { count: queued }), iconName: 'chat', run: () => ed.queue.flush(), help: t('mockups.send_queue_help'), attr: STEP_ATTRS[5] };
+    const linking = linker?.step(); // #346 the picker the user opened
+    if (linking) return linking;
     const buildKit = kit?.nextStep(); // #345 without a kit: Build the UI kit, never Review or Freeze
     if (buildKit) return buildKit;
     if (!ed.reviewed) return { label: t('mockups.review_screen'), iconName: 'check', run: openReview, attr: STEP_ATTRS[0] };
-    if (!ed.frozen) return { label: t('mockups.freeze'), iconName: 'freeze', run: freeze, help: t('mockups.freeze_help'), attr: STEP_ATTRS[1] };
-    return ed.attachedCard
-      ? { label: t('mockups.prepare_issues'), iconName: 'issues', run: prepareIssues, help: t('mockups.prepare_issues_help'), attr: STEP_ATTRS[2] }
-      : { label: t('mockups.start_run'), iconName: 'play', run: startRun, help: t('mockups.start_run_help'), attr: STEP_ATTRS[3] };
+    return freezer.step();
   }
   function renderNextStep() {
     const btn = q('#mockups-next-step');
     if (!btn) return;
+    freezer?.render();
+    linker?.render();
     const step = nextStep();
     // #344 while the designer draws, the step waits and says why (the moment)
     const d = designerState();
-    const why = step.wait ?? (!ed.versions.length ? t('mockups.next_step_wait') : d && !d.failed ? drawer.momentText(d) : '');
+    const why = step.wait ?? (!ed.versions.length ? t('mockups.next_step_wait') : d && !d.failed ? drawer.momentText(d) : step.blocked || '');
     const hint = q('#mockups-next-hint'); // #345 the bar says why Freeze is not offered yet
     if (hint) hint.textContent = step.attr === 'data-mockup-build-kit' ? step.help : '';
     STEP_ATTRS.forEach((a) => btn.removeAttribute?.(a));
@@ -435,7 +445,8 @@
       const bytes = new TextEncoder().encode(JSON.stringify(att, null, 2));
       const data = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
       await api.addDiscoveryAttachment(ed.projectId, cardId, undefined, att.name, data);
-      ed.attachedCard = true; // #343 a card holds the screen now: the last next step is Prepare issues
+      ed.attachedCard = true; // #343 a card holds the screen now (#346 the issues drawer names it)
+      ed.card = { id: cardId, title: q('#mockup-attach-card').selectedOptions?.[0]?.textContent || cardId };
       renderNextStep();
       closeModal('#mockup-attach-dialog');
       showToast(t('mockups.attached', { commit: String(att.commit).slice(0, 7) }), att.name);
@@ -444,6 +455,7 @@
 
   // ---- the selection chips (the inspector's descriptions) ---------------------------------------
   function renderChips() {
+    if (ed.issuesOpen) renderNextStep(); // #346 the issues drawer lists the selected regions
     // #344 the floating selection bar and the drawer's context: the selected element (its kit name or text)
     const sel = ed.selection;
     const name = sel.map((s) => s.kit || s.text || s.selector?.split(' > ').pop() || s.mid).join(', ');
@@ -607,15 +619,12 @@
       if (ed.flow && !ed.flows.some((f) => f.name === ed.flow.name)) ed.flow = null;
     } catch (e) { errorLine(errMsg(e)); }
     await kit?.read(projectId, slug); // #345 the project's kit (null: none yet) and the screen's markup
-    // #343 the last next step: Prepare issues for a screen a Discovery card holds, else Start a development run
-    try {
-      const cards = await api.listDiscoveryCards?.(projectId);
-      ed.attachedCard = (Array.isArray(cards) ? cards : []).some((c) => window.MockupModel.attachedTo(c, slug));
-    } catch { ed.attachedCard = false; }
+    // #346 the Discovery card holding the screen and the project's repository (Freeze needs #345's kit, read above)
+    await freezer.loadContext(projectId, await Promise.resolve(api.listDiscoveryCards?.(projectId)).catch(() => []), slug);
     // a new version (or another screen: one commit may touch two) starts the next steps over
     const commit = ed.versions[0]?.commit || null;
     const stepFor = commit ? `${slug}@${commit}` : null;
-    if (ed.stepFor !== stepFor) Object.assign(ed, { stepFor, reviewed: false, frozen: null });
+    if (ed.stepFor !== stepFor) Object.assign(ed, { stepFor, reviewed: false, frozen: null, issuesOpen: false, issuesSkipped: false });
   }
 
   // the screen's designer run, its loader estimate and the chat's model, from its screen-list item
@@ -755,75 +764,15 @@
 
   const closeReview = () => { const box = reviewBox(); if (box) box.innerHTML = ''; };
 
-  // #343 the current version frozen once (mockups:freeze): { commit, dir }, kept for the next step
-  async function freezeOnce() {
-    const commit = ed.versions[0]?.commit;
-    if (!commit) return null;
-    if (ed.frozen?.commit !== commit) {
-      const out = await api.freezeMockupVersion(ed.projectId, ed.slug, commit);
-      ed.frozen = { commit, dir: out?.dir || '' };
-    }
-    return ed.frozen;
-  }
-  async function freeze() {
-    try {
-      const frozen = await freezeOnce();
-      if (!frozen) return;
-      showToast(t('mockups.frozen', { commit: String(frozen.commit).slice(0, 7) }), ed.slug); // the message names {commit}
-      renderNextStep();
-    } catch (e) { errorLine(errMsg(e)); }
-  }
-
   // the current version frozen (once), then the main window's Start panel with the `mockup` input
   async function startRun() {
     const commit = ed.versions[0]?.commit;
     if (!commit) return;
     try {
-      const frozen = await freezeOnce();
+      const frozen = await freezer.freezeOnce();
       renderNextStep();
       await toMain({ name: 'mockups:start-run', target: { projectId: ed.projectId, inputs: { mockup: frozen?.dir || '' } } });
       showToast(t('mockups.start_run_opened'), String(commit).slice(0, 7));
-    } catch (e) { errorLine(errMsg(e)); }
-  }
-
-  // #195 a remote desktop window (window.desktopCapture, remote-window-preload.js) has no host on the engine to
-  // capture it: the page captures itself and crops each box here (regions[i].data, a PNG data URL, which
-  // mockups:crops keeps as is). Elsewhere (local: the host captures; a browser: placeholders) regions go unchanged.
-  async function cropInPage(regions) {
-    const capture = window.desktopCapture?.capturePage;
-    if (typeof capture !== 'function' || typeof Image !== 'function') return regions;
-    try {
-      const shot = await capture();
-      if (!shot) return regions;
-      const img = new Image();
-      await new Promise((ok, ko) => { img.onload = ok; img.onerror = ko; img.src = shot; });
-      const scale = (img.naturalWidth || img.width) / (window.innerWidth || img.naturalWidth || img.width || 1) || 1;
-      return regions.map((r) => {
-        if (!r.box) return r;
-        const [x, y, w, h] = r.box.map((n) => Math.max(0, Math.round(n * scale)));
-        if (!w || !h) return r;
-        const c = window.document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
-        return { ...r, data: c.toDataURL('image/png') };
-      });
-    } catch { return regions; }
-  }
-
-  // the selected regions cropped (mockups:crops), then the main window's #258 commit dialog with them
-  async function prepareIssues() {
-    const commit = ed.versions[0]?.commit;
-    if (!commit) return;
-    if (!ed.selection.length) { errorLine(t('mockups.prepare_select_first')); return; }
-    try {
-      // the inspector's box is in the canvas' coordinates: the host captures the window's
-      const at = q('#mockup-canvas')?.getBoundingClientRect?.() || { left: 0, top: 0 };
-      const inWindow = (b) => (Array.isArray(b) && b.length === 4 ? [b[0] + (at.left || 0), b[1] + (at.top || 0), b[2], b[3]] : null);
-      const regions = await cropInPage(ed.selection.map((s) => ({ mid: s.mid, box: inWindow(s.box) })));
-      const crops = await api.saveMockupCrops(ed.projectId, ed.slug, commit, regions);
-      await toMain({ name: 'mockups:prepare-issues', target: { projectId: ed.projectId, slug: ed.slug, commit, crops } });
-      errorLine('');
     } catch (e) { errorLine(errMsg(e)); }
   }
 
@@ -844,6 +793,7 @@
     if (zoom) { window.MockupsToolbar.setZoom(ed, q, zoom.dataset.mockupsZoom); shell.closePopovers(); return; }
     const mode = e.target.closest('[data-mockups-mode]');
     if (mode) { setMode(mode.dataset.mockupsMode); return; }
+    if (linker.onClick(e)) return; // #346 the document picker and the link pill
     const actions = {
       mockupsNextStep: () => nextStep().run(),
       mockupsHealth: () => shell.togglePopover('health'),
@@ -875,9 +825,10 @@
       mockupAttachCancel: () => closeModal('#mockup-attach-dialog'),
       // the next step's own actions (its button carries the current one's attribute, STEP_ATTRS)
       mockupReviewScreen: openReview,
-      mockupFreeze: freeze,
       mockupStartRun: startRun,
-      mockupPrepareIssues: prepareIssues,
+      // #346 the issues drawer offered by a freeze
+      mockupsFreezeSkip: () => freezer.skip(),
+      mockupsIssuesClose: () => freezer.closeIssues(),
       mockupReviewConfirm: confirmReview,
       mockupReviewCancel: closeReview,
       mockupOpenRun: openDesignerRun,
@@ -941,7 +892,9 @@
     ed.navigate = typeof navigate === 'function' ? navigate : null;
     ed.close = typeof close === 'function' ? close : null;
     ed.frame = window.MockupModel.DEFAULT_FRAME;
-    shell = window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine });
+    freezer = window.MockupsFreeze.create(ed, q, { toMain, errorLine, renderNextStep, renderSide: () => shell.renderSide(), startRun });
+    linker = window.MockupsLink.create(ed, q, { toMain, errorLine, renderNextStep });
+    shell = window.MockupsShell.create(ed, q, { openAttach, prepareIssues: freezer.openIssues, deleteScreen, errorLine, linker });
     kit = window.MockupsKitDrawer.create(ed, q, { redraw: () => { renderMoment(); renderHead(); }, promote: (mid, name) => { openNameDialog('promote'); ed.promoteMid = mid; q('#mockup-name-input').value = name || ''; }, errorLine, money });
     el.innerHTML = window.MockupsShell.markup(ed);
     el.addEventListener('click', onClick);
@@ -972,7 +925,7 @@
     ed.queue?.clear();
     ed.observer?.disconnect?.();
     shell?.closeMore();
-    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null, promoteMid: null, problems: null });
+    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null, promoteMid: null, problems: null, card: null, issuesOpen: false, issuesSkipped: false, pick: null });
   }
 
   if (window.document?.addEventListener) {

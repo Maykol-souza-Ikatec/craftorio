@@ -48,6 +48,8 @@
 // clears it in the same commit; deleteScreen(ws, id, slug) → { slug, commit } (its folder and chat).
 // #194 createScreen(..., { designerProvider, designerModel }) records the CLI and model the screen is made with
 // (meta.json designer_provider / designer_model, kept after `designer` is cleared); listScreens returns them.
+// #346 setLink(ws, id, slug, link | null): the document the screen is linked to (meta.json `link`, no commit);
+// listScreens returns it as `link`.
 // git and commit are the Documents domain's (./docs.js). Service: packages/engine/fronts/plan/channels/mockups.js.
 
 const crypto = require('crypto');
@@ -184,6 +186,7 @@ function listScreens(workspace, projectId) {
         designer: meta.designer || null,
         designer_provider: meta.designer_provider || null,
         designer_model: meta.designer_model || null,
+        link: meta.link || null,
       };
     })
     .sort((a, b) => a.slug.localeCompare(b.slug));
@@ -204,6 +207,17 @@ function setDesigner(workspace, projectId, slug, designer) {
   else delete meta.designer;
   writeJson(metaFile(dir, s), meta);
   return meta.designer || null;
+}
+
+// #346 the document this screen is linked to (mockup-links.js cleanLink: { item, doc, title, screen, … }) or
+// null to unlink; meta.json only, no commit, like setDesigner
+function setLink(workspace, projectId, slug, link) {
+  const { dir, slug: s } = existingScreen(workspace, projectId, slug);
+  const meta = readMeta(dir, s);
+  if (link) meta.link = link;
+  else delete meta.link;
+  writeJson(metaFile(dir, s), meta);
+  return meta.link || null;
 }
 
 // #192 Delete a screen (one being drawn or that failed, or any): its folder (one commit when it was
@@ -783,6 +797,7 @@ module.exports = {
   screenAt,
   screenHtml,
   setDesigner,
+  setLink,
   switchVariant,
   writeKit,
 };

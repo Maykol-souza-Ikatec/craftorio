@@ -891,8 +891,14 @@
 
   // One document open in the editor, and a write-doc run followed from its events so far (the
   // screenshot seed's review state, scripts/screenshot/views/docs.js; a run resumed elsewhere).
+  // #346 `section`: a RegExp of the section title to show (the Mockups editor's linked spec at Screens and mockups)
   window.DocsActions = {
-    openDoc: async (item, doc) => { showView('docs'); await openDoc(item, doc, null); },
+    openDoc: async (item, doc, { section = null } = {}) => {
+      showView('docs');
+      await openDoc(item, doc, null);
+      const at = section && docs.open ? sectionsOf(docs.open).find((s) => section.test(s.title)) : null;
+      if (at) chooseSection(at.id);
+    },
     // #328 pastRuns: the past write-doc runs' events (the usual duration of each moment), as run.load reads them
     follow: async (runId, events = [], { pastRuns = null } = {}) => {
       if (!docs.open) return;
