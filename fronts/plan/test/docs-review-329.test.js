@@ -18,6 +18,7 @@
 //   ('requirements'), or `<doc>-<section id>` ('spec-requirements'), or names a requirement inside the section:
 //   `<doc>-r<n>` / `r<n>` (case-insensitive) → the section whose text holds a line starting with `**R<n>.`;
 //   likewise a decision: `<doc>-d<n>` / `d<n>` (case-insensitive) → the section holding the decision row `**D<n>.`;
+//   and a `###` (or deeper) subheading: its slug or `<doc>-<slug>` → the `##` section holding it;
 // - a note without anchor, with an empty anchor, or with an anchor matching no section → 'general';
 // - notes undefined or empty → {}; group does not modify its arguments.
 //
@@ -101,6 +102,15 @@ test('#329 group: an anchor naming a decision (d<n>, <doc>-d<n>, any case) pins 
   const { group } = load();
   const notes = [note('d1', 'a'), note('spec-d2', 'b'), note('#SPEC-D1', 'c'), note('D2', 'd')];
   assert.deepEqual(texts(group(notes, split(DECISIONS_DOC), 'spec')), { 'open-questions': ['a', 'c'], risks: ['b', 'd'] });
+});
+
+// a `###` subheading inside Design (DocModel's slug of its text, as its selection anchors name a heading)
+const SUBHEADING_DOC = DOC.replace('The editor draws one section at a time.', 'The editor draws one section at a time.\n\n### Edge cases\n\nAn empty section shows its title only.');
+
+test('#329 group: an anchor naming a ### subheading (<slug>, <doc>-<slug>) pins the note to the ## section holding it', () => {
+  const { group } = load();
+  const notes = [note('edge-cases', 'a'), note('#spec-edge-cases', 'b')];
+  assert.deepEqual(texts(group(notes, split(SUBHEADING_DOC), 'spec')), { design: ['a', 'b'] });
 });
 
 test('#329 group: a note without anchor, with an empty anchor or an anchor matching no section goes under general', () => {
