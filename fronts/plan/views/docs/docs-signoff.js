@@ -310,11 +310,15 @@
     }
 
     // #369 with no run to answer (an accepted plan opened from its card), the Product Owner's request that files what
-    // the preview shows: its issues, their language, their epic and the roadmap stage chosen there; null otherwise
+    // the preview shows: its issues, their language, their epic and the roadmap stage chosen there; '' when there is
+    // nothing to ask (every step already names an issue or is done, or another document opened meanwhile); null when
+    // the document is not such a plan. Clicked before the preview loaded (epics and roadmap unread), it asks nothing:
+    // the user files what the preview shows once it is there, never the spec's request nor an unseen epic
     function request(o) {
+      if (!toCreate(o)) return null;
       const st = stateOf(o);
       const v = current(o);
-      if (!v || !toCreate(o)) return null;
+      if (!v?.count || st.record?.result) return '';
       const file = o.data?.source?.file ? ` ${o.data.source.file}` : '';
       const issues = v.rows.filter((r) => !r.skipped).map((r, k) => `${k + 1}. ${r.title} (labels: ${r.labels.join(', ')})`).join('\n');
       const epic = st.epic?.isNew === false ? `the existing epic ${epicRef(st.epic)}` : `a new epic named "${st.epic?.title || titleOf(o)}"`;

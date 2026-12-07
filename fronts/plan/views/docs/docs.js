@@ -118,6 +118,14 @@
     await window.BacklogPO?.ask(request || `Create the epic and one issue per phase from the signed-off spec ${itemFolder(docs.items.find((i) => i.item === item), item, docs.open?.item === item ? docs.open.data?.source?.file : null)}spec.md: every screen task names and embeds its mockup.`);
   }
 
+  // the editor's Create the issues: an accepted plan with no run files its sign-off's request ('' asks nothing),
+  // any other document the spec's request
+  function fileIssues(o) {
+    const request = signoff.request(o);
+    if (request === '') return undefined;
+    return proposeIssues(o.item, request);
+  }
+
   function renderList() {
     const project = (state.projects || []).find((p) => p.id === docs.projectId) || null; // #12 the issue links' page
     // #308 a missing documents repository: its notice and no New item, never docs/work/
@@ -684,7 +692,7 @@
   }
 
   // #263 what the primary action does (DocsPrimary.click)
-  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item, signoff.request(o)), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
+  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => fileIssues(o), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
     record: () => decisions.record(), applyNotes: () => notes.applyAll(), accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
@@ -743,7 +751,7 @@
     if (signoff.click(el)) return undefined; // #331 the issues' language, the roadmap stage, the done state's buttons
     if (el('[data-docs-start]')) return startWriter();
     const next = el('[data-docs-next]');
-    if (next?.dataset.docsNext === 'backlog') return proposeIssues(o.item, signoff.request(o));
+    if (next?.dataset.docsNext === 'backlog') return fileIssues(o);
     if (next) return showView(next.dataset.docsNext);
     const tab = el('[data-docs-tab]');
     if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); review.render(); decisions.render(); renderGate(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }
