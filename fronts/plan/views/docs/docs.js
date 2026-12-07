@@ -607,6 +607,14 @@
   const renderNotes = () => notes.render();
 
   // ---- the gates ----------------------------------------------------------------------------------
+  // #328 frames C4a-f: the run's moment and what it means in the band under the header (hidden without one) → the bar's hint
+  function renderBand(o) {
+    const { band, hint } = run.html(o);
+    const el = $('#docs-run-band');
+    if (el) { el.innerHTML = band; el.hidden = !band; }
+    return hint;
+  }
+
   function renderGate() {
     const o = docs.open;
     const box = $('#docs-gate');
@@ -618,7 +626,7 @@
     let html = '';
     let inBar = ''; // #329 C5a: Back to editing, Stop and the details sit in the one next step bar
     let note = ''; // #325 the next step bar's status line when the step is not off
-    const moment = run.html(o); // #328 the run's moment, its elapsed time and usual duration ('' when none is known)
+    const moment = renderBand(o); // #328 the run's moment in the band under the header; its plain hint for the bar ('' when none)
     // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)
     const wait = o.requesting || o.answering ? ` disabled title="${esc(t('docs.primary_wait_request'))}"` : '';
     if (g?.edit) {
@@ -824,11 +832,14 @@
   // screenshot seed's review state, scripts/screenshot/views/docs.js; a run resumed elsewhere).
   window.DocsActions = {
     openDoc: async (item, doc) => { showView('docs'); await openDoc(item, doc, null); },
-    follow: async (runId, events = []) => {
+    // #328 pastRuns: the past write-doc runs' events (the usual duration of each moment), as run.load reads them
+    follow: async (runId, events = [], { pastRuns = null } = {}) => {
       if (!docs.open) return;
       if (docs.open.runId !== runId) docs.open.diffs = {}; // #325 the changes read from that run's worktree
       docs.open.runId = runId;
+      if (pastRuns) docs.open.pastRuns = pastRuns;
       for (const ev of events) await onRunEvent({ run_id: runId, ...ev });
+      if (pastRuns) renderGate();
     },
   };
 

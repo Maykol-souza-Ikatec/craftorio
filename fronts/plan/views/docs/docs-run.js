@@ -8,7 +8,9 @@
 // Pure part (Node and page): current(events, now) → null | { id, startedAt, elapsedMs }; stretches(events) → the
 // finished stretches [{ id, ms }]; usual(runs, id) → the median ms of a moment over past runs' events (null when
 // none); duration(ms) → '12 s' / '1 min 12 s' / '2 min'. Page part: momentHtml({ moment, usualMs }) → the moment's
-// label, its elapsed time and the usual duration (only when known). Uses app.js globals (esc, t).
+// label, its elapsed time and the usual duration (only when known); bandHtml → that moment and its detail line, the band
+// under the editor's header (#docs-run-band); hintText → the next step bar's plain "<moment> · usually takes ~X". Uses
+// app.js globals (esc, t).
 // Browser: window.DocsRun; Node: module.exports (STEP_MOMENTS, current, duration, stretches, usual).
 (function (root) {
   'use strict';
@@ -132,11 +134,29 @@
     // esc and t: app.js's page globals (lexical, not window properties), as docs-changes.js uses them
     const label = t(`docs.run_moment_${moment.id.replace(/-/g, '_')}`);
     const known = typeof usualMs === 'number' && Number.isFinite(usualMs);
+    const dot = '<span class="docs-run-sep" aria-hidden="true">·</span>'; // i18n-ignore
     return `<span class="docs-run-moment" data-testid="docs-run-moment" data-moment="${esc(moment.id)}">` + // i18n-ignore
-      `<span class="docs-run-dot" aria-hidden="true"></span><span class="docs-run-label">${esc(label)}</span>` + // i18n-ignore
+      `<span class="docs-run-dot" aria-hidden="true"></span><span class="docs-run-label">${esc(label)}</span>${dot}` + // i18n-ignore
       `<span class="docs-run-elapsed mono" data-testid="docs-run-elapsed">${esc(duration(moment.elapsedMs))}</span>` + // i18n-ignore
-      (known ? `<span class="docs-run-usual" data-testid="docs-run-usual">· ${esc(t('docs.run_usual', { duration: duration(/** @type {number} */ (usualMs)) }))}</span>` : '') + // i18n-ignore
+      (known ? `${dot}<span class="docs-run-usual" data-testid="docs-run-usual">${esc(t('docs.run_usual', { duration: duration(/** @type {number} */ (usualMs)) }))}</span>` : '') + // i18n-ignore
       '</span>';
+  }
+
+  // frames C4a-f: the band under the editor's header, the moment (momentHtml) and what it means for the person
+  /** @param {{ moment: { id: string, elapsedMs: number } | null, usualMs?: number | null }} args */
+  function bandHtml(args) {
+    if (!args.moment) return '';
+    return `<p class="docs-run-band-title">${momentHtml(args)}</p>` + // i18n-ignore
+      `<p class="muted small docs-run-band-detail">${esc(t(`docs.run_detail_${args.moment.id.replace(/-/g, '_')}`))}</p>`; // i18n-ignore
+  }
+
+  // the next step bar's hint while a moment runs (C4a: "<moment> · usually takes ~2 min"), plain text
+  /** @param {{ moment: { id: string } | null, usualMs?: number | null }} args */
+  function hintText({ moment, usualMs }) {
+    if (!moment) return '';
+    const label = t(`docs.run_moment_${moment.id.replace(/-/g, '_')}`);
+    const known = typeof usualMs === 'number' && Number.isFinite(usualMs);
+    return known ? `${label} · ${t('docs.run_usual', { duration: duration(/** @type {number} */ (usualMs)) })}` : label; // i18n-ignore
   }
 
   // the open document's run (docs.js's docs.open: runId, events, pastRuns): its recorded events read again on open, the
@@ -150,11 +170,13 @@
     /** @type {string | null} */
     let shownId = null;
     const momentOf = (/** @type {any} */ o) => (o?.runId ? current(o.events, Date.now()) : null);
+    // the band's markup and the bar's hint of the moment now ('' / '' without one)
     /** @param {any} o */
     function html(o) {
       const m = momentOf(o);
       shownId = m ? m.id : null;
-      return momentHtml({ moment: m, usualMs: m && o.pastRuns ? usual(o.pastRuns, m.id) : null });
+      const args = { moment: m, usualMs: m && o.pastRuns ? usual(o.pastRuns, m.id) : null };
+      return { band: bandHtml(args), hint: hintText(args) };
     }
     function stop() { if (timer) clearInterval(timer); timer = null; }
     // after an event or a load: a new moment redraws the bar, the clock runs while there is one
@@ -183,17 +205,21 @@
         o.events = [...recorded, ...(o.events || []).filter((/** @type {any} */ e) => e.seq == null || !seen.has(e.seq))];
       }
       if (!o.pastRuns) {
-        o.pastRuns = [];
+        /** @type {any[][]} */
+        const reading = []; // replaced when read, unless they were given meanwhile (DocsActions.follow)
+        o.pastRuns = reading;
+        let got = reading;
         try {
           const rows = (await api.listRuns?.({ showSim: true }))?.runs || [];
           const mine = rows.filter((/** @type {any} */ r) => /^write-doc(\.ya?ml)?$/.test(r.file || r.workflow || '') && r.projectId === ctx.docs.projectId && r.runId !== o.runId);
-          o.pastRuns = await Promise.all(mine.slice(0, PAST_RUNS).map((/** @type {any} */ r) => api.runEvents(r.runId).catch(() => [])));
-        } catch { o.pastRuns = []; }
+          got = await Promise.all(mine.slice(0, PAST_RUNS).map((/** @type {any} */ r) => api.runEvents(r.runId).catch(() => [])));
+        } catch { got = []; }
+        if (o.pastRuns === reading) o.pastRuns = got;
       }
       if (ctx.docs.open === o) { shownId = '?'; sync(); } // drawn again with the usual durations
     }
     return { html, load, moment: momentOf, push, stop, sync };
   }
 
-  g.DocsRun = { ...api, create, momentHtml };
+  g.DocsRun = { ...api, bandHtml, create, hintText, momentHtml };
 })(typeof window !== 'undefined' ? window : globalThis);

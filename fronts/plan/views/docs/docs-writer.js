@@ -87,10 +87,13 @@
 
   // esc and t: app.js's page globals (lexical, not window properties), as docs-changes.js uses them
 
-  // the queue toggle (C3: "Fila · N"); aria-expanded tells whether the queue is open
+  // the queue toggle (C3 "2 na fila ▾" / "Fila vazia", C3b "Ocultar a fila ▴"); aria-expanded tells whether it is open
   /** @param {number} count @param {boolean} open */
-  const toggleHtml = (count, open) => `<button type="button" class="btn sm ghost docs-queue-toggle" data-docs-queue-toggle aria-expanded="${open ? 'true' : 'false'}" data-testid="docs-queue-toggle">` + // i18n-ignore
-    `${esc(t('docs.queue'))}${count > 0 ? ` <span class="badge">${count}</span>` : ''}</button>`; // i18n-ignore
+  function toggleHtml(count, open) {
+    const label = open ? t('docs.queue_hide') : count > 0 ? t('docs.queue_count', { count }) : t('docs.queue_none');
+    return `<button type="button" class="docs-queue-toggle${count > 0 ? ' has-items' : ''}" data-docs-queue-toggle aria-expanded="${open ? 'true' : 'false'}" data-testid="docs-queue-toggle">` + // i18n-ignore
+      `${esc(label)}${open && count > 0 ? ` <span class="badge">${count}</span>` : ''} <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>`; // i18n-ignore
+  }
 
   // the drawer's header row: "Ask the writer" · the selection · Queue · ×
   /** @param {{ request?: { section?: string, passage?: string } | null, queueCount?: number, queueOpen?: boolean }} args */
@@ -125,8 +128,8 @@
         ? `<input type="text" class="docs-queue-input" data-docs-queue-input="${id}" value="${esc(q.text)}" aria-label="${esc(t('docs.queue_edit'))}">` // i18n-ignore
         : `<span class="docs-queue-text" title="${esc(q.text)}">${esc(q.text)}</span>`; // i18n-ignore
       return `<li class="docs-queue-item" data-testid="docs-queue-item" data-docs-queue-id="${id}">` + // i18n-ignore
-        '<div class="docs-queue-where">' + // i18n-ignore
-        `<span class="badge docs-queue-section" data-testid="docs-queue-item-section">${esc(q.section || t('docs.section_intro'))}</span>` + // i18n-ignore
+        '<div class="docs-queue-where">' + // i18n-ignore (C3b: the section, the passage on up to two lines, then the request)
+        `<span class="docs-queue-section" data-testid="docs-queue-item-section">${esc(q.section || t('docs.section_intro'))}</span>` + // i18n-ignore
         `<span class="docs-queue-passage" data-testid="docs-queue-item-passage" title="${esc(q.passage || '')}">“${esc(q.passage || '')}”</span>` + // i18n-ignore
         '</div>' + body + // i18n-ignore
         (q.error ? `<span class="error small docs-queue-error" title="${esc(q.error)}">${esc(q.error)}</span>` : '') + // i18n-ignore
@@ -137,12 +140,13 @@
     }).join('');
     const why = send.ok ? '' : ` disabled title="${esc(t(send.why))}"`; // i18n-ignore
     return `<div class="docs-writer-queue${open ? ' open' : ''}" data-testid="docs-writer-queue">` + // i18n-ignore
-      '<div class="docs-queue-head">' + toggleHtml(list.length, open) + // i18n-ignore
-      (list.length && !send.ok ? `<span class="muted small docs-queue-why">${esc(t(send.why))}</span>` : '') + // i18n-ignore
-      (list.length ? `<button type="button" class="btn sm ghost docs-queue-apply" data-docs-queue-apply${why}>${esc(t('docs.apply_queued'))}</button>` : '') + // i18n-ignore
-      '</div>' + // i18n-ignore
+      '<div class="docs-queue-head">' + toggleHtml(list.length, open) + '</div>' + // i18n-ignore
       (!list.length ? (open ? `<p class="muted small">${esc(t('docs.queue_empty'))}</p>` : '') // i18n-ignore
         : open ? `<ol class="docs-queue-list">${items}</ol>` : `<ol class="docs-queue-compact">${compact(list)}</ol>`) + // i18n-ignore
+      // C3b: "Apply the queue" at the bottom right, secondary (the bar's button stays the only filled one), why when off
+      (list.length ? '<div class="docs-queue-foot">' + // i18n-ignore
+        (!send.ok ? `<span class="muted small docs-queue-why">${esc(t(send.why))}</span>` : '') + // i18n-ignore
+        `<button type="button" class="btn sm ghost docs-queue-apply" data-docs-queue-apply${why}>${esc(t('docs.apply_queued'))}</button></div>` : '') + // i18n-ignore
       '</div>';
   }
 

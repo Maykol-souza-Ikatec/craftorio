@@ -73,14 +73,15 @@
   const remainingText = (n) => t(n === 1 ? 'docs.changes_remaining_one' : 'docs.changes_remaining', { count: n });
   // #329 `secondaries`: the gate's secondary answers (gateAnswers: details, Back to editing, Stop) in the same bar,
   // before the one filled next step (frame C5a)
-  // #328 `moment`: the run's moment (DocsRun.momentHtml), in the status line instead of "The writer is working"
+  // #328 `moment`: the run's moment as plain text (DocsRun.hintText, "<moment> · usually takes ~X"), in the status line
+  // instead of "The writer is working"; the moment itself, with its elapsed time, is in the band under the header
   function nextStepBar(primary, note = '', remaining = 0, secondaries = '', moment = '') {
     let status = primary?.disabled ? primary.why || '' : note;
-    if (moment && status === t('docs.the_writer_is_working')) status = '';
+    if (moment && (!status || status === t('docs.the_writer_is_working'))) status = moment;
     const left = remaining > 0 ? remainingText(remaining) : '';
     return `
       <div id="docs-next-step-bar" class="docs-next-step-bar" data-testid="docs-next-step-bar">
-        <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${moment}${status ? `<span>${esc(status)}</span>` : ''}</p>
+        <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${esc(status)}</p>
         ${left ? `<span id="docs-changes-remaining" class="badge warn docs-changes-remaining" data-testid="docs-changes-remaining">${esc(left)}</span>` : ''}
         ${secondaries}
         ${primaryButton(primary)}
@@ -148,6 +149,7 @@
         <div id="docs-editor-head" class="docs-editor-head"></div>
         <p id="docs-editor-error" class="error small"></p>
         <div id="docs-verdict" class="docs-verdict-box hidden"></div>
+        <div id="docs-run-band" class="docs-run-band" data-testid="docs-run-band" role="status" hidden></div>
         <div id="docs-editor-body" class="docs-editor-body">
           <nav id="docs-section-list" class="docs-section-list" data-testid="docs-section-list" aria-label="${t('docs.sections')}">
             <div id="docs-section-items"></div>

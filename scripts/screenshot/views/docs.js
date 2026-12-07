@@ -11,6 +11,10 @@
 // Sign off spec gate (DocsActions.follow); sign-off: the signed-off spec offering Create epic and
 // phase issues and Start the Build; decisions: offline-mode's intent at its Open questions, the
 // decision cards and "Record N decisions" (#327).
+// #328 (frames C3, C3b, C4a-f) writer: write-doc's spec with two requests queued on their passages and a third passage
+// selected, the writer's drawer open in Queue mode; queue: the same with the queue open; moment-draft, moment-applying,
+// moment-reviewing (with the drawer and its queue, as C4c), moment-merging: a followed run in that moment, past runs
+// giving each moment's usual duration (DocsActions.follow's pastRuns).
 
 const fs = require('fs');
 const path = require('path');
@@ -70,6 +74,52 @@ function seed({ appDir, project, projects, ws }) {
   demoDocs(appDir, dir);
 }
 
+// #328 a passage of a section selected on the page, as a person would (the reader's mouseup)
+async function selectIn(section, { click, js, pause }) {
+  await click(`[data-testid="docs-section-item"][data-docs-section="${section}"]`);
+  await pause(500);
+  await js(`const d = document.querySelector('#docs-reader')?.contentDocument;
+    const b = [...(d?.querySelectorAll('[data-src]') || [])].find((el) => !/^H[1-6]$/.test(el.tagName));
+    if (b) { const r = d.createRange(); r.selectNodeContents(b); const s = d.getSelection(); s.removeAllRanges(); s.addRange(r); d.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }`);
+  await pause(300);
+}
+
+// #328 a request queued on a section's passage: Queue on the selection, the request typed and sent
+async function queueOn(section, text, page) {
+  await selectIn(section, page);
+  await page.click('[data-docs-selection-action="queue"]');
+  await page.js(`const i = document.querySelector('#docs-writer-drawer [data-testid="agent-chat-input"]');
+    if (i) { i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input', { bubbles: true })); }`);
+  await page.click('#docs-writer-drawer [data-testid="agent-chat-send"]');
+  await page.pause(300);
+}
+
+// #328 C3: two requests queued, a third passage selected and Queue chosen; the drawer stays open
+async function writerWithQueue(page) {
+  await queueOn('requirements', 'Follow the recommendation', page);
+  await queueOn('design', 'A new menu in the sidebar', page);
+  await selectIn('areas-of-concern', page);
+  await page.click('[data-docs-selection-action="queue"]');
+}
+
+// #328 C4: a followed run in one moment, its start `ago` seconds back; past runs give each moment's usual duration
+const MOMENT_EVENTS = {
+  'moment-draft': [72, '{ type: "step.started", step_id: "scope" }'],
+  'moment-applying': [20, '{ type: "session.message_sent", step_id: "edit" }'],
+  'moment-reviewing': [12, '{ type: "step.started", step_id: "review" }'],
+  'moment-merging': [5, '{ type: "approval.resolved", step_id: "approval", choice: "accept" }'],
+};
+// one past run: the first draft 2 min, a request applied in 1 min, the review 30 s, the merge 15 s
+const PAST_RUN = `(() => { const at = (s) => new Date(Date.parse('2026-12-01T10:00:00Z') + s * 1000).toISOString();
+  return [{ type: 'step.started', step_id: 'scope', ts: at(0) }, { type: 'step.finished', step_id: 'draft', ts: at(120) },
+    { type: 'session.message_sent', step_id: 'edit', ts: at(200) }, { type: 'session.message_received', step_id: 'edit', ts: at(260) },
+    { type: 'step.started', step_id: 'review', ts: at(300) }, { type: 'step.finished', step_id: 'review', ts: at(330) },
+    { type: 'approval.resolved', step_id: 'approval', choice: 'accept', ts: at(400) }, { type: 'action.executed', command: 'merge: local', ts: at(415) }]; })()`;
+async function followMoment(mode, js) {
+  const [ago, ev] = MOMENT_EVENTS[mode];
+  await js(`await window.DocsActions.follow('demo-write-doc-run', [{ ...${ev}, ts: new Date(Date.now() - ${ago * 1000}).toISOString() }], { pastRuns: [${PAST_RUN}] });`);
+}
+
 // the editor's states are opened from the page (DocsActions, views/docs/docs.js)
 async function open({ args, click, js, pause }) {
   const mode = args.mode || 'list';
@@ -93,6 +143,12 @@ async function open({ args, click, js, pause }) {
   }
   const item = mode === 'sign-off' ? LONG : 'write-doc';
   await js(`await window.DocsActions.openDoc(${JSON.stringify(item)}, 'spec');`);
+  if (mode === 'writer' || mode === 'queue' || mode === 'moment-reviewing') { // #328 C3, C3b, C4c
+    await pause(500);
+    await writerWithQueue({ click, js, pause });
+    if (mode === 'queue') await click('#docs-writer-head [data-docs-queue-toggle]');
+  }
+  if (MOMENT_EVENTS[mode]) await followMoment(mode, js);
   if (mode === 'changes') await js('document.querySelector(\'[data-testid="doc-changes"]\')?.scrollIntoView();');
   if (mode === 'review') {
     await js(`await window.DocsActions.follow('demo-write-doc-run', [
@@ -110,7 +166,7 @@ async function open({ args, click, js, pause }) {
 }
 
 module.exports = {
-  modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off', 'decisions'],
+  modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off', 'decisions', 'writer', 'queue', 'moment-draft', 'moment-applying', 'moment-reviewing', 'moment-merging'],
   open,
   seed,
 };
