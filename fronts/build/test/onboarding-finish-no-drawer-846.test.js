@@ -187,17 +187,25 @@ const wizardOpen = (app) => {
   return !!el && el.hidden !== true;
 };
 
-// A first run: the Setup opens at boot, Next twice reaches First project, which opens the wizard (no project yet);
-// the wizard then goes to its review with the analysis still running, and its Finish is pressed
+// the fake DOM parses nothing: the step's markup is read from the Setup's body
+const onFirstProjectStep = (app) => String(app.el('#setup-modal #setup-body').innerHTML || '').includes('data-setup-project');
+
+// A first run: the Setup opens at boot, Next reaches First project, which shows its New project button (no project
+// yet; #389: the wizard opens only on a click); the button opens the wizard, which then goes to its review with the
+// analysis still running, and its Finish is pressed
 async function onboardingFinishedFromSetup(over = {}) {
   const app = page(over, { settings: { setupDone: false } });
   await app.boot();
   assert.equal(setupOpen(app), true, 'a first run opens the Setup');
-  for (let i = 0; i < 4 && !wizardOpen(app); i++) {
+  for (let i = 0; i < 4 && !onFirstProjectStep(app); i++) {
     await app.click('#setup-modal #btn-setup-next');
     await app.settle(10);
   }
-  assert.equal(wizardOpen(app), true, 'the Setup\'s First project step opened the wizard');
+  assert.equal(onFirstProjectStep(app), true, 'the Setup reached its First project step');
+  assert.equal(wizardOpen(app), false, 'the First project step does not open the wizard by itself');
+  await app.click('#setup-modal [data-setup-project]', { attrs: { 'data-setup-project': '' }, within: ['#setup-modal #setup-body'] });
+  await app.settle(10);
+  assert.equal(wizardOpen(app), true, 'the Setup\'s New project button opened the wizard');
   await reviewWhileAnalyzing(app, { opened: true });
   await pressFinish(app);
   assert.equal(wizardOpen(app), false, 'the wizard closed');
