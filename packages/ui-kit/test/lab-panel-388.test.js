@@ -1,10 +1,11 @@
 // #388 a lab screen opened while Developer mode is off shows its lab panel in place (app.js showView,
-// drawLabPanel): the screen's title, the notice, "Turn on Developer mode" (opens the screen at once)
+// LabPanel.toggle in lab-panel.js): the screen's title, the notice, "Turn on Developer mode" (opens the screen at once)
 // and a link to Settings › Advanced; no toast, and a toast still shown when the screen changes closes.
 // Through the real page (sidebar-nav-helpers.js page(), renderer-app-harness.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { page } = require('./sidebar-nav-helpers');
+const { loadApp } = require('./renderer-app-harness');
 
 const panel = (app) => app.el('#view-lab-locked');
 const shown = (el) => !el.classList.contains('hidden');
@@ -114,6 +115,37 @@ test('#388 Developer mode turned on elsewhere while a lab panel shows: the scree
   assert.equal(app.state().view, 'errors');
   assert.equal(shown(panel(app)), false, 'the panel hides');
   assert.equal(app.run('developerMode()'), true);
+});
+
+test('#388 the panel follows the interface language', async () => {
+  const app = await page({ settings: { developerMode: false } });
+  app.run("showView('inbox')");
+  await app.settle();
+  app.run("I18n.setLanguage('pt-BR'); I18n.notify()"); // as interface-language.js does
+  await app.settle();
+  const html = String(panel(app).innerHTML);
+  assert.match(html, /Tela lab: ainda não está pronta/);
+  assert.match(html, />Ligar o Modo desenvolvedor</);
+  assert.match(titleOf(html), /^Caixa de entrada\b/);
+});
+
+test('#388 the button, when saving the setting fails: an error toast, the panel stays', async () => {
+  const app = loadApp({
+    api: {
+      getSettings: async () => ({ setupDone: true, developerMode: false }),
+      setSettings: async () => { throw new Error('disk full'); },
+    },
+  });
+  await app.boot();
+  app.run("showView('inbox')");
+  await app.settle();
+  await app.click('[data-testid="lab-locked-enable"]');
+  await app.settle(10);
+  assert.equal(app.run('developerMode()'), false);
+  assert.equal(app.state().view, 'inbox');
+  assert.ok(shown(panel(app)), 'the panel stays');
+  assert.equal(app.el('#toast').classList.contains('hidden'), false);
+  assert.match(String(app.el('#toast').innerHTML), /disk full/);
 });
 
 test('#388 a toast shown on one screen is hidden once showView changes screen; a lab link opens no toast', async () => {
