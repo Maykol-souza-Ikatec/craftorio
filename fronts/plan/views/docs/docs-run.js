@@ -121,5 +121,62 @@
       '</span>';
   }
 
-  g.DocsRun = { ...api, momentHtml };
+  // the open document's run (docs.js's docs.open: runId, events, pastRuns): its recorded events read again on open, the
+  // past write-doc runs of the project read once (their usual durations), a 1 s clock while a moment runs.
+  // ctx: { docs, render() } (render: the next step bar, where the moment is shown) → { html, load, moment, push, stop, sync }
+  const PAST_RUNS = 20; // the most recent write-doc runs read for the usual durations
+  /** @param {any} ctx */
+  function create(ctx) {
+    /** @type {any} */
+    let timer = null;
+    /** @type {string | null} */
+    let shownId = null;
+    const momentOf = (/** @type {any} */ o) => (o?.runId ? current(o.events, Date.now()) : null);
+    /** @param {any} o */
+    function html(o) {
+      const m = momentOf(o);
+      shownId = m ? m.id : null;
+      return momentHtml({ moment: m, usualMs: m && o.pastRuns ? usual(o.pastRuns, m.id) : null });
+    }
+    function stop() { if (timer) clearInterval(timer); timer = null; }
+    // after an event or a load: a new moment redraws the bar, the clock runs while there is one
+    function sync() {
+      const o = ctx.docs.open;
+      const m = momentOf(o);
+      if ((m ? m.id : null) !== shownId) ctx.render();
+      if (!m) return stop();
+      if (!timer) {
+        timer = setInterval(() => {
+          const now = momentOf(ctx.docs.open);
+          if (!now || now.id !== shownId) return sync();
+          for (const el of document.querySelectorAll('[data-testid="docs-run-elapsed"]')) el.textContent = duration(now.elapsedMs);
+        }, 1000);
+      }
+      return undefined;
+    }
+    /** @param {any} o @param {any} ev */
+    function push(o, ev) { (o.events = o.events || []).push(ev); }
+    // the run's events so far (a run reopened) and the past runs of the project (write-doc, newest first)
+    /** @param {any} o */
+    async function load(o) {
+      const api = g.api;
+      if (o.runId) {
+        const recorded = (await api.runEvents?.(o.runId).catch(() => [])) || [];
+        const seen = new Set(recorded.map((/** @type {any} */ e) => e.seq).filter((/** @type {any} */ s) => s != null));
+        o.events = [...recorded, ...(o.events || []).filter((/** @type {any} */ e) => e.seq == null || !seen.has(e.seq))];
+      }
+      if (!o.pastRuns) {
+        o.pastRuns = [];
+        try {
+          const rows = (await api.listRuns?.({ showSim: true }))?.runs || [];
+          const mine = rows.filter((/** @type {any} */ r) => /^write-doc(\.ya?ml)?$/.test(r.file || r.workflow || '') && r.projectId === ctx.docs.projectId && r.runId !== o.runId);
+          o.pastRuns = await Promise.all(mine.slice(0, PAST_RUNS).map((/** @type {any} */ r) => api.runEvents(r.runId).catch(() => [])));
+        } catch { o.pastRuns = []; }
+      }
+      if (ctx.docs.open === o) { shownId = '?'; sync(); } // drawn again with the usual durations
+    }
+    return { html, load, moment: momentOf, push, stop, sync };
+  }
+
+  g.DocsRun = { ...api, create, momentHtml };
 })(typeof window !== 'undefined' ? window : globalThis);

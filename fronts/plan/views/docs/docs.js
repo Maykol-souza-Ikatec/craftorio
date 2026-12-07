@@ -44,6 +44,7 @@
 // their sections (counted in the section list, "General" for an old review's), Apply / Edit / Discard each and "Apply N
 // notes" as the bar's next step while any is open (docs-review.js, DocsReview); an intent's or a spec's approval gate
 // has no sign-off panel over the document any more (DocsPanels.gateAnswers).
+// #328 the drawer's header (×, Esc), the queue in context and the selection's Apply now / Queue (docs-writer.js, DocsWriter); the run's moments in the next step bar (docs-run.js, DocsRun).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, openModal, closeModal, showToast, showView, confirmDialog), markdownHtml (artifact-render.js),
 // DocModel (packages/shared/doc-model.js), CurrentProject and AgentChat.
@@ -57,7 +58,7 @@
   // unreviewed, notes and checks (the reviewer's), messages, selection, requesting (a request in
   // flight), tab (edit | diff | preview), lang (en | pt), source (the markdown shown), mode (now |
   // queue), queue (the queued requests), pendingNotes (applied at the next edit gate), changeOpen,
-  // #325 section (the chosen section's index), reviewed (the section ids marked reviewed: none is kept yet), #327 answers, decisionFocus, pendingDecisions (docs-decisions.js) }
+  // #325 section (the chosen section's index), reviewed (the section ids marked reviewed: none is kept yet), #327 answers, decisionFocus, pendingDecisions (docs-decisions.js), #328 drawer, queueEditing (docs-writer.js), events, pastRuns (docs-run.js) }
   // #650 view: the list's tab (items | intents), intents: docs:intents' rows; #182 sort: the Items' order (oldest | date)
   // #319 filter: the cards' filter group (all | you | running | done | stopped)
   const docs = { projectId: null, items: [], intents: [], view: 'items', sort: 'oldest', filter: 'all', seq: 0, open: null, chat: null, busy: false, early: [] };
@@ -207,7 +208,8 @@
     docs.open = {
       item, doc, data: null, runId: runId || null, creating, base: null, gate: null, changes: [], unreviewed: [], notes: [], checks: [], messages: [], selection: null, problems: [],
       tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
-      section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null, // #369 any document opened from its card keeps its item's title (its sign-off, its epic)
+      section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null, drawer: { panel: 'closed', back: null }, queueEditing: null, events: [], pastRuns: null,
+      // #369 any document opened from its card keeps its item's title (its sign-off, its epic)
       title: (docs.intents || []).find((i) => i.item === item)?.title || docs.items.find((i) => i.item === item)?.title || undefined,
     };
     notes.restore(docs.open); // #329 the notes a request in flight could not send once this document was left
@@ -218,6 +220,7 @@
     editorError('');
     docs.chat?.setMessages([]);
     if (runId) await restoreGate(docs.open);
+    if (docs.open) run.load(docs.open); // #328 the run's events so far and the past runs' usual durations
     await reload();
   }
 
@@ -232,7 +235,7 @@
   }
 
   function closeDoc() {
-    docs.open = null;
+    docs.open = null; run.stop();
     $('#docs-editor-area').classList.add('hidden');
     $('#docs-list-area').classList.remove('hidden');
     refresh();
@@ -276,7 +279,6 @@
     renderReader();
     review.render(); decisions.render();
     renderChip();
-    renderQueue();
     renderChanges();
     renderNotes();
     renderGate();
@@ -415,6 +417,7 @@
         <span class="docs-chip-text">${esc(s.text)}</span>
         <button type="button" class="docs-chip-x" data-docs-unselect aria-label="${t('docs.clear_the_selection')}">×</button>
       </span>` : ''}${why || !s ? `<p class="muted small" data-testid="doc-send-why">${esc(why || t('docs.select_a_passage_on_the_page'))}</p>` : ''}`;
+    writer.render(); // #328 the drawer's header, the selection's Apply now / Queue, the queue
   }
 
   // One request: a writer turn of the edit gate with the selection payload, its answer swapped into
@@ -423,10 +426,12 @@
     const o = docs.open;
     if (o?.mode === 'queue') {
       if (!o.selection) return { ok: false, error: t('docs.select_a_passage_first') };
-      o.queue = [...o.queue, { text, selection: o.selection, attachments: attachments || [] }];
+      // #328 the request with its section and the passage as selected; applyQueue reads the raw selection again
+      const payload = window.DocModel.selectionPayload({ selection: o.selection, source: o.data.source, translation: o.data.translation });
+      const req = DocsWriter.requestFor({ text, selection: { ...payload, passage: o.selection.text }, markdown: o.data.source.markdown });
+      o.queue = DocsWriter.add(o.queue, { ...req, selection: o.selection, attachments: attachments || [] });
       o.selection = null;
       renderChip();
-      renderQueue();
       return { messages: o.messages };
     }
     if (!o?.gate?.edit || !o.runId) return { ok: false, error: t('docs.the_writer_is_not_waiting') };
@@ -480,25 +485,7 @@
     return out;
   }
 
-  // ---- #671 the writer panel's queue and controls (mock-2) ---------------------------------------
-  function renderQueue() {
-    const o = docs.open;
-    const box = $('#docs-queue');
-    if (!o || !box) return;
-    const canApply = !!(o.gate?.edit && o.runId && !o.requesting && !o.answering);
-    // #322 off: why, in its title and beside it
-    const why = canApply ? '' : t(o.requesting || o.answering ? 'docs.primary_wait_request' : 'docs.queue_wait');
-    box.innerHTML = o.queue.length ? `
-      <div class="docs-queue-head"><span class="small muted">${t('docs.queued_requests', { count: o.queue.length })}</span>
-        ${why ? `<span class="small muted docs-queue-why">${esc(why)}</span>` : ''}
-        <button type="button" class="btn sm ghost" data-docs-queue-apply${why ? ` disabled title="${esc(why)}"` : ''}>${t('docs.apply_queued')}</button></div>
-      <ul class="docs-queue-list">${o.queue.map((q, i) => `
-        <li><span class="docs-queue-text" title="${esc(q.text)}">“${esc(q.text)}”</span>
-          ${q.error ? `<span class="error small docs-queue-error" title="${esc(q.error)}">${esc(q.error)}</span>` : ''}
-          <button type="button" class="docs-chip-x" data-docs-queue-remove="${i}" aria-label="${t('docs.remove_from_queue')}">×</button></li>`).join('')}</ul>` : ''; // i18n-ignore
-    syncMode();
-  }
-
+  // ---- #671 the writer panel's controls (mock-2); #328 the queue is docs-writer.js's ---------------------
   // the Apply now / Queue toggle's state
   function syncMode() {
     const o = docs.open;
@@ -525,7 +512,7 @@
   // lines are still where its selection found them; one that fails stays queued with its error
   async function applyQueue() {
     const o = docs.open;
-    if (!o?.gate?.edit) return;
+    if (!o || !writer.sendOf(o).ok) return; // #328 at the edit gate, no moment running
     o.mode = 'now';
     // #321 a pt-BR selection's src is the translation's line: order by the source's line (selectionPayload's rule)
     const start = (q) => {
@@ -542,8 +529,8 @@
       else o.queue = o.queue.filter((x) => x !== q);
     }
     o.selection = null;
+    syncMode();
     renderChip();
-    renderQueue();
   }
 
   function attachImages(files) {

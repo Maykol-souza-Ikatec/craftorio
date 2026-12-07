@@ -43,10 +43,10 @@
 
   /** @param {Request[]} queue @param {Request} request */
   function add(queue, request) {
-    const list = [...(queue || [])];
+    const list = queue || [];
     const text = String(request?.text || '').trim();
-    if (!text) return list;
-    return [...list, { ...request, text, id: nextId(list) }];
+    if (!text) return list.slice();
+    return list.concat([{ ...request, text, id: nextId(list) }]);
   }
 
   /** @param {Request[]} queue @param {string} id @param {string} text */
@@ -92,7 +92,7 @@
 
   // the queue toggle (C3: "Fila · N"); aria-expanded tells whether the queue is open
   /** @param {number} count @param {boolean} open */
-  const toggleHtml = (count, open) => `<button type="button" class="ghost docs-queue-toggle" data-docs-queue-toggle aria-expanded="${open ? 'true' : 'false'}" data-testid="docs-queue-toggle">` + // i18n-ignore
+  const toggleHtml = (count, open) => `<button type="button" class="btn sm ghost docs-queue-toggle" data-docs-queue-toggle aria-expanded="${open ? 'true' : 'false'}" data-testid="docs-queue-toggle">` + // i18n-ignore
     `${esc(t('docs.queue'))}${count > 0 ? ` <span class="badge">${count}</span>` : ''}</button>`; // i18n-ignore
 
   // the drawer's header row: "Ask the writer" · the selection · Queue · ×
@@ -110,33 +110,113 @@
       '</div>';
   }
 
-  // the queue: each request with its section and its passage, edit / remove, and the apply control
-  /** @param {Request[]} queue @param {{ send?: { ok: boolean, why: string }, editing?: string | null }} [opts] */
+  // the queue (C3b): its header (the count, the toggle, the apply control) always shown, the requests listed while it
+  // is open, each with its section and its passage, edit / remove, and the error of a send that failed
+  /** @param {Request[]} queue @param {{ send?: { ok: boolean, why: string }, editing?: string | null, open?: boolean }} [opts] */
   function queueHtml(queue, opts = {}) {
     const send = opts.send || { ok: true, why: '' };
     const list = queue || [];
-    const items = list.map((q) => {
+    const open = opts.open !== false;
+    const items = list.map((/** @type {Request & { error?: string }} */ q) => {
       const id = esc(q.id);
       const body = opts.editing === q.id
         ? `<input type="text" class="docs-queue-input" data-docs-queue-input="${id}" value="${esc(q.text)}" aria-label="${esc(t('docs.queue_edit'))}">` // i18n-ignore
-        : `<span class="docs-queue-text">${esc(q.text)}</span>`; // i18n-ignore
+        : `<span class="docs-queue-text" title="${esc(q.text)}">${esc(q.text)}</span>`; // i18n-ignore
       return `<li class="docs-queue-item" data-testid="docs-queue-item" data-docs-queue-id="${id}">` + // i18n-ignore
         '<div class="docs-queue-where">' + // i18n-ignore
-        `<span class="docs-queue-section" data-testid="docs-queue-item-section">${esc(q.section || '')}</span>` + // i18n-ignore
-        `<span class="docs-queue-passage" data-testid="docs-queue-item-passage" title="${esc(q.passage || '')}">${esc(q.passage || '')}</span>` + // i18n-ignore
+        `<span class="badge docs-queue-section" data-testid="docs-queue-item-section">${esc(q.section || t('docs.section_intro'))}</span>` + // i18n-ignore
+        `<span class="docs-queue-passage" data-testid="docs-queue-item-passage" title="${esc(q.passage || '')}">“${esc(q.passage || '')}”</span>` + // i18n-ignore
         '</div>' + body + // i18n-ignore
+        (q.error ? `<span class="error small docs-queue-error" title="${esc(q.error)}">${esc(q.error)}</span>` : '') + // i18n-ignore
         '<span class="docs-queue-actions">' + // i18n-ignore
-        `<button type="button" class="ghost small" data-docs-queue-edit="${id}">${esc(t('docs.queue_edit'))}</button>` + // i18n-ignore
-        `<button type="button" class="icon-btn" data-docs-queue-remove="${id}" aria-label="${esc(t('docs.remove_from_queue'))}" title="${esc(t('docs.remove_from_queue'))}">×</button>` + // i18n-ignore
+        `<button type="button" class="btn sm ghost" data-docs-queue-edit="${id}">${esc(t('docs.queue_edit'))}</button>` + // i18n-ignore
+        `<button type="button" class="docs-chip-x" data-docs-queue-remove="${id}" aria-label="${esc(t('docs.remove_from_queue'))}" title="${esc(t('docs.remove_from_queue'))}">×</button>` + // i18n-ignore
         '</span></li>'; // i18n-ignore
     }).join('');
     const why = send.ok ? '' : ` disabled title="${esc(t(send.why))}"`; // i18n-ignore
-    return `<div class="docs-writer-queue" data-testid="docs-writer-queue">` + // i18n-ignore
-      `<div class="docs-queue-head"><span class="section-label">${esc(t('docs.queue'))}${list.length ? ` · ${list.length}` : ''}</span>${toggleHtml(list.length, true)}</div>` + // i18n-ignore
-      (list.length ? `<ol class="docs-queue-list">${items}</ol>` : `<p class="muted small">${esc(t('docs.queue_empty'))}</p>`) + // i18n-ignore
-      (list.length ? `<button type="button" class="primary docs-queue-apply" data-docs-queue-apply${why}>${esc(t('docs.apply_queued'))}</button>` : '') + // i18n-ignore
-      (list.length && !send.ok ? `<p class="muted small docs-queue-why">${esc(t(send.why))}</p>` : '') + // i18n-ignore
+    return `<div class="docs-writer-queue${open ? ' open' : ''}" data-testid="docs-writer-queue">` + // i18n-ignore
+      '<div class="docs-queue-head">' + toggleHtml(list.length, open) + // i18n-ignore
+      (list.length && !send.ok ? `<span class="muted small docs-queue-why">${esc(t(send.why))}</span>` : '') + // i18n-ignore
+      (list.length ? `<button type="button" class="btn sm ghost docs-queue-apply" data-docs-queue-apply${why}>${esc(t('docs.apply_queued'))}</button>` : '') + // i18n-ignore
+      '</div>' + // i18n-ignore
+      (!open ? '' : list.length ? `<ol class="docs-queue-list">${items}</ol>` : `<p class="muted small">${esc(t('docs.queue_empty'))}</p>`) + // i18n-ignore
       '</div>';
+  }
+
+  // the page's drawer, queue and selection actions over the open document (docs.js's docs.open: selection, queue,
+  // mode, drawer { panel, back }, queueEditing). ctx: { docs, moment(o), setDrawer(open), drawerOpen(), syncMode(),
+  // applyQueue(), refreshChat() }
+  /** @param {any} ctx */
+  function create(ctx) {
+    const $ = (/** @type {string} */ s) => document.querySelector(s);
+    const runOf = (/** @type {any} */ o) => ({ moment: ctx.moment(o)?.id || null, gate: o.gate });
+    /** @param {any} o */
+    function sendOf(o) {
+      if (o.requesting || o.answering) return { ok: false, why: 'docs.primary_wait_request' };
+      return o.runId ? sendState(runOf(o)) : { ok: false, why: 'docs.queue_wait' };
+    }
+    function render() {
+      const o = ctx.docs.open;
+      if (!o) return;
+      const s = o.selection;
+      const head = $('#docs-writer-head');
+      if (head) head.innerHTML = headerHtml({ request: s ? { section: s.title, passage: s.text } : null, queueCount: o.queue.length, queueOpen: o.drawer?.panel === 'queue' });
+      const m = modes(runOf(o));
+      if (m.now.disabled && o.mode === 'now') { o.mode = 'queue'; ctx.syncMode(); } // the reviewer reads: requests wait in the queue
+      const acts = $('#docs-selection-box');
+      if (acts) acts.innerHTML = s ? selectionActionsHtml(m) : '';
+      for (const b of acts ? acts.querySelectorAll('[data-docs-selection-action]') : []) b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.docsSelectionAction === o.mode));
+      const box = $('#docs-queue');
+      if (!box) return;
+      const field = () => /** @type {HTMLInputElement | null} */ (box.querySelector('[data-docs-queue-input]'));
+      const typing = field()?.value; // a redraw while a request is edited keeps what was typed
+      box.innerHTML = o.queue.length ? queueHtml(o.queue, { send: sendOf(o), open: o.drawer?.panel === 'queue', editing: o.queueEditing }) : '';
+      const input = field();
+      if (input && typing != null) input.value = typing;
+      input?.focus();
+    }
+    /** @param {any} o */
+    function closeDrawer(o) {
+      o.drawer = close(o.drawer);
+      o.queueEditing = null;
+      ctx.setDrawer(false);
+    }
+    // a click of the drawer's header, the queue or the selection actions: true when it was one of them
+    /** @param {(sel: string) => HTMLElement | null} el @param {any} o */
+    function click(el, o) {
+      if (el('[data-docs-writer-close]')) { closeDrawer(o); return true; }
+      if (el('[data-docs-queue-toggle]')) {
+        o.drawer = toggleQueue(o.drawer?.panel === 'queue' ? o.drawer : { panel: ctx.drawerOpen() ? 'chat' : 'closed' });
+        if (o.drawer.panel === 'closed') closeDrawer(o);
+        else ctx.setDrawer(true);
+        render();
+        return true;
+      }
+      const act = el('[data-docs-selection-action]');
+      if (act) { o.mode = act.dataset.docsSelectionAction === 'queue' ? 'queue' : 'now'; ctx.syncMode(); render(); ctx.refreshChat(); return true; }
+      const ed = el('[data-docs-queue-edit]');
+      if (ed) { o.queueEditing = ed.dataset.docsQueueEdit; render(); return true; }
+      const rm = el('[data-docs-queue-remove]');
+      if (rm) { o.queue = remove(o.queue, rm.dataset.docsQueueRemove || ''); render(); return true; }
+      if (el('[data-docs-queue-apply]')) { ctx.applyQueue(); return true; }
+      return false;
+    }
+    // Enter saves a queued request being edited, Esc cancels it; elsewhere Esc closes the drawer (the page or the reader)
+    /** @param {KeyboardEvent} e */
+    function keydown(e) {
+      const o = ctx.docs.open;
+      if (!o || e.defaultPrevented) return;
+      const input = /** @type {HTMLInputElement | null} */ (/** @type {any} */ (e.target)?.closest?.('[data-docs-queue-input]') || null);
+      if (input && (e.key === 'Enter' || e.key === 'Escape')) {
+        e.preventDefault();
+        if (e.key === 'Enter') o.queue = edit(o.queue, input.dataset.docsQueueInput || '', input.value);
+        o.queueEditing = null;
+        render();
+        return;
+      }
+      if (closesOn(e) && ctx.drawerOpen() && !document.querySelector('.modal:not(.hidden)')) closeDrawer(o);
+    }
+    return { click, closeDrawer, keydown, render, sendOf };
   }
 
   // the chip over a selected passage: "Apply now" or "Queue"
@@ -147,8 +227,8 @@
       return `<button type="button" class="${cls}" data-docs-selection-action="${id}"${off}>${esc(t(key))}</button>`; // i18n-ignore
     };
     return '<div class="docs-selection-actions" data-testid="docs-selection-actions" role="toolbar">' + // i18n-ignore
-      btn('now', 'docs.apply_now', m.now, 'primary small') + btn('queue', 'docs.queue', m.queue, 'ghost small') + '</div>'; // i18n-ignore
+      btn('now', 'docs.apply_now', m.now, 'btn sm ghost') + btn('queue', 'docs.queue', m.queue, 'btn sm ghost') + '</div>'; // i18n-ignore
   }
 
-  g.DocsWriter = { ...api, headerHtml, queueHtml, selectionActionsHtml };
+  g.DocsWriter = { ...api, create, headerHtml, queueHtml, selectionActionsHtml };
 })(typeof window !== 'undefined' ? window : globalThis);
