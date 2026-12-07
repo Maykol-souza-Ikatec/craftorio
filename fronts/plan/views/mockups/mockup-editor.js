@@ -752,7 +752,7 @@
     try {
       const frozen = await freezeOnce();
       if (!frozen) return;
-      showToast(t('mockups.frozen'), String(frozen.commit).slice(0, 7));
+      showToast(t('mockups.frozen', { commit: String(frozen.commit).slice(0, 7) }), ed.slug); // the message names {commit}
       renderNextStep();
     } catch (e) { errorLine(errMsg(e)); }
   }
