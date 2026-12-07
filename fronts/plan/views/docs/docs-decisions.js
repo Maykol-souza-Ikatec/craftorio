@@ -412,7 +412,7 @@
     }
 
     /** @type {string | null} */
-    let shownFocus = null; // the focus the section list last marked
+    let shownFocus = null; // the focus and the answered decisions the section list last marked
     function render() {
       const o = docs.open;
       const box = $('#docs-decision-box');
@@ -429,7 +429,9 @@
       const record = { ...st, why: st.why ? t(st.why, whyParams(all(o), answers)) : '', recording: !!o.recordingDecisions, busy, busyWhy };
       box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus, record, recorded: o.decisionsRecorded || 0 });
       box.oninput = onInput;
-      if (focus !== shownFocus) { shownFocus = focus; ctx.renderSections?.(); } // #374 the section list marks the card's row
+      // #374 the section list marks the card's row and moves an answered decision to its "Decided · N" group
+      const marks = `${focus}|${all(o).filter((d) => valid(d, answers)).map((d) => d.id).join(',')}`;
+      if (marks !== shownFocus) { shownFocus = marks; ctx.renderSections?.(); }
       const move = o.moveDecisionFocus;
       o.moveDecisionFocus = null;
       if (move === 'other') box.querySelector?.(`textarea[data-docs-decision="${focus}"]`)?.focus?.();

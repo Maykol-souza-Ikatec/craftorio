@@ -65,8 +65,9 @@
       return out;
     }
 
-    // #374 { [section index]: { open: ids, decided: ids } } the source's decisions by the index of their section
-    function decisionsAt(md, src, list) {
+    // #374 { [section index]: { open: ids, decided: ids } } the source's decisions by the index of their section; an
+    // answered one (answers: o.answers, kept until recorded) is decided, not "to decide"
+    function decisionsAt(md, src, list, answers = {}) {
       /** @type {Record<number, { open: string[], decided: string[] }>} */
       const out = {};
       const at = (section) => {
@@ -75,8 +76,8 @@
         out[k] = out[k] || { open: [], decided: [] };
         return out[k];
       };
-      for (const d of DocsDecisions.parse(md)) at(d.section)?.open.push(d.id);
       for (const d of DocsDecisions.decided(md)) at(d.section)?.decided.push(d.id);
+      for (const d of DocsDecisions.parse(md)) at(d.section)?.[DocsDecisions.valid(d, answers) ? 'decided' : 'open'].push(d.id);
       return out;
     }
 
@@ -98,7 +99,7 @@
       const notes = ctx.notesBySection?.(o, list) || {}; // #329 the review's open notes pinned to each section
       // #374 frame C2: the open decisions' rows and the "Decided · N" group under their section (matched by index in PT);
       // none over the Markdown source
-      const decisions = open && !o.source ? decisionsAt(md, src, list) : {};
+      const decisions = open && !o.source ? decisionsAt(md, src, list, o.answers || {}) : {};
       box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending, notes, decisions, focus: o.decisionFocus || null })}`; // i18n-ignore
       const nav = $('#docs-section-nav');
       if (nav) nav.innerHTML = i < 0 || o.source ? '' : DocsPanels.sectionNav({ prev: list[i - 1] || null, next: list[i + 1] || null });
