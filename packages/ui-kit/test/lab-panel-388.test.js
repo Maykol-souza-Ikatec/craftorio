@@ -53,6 +53,69 @@ test('#388 Developer mode on: the real screen draws, no panel', async () => {
   assert.ok(!app.created.some((el) => el.id === 'view-lab-locked' && shown(el)));
 });
 
+// acceptance tests (#388, written by the test writer from the issue's criteria)
+const titleOf = (html) => (/<h2 class="lab-locked-title">([\s\S]*?)<\/h2>/.exec(html) || [])[1] || '';
+
+for (const [view, name] of [['inbox', 'Inbox'], ['discovery', 'Discovery'], ['errors', 'Errors']]) {
+  test(`#388 the lab panel of ${view} is titled with the screen's name and names Developer mode`, async () => {
+    const app = await page({ settings: { developerMode: false } });
+    app.run(`showView('${view}')`);
+    await app.settle();
+    const html = String(panel(app).innerHTML);
+    assert.match(titleOf(html), new RegExp(`^${name}\\b`));
+    assert.match(html, /Lab screen: not finished yet/);
+    assert.match(html, />Turn on Developer mode</);
+    assert.equal(app.state().view, view, 'not Home');
+    assert.ok(shown(panel(app)), 'the panel shows');
+  });
+}
+
+test('#388 the panel\'s link opens Settings on its Advanced tab', async () => {
+  const app = await page({ settings: { developerMode: false } });
+  app.run("showView('inbox')");
+  await app.settle();
+  assert.match(String(panel(app).innerHTML), /Open Settings › Advanced/);
+  app.run('window.__tabs = []; window.showSettingsTab = (id) => window.__tabs.push(id);');
+  await app.click('[data-testid="lab-locked-settings"]');
+  await app.settle(10);
+  assert.equal(app.state().view, 'settings');
+  assert.equal(app.run('JSON.stringify(window.__tabs)'), '["advanced"]');
+});
+
+test('#388 a lab link while Developer mode is off opens no toast', async () => {
+  const app = await page({ settings: { developerMode: false } });
+  app.run("showView('dashboard')");
+  await app.settle();
+  for (const view of ['inbox', 'discovery', 'errors']) {
+    app.run(`showView('${view}')`);
+    await app.settle();
+    assert.equal(app.el('#toast').classList.contains('hidden'), true, view);
+  }
+});
+
+test('#388 a Home card leading to the Inbox (InboxActions.openCard) shows the Inbox lab panel while Developer mode is off', async () => {
+  const app = await page({ settings: { developerMode: false } });
+  app.run("showView('dashboard')");
+  await app.settle();
+  app.run("InboxActions.openCard('c1')");
+  await app.settle();
+  assert.equal(app.state().view, 'inbox');
+  assert.ok(shown(panel(app)), 'the panel shows');
+  assert.match(String(panel(app).innerHTML), /data-lab-view="inbox"/);
+  assert.equal(app.el('#toast').classList.contains('hidden'), true);
+});
+
+test('#388 Developer mode turned on elsewhere while a lab panel shows: the screen opens at once', async () => {
+  const app = await page({ settings: { developerMode: false } });
+  app.run("showView('errors')");
+  await app.settle();
+  for (const fn of app.apiHandlers.onSettingsChanged || []) fn({ setupDone: true, developerMode: true });
+  await app.settle(30);
+  assert.equal(app.state().view, 'errors');
+  assert.equal(shown(panel(app)), false, 'the panel hides');
+  assert.equal(app.run('developerMode()'), true);
+});
+
 test('#388 a toast shown on one screen is hidden once showView changes screen; a lab link opens no toast', async () => {
   const app = await page({ settings: { developerMode: false } });
   app.run("showView('dashboard')");
