@@ -2764,7 +2764,7 @@
   "docs.interview_adjust": "Ajustar",
   "docs.interview_answer_and_continue": "Responder e seguir",
   "docs.interview_answer_and_write": "Responder e escrever o rascunho",
-  "docs.interview_answered": "{count} respondidas",
+  "docs.interview_answered": { "one": "{count} respondida", "other": "{count} respondidas" },
   "docs.interview_back": "Voltar",
   "docs.interview_back_help": "Volta para a pergunta anterior",
   "docs.interview_before_questions": "Antes das perguntas",

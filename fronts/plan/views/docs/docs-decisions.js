@@ -139,7 +139,7 @@
         if (alt) { inAlts = false; cur.options.push(optionOf(alt[2], false)); continue; }
         if (ALTERNATIVES.test(row)) { inAlts = true; continue; }
         const alts = ALTERNATIVES_LINE.exec(row); // the one-line form (#333, write-doc's draft prompt): `; ` between options
-        if (alts) { inAlts = false; alts[2].split(';').map(plain).filter(Boolean).forEach((text) => cur?.options.push({ text, recommended: false })); continue; }
+        if (alts) { inAlts = false; alts[2].split(';').filter((raw) => plain(raw)).forEach((raw) => cur?.options.push(optionOf(raw, false))); continue; }
         const item = inAlts ? ITEM.exec(row) : null;
         if (item) { cur.options.push(optionOf(item[1], false)); continue; }
         if (row.trim()) inAlts = false;

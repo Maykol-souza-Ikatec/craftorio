@@ -2764,7 +2764,7 @@
   "docs.interview_adjust": "Adjust",
   "docs.interview_answer_and_continue": "Answer and continue",
   "docs.interview_answer_and_write": "Answer and write the draft",
-  "docs.interview_answered": "{count} answered",
+  "docs.interview_answered": { "one": "{count} answered", "other": "{count} answered" },
   "docs.interview_back": "Back",
   "docs.interview_back_help": "Goes back to the previous question",
   "docs.interview_before_questions": "Before the questions",
