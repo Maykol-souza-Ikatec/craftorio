@@ -92,12 +92,13 @@ async function select(app, number) {
 
 // ---- the menu ----------------------------------------------------------------------------------
 
-test('#812 menu: the entry is named PRs on GitHub and MRs on GitLab, in Code & Build', async () => {
+// #386: PRs and releases sit in the Work group
+test('#812 menu: the entry is named PRs on GitHub and MRs on GitLab, in Work', async () => {
   const app = loadApp({ api: { listProjects: async () => PROJECTS } });
   await app.boot();
   const def = app.defs.get('pulls');
   const v = app.run('window.PullsView');
-  assert.deepEqual([def?.nav?.group, v?.menuLabel('github'), v?.menuLabel('gitlab')], ['build', 'PRs', 'MRs']);
+  assert.deepEqual([def?.nav?.group, v?.menuLabel('github'), v?.menuLabel('gitlab')], ['work', 'PRs', 'MRs']);
 });
 
 test('#812 menu: its count is the number of pull requests that need the owner', async () => {

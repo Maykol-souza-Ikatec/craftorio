@@ -160,10 +160,11 @@ function rowText(text, title) {
 
 const buttonsOf = (box, action) => box.buttons.filter((b) => b.dataset.action === action).map((b) => `${b.dataset.fingerprint} ${b.textContent}`);
 
-test('#634 the view registers as errors, in the Monitor group, labelled Errors', () => {
+// #386: the Monitor group folded into More
+test('#634 the view registers as errors, in the More group, labelled Errors', () => {
   const { view } = loadView();
   assert.equal(view.id, 'errors');
-  assert.equal(view.nav?.group, 'monitor');
+  assert.equal(view.nav?.group, 'more');
   assert.equal(view.nav?.label, 'Errors');
 });
 
