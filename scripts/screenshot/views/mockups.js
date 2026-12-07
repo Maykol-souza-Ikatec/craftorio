@@ -12,7 +12,8 @@
 // inspector); kit-colors: Foundations › Colours; mapping (#189): a tokens-only kit while a live ui-kit-map
 // run maps its components (the large loader); drawing (#192): the gallery with one card the designer is
 // drawing and one it failed to draw. Compare and variants live in the editor window:
-// the @issue-835 scenarios of mockups.feature capture them.
+// the @issue-835 scenarios of mockups.feature capture them. #346 editor, editor-linked: the editor window itself
+// (Orders dashboard), captured instead of the main window (secondWindow), with the demo documents (EDITOR_MODES).
 
 const path = require('path');
 
@@ -91,7 +92,36 @@ function seedLiveRun(ws, project, workflow, stepId, n) {
   return { runId, startedAt: iso(2) };
 }
 
-function seed({ args = {}, appDir, project, ws }) {
+// #346 the editor window's modes: editor (Orders dashboard, kit ready, not frozen, no link: the next step freezes
+// it, Mais › Vincular a um documento opens the picker, frames Cg and Ch); editor-linked: the same screen linked to
+// write-doc's spec at its Orders dashboard screen, at v1 while the screen has three versions (outdated)
+const EDITOR_MODES = ['editor', 'editor-linked'];
+const EDITOR_SLUG = 'orders-dashboard';
+
+// #346 the project's documents (the Documents seed's items, views/docs.js) in its folder, write-doc's spec with a
+// "Screens and mockups" section (two screens naming R1/R2) for the picker; editor-linked links the screen to it
+function seedDocuments({ appDir, args, mockups, project, projects, ws }) {
+  const fs = require('fs');
+  const { execFileSync } = require('child_process');
+  const dir = path.join(path.dirname(ws.projects), 'repos', 'demo-app');
+  fs.mkdirSync(dir, { recursive: true });
+  projects.updateProject(ws.projects, project.id, { folder: dir });
+  require('./docs').demoDocs(appDir, dir);
+  // a base before #346 (--ref main) has no links domain: its editor shows as it was, without the link's documents
+  let links;
+  try { links = require(path.join(appDir, 'packages', 'engine', 'fronts', 'plan', 'domains', 'mockup-links')); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return; }
+  // the item's folder carries the day it was made (2026-12-07-write-doc)
+  const spec = links.listDocuments(dir).find((d) => d.item.endsWith('write-doc') && d.doc === 'spec');
+  if (!spec) return;
+  fs.appendFileSync(path.join(dir, spec.file), '\n## Screens and mockups\n\n### Orders dashboard\nThe open, shipped and late orders (R1).\n\n### Customer detail\nOne customer and their orders (R1, R2).\n');
+  // HOME is an empty folder here (scripts/screenshot.js): the identity goes with the command
+  execFileSync('git', ['-C', dir, '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', 'commit', '-qam', 'Screens of the spec']);
+  if (args.mode !== 'editor-linked') return;
+  const link = links.cleanLink({ item: spec.item, doc: 'spec', screen: 'Orders dashboard', reqs: ['R1'], commit: 'seed-v1', version: 1 }, links.listDocuments(dir));
+  mockups.setLink(ws.root, project.id, EDITOR_SLUG, link);
+}
+
+function seed({ args = {}, appDir, project, projects, ws }) {
   if (args.mode === 'empty') return;
   const mockups = require(path.join(appDir, 'packages', 'engine', 'fronts', 'plan', 'domains', 'mockups'));
   const MockupModel = require(path.join(appDir, 'packages', 'shared', 'mockup-model'));
@@ -106,6 +136,7 @@ function seed({ args = {}, appDir, project, ws }) {
     return;
   }
   demoMockups(appDir, ws.root, project.id);
+  if (EDITOR_MODES.includes(args.mode)) seedDocuments({ appDir, args, mockups, project, projects, ws });
   if (args.mode === 'drawing') {
     // #192 one screen the designer is drawing (a live mockup-generate run) and one it failed to draw
     const run = seedLiveRun(ws, project, 'mockup-generate', 'design', 2);
@@ -115,9 +146,14 @@ function seed({ args = {}, appDir, project, ws }) {
   }
 }
 
-async function open({ args, click, pause }) {
+async function open({ args, click, js, pause, project }) {
   await click('.nav-item[data-view="mockups"]');
   await pause(800);
+  // #346 the editor window, captured instead of the main one (secondWindow; --click applies inside it)
+  if (EDITOR_MODES.includes(args.mode)) {
+    await js(`await api.openMockupEditor(${JSON.stringify(project.id)}, ${JSON.stringify(EDITOR_SLUG)})`);
+    return;
+  }
   if (args.mode === 'new') {
     await click('[data-testid="mockups-new"]');
     await pause(300);
@@ -137,7 +173,8 @@ async function open({ args, click, pause }) {
 }
 
 module.exports = {
-  modes: ['gallery', 'new', 'empty', 'kit', 'kit-detail', 'kit-colors', 'mapping', 'drawing'],
+  modes: ['gallery', 'new', 'empty', 'kit', 'kit-detail', 'kit-colors', 'mapping', 'drawing', ...EDITOR_MODES],
   open,
+  secondWindow: (args) => EDITOR_MODES.includes(args.mode),
   seed,
 };

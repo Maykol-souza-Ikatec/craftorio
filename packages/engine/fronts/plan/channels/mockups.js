@@ -45,14 +45,19 @@
 // claude-fable-5-2), passed to the mockup-generate run as designer_provider / designer_model (Try again keeps
 // them) and recorded on the screen (mockups:list's designer_provider / designer_model); mockups:chat takes them
 // too (none: the screen's own; another model starts a fresh session); mockups:estimate prices the chosen model.
+// #346: mockups:documents (the project's intents and specs for the editor's document picker, a spec's screens
+// and requirement ids) and mockups:link (the screen's link to a document, kept in its meta.json; an accepted
+// spec's link waits as a change to review, the spec untouched).
 // The designer never writes to the project's repository: its runs' outputs are written here, into the
 // mockup folder. The project's repository is only read (the machine step of the kit).
 
 const fs = require('fs');
 const path = require('path');
 const designer = require('../domains/mockup-designer');
+const links = require('../domains/mockup-links');
 const mockups = require('../domains/mockups');
 const kitFonts = require('../domains/kit-fonts');
+const { docsLocation } = require('@craftorio/engine/domains/project/docs-location');
 const MockupModel = require('@craftorio/shared/mockup-model');
 const Providers = require('@craftorio/shared/providers');
 const localPreview = require('@craftorio/engine/domains/local/local-preview');
@@ -229,6 +234,12 @@ module.exports = (ctx) => {
       if (!s.designer || s.designer.failed || !runEnded(runStatus(s.designer.runId))) return s;
       return { ...s, designer: { ...s.designer, failed: true } };
     });
+  }
+  // #346 the project's intents and specs where its documents are (docs-location.js), [] when they are elsewhere
+  function projectDocuments(projectId) {
+    let loc = null;
+    try { loc = docsLocation(ctx.ws.projects, projectId); } catch { return []; }
+    return loc?.repo && !loc.missing ? links.listDocuments(loc.repo, { folder: loc.folder }) : [];
   }
   // #189 the kit and the project's latest ui-kit-map run (live or ended); a kit with components needs none
   function readKit(projectId) {
@@ -696,6 +707,24 @@ module.exports = (ctx) => {
       params: ['projectId', 'slug', 'commit'],
       schema: { params: onScreen({ commit: text(64) }, ['commit']), result: OBJECT },
       fn: ({ projectId, slug, commit }) => userError(() => mockups.freezeVersion(wsRoot(), projectId, { slug, commit })),
+    },
+    // #346 the project's intents and specs for the editor's document picker (../domains/mockup-links.js
+    // listDocuments: title, kind, status, a spec's screens and requirement ids); [] when its documents are not here
+    {
+      channel: 'mockups:documents',
+      method: 'listMockupDocuments',
+      params: ['projectId'],
+      schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: listOf(OBJECT) },
+      fn: ({ projectId }) => projectDocuments(projectId),
+    },
+    // #346 link the screen to a document (a spec's screen, or an intent as a visual reference), or unlink it
+    // (`link` null): the link kept in its meta.json, `review: true` for an accepted spec (never written here)
+    {
+      channel: 'mockups:link',
+      method: 'linkMockup',
+      params: ['projectId', 'slug', 'link'],
+      schema: { params: onScreen({ link: nullable(OBJECT) }), result: nullable(OBJECT) },
+      fn: ({ projectId, slug, link }) => userError(() => mockups.setLink(wsRoot(), projectId, slug, link ? links.cleanLink(link, projectDocuments(projectId)) : null)),
     },
     // #836 the selected regions as cropped images [{ mid, file, name }] (the #258 commit dialog's issues)
     {

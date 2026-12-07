@@ -86,18 +86,21 @@ test('#836 the editor offers "Review this screen"', async () => {
   assert.equal(textOf(markup(), 'mockups-next-step', 'button'), 'Review this screen');
 });
 
+// #346 the freeze needs the project's UI kit and offers the issues drawer: skipping it leaves the run start
 test('#836 the editor offers "Start a development run"', async () => {
-  const { app, press } = await editor();
+  const { app, press } = await editor({ api: { readMockupKit: async () => ({ tokens: {} }) } });
   await press('mockupsNextStep');
   await press('mockupReviewConfirm');
   await press('mockupsNextStep');
+  await press('mockupsFreezeSkip');
   assert.equal(text(app.el('#mockups-next-step').innerHTML), 'Start a development run');
 });
 
+// #346 renamed "Prepare issues for this screen" (frame Cg)
 test('#836 the editor offers "Prepare issues"', async () => {
   const { press, markup } = await editor();
   await press('mockupsMore');
-  assert.equal(textOf(markup(), 'mockup-prepare-issues', 'button'), 'Prepare issues');
+  assert.equal(textOf(markup(), 'mockup-prepare-issues', 'button'), 'Prepare issues for this screen');
 });
 
 // ---- Review this screen: the estimate first, then the review on demand ----------------------------------

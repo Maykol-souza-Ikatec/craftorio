@@ -748,6 +748,8 @@
       $('#btn-mockups-recreate').onclick = () => openNew('recreate');
       window.AgentsWindow?.onNavigate?.('mockups:start-run', openStartRun);
       window.AgentsWindow?.onNavigate?.('mockups:prepare-issues', openPrepareIssues);
+      // #346 the editor's "Linked to" line: the document in Documents, at its Screens and mockups section
+      window.AgentsWindow?.onNavigate?.('mockups:open-document', (target) => { if (target?.item) window.DocsActions?.openDoc(target.item, target.doc || 'spec', { section: /^(screens and mockups|telas e mockups)$/i, projectId: target.projectId || null }); });
       // #192 the editor's loader opens the designer's run here
       window.AgentsWindow?.onNavigate?.('mockups:open-run', (target) => { if (target?.runId) showRun(target.runId); });
       api.onEvent?.(onRunEvent);

@@ -178,7 +178,8 @@
   // pane (toolbar, #326 the change to review, #327 the open decisions' cards, reader iframe, #362 the changes by request
   // and the Diff page of the git view, mocks, previous / next) on the right, #376 the plan's sign-off box (takes the
   // body's place, docs.js), the writer's drawer (closed) and
-  // the foot with the drawer's button and the next step bar (#docs-gate); docs.js fills each box
+  // the foot with the drawer's button and the next step bar (#docs-gate); docs.js fills each box; #333 the interview's
+  // box (DocsInterview, over the list and the pane while an intent's interview asks)
   const editorHtml = () => `
     <div id="docs-editor-area" class="hidden">
       <div id="docs-editor" class="docs-editor" data-testid="doc-editor" data-stage="intent">
@@ -187,6 +188,7 @@
         <div id="docs-verdict" class="docs-verdict-box hidden"></div>
         <div id="docs-run-band" class="docs-run-band" data-testid="docs-run-band" role="status" hidden></div>
         <div id="docs-editor-body" class="docs-editor-body">
+          <div id="docs-interview-box" class="docs-interview-box" hidden></div>
           <nav id="docs-section-list" class="docs-section-list" data-testid="docs-section-list" aria-label="${t('docs.sections')}">
             <div id="docs-section-items"></div>
             <section id="docs-notes" class="docs-notes hidden"></section>
@@ -224,7 +226,13 @@
   // with its own document (intent, spec, plan) the item never had is skipped, not done: the list's track rule
   // (doc-item-state.js); build and shipped have none
   function stepper(current, has) {
-    const stateAt = (s, i) => (i === current ? 'current' : i > current ? 'pending' : s.doc && !has(s.doc) ? 'skipped' : 'done');
+    // one state per line: the roadmap's done/skipped set lives only in roadmap-model.js (#349's scan)
+    const stateAt = (s, i) => {
+      if (i === current) return 'current';
+      if (i > current) return 'pending';
+      if (s.doc && !has(s.doc)) return 'skipped';
+      return 'done';
+    };
     return window.DocsList.SDLC.map((s, i) => {
       const cur = i === current;
       const st = stateAt(s, i);

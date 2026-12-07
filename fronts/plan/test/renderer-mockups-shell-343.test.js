@@ -275,15 +275,18 @@ test('#343 the next step is never duplicated: no other control says "Revisar est
   assert.deepEqual([nextStep(app), text(rest).includes('Revisar esta tela')], ['Revisar esta tela', false]);
 });
 
+// #346 the freeze names the version ("Congelar a v1") and needs the project's UI kit (#345)
+const KIT = { readMockupKit: async () => ({ tokens: {} }) };
+
 test('#343 once the review is confirmed the next step becomes "Congelar"', async () => {
-  const { app, press } = await editor();
+  const { app, press } = await editor({ api: KIT });
   await press('mockupsNextStep');
   await press('mockupReviewConfirm');
-  assert.deepEqual([app.callsTo('reviewMockupScreen').length, nextStep(app)], [1, 'Congelar']);
+  assert.deepEqual([app.callsTo('reviewMockupScreen').length, nextStep(app)], [1, 'Congelar a v1']);
 });
 
 test('#343 Congelar freezes the current version, then the next step prepares the issues or starts a run', async () => {
-  const { app, press } = await editor();
+  const { app, press } = await editor({ api: KIT });
   await press('mockupsNextStep');
   await press('mockupReviewConfirm');
   await press('mockupsNextStep');
@@ -408,6 +411,7 @@ test('#343 the first version\'s loader and its failure (#192) start at the top o
 test('#343 a screen attached to a Discovery card from Mais in the same session ends on "Preparar as issues" once reviewed and frozen', async () => {
   const cards = [{ id: 'card-1', title: 'Pedidos', attachments: [] }];
   const { app, press } = await editor({ api: {
+    ...KIT,
     listDiscoveryCards: async () => cards.map((c) => ({ ...c, attachments: [...c.attachments] })),
     mockupAttachment: async (projectId, slug, commit) => ({ name: `${slug}@${String(commit).slice(0, 7)}.mockup.json`, commit, title: TITLE }),
     addDiscoveryAttachment: async (projectId, cardId, _dir, name) => { cards.find((c) => c.id === cardId).attachments.push(name); return { name }; },
@@ -421,7 +425,7 @@ test('#343 a screen attached to a Discovery card from Mais in the same session e
   await press('mockupReviewConfirm');
   await press('mockupsNextStep');
   assert.deepEqual([app.callsTo('addDiscoveryAttachment').map((a) => [a[1], a[3]]), nextStep(app)],
-    [[['card-1', `${SLUG}@c41e2a9.mockup.json`]], 'Preparar as issues']);
+    [[['card-1', `${SLUG}@c41e2a9.mockup.json`]], 'Preparar as issues desta tela']);
 });
 
 // the editor at 100% with the inspector installed in a fake canvas window; fire(type, x, buttons) sends a

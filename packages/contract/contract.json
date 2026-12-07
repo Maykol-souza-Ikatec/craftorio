@@ -1,5 +1,5 @@
 {
- "hash": "6d38470c04d9",
+ "hash": "47827ba5753e",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -7786,6 +7786,37 @@
    }
   },
   {
+   "channel": "mockups:documents",
+   "method": "listMockupDocuments",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    }
+   }
+  },
+  {
    "channel": "mockups:estimate",
    "method": "estimateMockupCost",
    "params": [
@@ -8211,6 +8242,58 @@
   {
    "event": "mockups:kit-progress",
    "method": "onMockupKitProgress"
+  },
+  {
+   "channel": "mockups:link",
+   "method": "linkMockup",
+   "params": [
+    "projectId",
+    "slug",
+    "link"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "slug": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "link": {
+       "oneOf": [
+        {
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "slug"
+     ]
+    },
+    "result": {
+     "oneOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
   },
   {
    "channel": "mockups:list",
