@@ -31,17 +31,22 @@ function mockInterview(visit) {
 }
 
 // write-doc's first draft of an intent after the interview: the item's title from its folder's name (the
-// prompt does not carry it), the last questions left open as decisions with their recommendation
+// prompt does not carry it), the last questions left open as decisions with their recommendation. The
+// interview's "Answer more questions" request on the edit gate (its prompt: "new interview answers into the
+// draft", naming "the intent of `<item>`") gets the whole draft again, one question fewer left open (so the
+// document changes)
 function mockInterviewDraft(prompt) {
   const text = String(prompt ?? '');
-  const m = /first draft of the intent of `([^`]+)`/.exec(text);
-  if (!m || !/went through a short interview/.test(text)) return null;
+  const m = /(?:first draft of )?the intent of `([^`]+)`/.exec(text);
+  const more = /new interview answers into the draft/.test(text);
+  if (!m || !(more || /went through a short interview/.test(text))) return null;
   const name = m[1].replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-/g, ' ');
   const title = name.charAt(0).toUpperCase() + name.slice(1);
   const date = new Date().toISOString().slice(0, 10);
-  const open = QUESTIONS.slice(1, 3).flatMap(([, q, , labels], i) => [`**D${i + 1}. ${q}**`, `**Recommended:** ${labels[0]}.`,
+  const left = QUESTIONS.slice(more ? 2 : 1, 3);
+  const open = left.flatMap(([, q, , labels], i) => [`**D${i + 1}. ${q}**`, `**Recommended:** ${labels[0]}.`,
     '- Alternatives:', ...labels.slice(1).map((l) => `  - ${l}.`), '']);
-  const aberto = QUESTIONS.slice(1, 3).flatMap(([, , , labels], i) => [`**D${i + 1}. Pergunta em aberto ${i + 1} (simulado).**`,
+  const aberto = left.flatMap(([, , , labels], i) => [`**D${i + 1}. Pergunta em aberto ${i + 1} (simulado).**`,
     `**Recomendado:** ${labels[0]}.`, '- Alternativas:', ...labels.slice(1).map((l) => `  - ${l}.`), '']);
   const doc = (link, head, sections) => ['---', `item: ${m[1]}`, 'stage: intent', 'status: draft', `date: ${date}`, link, '---', '',
     head, '', ...sections.flatMap(([heading, ...body]) => [`## ${heading}`, '', ...body, '']), ''].join('\n');
