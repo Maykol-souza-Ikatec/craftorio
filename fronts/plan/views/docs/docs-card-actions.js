@@ -1,20 +1,19 @@
 // #319 a Documents card's action (data-action, the actions DocModel.itemState names): the documents' open in the
 // editor (a gate's answer focused there: the owner confirms it, never the card), the build's on their own screens
 // (VIEW_OF), a run's on the run screen. docs.js (the Documents screen) calls DocsCardActions.run with its own
-// steps (startDoc, openDoc). Uses app.js's showView and DocsList (docs-list.js).
-// #369 a card never runs a document's step (create the issues, write the plan, send for review): open-plan, open-spec
-// and edit open the document, whose next step (the plan's sign-off, #331) is in front there.
+// steps (openDoc). Uses app.js's showView and DocsList (docs-list.js).
+// #369 a card never runs a document's step (create the issues, write the spec or the plan, send for review):
+// open-intent, open-spec, open-plan and edit open the document, whose next step (the plan's sign-off, #331) is in
+// front there.
 (() => {
   const VIEW_OF = { merge: 'pulls', 'view-pr': 'pulls', roadmap: 'roadmap', 'open-roadmap': 'roadmap', 'view-issues': 'backlog', 'create-release': 'releases' };
   const GATE_OF = { accept: 'accept', signoff: 'accept', back: 'revise', 'back-to-edit': 'revise' };
   const RUN_ACTIONS = ['open-run', 'answer', 'retry', 'view-error'];
 
-  // id: the action; it: the listed item; steps { startDoc(item, doc, title), openDoc(item, doc, runId) }
+  // id: the action; it: the listed item; steps { openDoc(item, doc, runId) }
   function run(id, it, steps) {
     if (!it) return undefined;
     const { item } = it;
-    // the writer titles the document with the card's title, not the item's folder
-    if (id === 'write-spec') return steps.startDoc(item, 'spec', it.title || null);
     if (VIEW_OF[id]) return showView(VIEW_OF[id]);
     if (id === 'open-site') return it.release?.url ? window.open(it.release.url, '_blank', 'noopener') : undefined;
     const runId = RUN_ACTIONS.includes(id) ? it.build?.runId : id === 'resume' ? it.runId : null;

@@ -8,6 +8,7 @@ appears once, in its latest form, naming what it replaced. The hard rules of
 [AGENTS.md](../../AGENTS.md) are not repeated here. This is not the `decision-log` skill (a run's
 own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
 
+
 - **2026-12-06** (#215, #351): what Settings › Execution › Developer mode did (Simulation checkboxes,
   simulated runs, Product Owner, Oracle, Discovery filing, Releases) is now **Simulation mode**
   (`settings.simulationMode`, same behaviour); a workspace saved with `developerMode: true` opens once
@@ -145,7 +146,12 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   click, nothing is filed or started by itself (Create epic and phase issues asks the Product Owner
   for the spec's issues and their mockup coverage since #670; Start the Build opens the Roadmap). Why: each request stays
   a change the person can read, review and undo on its own, and a stage only moves on when its owner
-  signs it. Write & Review and AI
+  signs it. Since #369 (2026-12-06) a Documents card **only opens the document**; the next step
+  happens inside it: the card's one button opens (Open the intent / the spec / the plan, Open and
+  edit), its line says what comes next ("Next: write the spec"), and no card writes a spec or a plan,
+  sends for review or creates issues from the list; an accepted plan with issues to create opens on
+  its sign-off (#331), whose Create the issues carries the language, epic and roadmap stage chosen
+  there. Why: the owner reads the document before taking its next step. Write & Review and AI
   Arena stay in the menu until phase 2. Checked simulated only. Spec and plan:
   `craftorio-docs intents/2026-10-31-write-doc/` (the tech lead signs R4, R9 and R13).
 

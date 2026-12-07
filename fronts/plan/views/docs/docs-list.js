@@ -164,12 +164,12 @@
   }
 
   // the state's actions, the primary first; a later phase's stays visible and disabled (Archive, a site never given)
-  // #369 a card never runs a document's step (write the plan, create the issues, send for review): it opens the document
-  const ACTION_LABEL = { 'write-spec': 'docs.write_the_spec' };
+  // #369 a card never runs a document's step (write the spec or the plan, create the issues, send for review): it
+  // opens the document
   function actionsHtml(it, s) {
     const doc = actionDoc(it);
     return s.actions.map((id, i) => {
-      const label = id === 'accept' && doc === 'plan' ? t('docs.accept_plan') : t(ACTION_LABEL[id] || `docs.action_${stateKey(id)}`);
+      const label = id === 'accept' && doc === 'plan' ? t('docs.accept_plan') : t(`docs.action_${stateKey(id)}`);
       const primary = i === 0 && (s.waitsForOwner || s.state === 'building');
       const off = id === 'archive' || (id === 'open-site' && !it.release?.url);
       const testid = `docs-action-${id}`;

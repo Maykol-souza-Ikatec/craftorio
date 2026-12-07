@@ -11,12 +11,13 @@
 // (docs:plan-signoff, polled until write-doc's file_issues filed them, the run ended or 10 minutes passed). Kept by
 // item and run; an accepted plan with no run on it shows its latest sign-off's done state (read from the engine).
 // #369 an accepted plan with no run whose issues are still to create (opened from its Documents card) shows the
-// preview in front too; with no run to answer, the editor's primary action (Create the issues) files them.
+// preview in front too; with no run to answer, the editor's primary action (Create the issues) asks the Product Owner
+// to file them with the preview's choices (request(o): the issues, their language, epic and roadmap stage).
 // Pure part (Node and page): suggestEpic({ item, epics }), preview({ issues, language, epic, stage, roadmap }),
 // done({ created, epic, stage }), steps({ source, translation, title }), stepName(step): a step's short name, as the
 // issue's title carries it (fronts/plan/test/docs-signoff-331.test.js).
-// Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), feedback(o, choice), click(el), filed(o) }; ctx: { docs,
-// render, error, showView, refresh? } (refresh: the list read again once the issues were filed).
+// Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), feedback(o, choice), click(el), filed(o), request(o) };
+// ctx: { docs, render, error, showView, refresh? } (refresh: the list read again once the issues were filed).
 // The engine side: packages/engine/fronts/plan/channels/plan-signoff.js (docs:signoff-choose, docs:plan-signoff,
 // docs:place-issues). Uses app.js globals (esc, t), DocModel and RoadmapModel. Browser: window.DocsSignoff.
 (function (root) {
@@ -308,15 +309,38 @@
       return ctx.render();
     }
 
+    // #369 with no run to answer (an accepted plan opened from its card), the Product Owner's request that files what
+    // the preview shows: its issues, their language, their epic and the roadmap stage chosen there; null otherwise
+    function request(o) {
+      const st = stateOf(o);
+      const v = current(o);
+      if (!v || !toCreate(o)) return null;
+      const file = o.data?.source?.file ? ` ${o.data.source.file}` : '';
+      const issues = v.rows.filter((r) => !r.skipped).map((r, k) => `${k + 1}. ${r.title} (labels: ${r.labels.join(', ')})`).join('\n');
+      const epic = st.epic?.isNew === false ? `the existing epic ${epicRef(st.epic)}` : `a new epic named "${st.epic?.title || titleOf(o)}"`;
+      const language = st.language === 'pt-BR' ? 'Portuguese (Brazil)' : 'English';
+      const where = { new: 'put them in a new stage at the end of the Roadmap', next: 'put them in the next open stage of the Roadmap', none: 'do not put them on the roadmap now' }[st.stage] || '';
+      return [
+        `Create the issues of the accepted plan${file}, one per step still to do, under ${epic}:`,
+        issues,
+        `Write them in ${language} (issues_language: ${st.language}).`,
+        `Roadmap (stage: ${st.stage}): ${where}.`,
+      ].join('\n');
+    }
+
     // a click of the sign-off; true when it was one
     function click(el) {
       if (!s) return false;
       const lang = el('[data-docs-signoff-lang]');
       const stage = el('[data-docs-signoff-stage]');
       const action = el('[data-docs-signoff-action]');
+      if (!lang && !stage) {
+        if (!action) return false;
+        act(action.dataset.docsSignoffAction);
+        return true;
+      }
       if (lang) s.language = lang.dataset.docsSignoffLang;
-      else if (stage) s.stage = stage.dataset.docsSignoffStage;
-      else if (action) { act(action.dataset.docsSignoffAction); return true; } else return false;
+      if (stage) s.stage = stage.dataset.docsSignoffStage;
       ctx.render();
       return true;
     }
@@ -331,6 +355,7 @@
       feedback,
       filed,
       html,
+      request,
     };
   }
 

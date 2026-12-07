@@ -110,11 +110,12 @@
 
   // #670: the Product Owner proposes the epic and one issue per phase of a signed-off spec, each
   // screen task with its mockup, and checks that every mockup in scope has an issue (the Backlog's drawer)
-  async function proposeIssues(item) {
+  // #369 `request`: an accepted plan's sign-off with no run (its issues, language, epic and stage, docs-signoff.js)
+  async function proposeIssues(item, request = null) {
     // the drawer plans for the Backlog's project: this item's, before the Backlog has loaded it
     window.BacklogActions?.focusProject?.(docs.projectId);
     showView('backlog');
-    await window.BacklogPO?.ask(`Create the epic and one issue per phase from the signed-off spec ${itemFolder(docs.items.find((i) => i.item === item), item, docs.open?.item === item ? docs.open.data?.source?.file : null)}spec.md: every screen task names and embeds its mockup.`);
+    await window.BacklogPO?.ask(request || `Create the epic and one issue per phase from the signed-off spec ${itemFolder(docs.items.find((i) => i.item === item), item, docs.open?.item === item ? docs.open.data?.source?.file : null)}spec.md: every screen task names and embeds its mockup.`);
   }
 
   function renderList() {
@@ -132,7 +133,7 @@
     if (DocsAddRepo.click(e, refresh)) return undefined;
     // #319 a card's action: docs-card-actions.js (DocsCardActions)
     const action = e.target.closest('[data-action]');
-    if (action && !action.disabled) return DocsCardActions.run(action.dataset.action, docs.items.find((i) => i.item === action.dataset.item), { startDoc, openDoc });
+    if (action && !action.disabled) return DocsCardActions.run(action.dataset.action, docs.items.find((i) => i.item === action.dataset.item), { openDoc });
     const open = e.target.closest('[data-docs-open]');
     if (open) return openDoc(open.dataset.item, open.dataset.docsOpen, open.dataset.run || null);
     return undefined;
@@ -683,7 +684,7 @@
   }
 
   // #263 what the primary action does (DocsPrimary.click)
-  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
+  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item, signoff.request(o)), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
     record: () => decisions.record(), applyNotes: () => notes.applyAll(), accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
@@ -742,7 +743,7 @@
     if (signoff.click(el)) return undefined; // #331 the issues' language, the roadmap stage, the done state's buttons
     if (el('[data-docs-start]')) return startWriter();
     const next = el('[data-docs-next]');
-    if (next?.dataset.docsNext === 'backlog') return proposeIssues(o.item);
+    if (next?.dataset.docsNext === 'backlog') return proposeIssues(o.item, signoff.request(o));
     if (next) return showView(next.dataset.docsNext);
     const tab = el('[data-docs-tab]');
     if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); review.render(); decisions.render(); renderGate(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }

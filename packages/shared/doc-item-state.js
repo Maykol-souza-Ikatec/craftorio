@@ -123,7 +123,8 @@
       return result('spec-signed-off', track(it, 2, stage('waiting', 'to_write')), 'you', ['open-spec']);
     }
     if (spec) return draft(1);
-    if (intent && accepted(intent)) return result('intent-accepted', track(it, 1, stage('waiting', 'to_write')), 'you', ['write-spec']);
+    // #369 the card opens the intent; writing the spec runs inside it
+    if (intent && accepted(intent)) return result('intent-accepted', track(it, 1, stage('waiting', 'to_write')), 'you', ['open-intent']);
     if (intent) return draft(0);
     return null;
   }
