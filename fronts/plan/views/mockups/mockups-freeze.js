@@ -82,7 +82,7 @@
     // capture it: the page captures itself and crops each box here (regions[i].data, a PNG data URL, which
     // mockups:crops keeps as is). Elsewhere (local: the host captures; a browser: placeholders) regions go unchanged.
     async function cropInPage(/** @type {any[]} */ regions) {
-      const capture = /** @type {any} */ (window).desktopCapture?.capturePage;
+      const capture = Reflect.get(window, 'desktopCapture')?.capturePage; // the remote window's preload only
       if (typeof capture !== 'function' || typeof Image !== 'function') return regions;
       try {
         const shot = await capture();

@@ -826,6 +826,7 @@
       // the next step's own actions (its button carries the current one's attribute, STEP_ATTRS)
       mockupReviewScreen: openReview,
       mockupStartRun: startRun,
+      mockupPrepareIssues: () => freezer.prepareIssues(),
       // #346 the issues drawer offered by a freeze
       mockupsFreezeSkip: () => freezer.skip(),
       mockupsIssuesClose: () => freezer.closeIssues(),
