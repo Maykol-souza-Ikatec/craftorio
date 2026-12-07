@@ -721,8 +721,7 @@
   }
 
   const focusSource = (id) => root?.querySelector?.(`input[name="wizard-source"][value="${id}"]`)?.focus?.({ preventScroll: true }); // #389: kept across the redraw
-  // #389: a source radio picked with the arrow keys (its change) goes the way of a click on its card; true when it was one
-  function onSourceInput(e) { if (e.target?.name !== 'wizard-source') return false; if (e.type === 'change' && e.target.checked !== false) onClick(e); return true; }
+  function onSourceInput(e) { if (e.target?.name !== 'wizard-source') return false; if (e.type === 'change' && e.target.checked !== false) onClick(e); return true; } // #389: a radio picked with the arrows goes the way of a click on its card
   // #632: the Create card and the chips of the create step's questions; true when it was one of them
   function onCreateClick(act, e) {
     if (act === 'source-new') { cur.model = { ...cur.model, source: 'new' }; cur.fromFolder = false; render(); focusSource('new'); return true; }
@@ -873,7 +872,10 @@
     // the list only: the caret stays; #122: the blur's change repeats the last input, and a redraw then would drop
     // the click on the repository whose press blurred the filter
     if (id === 'wizard-repo-filter') { const value = String(e.target.value || ''); if (value !== (cur.repoFilter || '')) { cur.repoFilter = value; repoSlot(); } return; }
-    if (id !== 'wizard-repo' && id !== 'wizard-name') return;
+    if (id === 'wizard-repo' || id === 'wizard-name') onRepoNameInput(e, id);
+  }
+  function onRepoNameInput(e, id) { // the URL or the name typed: the model, the name that follows it (#739), the list
+
     const value = String(e.target.value || '');
     cur.model = { ...cur.model, [id === 'wizard-repo' ? 'repository' : 'name']: value };
     // #739: the name follows the URL until the owner types one; cleared, it follows again
@@ -937,10 +939,9 @@
       root.addEventListener('focusout', (e) => { if (cur?.stale && /** @type {HTMLElement | null} */ (e.target)?.id === 'wizard-review-idea') { cur.stale = false; render(); } });
       document.body.appendChild(root);
     }
-    window.Dialog?.closeOthers?.(null, { keep: '#setup-modal' }); // #389: one overlay at a time (the Setup stays under it)
-    if (opener?.closest?.('#drawer, #sup-drawer, #notification-center')) opener = document.activeElement || null; // the focus the drawer gave back
-    // #389: no source picked when the wizard opens; #632: the create step's choices start at mock-3's
-    cur = { model: { ...M.initialState() }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: { where: 'project' }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
+    window.Dialog?.closeOthers?.(null, { keep: '#setup-modal' }); if (opener?.closest?.('#drawer, #sup-drawer, #notification-center')) opener = document.activeElement || null; // #389: one overlay at a time (the Setup stays), the opener the drawer gave the focus back to
+    cur = { // #389: no source picked when the wizard opens; #632: the create step's choices start at mock-3's
+      model: { ...M.initialState() }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: { where: 'project' }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
     root.hidden = false;
     render();
     tray.refresh(); // #724: hidden while the wizard is open

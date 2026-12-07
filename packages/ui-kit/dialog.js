@@ -1,3 +1,4 @@
+// @ts-check
 // The shared dialog behaviour behind app.js's openModal / closeModal (#389): one overlay at a time,
 // the focus held inside and given back. window.Dialog = { open(el, opts), close(el), closeOthers(el, opts), isOpen(el) }.
 // - open(el, { opener, initialFocus }): first closes the other layers (closeOthers), remembers the opener
@@ -35,6 +36,7 @@
     return list[0] || null;
   }
 
+  /** @param {Element | null} [el] @param {{ keep?: string | null }} [opts] */
   function closeOthers(el = null, { keep = null } = {}) {
     if (el?.hasAttribute?.('data-dialog-stack')) return;
     for (const m of [...document.querySelectorAll('.modal:not(.hidden)')]) {
