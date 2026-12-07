@@ -189,10 +189,13 @@
       }).catch(() => { /* no record: nothing to show */ });
     }
 
+    // the item's title as the list card and the editor's head show it (the open document's when the list has none)
+    const titleOf = (o) => docs.items.find((i) => i.item === o.item)?.title || o.title || o.item;
+
     function load(o) {
       s = { item: o.item, openRun: o.runId || null, runId: null, language: issuesLanguage(), stage: 'new', epic: null, epics: [], roadmap: null, record: null, ready: false };
       const mine = s;
-      const it = docs.items.find((i) => i.item === o.item) || { item: o.item };
+      const it = { item: o.item, title: titleOf(o) };
       Promise.all([api.getBacklog(docs.projectId).catch(() => null), api.getRoadmap(docs.projectId).catch(() => null)]).then(([b, r]) => {
         if (s !== mine) return;
         s.epics = b?.epics || [];
@@ -221,8 +224,7 @@
     function current(o) {
       const st = stateOf(o);
       if (!st?.ready || !isPlanGate(o)) return null;
-      const it = docs.items.find((i) => i.item === o.item);
-      const issues = steps({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown, title: it?.title || o.item });
+      const issues = steps({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown, title: titleOf(o) });
       return preview({ issues, language: st.language, epic: st.epic, stage: st.stage, roadmap: st.roadmap });
     }
 
@@ -252,7 +254,7 @@
     async function choose(o) {
       const st = stateOf(o);
       if (!st?.ready || !o.runId) return null;
-      const epic = st.epic?.isNew === false ? { id: st.epic.id } : { title: st.epic?.title || o.item };
+      const epic = st.epic?.isNew === false ? { id: st.epic.id } : { title: st.epic?.title || titleOf(o) };
       await api.choosePlanSignoff(o.runId, { epic, stage: st.stage, language: st.language });
       st.runId = o.runId;
       poll();
