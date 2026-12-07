@@ -237,6 +237,18 @@
     return { answered, open: lines.length - answered };
   }
 
+  // frame C7c's sentence ("4 answers ... and 2 unanswered questions became open decisions ..."), each count singular or
+  // plural, the open part only when a question is left; `ready` the written draft's tense, else the writing one's
+  /** @param {State} s @param {boolean} ready */
+  function countsText(s, ready) {
+    const c = counts(s);
+    const n = (/** @type {string} */ many, /** @type {string} */ one, /** @type {number} */ count) => t(count === 1 ? one : many, { count });
+    const answered = ready ? n('docs.interview_ready_answered', 'docs.interview_ready_answered_one', c.answered) : n('docs.interview_writing_answered', 'docs.interview_writing_answered_one', c.answered);
+    if (!c.open) return t(ready ? 'docs.interview_ready_text_all' : 'docs.interview_writing_text_all', { answered });
+    const open = ready ? n('docs.interview_ready_open', 'docs.interview_ready_open_one', c.open) : n('docs.interview_writing_open', 'docs.interview_writing_open_one', c.open);
+    return t(ready ? 'docs.interview_ready_text' : 'docs.interview_writing_text', { answered, open });
+  }
+
   // the writing card: its title the run's own moment (DocsRun's hint, the bar's text: "<moment> · usually takes ~N"),
   // the fixed text until the draft's moment starts; "Stop and go back to the interview" stays off (a later phase: the
   // writer's turn cannot be stopped from here)
@@ -245,7 +257,7 @@
     return `
       <article class="docs-interview-card docs-interview-writing" role="status">
         <h2 class="docs-interview-title">${esc(ui.sending ? t('docs.interview_more_sending') : ui.moment || t('docs.interview_writing'))}</h2>
-        <p class="docs-interview-writing-text">${esc(t('docs.interview_writing_text', counts(s)))}</p>
+        <p class="docs-interview-writing-text">${esc(countsText(s, false))}</p>
         ${ui.waiting ? `<p class="muted small">${esc(t('docs.interview_more_wait'))}</p>` : ''}
         <button type="button" class="btn sm"${off(t('docs.later_phase'))}>${esc(t('docs.interview_stop_and_back'))}</button>
       </article>`; // i18n-ignore
@@ -258,7 +270,7 @@
       <article class="docs-interview-card docs-interview-ready" data-testid="docs-interview-ready">
         <span class="docs-interview-kicker docs-interview-ready-kicker">${esc(t('docs.interview_ready'))}${ui.tookMs ? ` · ${esc(g.DocsRun?.duration?.(ui.tookMs) || '')}` : ''}</span>
         <h2 class="docs-interview-title">${esc(t('docs.interview_ready_title'))}</h2>
-        <p class="docs-interview-writing-text">${esc(t('docs.interview_ready_text', counts(s)))}</p>
+        <p class="docs-interview-writing-text">${esc(countsText(s, true))}</p>
         <div class="docs-interview-actions docs-interview-ready-actions">
           <button type="button" class="btn" data-testid="docs-interview-more" data-docs-interview="more">${esc(t('docs.interview_more'))}</button>
         </div>
@@ -366,6 +378,7 @@
       if (!box || (o && !mine(o))) return;
       if (o && !o.interview && o.runId && kept.has(o.runId)) o.interview = kept.get(o.runId);
       const iv = o?.interview || null;
+      if (iv?.left && o.data) reconcile(o); // the document read again: the events it missed while left
       if (iv?.s?.phase === 'writing') iv.ui.moment = ctx.moment?.(o) || '';
       box.hidden = !iv;
       box.innerHTML = iv ? boxHtml(iv.s, iv.ui) : '';
@@ -373,7 +386,9 @@
       if (!box.dataset.wired) { box.dataset.wired = '1'; box.addEventListener('click', onClick); box.addEventListener('input', onInput); }
       if (o) ctx.renderGate();
     }
-    const clear = () => render(null);
+    // the document left (the list, another document): docs.js drops its run's events from now on, so every kept
+    // interview is caught up from the run's log when its document is open again
+    const clear = () => { for (const iv of kept.values()) iv.left = true; render(null); };
 
     /** @param {any} o */
     function open(o) {
@@ -398,13 +413,14 @@
       if (!iv.gate) { iv.pending = { choice, text }; return; }
       const gate = iv.gate;
       iv.gate = null;
+      iv.resolving = true; // its approval.resolved not in the run's log yet: reconcile waits for the live events
       try { await api.resolveApproval(gate.approval_id, choice, text, o.runId); } catch (e) {
         // not sent: back to the card it was sent from (the understanding, or the first unanswered question)
         iv.gate = gate;
         if (iv.s) iv.s = choice === 'adjust' ? rewritten(iv.s, iv.s.understanding) : resume(iv.s);
         render(o);
         ctx.error(e instanceof Error ? e.message : String(e));
-      }
+      } finally { iv.resolving = false; }
     }
 
     // "Answer more questions" after the draft: the new answers go to the writer in ONE request at the edit gate (the
@@ -414,23 +430,29 @@
       const iv = o.interview;
       const src = o.data?.source?.markdown;
       if (!iv?.more || !gate?.approval_id || typeof src !== 'string') return;
-      const text = iv.more;
+      const { text, answers } = iv.more;
       const tr = o.data.translation?.markdown;
       const whole = (/** @type {string} */ md) => ({ start: 1, end: md.split('\n').length });
+      const say = (/** @type {string} */ role, /** @type {string} */ said) => { o.messages = [...(o.messages || []), { role, text: said, ts: new Date().toISOString() }]; ctx.docs.chat?.setMessages?.(o.messages); };
       iv.more = null;
       iv.ui.waiting = false;
       iv.ui.sending = true;
       o.requesting = true;
+      say('user', answers); // the chat holds the request and the writer's answer, as docs.js's requests and decisions do
       render(o);
       try {
         const prompt = [`Request: ${text}`, 'Answer source_text with the whole document (its front matter too), translation_text with the whole document in Português (Brasil), reply with one sentence.'].join('\n'); // i18n-ignore
         const turn = await api.requestEdit(o.runId, gate.approval_id, prompt);
         const out = turn?.output || {};
         if (typeof out.source_text !== 'string') throw new Error(t('docs.the_writer_gave_no_text'));
-        await api.applyDocRequest(ctx.docs.projectId, o.item, o.doc, `req-${Date.now()}`, text, { lines: whole(src), text: out.source_text },
+        const done = await api.applyDocRequest(ctx.docs.projectId, o.item, o.doc, `req-${Date.now()}`, text, { lines: whole(src), text: out.source_text },
           typeof tr === 'string' && typeof out.translation_text === 'string' ? { lines: whole(tr), text: out.translation_text } : null, o.runId);
+        o.problems = done?.problems || []; // the rewritten document's lint problems, as docs.js's requests show them
+        say('agent', out.reply || turn.text || '');
         if (iv.s) iv.s = ready(iv.s);
       } catch (e) {
+        o.messages = (o.messages || []).slice(0, -1); // the request not made: out of the chat again
+        ctx.docs.chat?.setMessages?.(o.messages);
         if (iv.s) iv.s = resume(iv.s);
         ctx.error(e instanceof Error ? e.message : String(e));
       } finally {
@@ -448,10 +470,36 @@
       if (out && o.interview && !o.interview.s) { o.interview.s = create({ idea: o.interview.ui.idea, understanding: out.understanding, questions: out.questions }); render(o); }
     }
 
+    // a kept interview caught up with the events its document missed while left (review 2): the run ended → gone; the
+    // new answers waiting for the edit gate → sent now it waits; the correction's rewrite or the draft finished after
+    // the interview gate's last answer → the rewritten understanding, or the ready card
+    /** @param {any} o */
+    async function reconcile(o) {
+      const iv = o.interview;
+      iv.left = false;
+      if (iv.more) { if (o.gate?.step_id === 'edit') sendMore(o, o.gate); return; }
+      const phase = iv.s?.phase;
+      if (!['writing', 'rewriting'].includes(phase) || iv.pending || iv.resolving) return;
+      /** @type {any[]} */
+      let events = [];
+      try { events = (await api.runEvents(o.runId)) || []; } catch { return; }
+      if (!mine(o) || o.interview !== iv || iv.s?.phase !== phase) return; // live events came first
+      const at = (/** @type {(ev: any) => boolean} */ pred) => { for (let i = events.length - 1; i >= 0; i--) if (pred(events[i])) return i; return -1; };
+      if (at((ev) => (g.DocsRun?.RUN_ENDED || []).includes(ev.type)) !== -1) { drop(o); return; }
+      const asked = new Set(events.filter((ev) => ev.type === 'approval.requested' && ev.step_id === GATE).map((ev) => ev.approval_id));
+      const answered = at((ev) => ev.type === 'approval.resolved' && asked.has(ev.approval_id));
+      const done = at((ev) => ev.type === 'step.finished' && ev.step_id === (phase === 'rewriting' ? 'interview' : 'draft'));
+      if (answered === -1 || done < answered) return;
+      const out = events[done].output || {};
+      if (phase === 'rewriting') iv.s = rewritten(iv.s, out.understanding, out.questions);
+      else { iv.s = ready(iv.s); iv.ui.tookMs = took(events, events[done]); }
+      render(o);
+    }
+
     // how long the draft took (frame C7c's "Draft ready · 1 min 48 s"), from the run's events
-    /** @param {any} o @param {any} ev */
-    function took(o, ev) {
-      const start = [...(o.events || [])].reverse().find((e) => e.type === 'step.started' && e.step_id === ev.step_id);
+    /** @param {any[]} events @param {any} ev */
+    function took(events, ev) {
+      const start = [...(events || [])].reverse().find((e) => e.type === 'step.started' && e.step_id === ev.step_id);
       const ms = Date.parse(String(ev.ts || '')) - Date.parse(String(start?.ts || ''));
       return Number.isFinite(ms) && ms > 0 ? ms : 0;
     }
@@ -490,7 +538,7 @@
       if (ev.type === 'step.finished' && ev.step_id === 'draft') {
         if (!iv.s) { drop(o); return false; }
         iv.s = ready(iv.s);
-        iv.ui.tookMs = took(o, ev);
+        iv.ui.tookMs = took(o.events, ev);
         render(o);
       }
       if ((g.DocsRun?.RUN_ENDED || []).includes(ev.type)) drop(o);
@@ -519,7 +567,7 @@
       const text = feedback(iv.s);
       iv.s = finish(iv.s);
       if (!iv.after) { respond(o, 'write', text); return; }
-      iv.more = `Build the owner's new interview answers into the draft (a question now answered leaves Open questions):\n${text}`; // i18n-ignore
+      iv.more = { text: `Build the owner's new interview answers into the draft (a question now answered leaves Open questions):\n${text}`, answers: text }; // i18n-ignore
       if (o.gate?.step_id === 'edit') sendMore(o, o.gate);
       else iv.ui.waiting = true;
     }
