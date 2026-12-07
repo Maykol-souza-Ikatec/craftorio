@@ -26,16 +26,18 @@
     const lang = I18n.resolveLanguage(settings?.language?.interface, navigator.language);
     try { localStorage.setItem('interfaceLanguage', lang); } catch { /* no storage */ }
     const changed = lang !== I18n.getLanguage();
+    // #387: the display currency of Settings › Budget (I18n.formatCost); a change redraws like the language
+    const before = JSON.stringify(I18n.getCurrency());
+    I18n.setCurrency(settings?.costCurrency);
+    const currencyChanged = JSON.stringify(I18n.getCurrency()) !== before;
     I18n.setLanguage(lang);
     document.documentElement.lang = lang;
-    if (lang === shown && !changed) return;
-    shown = lang;
-    paintStatic();
-    if (!changed) return;
+    if (lang !== shown || changed) { shown = lang; paintStatic(); }
+    if (!changed && !currencyChanged) return;
     // #726: each redraw on its own, so a screen that throws never keeps the others (the open wizard,
     // I18n.notify's listeners) in the old language
-    redraw(() => window.ViewRegistry?.relabelNav());
-    redraw(() => window.ViewRegistry?.redrawMarkup());
+    if (changed) redraw(() => window.ViewRegistry?.relabelNav());
+    if (changed) redraw(() => window.ViewRegistry?.redrawMarkup());
     redraw(() => { if (typeof render === 'function') render(); });
     I18n.notify();
   }

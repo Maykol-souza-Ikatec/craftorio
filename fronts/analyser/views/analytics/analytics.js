@@ -60,7 +60,13 @@
   }
   // the From / To fields: All shows no range
   const shownRange = () => (ax.preset === 'all' ? { from: '', to: '' } : range());
-  const rangeText = (r) => (ax.preset === 'all' ? t('analytics.all_dates_last_year') : t('analytics.range_from_to', { from: r.from, to: r.to }));
+  // #387: the range's days ('YYYY-MM-DD') in the interface language, like the date fields beside it
+  const rangeDay = (day) => {
+    const d = new Date(`${String(day).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return String(day ?? '');
+    try { return d.toLocaleDateString(window.I18n?.getLanguage() || undefined, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }); } catch { return String(day); }
+  };
+  const rangeText = (r) => (ax.preset === 'all' ? t('analytics.all_dates_last_year') : t('analytics.range_from_to', { from: rangeDay(r.from), to: rangeDay(r.to) }));
   const loadingText = (on) => (on ? t('analytics.loading_suffix') : '');
   function renderRange() {
     const s = shownRange();

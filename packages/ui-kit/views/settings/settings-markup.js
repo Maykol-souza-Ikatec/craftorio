@@ -347,6 +347,15 @@
                   <div class="s-label"><b>${t('settings.budget.night')}</b><span>${t('settings.budget.night_help')}</span></div>
                   <div class="s-ctrl"><input type="number" id="set-budget-night" min="0" max="100000" step="1" class="s-num" placeholder="${t('settings.budget.no_cap')}" aria-label="${t('settings.budget.night_label')}" /></div>
                 </div>
+                <!-- #387: the display currency of every amount (I18n.formatCost); R$ needs the rate typed here -->
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.currency.label')}</b><span>${t('settings.currency.help')}</span></div>
+                  <div class="s-ctrl"><div id="set-currency" class="seg sm" role="radiogroup" aria-label="${t('settings.currency.label')}" data-testid="settings-currency">
+                    <label><input type="radio" name="cost-currency" value="USD" /><span>${'US$' /* a currency symbol, not text */}</span></label>
+                    <label><input type="radio" name="cost-currency" value="BRL" /><span>${'R$'}</span></label>
+                  </div>
+                  <input type="number" id="set-currency-rate" min="0" max="1000" step="0.01" class="s-num" placeholder="${t('settings.currency.rate_placeholder')}" aria-label="${t('settings.currency.rate_label')}" data-testid="settings-currency-rate" /></div>
+                </div>
               </div>
               <h3 class="s-subtitle">${t('settings.live.title')}</h3>
               <div class="s-group">

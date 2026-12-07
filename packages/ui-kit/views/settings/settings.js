@@ -397,6 +397,30 @@ function renderBudgetSettings() {
   for (const sel of ['#set-budget-day', '#set-budget-night']) $(sel).max = tokens ? 1e10 : 100000;
   budgetLabel('#set-budget-day', tokens ? { label: 'settings.daily_budget_tokens', other: otherCap(b.dailyTokens, b.dailyUsd) } : { label: 'settings.daily_budget', aria: 'settings.budget.day_label', other: otherCap(b.dailyTokens, b.dailyUsd) });
   budgetLabel('#set-budget-night', tokens ? { label: 'settings.budget.night_tokens', other: otherCap(b.nightlyTokens, b.nightlyUsd) } : { label: 'settings.budget.night', aria: 'settings.budget.night_label', other: otherCap(b.nightlyTokens, b.nightlyUsd) });
+  renderCurrencySettings();
+}
+
+// #387: Settings › Budget › Display currency (settings.costCurrency, read by I18n.formatCost through
+// interface-language.js): US$, or R$ with the rate typed (the engine records US$); the rate shows only for R$
+function renderCurrencySettings() {
+  const c = state.settings.costCurrency || {};
+  const code = c.code === 'BRL' ? 'BRL' : 'USD';
+  for (const r of document.querySelectorAll('input[name="cost-currency"]')) r.checked = r.value === code;
+  const rate = $('#set-currency-rate');
+  if (!rate) return;
+  rate.value = c.rate > 0 ? c.rate : '';
+  rate.classList.toggle('hidden', code !== 'BRL');
+}
+
+async function saveCurrencySettings() {
+  const code = document.querySelector('input[name="cost-currency"]:checked')?.value === 'BRL' ? 'BRL' : 'USD';
+  const n = Number($('#set-currency-rate').value);
+  const rate = Number.isFinite(n) && n > 0 ? n : null;
+  state.settings = await api.setSettings({ costCurrency: { code, rate } });
+  // every open screen redraws its amounts in the new currency (I18n.setCurrency + notify)
+  window.InterfaceLanguage?.apply(state.settings);
+  renderBudgetSettings();
+  if (typeof renderUsageWidget === 'function' && $('#usage-widget')) renderUsageWidget();
 }
 
 async function saveBudgetSettings() {
@@ -825,6 +849,9 @@ registerView({
     $('#set-oracle-self-healing-perms').onclick = () => showView('nightwatch');
     for (const sel of ['#set-live-cap', '#set-live-stages', '#set-live-budget', '#set-live-refresh']) $(sel).onchange = saveLiveSettings;
     for (const sel of ['#set-budget-day', '#set-budget-night']) $(sel).onchange = saveBudgetSettings;
+    // #387: the currency and its rate, saved at once like the cost unit
+    $('#set-currency').onchange = (e) => { if (e.target.name === 'cost-currency') saveCurrencySettings(); };
+    $('#set-currency-rate').onchange = saveCurrencySettings;
     $('#set-oracle-wake').onchange = saveOracleWake;
   },
   show: () => { window.SettingsClis.onShow(); renderSettings(); }, // #740: a visit not opened by the deep link drops it
