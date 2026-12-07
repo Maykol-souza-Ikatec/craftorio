@@ -225,3 +225,11 @@ test('#331 placePlanIssues: "not on the roadmap now" writes no roadmap for a pro
   assert.equal(res.stage, null);
   assert.deepEqual(fs.readdirSync(dir), []);
 });
+
+test('#331 latestPlaced skips run folders runDir refuses (a PO turn folder without events), never throws', () => {
+  const runsDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'signoff-runs-'));
+  fs.mkdirSync(path.join(runsDir, 'po-craftorio-20261205-203832'));
+  const runDir = (name) => { if (name.startsWith('po-')) throw new Error(`Run not found: ${name}`); return path.join(runsDir, name); };
+  const out = load().latestPlaced({ runsDir, runDir, projectId: 'p', items: ['x'] });
+  assert.equal(out.size, 0);
+});
