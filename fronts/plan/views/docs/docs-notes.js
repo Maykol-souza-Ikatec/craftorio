@@ -44,7 +44,11 @@
         band.innerHTML = verdict;
       }
       const notes = root.DocsReview.notesHtml({ notes: open, sections: sourceSections(o), shown: ctx.sectionsOf(o), doc: o.doc, index: (n) => o.notes.indexOf(n), canApply: !!o.runId, why: t('docs.the_writer_is_not_waiting'), locked: ctx.readOnly?.(o) || '' }); // #332 locked: the read-only original
-      const html = `${notes}${root.DocsPanels.review({ checks: o.checks })}`;
+      const inner = `${notes}${root.DocsPanels.review({ checks: o.checks })}`;
+      // demo 2026-12-07: the frames' section list has no notes block (the shown section's notes float over the text):
+      // the whole list stays reachable (General notes too) in a collapsed "Reviewer notes · N", kept open once opened
+      const wasOpen = !!box.querySelector('details.docs-notes-fold')?.open;
+      const html = inner ? `<details class="docs-notes-fold"${wasOpen ? ' open' : ''}><summary class="docs-notes-fold-title">${esc(t('docs.review_notes'))}${open.length ? ` · ${open.length}` : ''}</summary>${inner}</details>` : ''; // i18n-ignore
       box.classList.toggle('hidden', !html);
       box.innerHTML = html;
       renderFloat();

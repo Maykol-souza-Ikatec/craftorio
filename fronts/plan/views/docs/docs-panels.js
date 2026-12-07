@@ -148,20 +148,28 @@
   // #374 frame C2 decisions: { [section index]: { open: ['D1', …], decided: ['D4', …] } } and focus (the card shown):
   // under its section one row per open decision ("D1 · to decide", a click shows its card: data-docs-decision-row, no
   // data-docs-section) and the recorded ones in a collapsed "Decided · N" group
-  function decisionRows(at, focus) {
+  // demo 2026-12-07 (frame C2): a row is dot · "D1 · question" · its state on the right; the text keeps "D1 · to decide"
+  // in order (the question after it, put before the state by CSS order); questions: { [id]: question } ({} : none)
+  function decisionRows(at, focus, questions = {}) {
     if (!at) return '';
-    const row = (id) => `<li><button type="button" class="docs-decision-row" data-testid="docs-decision-row" data-docs-decision="${esc(id)}" data-docs-decision-row="${esc(id)}"${id === focus ? ' aria-current="true"' : ''}><span class="docs-decision-row-dot" aria-hidden="true"></span>${esc(t('docs.decision_to_decide', { id }))}</button></li>`;
+    const label = t('docs.decision_to_decide', { id: '\u0000' }).split('\u0000');
+    const q = (id) => (questions[id] ? ` <span class="docs-decision-row-q" title="${esc(questions[id])}">${esc(questions[id])}</span>` : '');
+    const row = (id) => `<li><button type="button" class="docs-decision-row" data-testid="docs-decision-row" data-docs-decision="${esc(id)}" data-docs-decision-row="${esc(id)}"${id === focus ? ' aria-current="true"' : ''}><span class="docs-decision-row-dot" aria-hidden="true"></span><span class="docs-decision-row-id">${esc(`${label[0] || ''}${id}${(label[1] || '').replace(/[^·]*$/, '')}`.trim())}</span> <span class="docs-decision-row-state">${esc((label[1] || '').replace(/^[^·]*·/, '').trim())}</span>${q(id)}</button></li>`;
     const done = at.decided || [];
-    const group = done.length ? `<li><details class="docs-decisions-decided" data-testid="docs-decisions-decided"><summary>${esc(t('docs.decisions_decided', { count: done.length }))}</summary><ul class="docs-decided-ids">${done.map((id) => `<li class="mono small">${esc(id)}</li>`).join('')}</ul></details></li>` : '';
+    const group = done.length ? `<li><details class="docs-decisions-decided" data-testid="docs-decisions-decided"><summary>${esc(t('docs.decisions_decided', { count: done.length }))}</summary><ul class="docs-decided-ids">${done.map((id) => `<li class="docs-decided-id"><span class="docs-decision-row-dot" aria-hidden="true"></span>${esc(id)}${questions[id] ? ` · <span class="docs-decision-row-q">${esc(questions[id])}</span>` : ''}</li>`).join('')}</ul></details></li>` : '';
     return (at.open || []).length || group ? `<li class="docs-decision-rows"><ul>${(at.open || []).map(row).join('')}${group}</ul></li>` : ''; // i18n-ignore
   }
-  function sectionList({ sections, states, current, pending = {}, notes = {}, decisions = {}, focus = null }) {
+  // the parts of a section row after its name: its state in words, the changes to review, the open notes' count
+  function sectionTags(st, n, k) {
+    const state = st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : '';
+    const pend = n > 0 ? ` <span class="docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${esc(toReviewText(n))}</span>` : '';
+    const note = k > 0 ? ` <span class="badge docs-section-notes" data-testid="docs-section-notes" title="${esc(notesText(k))}" aria-label="${esc(notesText(k))}">${k}</span>` : '';
+    return `${state}${pend}${note}`;
+  }
+  function sectionList({ sections, states, current, pending = {}, notes = {}, decisions = {}, focus = null, questions = {} }) {
     const item = (s, i) => {
       const st = states[s.id] || null;
-      const n = Number(pending[s.id] || 0);
-      const k = Number(notes[s.id] || 0);
-      return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
-        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${esc(toReviewText(n))}</span>` : ''}${k > 0 ? ` <span class="badge docs-section-notes" data-testid="docs-section-notes" title="${esc(notesText(k))}" aria-label="${esc(notesText(k))}">${k}</span>` : ''}</button></li>${decisionRows(decisions[i], focus)}`;
+      return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}"><span class="docs-section-dot" aria-hidden="true"></span><span class="docs-section-name">${esc(sectionTitle(s))}</span>${sectionTags(st, Number(pending[s.id] || 0), Number(notes[s.id] || 0))}</button></li>${decisionRows(decisions[i], focus, questions)}`;
     };
     return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
   }

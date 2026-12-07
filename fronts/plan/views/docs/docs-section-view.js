@@ -81,6 +81,18 @@
       return out;
     }
 
+    // demo 2026-12-07 (frame C2): { [id]: question } the open decisions' questions in the language shown (the source's
+    // when the translation has none)
+    function questionsOf(o, md) {
+      const out = {};
+      const shown = o.lang === 'pt' ? o.data?.translation?.markdown : '';
+      for (const text of [md, shown]) {
+        if (!text) continue;
+        try { for (const d of DocsDecisions.parse(text)) if (d.question) out[d.id] = d.question; } catch { /* unparsable: no questions */ }
+      }
+      return out;
+    }
+
     // the section list on the left (the stage and file kicker, each section with its review state) and the
     // previous / next links under the chosen section
     function renderSections() {
@@ -100,7 +112,7 @@
       // #374 frame C2: the open decisions' rows and the "Decided · N" group under their section (matched by index in PT);
       // none over the Markdown source
       const decisions = open && !o.source ? decisionsAt(md, src, list, o.answers || {}) : {};
-      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending, notes, decisions, focus: o.decisionFocus || null })}`; // i18n-ignore
+      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending, notes, decisions, focus: o.decisionFocus || null, questions: open ? questionsOf(o, md) : {} })}`; // i18n-ignore
       const nav = $('#docs-section-nav');
       if (nav) nav.innerHTML = i < 0 || o.source ? '' : DocsPanels.sectionNav({ prev: list[i - 1] || null, next: list[i + 1] || null });
     }

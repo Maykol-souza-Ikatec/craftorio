@@ -172,8 +172,8 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-next-step-status { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* #325 section list | section pane (toolbar, the section, its mocks, previous / next); in Diff the changes take the reader's place */
-.docs-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
-.docs-section-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.docs-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 24px; }
+.docs-section-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 8px; }
 .docs-section-pane { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; position: relative; }
 .docs-toolbar-box { min-width: 0; }
 .docs-reader { flex: 1 0 auto; width: 100%; min-height: 320px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
@@ -229,16 +229,23 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-run-elapsed { color: var(--muted); }
 .docs-run-usual { color: var(--muted); }
 
-.docs-kicker { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.docs-section-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.docs-section-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 24px; padding: 6px 8px; text-align: left; background: none; border: 0; border-radius: 6px; box-shadow: inset 2px 0 0 transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.docs-section-item[aria-current="true"] { background: var(--panel); color: var(--accent); }
+/* demo 2026-12-07 (frames C2 / C5a): the section index as the frames draw it: small-caps group labels, rows of
+   dot · name (13px, 600) · state on the right, the current row tinted (no left bar) */
+.docs-kicker { margin: 0; padding: 4px 4px 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.docs-section-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.docs-section-item { display: flex; flex-direction: row; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 12px; text-align: left; background: transparent; border: 0; border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.docs-section-item:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.docs-section-item[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); }
 .docs-section-item:focus-visible { outline: var(--focus-ring); }
-.docs-section-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.docs-section-state { font-size: 11px; color: var(--muted); }
-.docs-section-item[data-state="decisions"] { box-shadow: inset 2px 0 0 var(--accent); }
-.docs-section-item[data-state="changes"] { box-shadow: inset 2px 0 0 var(--yellow); }
+.docs-section-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
+.docs-section-item[data-state="changes"] .docs-section-dot, .docs-section-item[data-state="decisions"] .docs-section-dot { background: var(--yellow); }
+.docs-section-item[data-state="reviewed"] .docs-section-dot { background: var(--green); }
+.docs-section-item:has(.docs-section-notes) .docs-section-dot { background: var(--accent); }
+.docs-section-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-section-state { flex: none; font-size: 12px; font-weight: 400; color: var(--muted); }
+.docs-section-item[data-state="changes"] .docs-section-state, .docs-section-item[data-state="decisions"] .docs-section-state { color: var(--yellow); }
 .docs-section-item[data-state="reviewed"] .docs-section-state { color: var(--green); }
+.docs-section-item:has(.docs-section-pending) .docs-section-state { display: none; }
 .docs-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* #696 mock-2: Versions and Send to review stay together at the toolbar's right, even when it wraps */
 .docs-toolbar-end { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin-left: auto; }
@@ -342,24 +349,28 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-decisions-foot { display: flex; align-items: center; gap: 8px; }
 .docs-decisions-recorded { margin: 0; color: var(--green); }
 /* #374 the section list's decision rows ("D1 · to decide") and the collapsed "Decided · N" group */
-.docs-decision-rows > ul { list-style: none; margin: 0; padding: 0 0 0 12px; display: flex; flex-direction: column; gap: 2px; }
-.docs-decision-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 24px; padding: 4px 8px; text-align: left; background: none; border: 0; border-radius: 6px; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.docs-decision-row:hover { color: var(--text); }
-.docs-decision-row[aria-current="true"] { background: var(--panel); color: var(--accent); }
+.docs-decision-rows > ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.docs-decision-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 0 12px; text-align: left; background: transparent; border: 0; border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.docs-decision-row:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.docs-decision-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); }
 .docs-decision-row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.docs-decision-row-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); }
-.docs-decisions-decided > summary { min-height: 24px; padding: 4px 8px; font-size: 12px; color: var(--green); cursor: pointer; border-radius: 6px; }
+.docs-decision-row-dot { flex: none; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; background: var(--yellow); }
+.docs-decision-row-id { flex: none; order: 1; white-space: nowrap; }
+.docs-decision-row-q { flex: 1; order: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-decision-row-state { flex: none; order: 3; margin-left: auto; padding-left: 6px; font-size: 12px; font-weight: 400; color: var(--yellow); }
+.docs-decisions-decided > summary { min-height: 30px; display: flex; align-items: center; padding: 8px 4px 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); cursor: pointer; border-radius: 6px; }
 .docs-decisions-decided > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.docs-decided-ids { list-style: none; margin: 0; padding: 0 0 0 20px; display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); }
+.docs-decided-ids { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.docs-decided-id { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.docs-decided-id .docs-decision-row-dot { background: var(--green); }
 .docs-decision-rec { flex: none; color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
 .docs-decision-status { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
 .docs-decision-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); }
 .docs-decision-other-field { display: flex; flex-direction: column; gap: 4px; }
 .docs-decision-other-text { width: 100%; resize: vertical; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
 .docs-decision-other-text:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.docs-section-item { position: relative; }
-/* #362 the count in words under the section's name ("2 changes to review", frame C1), not a number badge */
-.docs-section-pending { font-size: 11px; color: var(--yellow); }
+/* #362 the count in words beside the section's name ("2 changes to review", frame C1), not a number badge */
+.docs-section-pending { flex: none; font-size: 12px; font-weight: 400; color: var(--yellow); }
 .docs-changes-remaining { flex: 0 0 auto; }
 
 .docs-notes { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
@@ -390,9 +401,13 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-review-group-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .docs-review-note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .docs-review-note { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--panel-2); }
-.docs-review-note.major { border-left: 3px solid var(--red); }
-.docs-section-item:has(.docs-section-notes) { padding-right: 32px; }
-.docs-section-notes { position: absolute; top: 6px; right: 8px; }
+/* demo 2026-12-07: no coloured left border on the notes (the frames draw none); the open notes' count a small accent pill */
+.docs-section-notes { flex: none; min-width: 20px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 600; text-align: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border: 0; }
+/* the nav's full notes list, collapsed (the shown section's notes float over the text) */
+.docs-notes:has(.docs-notes-fold) { padding: 0; border: 0; background: none; }
+.docs-notes-fold > summary { min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 8px 4px 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); cursor: pointer; border-radius: 6px; }
+.docs-notes-fold > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.docs-notes-fold[open] > summary { margin-bottom: 6px; }
 .docs-gate-details { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .docs-gate-details summary { cursor: pointer; }
 .docs-gate-details summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
@@ -410,7 +425,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-plan-signoff-row.skipped .docs-plan-signoff-title { color: var(--muted); text-decoration: line-through; }
 .docs-plan-signoff-title { flex: 1 1 auto; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) {
-  .docs-editor-body { grid-template-columns: 200px minmax(0, 1fr); }
+  .docs-editor-body { grid-template-columns: 240px minmax(0, 1fr); }
 }
 /* #325 a narrow window: the section list collapses to a short strip above the pane */
 @media (max-width: 900px) {
