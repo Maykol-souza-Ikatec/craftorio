@@ -22,8 +22,8 @@
   const D = () => window.RunsBoardData;
   const REFRESH_MS = 10000;
   const DEFAULT_QUERY = { status: 'all', workflow: 'all', origin: 'all', period: 'all', q: '', showSim: false, days: [], open: null };
-  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean, simDefaulted: boolean }} */
-  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false, simDefaulted: false };
+  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean, simWas: boolean }} */
+  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false, simWas: false };
   const wr = () => {
     const s = /** @type {Record<string, any>} */ (state.wr);
     if (!s.expanded) s.expanded = new Set();
@@ -434,12 +434,12 @@
     if (rb.soon || !visible()) return;
     rb.soon = setTimeout(() => { rb.soon = undefined; if (visible()) load(); }, Math.max(0, REFRESH_MS - (Date.now() - rb.lastLoad)));
   }
-  // #406: in Simulation mode the simulated runs are listed by default, decided once at the first show
-  // (the settings are read after this file loads); the box changes it afterwards
+  // #406: in Simulation mode the simulated runs are listed by default, decided at a show (the settings are
+  // read after this file loads) when the mode is on and was off at the last show; the box changes it afterwards
   function defaultShowSim() {
-    if (rb.simDefaulted) return;
-    rb.simDefaulted = true;
-    if (typeof simulationMode === 'function' && simulationMode()) rb.query.showSim = true;
+    const on = typeof simulationMode === 'function' && !!simulationMode();
+    if (on && !rb.simWas) rb.query.showSim = true; // the mode is on, or turned on since the last visit
+    rb.simWas = on;
   }
   function show() { defaultShowSim(); wire(); render(); load(); startRefresh(); }
   // a deep link (app.js openPastRun, Home): every period, the run's day listed, its card open, scrolled to

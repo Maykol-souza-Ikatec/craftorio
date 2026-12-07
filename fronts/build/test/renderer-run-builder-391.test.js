@@ -41,8 +41,13 @@ test('#407 events are grouped by family and summarised in one line', () => {
     extract('eventFamily', /const eventFamily = \(type\) => \{[\s\S]*?\n\};/, eventsSrc),
     extract('EVENT_SUMMARY_KEYS', /const EVENT_SUMMARY_KEYS = [^\n]+/, eventsSrc),
     extract('eventSummary', /function eventSummary\(rest\) \{[\s\S]*?\n\}/, eventsSrc),
-    'this.eventFamily = eventFamily; this.eventSummary = eventSummary;',
+    extract('eventView', /function eventView\(ev\) \{[\s\S]*?\n\}/, eventsSrc),
+    'this.eventFamily = eventFamily; this.eventSummary = eventSummary; this.eventView = eventView;',
   ].join('\n'), ctx);
+  // the search reads what the row shows: no seq, ts nor run_id, and the step from step_id or step
+  const v = ctx.eventView({ seq: 3, ts: 't', type: 'gate.waiting', run_id: 'r-123', step: 'review' });
+  assert.equal(v.step, 'review');
+  assert.equal(v.summary, '{"step":"review"}');
   assert.equal(ctx.eventFamily('step.transition'), 'step');
   assert.equal(ctx.eventFamily('session.stream'), 'session');
   assert.equal(ctx.eventFamily('log'), 'log');
@@ -54,15 +59,22 @@ test('#407 events are grouped by family and summarised in one line', () => {
 
 function builder(spec, mode = 'full') {
   const ctx = { t: tEn, b: { spec, mode }, editable: () => mode !== 'readonly' };
-  vm.runInNewContext(`${extract('missing', /function missing\(\) \{[\s\S]*?\n {2}\}/, builderSrc)}\nthis.missing = missing;`, ctx);
+  vm.runInNewContext([
+    extract('blank', /const blank = [^\n]+/, builderSrc),
+    extract('missing', /function missing\(\) \{[\s\S]*?\n {2}\}/, builderSrc),
+    'this.missing = missing;',
+  ].join('\n'), ctx);
   return ctx.missing;
 }
 
-test('#408 Run says what is missing: the name and each agent desk without a task', () => {
+test('#408 Run says what is missing: the name, each agent desk without a task, each gate without a message', () => {
   const steps = [{ kind: 'agent', brief: '' }, { kind: 'gate', message: '' }, { kind: 'agent', brief: '  ' }];
-  assert.deepEqual([...builder({ name: '', steps })()], ['name', 'step 1 task', 'step 3 task']);
+  assert.deepEqual([...builder({ name: '', steps })()], ['name', 'step 1 task', 'step 2 message', 'step 3 task']);
   assert.equal(tEn('builder.run_missing', { items: 'name, step 1 task' }), 'Missing: name, step 1 task');
-  assert.deepEqual([...builder({ name: 'mine', steps: [{ kind: 'agent', brief: 'Do it' }, { kind: 'gate' }] })()], []);
+  assert.deepEqual([...builder({ name: 'mine', steps: [{ kind: 'agent', brief: 'Do it' }, { kind: 'gate', message: 'Check it' }] })()], []);
+  // a fixed workflow keeps its steps (patchWorkflow asks only the name)
+  assert.deepEqual([...builder({ name: 'mine', fixed: true, steps })()], []);
+  assert.deepEqual([...builder({ name: '', fixed: true, steps })()], ['name']);
   // a bundled (read-only) workflow is only run, never edited: nothing is asked of it
   assert.deepEqual([...builder({ name: '', steps }, 'readonly')()], []);
 });

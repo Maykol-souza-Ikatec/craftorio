@@ -123,7 +123,8 @@
 .orch-log .line.error { color: var(--red); }
 .orch-log .line.transition { color: var(--accent); }
 /* #407: the Events tab, a table with chips by family, a search and the count; the JSON only on demand */
-.ev-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 0 8px; }
+/* sticky over the scrolling .tab-body (its 16px padding taken back), so the filter and the count stay in sight */
+.ev-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; position: sticky; top: -16px; z-index: 1; margin-top: -16px; padding: 16px 0 8px; background: var(--panel); }
 .ev-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ev-search { flex: 1 1 140px; min-width: 120px; }
 .ev-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }

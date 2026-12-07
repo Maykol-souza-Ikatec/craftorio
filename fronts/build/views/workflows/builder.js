@@ -10,8 +10,7 @@
   const PROVIDERS = ChatModels.PROVIDERS; // by CLI type: { label, key, models }
   const TYPE_OF = Object.fromEntries(Object.entries(PROVIDERS).map(([type, p]) => [p.key, type]));
   const EFFORTS = ['default', ...ChatModels.EFFORTS]; // default = the CLI's own (no effort flag)
-  // #408: every label through t(); the values (category, effort, access, reviewer) stay raw in the YAML
-  const CATS = { plan: 'app.category_plan', build: 'app.category_build', monitor: 'app.category_monitor' };
+  // #408: every label through t() (categories: app.js CATEGORIES); the values stay raw in the YAML
   const effortLabel = (e) => t(`builder.effort_${e || 'default'}`);
 
   const b = {
@@ -81,12 +80,17 @@
     updateRun();
   }
 
-  // #408: Run needs a name and every agent desk's task; until then it is disabled, the reason next to it
+  // #408: Run needs a name and, in a full spec, every agent desk's task and every gate's message (rules of
+  // the engine's validateSpec, workflow-builder.js); until then it is disabled, the reason next to it. A
+  // fixed workflow keeps its steps (patchWorkflow asks only the name). The agent's prompt stays a save error.
+  const blank = (v) => !String(v || '').trim();
   function missing() {
     if (!editable() || !b.spec) return [];
-    const out = String(b.spec.name || '').trim() ? [] : [t('builder.missing_name')];
+    const out = blank(b.spec.name) ? [t('builder.missing_name')] : [];
+    if (b.spec.fixed) return out;
     b.spec.steps.forEach((s, i) => {
-      if (s.kind === 'agent' && !String(s.brief || '').trim()) out.push(t('builder.missing_step_task', { n: i + 1 }));
+      if (s.kind === 'gate') { if (blank(s.message)) out.push(t('builder.missing_step_message', { n: i + 1 })); return; }
+      if (blank(s.brief)) out.push(t('builder.missing_step_task', { n: i + 1 }));
     });
     return out;
   }
@@ -328,11 +332,11 @@
       const extra = [...picked].filter((k) => !known.has(k)).map((id) => ({ id, name: id, missing: true }));
       const rows = [...extra, ...all].filter((s) => !q || `${s.name} ${s.description || ''}`.toLowerCase().includes(q));
       rows.sort((x, y) => picked.has(y.id) - picked.has(x.id) || String(x.name).localeCompare(String(y.name)));
-      $('#wb-skill-count').textContent = `${picked.size} selected`;
+      $('#wb-skill-count').textContent = t('builder.skills_selected', { count: picked.size });
       $('#wb-skill-list').innerHTML = rows.length ? rows.map((s) => `
         <label class="ag-skill${picked.has(s.id) ? ' on' : ''}">
           <input type="checkbox" data-skill="${esc(s.id)}"${picked.has(s.id) ? ' checked' : ''} />
-          <span class="ag-skill-text"><span class="ag-skill-name"><b class="mono">${esc(s.name)}</b>${s.missing ? `<span class="badge warn">${s.id.includes('{{') ? 'template' : 'missing'}</span>` : ''}</span>
+          <span class="ag-skill-text"><span class="ag-skill-name"><b class="mono">${esc(s.name)}</b>${s.missing ? `<span class="badge warn">${s.id.includes('{{') ? t('builder.skill_template') : t('agents.missing')}</span>` : ''}</span>
             <span class="muted small">${esc(s.missing ? (s.id.includes('{{') ? t('builder.chosen_from_the_run_s_inputs') : t('builder.not_in_the_workspace')) : s.description || '')}</span></span>
         </label>`).join('') : `<p class="muted small">${all.length ? t('builder.no_skill_matches_the_filter') : t('builder.no_skills_in_the_workspace_yet')}</p>`;
     };
@@ -500,7 +504,7 @@
     wired = true;
     $('#wb-name').oninput = (e) => { b.spec.name = e.target.value; touch(); };
     $('#wb-description').oninput = (e) => { b.spec.description = e.target.value; touch(); };
-    $('#wb-category').innerHTML = Object.entries(CATS).map(([k, key]) => opt(k, t(key))).join('');
+    $('#wb-category').innerHTML = Object.entries(CATEGORIES).map(([k, label]) => opt(k, label)).join('');
     $('#wb-category').onchange = (e) => { b.spec.category = e.target.value; touch(); };
     $('#wb-new').onclick = startNew;
     $('#wb-open').onchange = (e) => open(e.target.value);

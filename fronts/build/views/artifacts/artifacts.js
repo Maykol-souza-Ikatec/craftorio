@@ -492,11 +492,11 @@ registerView({
   show() {
     // the menu's Runs entry stays lit, wherever the screen was opened from
     state.workflowsTab = 'runs';
-    // #406: in Simulation mode the simulated runs are listed by default, decided once (the box changes it)
-    if (!state.art.simDefaulted) {
-      state.art.simDefaulted = true;
-      if (simulationMode()) state.art.showSim = true;
-    }
+    // #406: in Simulation mode the simulated runs are listed by default: applied when the mode is (or
+    // turns) on since the last visit; the box changes it afterwards
+    const simOn = simulationMode();
+    if (simOn && !state.art.simWas) state.art.showSim = true;
+    state.art.simWas = simOn;
     renderArtifacts();
     loadArtifacts();
   },

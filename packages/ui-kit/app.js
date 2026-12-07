@@ -84,7 +84,7 @@ const state = {
   usage: null,        // last api.getUsage() result
   usageError: null,
   actionsUsage: null, // last api.getActionsUsage() result (GitHub Actions minutes)
-  art: { runs: null, error: null, projectId: "", q: "", showSim: false, sel: null, doc: null, mode: "rendered", reveal: null },
+  art: { runs: null, error: null, projectId: "", q: "", showSim: false, simWas: false, sel: null, doc: null, mode: "rendered", reveal: null },
   sup: { runId: null, question: '', loading: false, result: null, error: null, recMsgs: {}, watch: null, watchError: null }, // supervisor panel
   pv: null,           // project detail view: { id, project, runs, error, filter, showSim, expanded, msgs }
   wr: { runs: null, error: null, filter: 'all', showSim: false, q: '', workflow: '', expanded: new Set(), msgs: new Map() }, // Workflows > Runs

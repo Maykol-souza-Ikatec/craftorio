@@ -598,7 +598,7 @@ input.s-num.invalid { border-color: var(--red); outline-color: var(--red); }
 .kv dd { margin: 0; font-family: var(--mono); word-break: break-all; }
 
 
-.item pre, .modal pre, .ev pre {
+.item pre, .modal pre, .ev-json pre {
   margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px;
 }
 details > summary { cursor: pointer; list-style: none; }

@@ -21,12 +21,15 @@ function eventSummary(rest) {
   for (const k of EVENT_SUMMARY_KEYS) if (typeof rest[k] === 'string' && rest[k].trim()) return rest[k].trim().replace(/\s+/g, ' ');
   return JSON.stringify(rest).slice(0, 300);
 }
+// What a row shows, also what the search reads: the step and the summary come from the event without
+// seq, ts and run_id (searching a run's id must not match every row).
+function eventView(ev) {
+  const { seq, ts, type, run_id, ...rest } = ev;
+  return { seq, ts, type, rest, step: String(rest.step_id || rest.step || ''), summary: eventSummary(rest) };
+}
 function eventRows(list) {
-  return list.map((ev) => {
-    const { seq, ts, type, run_id, ...rest } = ev;
+  return list.map(({ seq, ts, type, rest, step, summary }) => {
     const fam = eventFamily(type);
-    const step = rest.step_id || rest.step || '';
-    const summary = eventSummary(rest);
     const open = runEv.open.has(seq);
     return `<tr class="ev" data-testid="run-event" data-family="${fam}">
         <td class="ev-time mono muted">${esc(timeOf(ts))}</td>
@@ -40,7 +43,7 @@ function eventRows(list) {
 function eventsToolbar(box) {
   box.innerHTML = `<div class="ev-toolbar">
       <div class="ev-chips" role="group" aria-label="${t('run.events_filter')}">${EVENT_FAMILIES.map((f) => `<button type="button" class="chip" data-ev-family="${f}" data-testid="run-events-chip-${f}" aria-pressed="false">${t(`run.event_chip_${f}`)} <b></b></button>`).join('')}</div>
-      <input type="search" class="ev-search" data-testid="run-events-search" placeholder="${t('run.events_search')}" aria-label="${t('run.events_search')}" spellcheck="false" />
+      <input type="search" class="ev-search" data-testid="run-events-search" value="${esc(runEv.q)}" placeholder="${t('run.events_search')}" aria-label="${t('run.events_search')}" spellcheck="false" />
       <span class="small muted ev-count" data-testid="run-events-count" aria-live="polite"></span>
     </div>
     <table class="ev-table"><thead><tr><th>${t('run.events_col_time')}</th><th>${t('run.events_col_type')}</th><th>${t('run.events_col_step')}</th><th>${t('run.events_col_summary')}</th><th></th></tr></thead><tbody class="ev-rows"></tbody></table>`;
@@ -63,9 +66,9 @@ function renderEvents() {
   const all = state.events || [];
   const counts = { all: all.length, step: 0, session: 0, log: 0, other: 0 };
   for (const ev of all) counts[eventFamily(ev.type)]++;
-  const matches = (ev) => (runEv.family === 'all' || eventFamily(ev.type) === runEv.family)
-    && (!runEv.q || `${ev.type} ${ev.step_id || ''} ${eventSummary(ev)}`.toLowerCase().includes(runEv.q));
-  const list = all.filter(matches).slice(-EVENTS_SHOWN);
+  const matches = (v) => (runEv.family === 'all' || eventFamily(v.type) === runEv.family)
+    && (!runEv.q || `${v.type} ${v.step} ${v.summary}`.toLowerCase().includes(runEv.q));
+  const list = all.map(eventView).filter(matches).slice(-EVENTS_SHOWN);
   box.querySelectorAll('[data-ev-family]').forEach((c) => {
     const on = c.dataset.evFamily === runEv.family;
     c.classList.toggle('active', on);
