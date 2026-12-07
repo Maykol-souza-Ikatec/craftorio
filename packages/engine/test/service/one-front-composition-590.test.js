@@ -44,7 +44,8 @@ const { createServer } = require('../../server');
 // security:installTool, security:tools' rows `installDownload` and `installError`; #198: onboarding:switch-ssh;
 // #200: buildCache:info and buildCache:clear; #203: security:addReviewFinding, findings' source, runId, private; #155: actionlint in the security tool ids; #226: pulls:detail; #227: pulls:files, pulls:viewed and pulls:detail's files;
 // #228: pulls:detail's threads and reviews, the review actions and the draft's channels).
-const MAIN_CONTRACT = '6d38470c04d9';
+// main's channels with #345's and #346's (mockups:documents, mockups:link) together
+const MAIN_CONTRACT = '47827ba5753e';
 const TOKEN = 'test-token-0123456789';
 
 const CHANNEL = (id) => `// the ${id} front's channel\nmodule.exports = (ctx) => [{ channel: '${id}:ping', method: '${id}Ping', schema: { result: { type: 'object' } }, fn: () => ({ pong: ctx.${id}Word() }) }];\n`;

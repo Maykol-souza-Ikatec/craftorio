@@ -164,7 +164,8 @@ sub-suites). The workflow input `e2e_selection: smoke` drops `--changed` (smoke 
 `scripts/e2e.js`). `@slow` and `@webgl` are out of both lanes by default (`playwright.config.js`; there is no
 quarantine since #223): `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, and
 `--all-lanes` sets both (the release's E2E step; the Night column is the target of a nightly full
-run, which does not exist yet). `@webgl` scenarios use the software WebGL of features/steps/fixtures.js.
+run: `e2e-nightly.yml`). `@webgl` scenarios use the software WebGL of features/steps/fixtures.js. A
+PR's `e2e` job in `ci.yml` maps its files the same way (`scripts/e2e-affected.js`, no `@smoke`).
 A suite a run executes stays at 25 scenarios or fewer (the sub-suites of #221).
 
 The visual baselines stay in `features/__screenshots__/` (the snapshot path is the screenshot's name,

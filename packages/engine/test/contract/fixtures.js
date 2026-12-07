@@ -244,6 +244,8 @@ module.exports = {
   'mockups:crops': { setup: mockupScreen, arg: (s) => ({ ...onScreen(s), commit: s.commit, regions: [{ mid: 'm1', box: [0, 0, 100, 40] }] }), invalid: BAD_SCREEN },
   // #192 Delete: the fixture's own screen
   'mockups:delete-screen': { setup: mockupScreen, arg: onScreen, invalid: BAD_SCREEN },
+  // #346 the document picker: the project's intents and specs ([] when the project has no folder)
+  'mockups:documents': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'mockups:estimate': { arg: { action: 'chat-edit' }, invalid: { arg: { action: 'fly' } } },
   'mockups:export': { setup: mockupScreen, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   // #837 simulated: the export plan, no workflow run
@@ -268,6 +270,8 @@ module.exports = {
   'mockups:keep-variant': { setup: mockupScreen, arg: ({ projectId }) => ({ projectId, name: 'main' }), invalid: BAD_PROJECT },
   'mockups:kit': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'mockups:kit-map': { setup: project, arg: ({ projectId }) => ({ projectId, components_css: '.btn { padding: 4px; }\n', components: [{ name: 'Button', source: 'src/button.css:1' }], inferences: [] }), invalid: BAD_PROJECT },
+  // #346 unlink (link null): no document needed; the fixture's screen had none
+  'mockups:link': { setup: mockupScreen, arg: (s) => ({ ...onScreen(s), link: null }), invalid: BAD_SCREEN },
   'mockups:list': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   // #837 a token in memory; the server route stays off until the security review
   'mockups:live-link': { setup: mockupScreen, arg: onScreen, invalid: BAD_SCREEN },
