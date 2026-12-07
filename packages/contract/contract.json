@@ -1,5 +1,5 @@
 {
- "hash": "47827ba5753e",
+ "hash": "83cd55ee5ea5",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -17830,6 +17830,58 @@
      },
      "required": [
       "runId"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "runs:slots",
+   "method": "runSlots",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "oneOf": [
+        {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+         "title": "project id",
+         "description": "A project id (projects/<projectId>.json)."
+        },
+        {
+         "type": "string",
+         "maxLength": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "used": {
+       "type": "number"
+      },
+      "max": {
+       "type": "number"
+      },
+      "waiting": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "used",
+      "max",
+      "waiting"
      ]
     }
    }

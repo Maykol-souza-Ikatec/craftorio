@@ -252,6 +252,8 @@ module.exports = (ctx) => {
   // merge), at an open human gate (a person's answer; #395's parked items included), or queued for a slot again
   // (slotAgain); `waits`: the reservation of a run recovered while it waited (startWorkflowRun).
   const onlyWaits = (r) => !!r.prMonitor || r.approvals?.size > 0 || !!r.slotQueued || !!r.waits;
+  // a run recovered while it only waited (areas/recover.js: in its PR monitor, #809, or at an open human gate)
+  const recoveredWaiting = (recover) => !!(recover?.prMonitor || recover?.atGate);
 
   // #423: the Roadmap's and the Runs list's "3/3 working · 5 waiting" (runs:slots): the runs holding a slot, the
   // limit (the project's when it has one), the live runs that only wait; of one project when `projectId` is given
@@ -539,7 +541,7 @@ module.exports = (ctx) => {
     }
     // #809: a run recovered in its PR monitor (areas/recover.js) needs no slot: it never waits for one; #423: nor
     // does one recovered at an open human gate (it waits for a slot again after the answer, slotAgain)
-    const slot = { mock: !!mock, projectId: forcedProject, parentRunId: parent?.run_id || null, waits: !!(recover?.prMonitor || recover?.atGate) };
+    const slot = { mock: !!mock, projectId: forcedProject, parentRunId: parent?.run_id || null, waits: recoveredWaiting(recover) };
     // a child waits for its slot (waitForSlot reserves it); any other run fails when none is free
     if (parent) await waitForSlot(slot, signal, onSlotWait);
     else {
@@ -624,6 +626,7 @@ module.exports = (ctx) => {
         probe: prMonitorProbe(ctx, () => run),
         // #423: back to work after only waiting (a gate's answer, a PR fix round): the slot queue
         waitForSlot: () => slotAgain(run),
+        fixRequest: runPr.buildFixRequest, // #423: a red check's or a conflict's fix round, the checks' logs quoted as data
       });
       if (!mock) {
         // the runs in progress have not written their usage to disk yet

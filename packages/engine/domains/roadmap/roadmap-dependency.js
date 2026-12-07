@@ -3,7 +3,10 @@
 // branch on the fork, and its pull request waits for the parent to merge upstream (then it is rebased onto
 // the synced default branch: worktree.js restackOnBase) or opens at once with "Depends on #<PR>", per the
 // project's fork.dependentPr setting. roadmap.js checks the order on every save and re-exports dependencyBase.
-const { isRelease } = require('@craftorio/shared/roadmap-model');
+const {
+  isFinished,
+  isRelease,
+} = require('@craftorio/shared/roadmap-model');
 
 /** @typedef {import('@craftorio/shared/types').Roadmap} Roadmap */
 
@@ -43,6 +46,18 @@ function parentOfItem(roadmap, itemId, field, runOf) {
   if (!item?.[field]) return null;
   const parent = items.find((x) => x.id === item[field]);
   return { parentId: item[field], run: parent?.runId ? runOf(parent.runId) : null };
+}
+
+/**
+ * #423: an item whose parent (#738) is not finished yet (e.g. still waiting for its merge) waits for it,
+ * while the rest of the next stage starts; an unknown parent never holds it (roadmap.js stageStep).
+ * @param {Roadmap} roadmap
+ * @param {any} item
+ */
+function parentWaits(roadmap, item) {
+  if (!item.dependsOn) return false;
+  const parent = roadmap.stages.flatMap((s) => s.items || []).find((x) => x.id === item.dependsOn);
+  return !!parent && !isFinished(parent);
 }
 
 /**
@@ -114,4 +129,5 @@ module.exports = {
   forgetGoneParents,
   parentField,
   parentOfItem,
+  parentWaits,
 };

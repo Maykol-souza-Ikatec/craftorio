@@ -70,8 +70,8 @@ const prFixMethods = {
     const checks = (Array.isArray(card.requests) ? card.requests : []).filter((r) => r?.kind === 'ci_failed');
     const ids = checks.map((r) => String(r.id));
     const note = notes.join('\n');
-    const { buildFixRequest } = require('../../domains/run/run-pr'); // here, not on top: run-pr.js requires this file
-    const { prompt } = buildFixRequest({ requests: checks, ids, note, round: (this.prFixRounds || 0) + 1 });
+    // the service's fixRequest (run-pr.js buildFixRequest: the checks' logs quoted as data); without it, the note
+    const prompt = this.fixRequest ? this.fixRequest({ requests: checks, ids, note, round: (this.prFixRounds || 0) + 1 }).prompt : note;
     return this.prFixFromApp({ prompt, ids, note, by: 'pr monitor', requests: checks });
   },
 
