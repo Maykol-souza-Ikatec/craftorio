@@ -28,6 +28,8 @@
 // mockups:figma-import (a Figma file's fill styles and frames into kit.json; the token from the keychain,
 // `figma:token`) and mockups:live-link (a read-only share link, ../areas/mockup-live-links.js; the server
 // route stays blocked until the security review #466–#470).
+// #345: mockups:build-kit pushes mockups:kit-progress ({ projectId, moment: reading-code | components | checks,
+// startedAt }) and records kit.checks (only what was found: storybook.available; lint/axe unreported).
 // #191: mockups:build-kit also copies the project's fonts into the kit (../domains/kit-fonts.js: its local
 // @font-face files; real only, its Google Fonts stylesheets downloaded); mockups:kit-map takes the kit's
 // `background`; mockups:source reads the lines of a kit component's source (file:line or file:a-b, in the
@@ -87,6 +89,13 @@ function designerChoice({ provider, model } = {}) {
   const adapter = cli(provider) || cli(model) || Providers.byId('claude');
   const chosen = String(model || '').trim();
   return { provider: adapter.id, model: chosen || MockupModel.defaultDesignerModel(adapter.id, adapter.models) };
+}
+
+// #345 E2E hook, simulation only: CRAFTORIO_E2E_KIT_DELAY_MS slows the simulated kit build, split over its
+// three moments, so a scenario sees the building state
+function kitDelay() {
+  const ms = simulation.simulationOnly() ? Number(process.env.CRAFTORIO_E2E_KIT_DELAY_MS) || 0 : 0;
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, Math.min(ms, 120000) / 3)) : Promise.resolve();
 }
 
 // the project's stylesheets and theme files (relative paths), at most MAX_FILES, read-only
@@ -389,14 +398,25 @@ module.exports = (ctx) => {
   async function buildKit({ projectId }) {
     const project = projectOf(projectId);
     if (!project) throw clientError(`Unknown project: ${projectId}`);
+    // #345 the moments of the build, each with the build's start (the editor shows the elapsed time)
+    const startedAt = new Date().toISOString();
+    const moment = async (name) => {
+      ctx.events?.emit?.('mockups:kit-progress', { projectId, moment: name, startedAt });
+      await kitDelay();
+    };
+    await moment('reading-code');
     const files = project.folder ? styleFiles(project.folder) : [];
+    await moment('components');
     const { tokens, fonts } = MockupModel.extractTokens(files);
-    const kit = { sources: [...new Set(tokens.map((t) => t.file))], tokens, fonts, components: [], inferences: [], builtAt: new Date().toISOString() };
+    // only real data: what the machine step found (lint and axe are not run here, so they stay unreported)
+    const checks = { storybook: { available: !!(project.folder && mockups.detectStorybook(project.folder).available) } };
+    const kit = { sources: [...new Set(tokens.map((t) => t.file))], tokens, fonts, components: [], inferences: [], checks, builtAt: new Date().toISOString() };
     // #191 the project's fonts in the kit; Google Fonts are downloaded only for a real kit (no network simulated)
     let fontFiles = { css: '', files: [] };
     try {
       fontFiles = await kitFonts.collectFonts({ folder: project.folder || null, files, fetch: simulation.simulationOnly() ? null : (ctx.fetch || globalThis.fetch) });
     } catch (e) { console.error('Mockups kit fonts:', e.message); }
+    await moment('checks');
     const { commit } = mockups.writeKit(wsRoot(), projectId, { tokensCss: MockupModel.tokensCss(tokens), componentsCss: '', kit, fonts: fontFiles });
     if (simulation.simulationOnly()) return { commit, tokens: tokens.length, runId: null };
     const started = await ctx.startWorkflowRun({ file: KIT_WORKFLOW, mock: false, projectId, inputs: { project_path: project.folder || '', project_id: projectId, mockup_dir: mockups.projectDir(wsRoot(), projectId) } });
@@ -487,6 +507,8 @@ module.exports = (ctx) => {
       schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: OBJECT },
       fn: buildKit,
     },
+    // #345 the moments of a kit build ({ projectId, moment, startedAt }) for the editor's building state
+    { event: 'mockups:kit-progress', method: 'onMockupKitProgress' },
     // a new screen from a prompt or a Discovery card ({ kind: 'discovery', card })
     {
       channel: 'mockups:create-screen',

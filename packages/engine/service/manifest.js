@@ -87,6 +87,7 @@ const PUSHED_EVENTS = [
   'baseCheck:changed',
   'chat:progress',
   'cli-setup:changed',
+  'mockups:kit-progress',
   'notifications:changed',
   'onboarding:changed',
   'oracle:changed',

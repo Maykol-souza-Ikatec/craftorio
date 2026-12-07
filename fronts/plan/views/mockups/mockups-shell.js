@@ -12,9 +12,11 @@
 // window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine }) → { markup,
 // setFocus, renderSide, togglePanel, openChat, closeChat, toggleChat, togglePopover, closePopovers, openMore,
 // closeMore, toggleMore }: ed is the editor's state, q its root's querySelector; the hooks are the editor's actions.
+// #345 the Kit is a bottom drawer (mockups-kit-drawer, its content drawn by mockups-kit-drawer.js), the canvas holds
+// the card of a project without a kit (mockups-kit-empty) and the bottom bar the next step's hint (#mockups-next-hint).
 // Test ids: mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-bottom-bar,
-// mockups-next-step, mockups-more-menu, mockups-linked-document, mockups-focus-exit, mockups-side,
-// mockups-editor-kit-panel, mockup-name-dialog, mockup-attach-dialog; #344 mockups-designer-drawer,
+// mockups-next-step, mockups-more-menu, mockups-linked-document, mockups-focus-exit, mockups-kit-drawer,
+// mockups-kit-empty, mockup-name-dialog, mockup-attach-dialog; #344 mockups-designer-drawer,
 // mockups-designer-context, mockups-designer-moment, mockups-designer-queue, mockups-versions-strip,
 // mockups-version-chip, mockups-selection-bar.
 (() => {
@@ -95,7 +97,8 @@
             <summary>${icon('flow')} ${t('mockups.flows')}</summary>
             <div id="mockup-flows" class="mockup-flows"></div>
           </details>
-        </section>`;
+        </section>
+        <section id="mockups-kit-drawer" class="mockups-drawer hidden" data-testid="mockups-kit-drawer" aria-label="${esc(t('mockups.kit_drawer_title'))}"></section>`;
   }
 
   function markup(/** @type {any} */ ed) { // the editor's state object (mockup-editor.js `ed`)
@@ -133,18 +136,11 @@
               <div id="mockup-compare" class="mockup-compare hidden" data-testid="mockup-compare"></div>
               <div id="mockup-designer" class="mockup-designer hidden"></div>
               <span id="mockups-version-chip" class="badge mockups-version-chip hidden" data-testid="mockups-version-chip" role="status"></span>
+              <div id="mockups-kit-empty" class="mockups-kit-empty hidden" data-testid="mockups-kit-empty"></div>
               ${selectionBarMarkup()}
             </div>
             ${window.MockupsToolbar.markup(ed)}
           </div>
-          <aside id="mockups-side" class="mockup-side hidden" data-testid="mockups-side">
-            <section id="mockups-editor-kit-panel" class="mockup-versions-box hidden" data-testid="mockups-editor-kit-panel" aria-label="${esc(t('mockups.kit_tab'))}">
-              <h2 class="mockups-panel-title">${t('mockups.kit_tab')}</h2>
-              <p id="mockups-kit-source" class="small"></p>
-              <p class="muted small">${t('mockups.kit_panel_help')}</p>
-              <button type="button" id="mockups-kit-promote" class="btn sm" data-mockup-promote>${icon('kit')}<span>${t('mockups.promote')}</span></button>
-            </section>
-          </aside>
         </div>
         ${drawersMarkup()}
         <footer id="mockups-bottom-bar" class="mockups-bottom-bar" data-testid="mockups-bottom-bar">
@@ -153,6 +149,7 @@
           ${barButton(t('mockups.kit_tab'), 'kit', 'id="mockups-kit-btn" data-mockups-kit aria-pressed="false"')}
           ${barButton(t('mockups.more'), 'more', 'id="mockups-more-btn" data-mockups-more aria-haspopup="menu" aria-expanded="false"')}
           <span class="spacer"></span>
+          <span id="mockups-next-hint" class="small muted mockups-next-hint"></span>
           <button type="button" id="mockups-next-step" class="btn primary mockups-next-step" data-testid="mockups-next-step" data-mockups-next-step>${icon('check')}<span>${t('mockups.review_screen')}</span></button>
         </footer>
         <div id="mockups-more-host" class="mockups-more-host"></div>
@@ -181,28 +178,26 @@
       refit();
     }
 
-    // #344 the designer drawer (Ask the designer) and the versions strip (Versions) at the bottom, Kit in the side
-    // panel; the stage takes the room left
+    // #344 the designer drawer (Ask the designer) and the versions strip (Versions) at the bottom, #345 the Kit
+    // drawer too (its content: mockups-kit-drawer.js); the stage takes the room left
     function renderSide() {
       q('#mockups-designer-drawer')?.classList.toggle('hidden', !ed.chatOpen);
       q('#mockups-versions-strip')?.classList.toggle('hidden', ed.panel !== 'versions');
-      q('#mockups-editor-kit-panel')?.classList.toggle('hidden', ed.panel !== 'kit');
-      q('#mockups-side')?.classList.toggle('hidden', ed.panel !== 'kit');
+      q('#mockups-kit-drawer')?.classList.toggle('hidden', ed.panel !== 'kit');
       q('#mockups-designer-btn')?.setAttribute('aria-expanded', String(!!ed.chatOpen));
       q('#mockups-versions-btn')?.setAttribute('aria-expanded', String(ed.panel === 'versions'));
       q('#mockups-kit-btn')?.setAttribute('aria-pressed', String(ed.panel === 'kit'));
       refit();
     }
-    // the designer drawer and the versions strip never share the bottom (frames Cd/Ce: openChat closes Versions,
-    // Versions closes the chat)
+    // the bottom drawers never share the bottom (frames Cd/Ce/Cj: openChat closes Versions and Kit, they close the chat)
     const togglePanel = (/** @type {string} */ panel) => {
       ed.panel = ed.panel === panel ? null : panel;
-      if (ed.panel === 'versions') ed.chatOpen = false;
+      if (ed.panel) ed.chatOpen = false;
       renderSide();
     };
     const chatShown = (/** @type {boolean} */ open) => {
       ed.chatOpen = open;
-      if (open && ed.panel === 'versions') ed.panel = null;
+      if (open) ed.panel = null;
     };
     function openChat() {
       chatShown(true);
