@@ -6,8 +6,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   by request, with an unreviewed queue ("Mark reviewed", "Undo this change") and its count. The draft
   comes out already reviewed (#366: score and notes pinned to sections, no "Send to review"); once I
   change it, "Review again" is offered beside the sign-off; "Accept intent" closes the intent. An accepted intent offers
-  "Write the spec", which ends with "Sign off spec"; then "Create epic and phase issues" and
-  "Start the Build" are offered, and nothing is filed or started until I click them.
+  "Write the spec", which ends with "Sign off spec"; then "Write the plan", whose sign-off previews
+  the issues and files them only when I accept it.
 
   # #319: "I start a new item" walks the New item composer on top of the list up to the draft's "Open and review"
   # #325: the editor is a section list on the left and the chosen section on the right, in a 1440×900 window that
@@ -207,7 +207,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #366: "Send to review" is gone: the spec comes out already reviewed; the note applied changed the text, so the
   # verdict reads "before your changes" and "Review again" (assumed: the writer's revision comes back to the same edit
   # gate) runs the second review; with no change since, the sign-off is the only next step
+  # #376: the signed-off spec no longer offers the old "Create epic and phase issues" / "Start the Build" cards; its
+  # next step is "Write the plan", whose sign-off is the one accept that files the issues
   @issue-647 @issue-696 @issue-325 @issue-329 @issue-369 @issue-366
+  @issue-647 @issue-696 @issue-325 @issue-329 @issue-369 @issue-376
   Scenario: The spec of an accepted intent comes out of the writer already reviewed, its note applied and reviewed again, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
@@ -231,7 +234,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the document's primary action reads "Sign off spec", with no "Send to review" or "Review again" beside it
     When I choose "Sign off spec" at the approval gate
     Then the document is shown as "Signed off"
-    And the document offers "Create epic and phase issues" and "Start the Build"
+    And the document offers neither "Create epic and phase issues" nor "Start the Build"
+    And the document's primary action reads "Write the plan"
     And no issue was filed and no build was started
 
   # #331: a plan's sign-off finishes the job (frozen design frame assets/issues/editor-redesign/C5b, intent
@@ -245,7 +249,17 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #329: the review's note is open first, so the next step is to apply it; discarded, the plan's sign-off is next
   # #369: the card opens the spec; "Write the plan" is the editor's primary action
   # #366: the plan comes out already reviewed (no "Send to review"), its note open with the draft
+  # #376: the sign-off follows frame C5b. The preview takes the document's place under its heading (the section pane
+  # is not shown meanwhile); the band reads the review's score and verdict in one line ("nota <score> · <verdict>",
+  # the frame's "nota 9,7 · Pronto para aceitar"; the simulated reviewer's first review scores 5.5, "Needs changes",
+  # in English "score 5.5 · Needs changes"); the issues' languages are Portuguese first, then English (English
+  # chosen, the interface being in English; the pt-BR default is walked in the plan-ready scenario below); the next
+  # step bar's accept is the only accept, the gate offering neither "Create epic and phase issues" nor "Start the
+  # Build"; between the click and the done state a "Creating the issues…" line with its progress (recorded as it
+  # changes, from the click on); done reads "Plan accepted · N issues created" (#331's "Plano aceito · N issues
+  # criadas"). The English texts of the new lines are assumed (the pt-BR ones are the frame's).
   @issue-331 @issue-329 @issue-369 @issue-366
+  @issue-331 @issue-329 @issue-369 @issue-376
   Scenario: A plan's sign-off lists the issues it creates, their epic and the roadmap stage before the click, then shows them created and puts them on the roadmap
     Given the app is open
     And the roadmap is running as a simulation
@@ -258,15 +272,19 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the document's primary action reads "Apply 1 note"
     When I choose "Discard" on the review note
     Then the sign-off lists the issues the accept will create, each with its title and its labels
-    And the sign-off writes the issues in "English", with "Portuguese" to choose instead
+    And the sign-off shows in place of the document, under the heading "When you accept, these issues will be created", its band reading "score 5.5 · Needs changes"
+    And the sign-off writes the issues in "English", offering the languages "Portuguese, English" in that order
     And the sign-off links the issues to "new epic: Export runs as CSV"
     And the sign-off puts the issues in the roadmap stage "new", offering "next open" and "Don't put on the roadmap now"
     And the sign-off's roadmap stage says "the issues enter after the current stage" and "Nothing starts by itself"
     And the sign-off's accept reads "Accept the plan, create N issues and put them on the roadmap"
+    And the sign-off's accept is the gate's only accept, with no "Create epic and phase issues" nor "Start the Build"
     When I choose "Don't put on the roadmap now" at the sign-off
     Then the sign-off's accept reads "Accept the plan and create N issues"
     When I choose "Accept the plan and create N issues" at the approval gate
-    Then the sign-off shows the issues created, each with its number, and the link to their epic
+    Then the sign-off says "Creating the issues…" with its progress until the issues are created
+    And the sign-off shows the issues created, each with its number, and the link to their epic
+    And the sign-off's done state says "Plan accepted · N issues created" and offers "Put on the roadmap"
     And the sign-off's done state says "out of the roadmap for now" and offers "Put on the roadmap"
     When I choose "Put on the roadmap" at the sign-off
     Then the sign-off's done state says "In stage K of the Roadmap" and offers "Open the Roadmap"
@@ -541,11 +559,22 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # saying in words what comes next; the plan opens on its #331 sign-off (the issues, their epic, the roadmap stage).
   # Budget (#369): none raised; the seed's "accepted plan" merged into the signed-off spec's seed, and the new card step
   # replaces "the item ... offers ... and ...", which only this scenario used.
-  @issue-12 @issue-369
+  # #376: the accepted plan's step 1 is done in its Progress (step 2 is not), so its sign-off has a row that will not
+  # be created. An item whose plan was started with no intent and no spec (no intent.md, no spec.md: the documents it
+  # skipped) shows them on the editor's stepper as skipped, not done. With the interface switched to Português (Brasil)
+  # the plan's sign-off reads the frame's texts: its heading, "Português" first and chosen, then "Inglês", and each row
+  # "será criada" or "não será criada: <why>" with the repository's name.
+  # Budget (#376): scenarios 19 (none added, this scenario and the #331 one extended) and step definitions 111 → 118:
+  # the preview in the document's place with its band, the one accept, the creating line, a row's state with its
+  # repository, the stepper's skipped stages, and Settings' "I open the ... settings tab" and "I choose ... as the ...
+  # language" (reused from features/steps, new to this suite); the issues' language order replaces #331's language
+  # step, the done state's "N" and the skipped seed go into existing steps.
+  @issue-12 @issue-369 @issue-376
   Scenario: An item whose plan is accepted with no issue opens the plan on its sign-off from its card, and no card creates issues itself
     Given the app is open
     And the demo project's repository has the item "Archive old runs" with a signed-off spec and no issue
     And the demo project's repository has the item "Export runs as CSV" with an accepted plan and no issue
+    And the demo project's repository has the item "Modular monolith" with an accepted plan that skipped its intent and spec and no issue
     When I open "Documents" in the sidebar
     Then the item "Archive old runs" does not offer "Create epic and phase issues"
     And the item "Export runs as CSV" does not offer "Create epic and phase issues"
@@ -556,6 +585,18 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the sign-off lists the issues the accept will create, each with its title and its labels
     And the sign-off links the issues to "new epic: Export runs as CSV"
     And the sign-off puts the issues in the roadmap stage "new", offering "next open" and "Don't put on the roadmap now"
+    When I open "Documents" in the sidebar
+    And I choose "Open the plan" on the item "Modular monolith"
+    Then the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Plan" open
+    And the document's stages show "Intent, Spec" as "skipped"
+    When I open "Settings" in the sidebar
+    And I open the "General" settings tab
+    And I choose "Português (Brasil)" as the "Interface" language
+    And I open "Documentos" in the sidebar
+    And I choose "Abrir o plano" on the item "Export runs as CSV"
+    Then the sign-off writes the issues in "Português", offering the languages "Português, Inglês" in that order
+    And the sign-off's row 1 says "não será criada: já feito", naming the repository "demo-app"
+    And the sign-off's row 2 says "será criada", naming the repository "demo-app"
 
   # #319: the stages are the card's five-stage track (Intent, Spec, Plan, Build, Shipped), no longer the SDLC chain
   @issue-12 @issue-319

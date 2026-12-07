@@ -1,0 +1,328 @@
+// #376 Plan sign-off follows design frame C5b (craftorio-docs assets/issues/editor-redesign/C5b.dc.html: planTitle,
+// ilangs, planRows, the score verdict). Acceptance tests written before the code, for
+// fronts/plan/views/docs/docs-signoff.js (window.DocsSignoff, #331's module: docs-signoff-331.test.js and
+// docs-signoff-page-331.test.js keep its earlier contract). The whole page (the editor's area, the gate card, the
+// stepper) is renderer-docs-signoff-376.test.js; the roadmap item the engine makes is plan-signoff-376.test.js.
+//
+// The contract (the developer implements exactly this; new catalog keys go in packages/shared/i18n en.json /
+// pt-BR.json under docs.signoff_*):
+// The module may now read app.js's window.I18n (packages/shared/i18n.js: getLanguage, formatNumber); this test's vm
+// sandbox gives it besides #331's globals (t, esc, DocModel, RoadmapModel).
+//
+// preview({ issues, language, epic, stage, roadmap, repo? }) keeps #331's fields and gains:
+//   - heading: "Ao aceitar, estas issues serão criadas" (en "When you accept, these issues will be created");
+//   - languages: [{ id, label, on }] the issues' language toggle, Portuguese FIRST: [{ id: 'pt-BR', label:
+//     'Português' }, { id: 'en', label: 'Inglês' }] (en UI: 'Portuguese', 'English'), `on` the one equal to `language`;
+//   - repo: the project's repository as "owner/name" from its URL (https://github.com/o/r, …/r.git,
+//     git@github.com:o/r.git → "o/r"); '' without one;
+//   - each row gains `status`: "será criada" (en "will be created"), a skipped one "não será criada: <skip>" (en "will
+//     not be created: <skip>"), <skip> the step's own `skip` text.
+// creating({ issues, language, created }) → the state between the accept and the issues created (~50 s):
+//   - issues/language as preview's; created: how many of the issues to create are created so far (0..count);
+//   → { heading: "Criando as issues…" (en "Creating the issues…"), progress: "<created> de <count>" (en "<created> of
+//       <count>"), rows: [{ title, status }] }: one row per step, in order; a skipped step keeps "não será criada:
+//       <skip>"; of the issues to create, the first `created` are "criada" (en "created"), the next one "criando…"
+//       (en "creating…"), the rest "na vez" (en "queued").
+// scoreBand(score) → the reviewer's score band: null without a score (null / undefined / ''); else { score, verdict,
+//   label }: score in the UI language (I18n.formatNumber: pt-BR "9,7", en "9.7"); verdict ≥ 9 "Pronto para aceitar",
+//   ≥ 7 "Bom · com ressalvas", else "Precisa de ajustes" (the docs.verdict_* texts); label "nota <score> · <verdict>"
+//   (en "score <score> · <verdict>").
+// defaultLanguage(uiLang, settings?) → the issues' language selected when the sign-off opens: an explicit
+//   settings.language.issues ('en' or 'pt-BR', not 'interface') wins; otherwise 'pt-BR' for a Portuguese interface
+//   (uiLang starting with "pt"), 'en' for any other.
+// executionMode({ source, translation }) → 'together' when the plan (its source or its pt-BR translation) recommends
+//   one PR for all its steps: EN "one PR" / "a single PR" / "one pull request" not followed by "per" / "each" / "for
+//   each"; PT "um PR só" / "um só PR" / "um único PR" / "um PR para todos|tudo"; otherwise 'each' (one execution per
+//   issue, #331's behaviour).
+//
+// Page part (create(ctx), as docs-signoff-page-331.test.js drives it), in a pt-BR interface:
+//   (the testids follow the #376 E2E steps already in fronts/plan/features/steps/docs.steps.js: the heading a role
+//   heading, each row's state in data-testid="signoff-row-state", its repository in "signoff-row-repo", the creating
+//   line's role="progressbar" with aria-valuemax = the issues' count)
+//   - html(o) of the plan's approval gate: the preview (data-testid="signoff-preview") holds the heading, each row's
+//     status (the repository shown there is asserted on the whole page, renderer-docs-signoff-376) and the language group
+//     (data-testid="signoff-language") whose FIRST button is data-docs-signoff-lang="pt-BR", aria-pressed="true", when
+//     the UI is pt-BR (window.I18n.getLanguage()) and no setting says otherwise;
+//   - o.score (the review's score docs.js keeps on the open document) → an element data-testid="signoff-score" in the
+//     preview whose text is scoreBand's label ("nota 9,7 · Pronto para aceitar");
+//   - after choose(o) and until the record has its result: html(o) is the creating state (data-testid=
+//     "signoff-creating") with "Criando as issues…", the progress ("0 de 2" while the record reports none) and the
+//     rows' statuses ("criando…" first, "na vez" after), never '';
+//   - choose(o) sends choices { epic, stage, language, execution }: execution = executionMode of the plan's source and
+//     translation (o.data.source.markdown, o.data.translation?.markdown).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const FILE = path.join(__dirname, '..', 'views', 'docs', 'docs-signoff.js');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+function sandboxOf(lang, extra = {}) {
+  const i18n = require('@craftorio/shared/i18n');
+  i18n.setLanguage(lang);
+  const sandbox = {
+    esc,
+    t: (...a) => i18n.t(...a),
+    I18n: i18n,
+    DocModel: require('@craftorio/shared/doc-model'),
+    RoadmapModel: require('@craftorio/shared/roadmap-model'),
+    console,
+    ...extra,
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(FILE, 'utf8'), sandbox, { filename: FILE });
+  assert.ok(sandbox.DocsSignoff, 'docs-signoff.js sets window.DocsSignoff');
+  return sandbox;
+}
+const load = (lang = 'pt-BR') => sandboxOf(lang).DocsSignoff;
+const fn = (S, name) => {
+  assert.equal(typeof S[name], 'function', `DocsSignoff.${name} is not exported`);
+  return S[name];
+};
+
+test.afterEach(() => require('@craftorio/shared/i18n').setLanguage('en'));
+
+// the plan's steps, each skipped one with its reason in the UI language (steps() writes them so)
+const stepsIn = (lang) => [
+  { titles: { en: 'Prepare the sample data', 'pt-BR': 'Preparar os dados de exemplo' }, labels: ['enhancement'], skip: lang === 'en' ? 'already done' : 'já feito' },
+  { titles: { en: 'Summary calculations', 'pt-BR': 'Contas do resumo' }, labels: ['enhancement'] },
+  { titles: { en: 'Screen and menu entry', 'pt-BR': 'Tela e item do menu' }, labels: ['enhancement', 'ui'] },
+  { titles: { en: 'Acceptance tests', 'pt-BR': 'Testes de aceitação' }, labels: ['test'], skip: lang === 'en' ? 'already #8' : 'já é #8' },
+  { titles: { en: 'Docs and version', 'pt-BR': 'Documentação e versão' }, labels: ['documentation'] },
+];
+const NEW_EPIC = { isNew: true, title: 'Resumo do mês' };
+const EMPTY = { state: 'planned', stages: [] };
+const base = (lang, over = {}) => ({ issues: stepsIn(lang), language: lang, epic: NEW_EPIC, stage: 'new', roadmap: EMPTY, ...over });
+
+// ---- 1. the preview's heading ----------------------------------------------------------------------
+
+test('#376 preview: the heading reads "Ao aceitar, estas issues serão criadas"', () => {
+  assert.equal(load('pt-BR').preview(base('pt-BR')).heading, 'Ao aceitar, estas issues serão criadas');
+});
+
+test('#376 preview (en): the heading reads "When you accept, these issues will be created"', () => {
+  assert.equal(load('en').preview(base('en')).heading, 'When you accept, these issues will be created');
+});
+
+// ---- 5. each row says whether it will be created, and the repository -------------------------------
+
+test('#376 preview: each row says "será criada" or "não será criada: <why>"', () => {
+  const v = load('pt-BR').preview(base('pt-BR'));
+  assert.deepEqual(Array.from(v.rows, (r) => r.status), [
+    'não será criada: já feito', 'será criada', 'será criada', 'não será criada: já é #8', 'será criada',
+  ]);
+});
+
+test('#376 preview (en): each row says "will be created" or "will not be created: <why>"', () => {
+  const v = load('en').preview(base('en'));
+  assert.deepEqual(Array.from(v.rows, (r) => r.status), [
+    'will not be created: already done', 'will be created', 'will be created', 'will not be created: already #8', 'will be created',
+  ]);
+});
+
+test('#376 preview: the repository the issues go to, as owner/name', () => {
+  const S = load('pt-BR');
+  assert.equal(S.preview(base('pt-BR', { repo: 'https://github.com/eduardogalbiati/craftorio-demo' })).repo, 'eduardogalbiati/craftorio-demo');
+  assert.equal(S.preview(base('pt-BR', { repo: 'https://github.com/eduardogalbiati/craftorio-demo.git' })).repo, 'eduardogalbiati/craftorio-demo');
+  assert.equal(S.preview(base('pt-BR', { repo: 'git@github.com:eduardogalbiati/craftorio-demo.git' })).repo, 'eduardogalbiati/craftorio-demo');
+  assert.equal(S.preview(base('pt-BR')).repo, '');
+});
+
+// ---- 4. the language toggle: Português first --------------------------------------------------------
+
+test('#376 preview: the language toggle lists Português first, then Inglês, the chosen one on', () => {
+  const S = load('pt-BR');
+  const v = S.preview(base('pt-BR'));
+  assert.equal((v.languages || []).length, 2, 'preview has no `languages` (two options)');
+  assert.deepEqual(Array.from(v.languages, (l) => l.id), ['pt-BR', 'en']);
+  assert.deepEqual(Array.from(v.languages, (l) => l.label), ['Português', 'Inglês']);
+  assert.deepEqual(Array.from(v.languages, (l) => !!l.on), [true, false]);
+  assert.deepEqual(Array.from(S.preview(base('pt-BR', { language: 'en' })).languages, (l) => !!l.on), [false, true]);
+});
+
+test('#376 preview (en): Portuguese first, then English', () => {
+  const v = load('en').preview(base('en'));
+  assert.deepEqual(Array.from(v.languages || [], (l) => l.label), ['Portuguese', 'English']);
+});
+
+test('#376 defaultLanguage: Português for a pt-BR interface, English otherwise', () => {
+  const defaultLanguage = fn(load('pt-BR'), 'defaultLanguage');
+  assert.equal(defaultLanguage('pt-BR'), 'pt-BR');
+  assert.equal(defaultLanguage('pt-BR', { language: { issues: 'interface' } }), 'pt-BR');
+  assert.equal(defaultLanguage('pt-BR', {}), 'pt-BR');
+  assert.equal(defaultLanguage('en'), 'en');
+  assert.equal(defaultLanguage(undefined), 'en');
+});
+
+test('#376 defaultLanguage: an explicit issues language in the settings wins', () => {
+  const defaultLanguage = fn(load('pt-BR'), 'defaultLanguage');
+  assert.equal(defaultLanguage('pt-BR', { language: { issues: 'en' } }), 'en');
+  assert.equal(defaultLanguage('en', { language: { issues: 'pt-BR' } }), 'pt-BR');
+});
+
+// ---- 2. the score band ------------------------------------------------------------------------------
+
+test('#376 scoreBand: "nota 9,7 · Pronto para aceitar" (≥ 9), with the decimal comma', () => {
+  const scoreBand = fn(load('pt-BR'), 'scoreBand');
+  const b = scoreBand(9.7);
+  assert.equal(b.score, '9,7');
+  assert.equal(b.verdict, 'Pronto para aceitar');
+  assert.equal(b.label, 'nota 9,7 · Pronto para aceitar');
+  assert.equal(scoreBand(9).label, 'nota 9 · Pronto para aceitar');
+});
+
+test('#376 scoreBand: ≥ 7 "Bom · com ressalvas", below "Precisa de ajustes"', () => {
+  const scoreBand = fn(load('pt-BR'), 'scoreBand');
+  assert.equal(scoreBand(7.8).label, 'nota 7,8 · Bom · com ressalvas');
+  assert.equal(scoreBand(7).label, 'nota 7 · Bom · com ressalvas');
+  assert.equal(scoreBand(6.2).label, 'nota 6,2 · Precisa de ajustes');
+});
+
+test('#376 scoreBand (en): "score 9.7 · Ready to accept"; none without a score', () => {
+  const scoreBand = fn(load('en'), 'scoreBand');
+  assert.equal(scoreBand(9.7).label, 'score 9.7 · Ready to accept');
+  assert.equal(scoreBand(6.2).label, 'score 6.2 · Needs changes');
+  assert.equal(scoreBand(null), null);
+  assert.equal(scoreBand(undefined), null);
+  assert.equal(scoreBand(''), null);
+});
+
+// ---- 6. creating the issues -------------------------------------------------------------------------
+
+test('#376 creating: "Criando as issues…", "1 de 3", rows criada / criando… / na vez, the skipped kept', () => {
+  const creating = fn(load('pt-BR'), 'creating');
+  const v = creating({ issues: stepsIn('pt-BR'), language: 'pt-BR', created: 1 });
+  assert.equal(v.heading, 'Criando as issues…');
+  assert.equal(v.progress, '1 de 3');
+  assert.deepEqual(Array.from(v.rows, (r) => r.title), stepsIn('pt-BR').map((s) => s.titles['pt-BR']));
+  assert.deepEqual(Array.from(v.rows, (r) => r.status), [
+    'não será criada: já feito', 'criada', 'criando…', 'não será criada: já é #8', 'na vez',
+  ]);
+});
+
+test('#376 creating: none created yet, the first is "criando…"; all created, "3 de 3"', () => {
+  const creating = fn(load('pt-BR'), 'creating');
+  const start = creating({ issues: stepsIn('pt-BR'), language: 'pt-BR', created: 0 });
+  assert.equal(start.progress, '0 de 3');
+  assert.deepEqual(Array.from(start.rows, (r) => r.status).filter((s) => !s.startsWith('não')), ['criando…', 'na vez', 'na vez']);
+  const end = creating({ issues: stepsIn('pt-BR'), language: 'pt-BR', created: 3 });
+  assert.equal(end.progress, '3 de 3');
+  assert.deepEqual(Array.from(end.rows, (r) => r.status).filter((s) => !s.startsWith('não')), ['criada', 'criada', 'criada']);
+});
+
+test('#376 creating (en): "Creating the issues…", "1 of 3", created / creating… / queued', () => {
+  const creating = fn(load('en'), 'creating');
+  const v = creating({ issues: stepsIn('en'), language: 'en', created: 1 });
+  assert.equal(v.heading, 'Creating the issues…');
+  assert.equal(v.progress, '1 of 3');
+  assert.deepEqual(Array.from(v.rows, (r) => r.status), [
+    'will not be created: already done', 'created', 'creating…', 'will not be created: already #8', 'queued',
+  ]);
+});
+
+// ---- 7. the execution mode the plan recommends ------------------------------------------------------
+
+const planWith = (line) => ['# Plan', '', '## Order of work', '', '1. Summary calculations', '2. Screen and menu entry', '', '## Risks', '', line, ''].join('\n');
+
+test('#376 executionMode: the plan recommends one PR for all → "together"', () => {
+  const executionMode = fn(load('pt-BR'), 'executionMode');
+  assert.equal(executionMode({ source: planWith('**Recommended:** one PR for all the steps.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Deliver it as a single PR.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Ship everything in one pull request.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('**Recomendado:** um PR só para os passos.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Tudo num único PR.') }), 'together');
+});
+
+test('#376 executionMode: one PR per step, or nothing said → "each"', () => {
+  const executionMode = fn(load('pt-BR'), 'executionMode');
+  assert.equal(executionMode({ source: planWith('One PR per front.') }), 'each');
+  assert.equal(executionMode({ source: planWith('The suites move, one PR each.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Nothing about it.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Um PR por passo.') }), 'each');
+  assert.equal(executionMode({ source: '' }), 'each');
+});
+
+// ---- the page part (create(ctx)), as docs-signoff-page-331.test.js drives it, in pt-BR -----------------
+
+const PROJECT = 'proj';
+const ITEM = '2026-12-06-resumo-do-mes';
+const PLAN = ['# Plan', '', '## Order of work', '', '1. Summary calculations', '2. Docs and version', ''].join('\n');
+const PLAN_ONE_PR = ['# Plan', '', '## Order of work', '', '1. Summary calculations', '2. Docs and version', '', '## Risks', '', '**Recommended:** one PR for all the steps.', ''].join('\n');
+
+function page(api, lang = 'pt-BR') {
+  const timers = [];
+  const S = sandboxOf(lang, {
+    errMsg: (e) => String(e?.message || e),
+    DocsPrimary: { yesNoGate: () => false, atLastStage: () => false },
+    api,
+    setTimeout: (f) => { timers.push(f); return timers.length; },
+    clearTimeout: () => {},
+  });
+  const docs = { projectId: PROJECT, items: [{ item: ITEM, title: 'Resumo do mês' }] };
+  const view = S.DocsSignoff.create({ docs, render: () => {}, error: () => {}, showView: () => {} });
+  return { view, timers };
+}
+const flush = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); };
+const gate = (over = {}) => ({ doc: 'plan', item: ITEM, runId: 'r1', gate: { id: 'g1' }, data: { source: { markdown: PLAN } }, ...over });
+const API = { getBacklog: async () => ({ epics: [] }), getRoadmap: async () => EMPTY, planSignoff: async () => ({ live: true }), choosePlanSignoff: async () => ({}) };
+const textOf = (html) => String(html).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+async function shown(o, api = API) {
+  const p = page(api);
+  p.view.html(o);
+  await flush();
+  return { p, html: String(p.view.html(o)) };
+}
+
+test('#376 page: the preview carries the heading and each row\'s state (signoff-row-state) "será criada"', async () => {
+  const { html } = await shown(gate());
+  assert.match(html, /data-testid="signoff-preview"/);
+  const text = textOf(html);
+  assert.ok(text.includes('Ao aceitar, estas issues serão criadas'), `preview text: ${text}`);
+  const states = Array.from(html.matchAll(/<[^>]*data-testid="signoff-row-state"[^>]*>([\s\S]*?)<\/[a-z]+>/g), (m) => textOf(m[1]));
+  assert.deepEqual(states, ['será criada', 'será criada']);
+});
+
+test('#376 page: a pt-BR interface opens the toggle on Português, its first button', async () => {
+  const { html } = await shown(gate());
+  const group = /data-testid="signoff-language"[\s\S]*?<\/div>/.exec(html)?.[0] || '';
+  assert.notEqual(group, '', 'no language group (signoff-language)');
+  const buttons = Array.from(group.matchAll(/<button[^>]*>/g), (m) => m[0]);
+  assert.deepEqual(buttons.map((b) => /data-docs-signoff-lang="([^"]*)"/.exec(b)?.[1]), ['pt-BR', 'en']);
+  assert.deepEqual(buttons.map((b) => /aria-pressed="([^"]*)"/.exec(b)?.[1]), ['true', 'false']);
+});
+
+test('#376 page: the review\'s score as "nota 9,7 · Pronto para aceitar" in the sign-off', async () => {
+  const { html } = await shown(gate({ score: 9.7 }));
+  const band = /<[^>]*data-testid="signoff-score"[^>]*>([\s\S]*?)<\/[a-z]+>/.exec(html)?.[1] || '';
+  assert.notEqual(band, '', 'no signoff-score element');
+  assert.equal(textOf(band), 'nota 9,7 · Pronto para aceitar');
+});
+
+test('#376 page: between the accept and the issues, "Criando as issues…" with the progress, never empty', async () => {
+  const { p } = await shown(gate());
+  await p.view.choose(gate());
+  const html = String(p.view.html(gate()));
+  assert.notEqual(html.trim(), '', 'the sign-off area is empty while the issues are created');
+  assert.match(html, /data-testid="signoff-creating"/);
+  const text = textOf(html);
+  assert.ok(text.includes('Criando as issues…'), `creating text: ${text}`);
+  assert.ok(text.includes('0 de 2'), `creating text: ${text}`);
+  assert.ok(text.includes('criando…'), `creating text: ${text}`);
+  assert.ok(text.includes('na vez'), `creating text: ${text}`);
+});
+
+test('#376 page: the accept sends the plan\'s execution mode with the choices', async () => {
+  const chosen = [];
+  const api = { ...API, choosePlanSignoff: async (runId, choices) => { chosen.push(JSON.stringify(choices)); return {}; } };
+  const one = await shown(gate({ data: { source: { markdown: PLAN_ONE_PR } } }), api);
+  await one.p.view.choose(gate({ data: { source: { markdown: PLAN_ONE_PR } } }));
+  const each = await shown(gate(), api);
+  await each.p.view.choose(gate());
+  assert.equal(chosen.length, 2);
+  assert.equal(JSON.parse(chosen[0]).execution, 'together');
+  assert.equal(JSON.parse(chosen[1]).execution, 'each');
+});

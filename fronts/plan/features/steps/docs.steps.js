@@ -369,6 +369,7 @@ When('I choose {string} at the approval gate', async ({ e2e }, label) => {
   // #366 what "no issue filed, no build started" compares against, taken right before the accept (it was taken at
   // "Send to review", gone)
   if (e2e.project) e2e.docWorkBefore = workSnapshot(e2e);
+  if (listed) await recordSignoffCreating(e2e.window); // #376 the creating line is read from the click on
   await gate.click();
 });
 
@@ -492,9 +493,13 @@ Then('the document\'s six stages have the same width, the open one included', as
   for (let i = 1; i < 6; i++) expect(boxes[i].x, `step ${i + 1} overlaps step ${i}`).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 1);
 });
 
-Then('the document offers {string} and {string}', async ({ e2e }, first, second) => {
+// #376: the signed-off spec no longer offers the old cards (the plan's sign-off is the one accept that files issues)
+Then('the document offers neither {string} nor {string}', async ({ e2e }, first, second) => {
+  const doc = editor(e2e.window);
+  await expect(primaryAction(e2e.window)).toBeVisible({ timeout: RUN_TIMEOUT });
   for (const name of [first, second]) {
-    await expect(editor(e2e.window).getByRole('button', { name, exact: true })).toBeEnabled();
+    await expect(doc.getByRole('button', { name, exact: true }), `no "${name}"`).toHaveCount(0);
+    await expect(doc.getByText(name, { exact: true }), `no "${name}"`).toHaveCount(0);
   }
 });
 
@@ -560,6 +565,17 @@ Then('the document\'s stages are {string} with {string} open', async ({ e2e }, n
     await expect(steps.nth(i)).toContainText(name);
     if (name === open) await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
     else await expect(steps.nth(i)).not.toHaveAttribute('aria-current', 'step');
+  }
+});
+
+// #376 a stage's state on the editor's stepper: each doc-step carries data-state (done | current | skipped | pending);
+// a document the item never had (it started later: no intent.md, no spec.md) is "skipped", not "done"
+Then('the document\'s stages show {string} as {string}', async ({ e2e }, names, state) => {
+  const steps = editor(e2e.window).getByTestId('doc-stepper').getByTestId('doc-step');
+  for (const name of listOf(names)) {
+    const step = steps.filter({ hasText: name }).first();
+    await expect(step).toHaveAttribute('data-state', state, { timeout: RUN_TIMEOUT });
+    if (state !== 'done') await expect(step).not.toHaveClass(/\bdone\b/);
   }
 });
 
@@ -812,8 +828,9 @@ const SEED_DOCS = {
   plan: { status: 'accepted', title: 'Plan', body: ['## Order of work', '', '1. Step 1.', '2. Step 2.', '', '## Progress', '', '| Step | Status | Run | Commit / PR |', '|---|---|---|---|', '| 1. Step 1 | done | run-1 | abc1234 |', '| 2. Step 2 | done | run-2 | def5678 |'] },
   test: { status: 'passed', title: 'Test', body: ['## Suite and tests', '', '| Run | Unit | E2E | Result |', '|---|---|---|---|', '| run-2 | 120 passed | 3 passed | pass |'] },
 };
-// #369 an accepted plan nothing built yet: its Order of work and a Progress with no step done (the sign-off lists both)
-const ACCEPTED_PLAN = { ...SEED_DOCS.plan, body: ['## Order of work', '', '1. Step 1.', '2. Step 2.', '', '## Progress', '', '| Step | Status | Run | Commit / PR |', '|---|---|---|---|'] };
+// #369 an accepted plan, not built: its Order of work and its Progress. #376 step 1 is done (its sign-off row will not
+// be created: "já feito"), step 2 is not (its issue will be created)
+const ACCEPTED_PLAN = { ...SEED_DOCS.plan, body: ['## Order of work', '', '1. Step 1.', '2. Step 2.', '', '## Progress', '', '| Step | Status | Run | Commit / PR |', '|---|---|---|---|', '| 1. Step 1 | done | run-1 | abc1234 |'] };
 
 const seedDoc = (slug, title, doc, issue, lang, override) => {
   const d = override || SEED_DOCS[doc];
@@ -854,8 +871,10 @@ Given('the demo project\'s repository has the item {string} with a signed-off sp
 });
 
 // #369 "an accepted plan": the intent, the signed-off spec and the accepted plan (its Order of work, two steps)
-Given(/^the demo project's repository has the item "([^"]*)" with (a signed-off spec|an accepted plan) and no issue$/, async ({ e2e }, title, last) => {
+// #376 "... that skipped its intent and spec": the accepted plan alone, no intent.md nor spec.md
+Given(/^the demo project's repository has the item "([^"]*)" with (a signed-off spec|an accepted plan|an accepted plan that skipped its intent and spec) and no issue$/, async ({ e2e }, title, last) => {
   if (last === 'an accepted plan') seedItem(e2e, title, ['intent', 'spec', 'plan'], null, { plan: ACCEPTED_PLAN });
+  else if (last !== 'a signed-off spec') seedItem(e2e, title, ['plan'], null, { plan: ACCEPTED_PLAN });
   else seedItem(e2e, title, ['intent', 'spec'], null);
 });
 
@@ -1667,11 +1686,17 @@ Then('the sign-off lists the issues the accept will create, each with its title 
   e2e.signoffIssues = n;
 });
 
-Then('the sign-off writes the issues in {string}, with {string} to choose instead', async ({ e2e }, chosen, other) => {
+// #376 the languages in their order (the frame's "Português" first, then "Inglês"), one chosen, the others offered
+Then('the sign-off writes the issues in {string}, offering the languages {string} in that order', async ({ e2e }, chosen, names) => {
   const group = signoffPreview(e2e.window).getByTestId('signoff-language');
+  await expect(group).toBeVisible({ timeout: RUN_TIMEOUT });
+  const expected = listOf(names);
+  await expect(group.getByRole('button').or(group.getByRole('radio'))).toHaveText(expected);
   await expect(pressed(group, chosen)).toHaveCount(1);
-  await expect(choice(group, other)).toBeEnabled();
-  await expect(pressed(group, other)).toHaveCount(0);
+  for (const other of expected.filter((n) => n !== chosen)) {
+    await expect(choice(group, other)).toBeEnabled();
+    await expect(pressed(group, other)).toHaveCount(0);
+  }
 });
 
 Then('the sign-off links the issues to {string}', async ({ e2e }, epic) => {
@@ -1700,6 +1725,77 @@ Then('the sign-off\'s accept reads {string}', async ({ e2e }, label) => {
   // #329 the sign-off is the bar's one filled button, never repeated (no doc-gate-accept in a panel over the document)
   await expect(primaryAction(e2e.window)).toHaveAccessibleName(name);
   await expect(editor(e2e.window).getByRole('button', { name, exact: true }), `"${name}" is offered once`).toHaveCount(1);
+});
+
+// ---- #376: the sign-off follows frame C5b (craftorio-docs assets/issues/editor-redesign/C5b.dc.html) ---------------
+// Assumes these data-testids (the developer adds them, fronts/plan/views/docs/docs-signoff.js), inside doc-editor:
+//   signoff-preview        (#331) now in the document's place: docs-section-pane is not shown while it is; its heading
+//                          (a role heading) "Ao aceitar, estas issues serão criadas" / "When you accept, these issues
+//                          will be created"
+//   signoff-score          the band's line: the review's score and verdict, "nota 9,7 · Pronto para aceitar" /
+//                          "score 5.5 · Needs changes"
+//   signoff-row-state      in each row of the preview (an <li>, created or not): "será criada" / "will be created", or
+//                          "não será criada: <why>" / "will not be created: <why>"; signoff-row-repo in the same row,
+//                          the repository the issue is created in (its name, "demo-app")
+//   signoff-creating       between the accept's click and the done state: the line "Criando as issues…" / "Creating the
+//                          issues…" with its progress, a role progressbar whose aria-valuemax is the number of issues
+// The issues' language group (signoff-language) lists Português first, then Inglês, in every interface language.
+const signoffRows = (page) => signoffPreview(page).locator('li').filter({ has: page.getByTestId('signoff-row-state') });
+
+Then('the sign-off shows in place of the document, under the heading {string}, its band reading {string}', async ({ e2e }, title, band) => {
+  const page = e2e.window;
+  const preview = signoffPreview(page);
+  await expect(preview).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(preview.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page.getByTestId('docs-section-pane'), 'the document is not shown under the sign-off').toBeHidden();
+  await expect(editor(page).getByTestId('signoff-score')).toHaveText(new RegExp(`^\\s*${escapeRe(band)}\\s*$`));
+});
+
+// one accept: the next step bar's, no second accept in the gate nor the #331 cards of the signed-off spec
+Then('the sign-off\'s accept is the gate\'s only accept, with no {string} nor {string}', async ({ e2e }, a, b) => {
+  const doc = editor(e2e.window);
+  await expect(primaryAction(e2e.window)).toBeEnabled({ timeout: RUN_TIMEOUT });
+  for (const name of [a, b]) await expect(doc.getByRole('button', { name, exact: true }), `no "${name}"`).toHaveCount(0);
+  await expect(doc.getByTestId('doc-gate-accept'), 'no second accept in the gate').toHaveCount(0);
+  await expect(doc.getByRole('button', { name: /^\s*Accept\b/ }), 'one accept').toHaveCount(1);
+});
+
+// The creating line, recorded as it changes from the accept's click on (a MutationObserver started by "I choose ...
+// at the approval gate" before an "N issues" accept): its text and its progress bar's aria-valuemax.
+async function recordSignoffCreating(page) {
+  await page.evaluate(() => {
+    if (window.e2eSignoffCreating) return;
+    const seen = [];
+    window.e2eSignoffCreating = seen;
+    const note = () => {
+      for (const el of document.querySelectorAll('[data-testid="signoff-creating"]')) {
+        if (!el.getClientRects().length) continue;
+        const bar = el.querySelector('[role="progressbar"]');
+        seen.push({ text: el.textContent.replace(/\s+/g, ' ').trim(), max: bar ? bar.getAttribute('aria-valuemax') : null });
+      }
+    };
+    note();
+    new MutationObserver(note).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+}
+
+Then('the sign-off says {string} with its progress until the issues are created', async ({ e2e }, line) => {
+  const page = e2e.window;
+  const n = e2e.signoffIssues;
+  expect(n, 'the sign-off listed the issues before the accept').toBeTruthy();
+  await expect.poll(() => page.evaluate(({ text, max }) => (window.e2eSignoffCreating || [])
+    .some((s) => s.text.includes(text) && s.max === max), { text: line, max: String(n) }),
+  { timeout: TURN_TIMEOUT, message: `"${line}" was shown with a progress of ${n} issues` }).toBe(true);
+  await expect(signoffDone(page)).toBeVisible({ timeout: TURN_TIMEOUT });
+  await expect(editor(page).getByTestId('signoff-creating'), 'the creating line ends with the done state').toBeHidden();
+});
+
+// a row of the preview by its position (1 is the first), created or not: its state and its repository
+Then('the sign-off\'s row {int} says {string}, naming the repository {string}', async ({ e2e }, k, state, repo) => {
+  const row = signoffRows(e2e.window).nth(k - 1);
+  await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(row.getByTestId('signoff-row-state')).toHaveText(new RegExp(`^\\s*${escapeRe(state)}\\s*$`));
+  await expect(row.getByTestId('signoff-row-repo')).toContainText(repo);
 });
 
 // a choice of the sign-off: a roadmap stage before the accept (then it is the chosen one), or a button of the done
@@ -1736,7 +1832,9 @@ Then('the sign-off shows the issues created, each with its number, and the link 
 // "K" in the line is the roadmap stage's number, kept for the Roadmap
 Then('the sign-off\'s done state says {string} and offers {string}', async ({ e2e }, line, action) => {
   const done = signoffDone(e2e.window);
-  const pattern = new RegExp(escapeRe(line).replace(/\bK\b/g, '(\\d+)'), 'i');
+  // #376 "N" is the number of issues the sign-off listed ("Plan accepted · N issues created")
+  const counted = e2e.signoffIssues ? line.replace(/\bN\b/g, String(e2e.signoffIssues)) : line;
+  const pattern = new RegExp(escapeRe(counted).replace(/\bK\b/g, '(\\d+)'), 'i');
   await expect(done).toContainText(pattern, { timeout: RUN_TIMEOUT });
   const k = ((await done.textContent()) || '').match(pattern)?.[1];
   if (k) e2e.signoffStage = Number(k);

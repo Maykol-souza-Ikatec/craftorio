@@ -1,0 +1,187 @@
+// #376 Plan sign-off follows design frame C5b, the whole Documents page (Plan & Design › Documents,
+// fronts/plan/views/docs/docs.js with docs-signoff.js). Acceptance tests written before the code: the real page in
+// the renderer harness (packages/ui-kit/test/renderer-app-harness.js) with a fake window.api, in pt-BR unless a test
+// says otherwise. The module's own part is docs-signoff-376.test.js; the engine's is plan-signoff-376.test.js.
+//
+// The contract (read through the rendered page only):
+// - 1. at the plan's approval gate (a write-doc run on the plan: its review, then approval.requested with step_id
+//   'approval'), the sign-off REPLACES the document area: `[data-testid="signoff-preview"]` is drawn outside the foot's
+//   `#docs-gate` (no sign-off markup there), and `#docs-editor-body` (the section list and the document) is hidden
+//   (its `hidden` property true or its class `hidden`) while the sign-off shows; the preview's text holds the heading
+//   "Ao aceitar, estas issues serão criadas" and the project's repository as owner/name ("eduardogalbiati/craftorio-demo"
+//   for https://github.com/eduardogalbiati/craftorio-demo). Another document (no sign-off) keeps its body shown.
+// - 3. one accept: at that gate exactly one button of the page reads "Aceitar o plano…" (the next step bar's); no
+//   element anywhere says "Criar épico e issues das fases" or "Iniciar o Build" (en "Create epic and phase issues",
+//   "Start the Build"), not at the plan's gate nor on a signed-off spec opened in the editor.
+// - 8. the editor's stepper (`[data-testid="doc-stepper"]` in `#docs-editor-head`, one `[data-testid="doc-step"]` per
+//   SDLC step, Intent first): for an item that skipped the intent and the spec (only plan.md written) the Intent and
+//   Spec steps carry class `skipped` (not `done`) and say so in words, "pulada" (docs.legend_skipped, as the
+//   documents list's track does); an item whose intent and spec were written keeps them `done`.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
+
+// ---- fixtures ---------------------------------------------------------------------------------------
+const PLANNED = '2026-12-06-resumo-do-mes'; // intent accepted, spec signed off, plan at its approval gate
+const DIRECT = '2026-12-06-direto-ao-plano'; // only plan.md: the intent and the spec were skipped
+const SIGNED = '2026-12-06-exportar-csv'; // a signed-off spec, no plan yet
+const doc = (item, d, status) => ({ doc: d, file: `docs/work/${item}/${d}.md`, status, translation: null });
+const ITEMS = [
+  { item: PLANNED, stage: 'plan', title: 'Resumo do mês', docs: [doc(PLANNED, 'intent', 'accepted'), doc(PLANNED, 'spec', 'signed off'), doc(PLANNED, 'plan', 'draft')] },
+  { item: DIRECT, stage: 'plan', title: 'Direto ao plano', docs: [doc(DIRECT, 'plan', 'draft')] },
+  { item: SIGNED, stage: 'design', title: 'Exportar CSV', docs: [doc(SIGNED, 'intent', 'accepted'), doc(SIGNED, 'spec', 'signed off')] },
+];
+const PLAN_MD = '# Plan: Resumo do mês\n\n## Order of work\n\n1. Summary calculations\n2. Screen and menu entry\n3. Docs and version\n';
+const STATUS = { [PLANNED]: { intent: 'accepted', spec: 'signed off', plan: 'draft' }, [DIRECT]: { plan: 'draft' }, [SIGNED]: { intent: 'accepted', spec: 'signed off' } };
+const readDoc = async (_p, item, d) => ({
+  item, doc: d, status: STATUS[item]?.[d] || 'draft',
+  source: { file: `docs/work/${item}/${d}.md`, markdown: d === 'plan' ? PLAN_MD : `# ${d}\n\n## Problem\n\nText.\n` },
+  translation: null,
+});
+const REVIEW = { type: 'step.finished', step_id: 'review', output: { score: 9.7, summary: 'ok', checks: [], notes: [] } };
+const APPROVAL = { type: 'approval.requested', approval_id: 'a4', step_id: 'approval', message: 'The reviewer scored the plan.', choices: ['accept', 'revise', 'stop'] };
+
+async function documents(lang = 'pt-BR', over = {}) {
+  const app = loadApp({
+    storage: { 'craftorio.currentProject': 'p1' },
+    api: {
+      listProjects: async () => [{ id: 'p1', name: 'Demo', repo: 'https://github.com/eduardogalbiati/craftorio-demo', folder: 'C:/repo' }],
+      getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
+      listDocItems: async () => ITEMS.map((it) => ({ ...it })),
+      listDocIntents: async () => [],
+      readDoc,
+      listDocChanges: async () => ({ changes: [], unreviewed: [], base: 'abc123' }),
+      listActiveRuns: async () => [],
+      getBacklog: async () => ({ epics: [] }),
+      getRoadmap: async () => ({ state: 'planned', stages: [] }),
+      planSignoff: async () => null,
+      choosePlanSignoff: async () => ({}),
+      resolveApproval: async () => ({}),
+      acceptDoc: async () => ({}),
+      ...over,
+    },
+  });
+  await app.boot();
+  app.sandbox.I18n.setLanguage(lang);
+  app.run("showView('docs')");
+  await app.settle(20);
+  return app;
+}
+
+async function open(app, item, d, events = null) {
+  await app.run(`DocsActions.openDoc('${item}', '${d}')`);
+  await app.settle(20);
+  if (events) {
+    await app.run(`DocsActions.follow('r1', ${JSON.stringify(events)})`);
+    await app.settle(20);
+  }
+}
+const atPlanGate = async (lang) => { const app = await documents(lang); await open(app, PLANNED, 'plan', [REVIEW, APPROVAL]); return app; };
+
+// ---- reading the page (as renderer-docs-card-opens-369.test.js) --------------------------------------
+function elementsWith(html, mark) {
+  const out = [];
+  let from = 0;
+  for (;;) {
+    const at = html.indexOf(mark, from);
+    if (at < 0) return out;
+    const start = html.lastIndexOf('<', at);
+    const tag = /^<([a-zA-Z][\w-]*)/.exec(html.slice(start))?.[1];
+    if (!tag) { from = at + mark.length; continue; }
+    const re = new RegExp(`<(/?)${tag}(?=[\\s>/])[^>]*>`, 'g');
+    re.lastIndex = start;
+    let depth = 0;
+    let end = html.length;
+    for (let m = re.exec(html); m; m = re.exec(html)) {
+      if (m[1]) depth -= 1;
+      else if (!m[0].endsWith('/>') && !/^<(input|img|br|hr)\b/i.test(m[0])) depth += 1;
+      if (depth === 0) { end = m.index + m[0].length; break; }
+    }
+    out.push(html.slice(start, end));
+    from = html.indexOf('>', at) + 1;
+  }
+}
+const fragment = (html, mark) => elementsWith(html, mark)[0] || '';
+const pageHtml = (app) => [...app.elements.values(), ...app.created].map((e) => String(e.innerHTML || '')).join('\n');
+const isHidden = (el) => el.hidden === true || el.classList.contains('hidden');
+const OLD_CARDS = { 'pt-BR': ['Criar épico e issues das fases', 'Iniciar o Build'], en: ['Create epic and phase issues', 'Start the Build'] };
+
+// ---- 1. the sign-off replaces the document area --------------------------------------------------------
+test('#376 at the plan\'s gate the sign-off replaces the document: drawn outside the foot, the document body hidden', async () => {
+  const app = await atPlanGate();
+  const signoff = fragment(pageHtml(app), 'data-testid="signoff-preview"');
+  assert.notEqual(signoff, '', 'no plan sign-off (signoff-preview) on the page');
+  assert.equal(String(app.el('#docs-gate').innerHTML || '').includes('signoff-'), false, 'the sign-off is still drawn in the foot (#docs-gate), under the editor');
+  assert.equal(isHidden(app.el('#docs-editor-body')), true, 'the document (#docs-editor-body) is still shown beside the sign-off');
+});
+
+test('#376 the sign-off\'s heading "Ao aceitar, estas issues serão criadas" and the repository owner/name', async () => {
+  const app = await atPlanGate();
+  const words = text(fragment(pageHtml(app), 'data-testid="signoff-preview"'));
+  assert.equal(words.includes('Ao aceitar, estas issues serão criadas'), true, `sign-off text: ${words}`);
+  assert.equal(words.includes('eduardogalbiati/craftorio-demo'), true, `sign-off text: ${words}`);
+});
+
+test('#376 (en) the sign-off\'s heading "When you accept, these issues will be created"', async () => {
+  const app = await atPlanGate('en');
+  const words = text(fragment(pageHtml(app), 'data-testid="signoff-preview"'));
+  assert.equal(words.includes('When you accept, these issues will be created'), true, `sign-off text: ${words}`);
+});
+
+test('#376 a document without a sign-off keeps its body shown', async () => {
+  const app = await documents();
+  await open(app, SIGNED, 'spec');
+  assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the spec\'s body is hidden');
+});
+
+// ---- 3. one accept, no old cards ------------------------------------------------------------------------
+test('#376 at the plan\'s gate exactly one accept and none of the old cards', async () => {
+  const app = await atPlanGate();
+  const html = pageHtml(app);
+  const accepts = elementsWith(html, '<button').map((b) => text(b).trim()).filter((l) => /^Aceitar o plano/.test(l));
+  assert.equal(accepts.length, 1, `accept buttons: ${accepts.join(' | ')}`);
+  for (const old of OLD_CARDS['pt-BR']) assert.equal(text(html).includes(old), false, `the page still shows "${old}"`);
+});
+
+test('#376 a signed-off spec opened in the editor shows no "Criar épico e issues das fases" nor "Iniciar o Build"', async () => {
+  const app = await documents();
+  await open(app, SIGNED, 'spec');
+  const words = text(String(app.el('#docs-gate').innerHTML || ''));
+  for (const old of OLD_CARDS['pt-BR']) assert.equal(words.includes(old), false, `the gate card still shows "${old}": ${words}`);
+});
+
+test('#376 (en) a signed-off spec shows no "Create epic and phase issues" nor "Start the Build"', async () => {
+  const app = await documents('en');
+  await open(app, SIGNED, 'spec');
+  const words = text(String(app.el('#docs-gate').innerHTML || ''));
+  for (const old of OLD_CARDS.en) assert.equal(words.includes(old), false, `the gate card still shows "${old}": ${words}`);
+});
+
+// ---- 8. skipped documents in the stepper ------------------------------------------------------------------
+function stepper(app) {
+  const head = String(app.el('#docs-editor-head').innerHTML || '');
+  return elementsWith(fragment(head, 'data-testid="doc-stepper"'), 'data-testid="doc-step"').map((li) => {
+    const cls = (/class="([^"]*)"/.exec(li)?.[1] || '').split(/\s+/);
+    return { skipped: cls.includes('skipped'), done: cls.includes('done'), text: text(li) };
+  });
+}
+
+test('#376 an item that skipped the intent and the spec: the stepper shows them skipped ("pulada"), not done', async () => {
+  const app = await documents();
+  await open(app, DIRECT, 'plan');
+  const steps = stepper(app);
+  assert.ok(steps.length >= 3, `stepper steps: ${steps.length}`);
+  const [intent, spec] = steps;
+  assert.deepEqual({ skipped: intent.skipped, done: intent.done }, { skipped: true, done: false }, `intent step: ${intent.text}`);
+  assert.deepEqual({ skipped: spec.skipped, done: spec.done }, { skipped: true, done: false }, `spec step: ${spec.text}`);
+  assert.equal(intent.text.includes('pulada'), true, `intent step: ${intent.text}`);
+  assert.equal(spec.text.includes('pulada'), true, `spec step: ${spec.text}`);
+});
+
+test('#376 an item whose intent and spec were written keeps them done in the stepper', async () => {
+  const app = await documents();
+  await open(app, PLANNED, 'plan');
+  const [intent, spec] = stepper(app);
+  assert.deepEqual({ skipped: intent.skipped, done: intent.done }, { skipped: false, done: true }, `intent step: ${intent.text}`);
+  assert.deepEqual({ skipped: spec.skipped, done: spec.done }, { skipped: false, done: true }, `spec step: ${spec.text}`);
+});
