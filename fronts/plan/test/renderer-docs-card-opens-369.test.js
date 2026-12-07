@@ -22,6 +22,7 @@ const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness')
 const PLANNED = '2026-12-01-offline-mode';
 const SIGNED = '2026-12-01-export-csv';
 const DRAFT = '2026-12-01-dark-mode';
+const INTENDED = '2026-12-01-archive-runs';
 const doc = (item, d, status) => ({ doc: d, file: `intents/${item}/${d}.md`, status, translation: null });
 const ITEMS = [
   // plan-ready: intent accepted, spec signed off, plan accepted, no issue yet
@@ -30,6 +31,8 @@ const ITEMS = [
   { item: SIGNED, stage: 'design', title: 'Export to CSV', docs: [doc(SIGNED, 'intent', 'accepted'), doc(SIGNED, 'spec', 'signed off')] },
   // draft-ready: the intent's draft waiting at its write-doc run's edit gate
   { item: DRAFT, title: 'Dark mode', docs: [doc(DRAFT, 'intent', 'draft')], runId: 'r2', runDoc: 'intent', runStatus: 'waiting', runStep: 'edit', gate: { step: 'edit' } },
+  // intent-accepted: no spec yet
+  { item: INTENDED, stage: 'intent', title: 'Archive old runs', docs: [doc(INTENDED, 'intent', 'accepted')] },
 ];
 const PLAN_MD = '# Plan: Offline mode\n\n## Order of work\n\n1. Sync engine\n2. Conflict screen\n';
 const STATUS = { intent: 'accepted', spec: 'signed off', plan: 'accepted' };
@@ -216,4 +219,48 @@ test('#369 a signed-off spec without a plan: no create-issues on the card, its o
   assert.equal(reads(app).includes(`${SIGNED}/spec`), true, `readDoc calls: ${reads(app).join(', ')}`);
   assert.deepEqual(app.asks, [], 'the card asked the Product Owner');
   assert.equal(app.callsTo('startRun').length, 0, 'the card started a run');
+});
+
+// review of #369: the accepted intent's card ran "Write the spec" from the list
+test('#369 an accepted intent: its one button opens the intent and starts no run, its line says "Próximo:"', async () => {
+  const app = await documents();
+  const card = cardOf(app, INTENDED);
+  assert.equal(card.found, true, 'no card for the accepted intent');
+  assert.equal(card.actions.includes('write-spec'), false, `card actions: ${card.actions.join(', ')}`);
+  assert.equal(card.buttons.length, 1, `buttons: ${card.buttons.map((b) => b.label).join(' | ')}`);
+  assert.match(card.primary?.label || '', /^Abrir\b/, `primary label: ${card.primary?.label}`);
+  assert.equal(card.detail.startsWith('Próximo:'), true, `detail: ${card.detail}`);
+  await press(app, card.primary);
+  assert.equal(reads(app).includes(`${INTENDED}/intent`), true, `readDoc calls: ${reads(app).join(', ')}`);
+  assert.equal(app.callsTo('startRun').length, 0, 'the card started a run');
+  assert.deepEqual(app.asks, [], 'the card asked the Product Owner');
+});
+
+// review of #369: with no run to answer, the editor's "Create the issues" files what the sign-off shows: the language,
+// the epic and the roadmap stage chosen in its preview reach the request (whatever channel carries it: an api call or
+// the Product Owner's request), never a request that ignores them
+const READS = /^(list|get|read|planSignoff|projectInputHints|on[A-Z])/;
+test('#369 Create the issues on an accepted plan with no run uses the sign-off\'s language, epic and roadmap stage', async () => {
+  const app = await documents();
+  await press(app, cardOf(app, PLANNED).primary);
+  await app.settle(20);
+  const signoff = fragment(pageHtml(app), 'data-testid="signoff-preview"');
+  assert.notEqual(signoff, '', 'no plan sign-off (signoff-preview) in the editor');
+  assert.equal(signoff.includes('data-docs-signoff-lang="en"'), true, 'no English choice in the sign-off');
+  assert.equal(signoff.includes('data-docs-signoff-stage="none"'), true, 'no "Don\'t put on the roadmap now" in the sign-off');
+  await app.click('#docs-editor', { dataset: { docsSignoffLang: 'en' } });
+  await app.click('#docs-editor', { dataset: { docsSignoffStage: 'none' } });
+  await app.settle(10);
+  const next = fragment(pageHtml(app), 'data-testid="docs-next-step"');
+  assert.notEqual(next, '', 'no primary action in the editor');
+  const dataset = {};
+  for (const [k, v] of Object.entries(attrsOf(next))) if (k.startsWith('data-') && k !== 'data-testid') dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
+  const before = app.apiCalls.length;
+  await app.click('#docs-editor', { dataset });
+  await app.settle(20);
+  const sent = app.apiCalls.slice(before).filter(([name]) => !READS.test(name)).map(([name, args]) => `${name} ${JSON.stringify(args)}`).concat(app.asks).join('\n');
+  assert.notEqual(sent, '', 'Create the issues sent nothing');
+  assert.match(sent, /"en"|issues_language: en|\bEnglish\b/, `the language chosen (en) is not in the request: ${sent}`);
+  assert.match(sent, /"none"|stage: none|not? (put )?on the roadmap/i, `the stage chosen (none: off the roadmap) is not in the request: ${sent}`);
+  assert.match(sent, /Offline mode/, `the epic (new epic: Offline mode) is not in the request: ${sent}`);
 });

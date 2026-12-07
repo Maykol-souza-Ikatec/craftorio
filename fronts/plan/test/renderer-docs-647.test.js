@@ -144,20 +144,36 @@ test('#647 the approval gate restored without its choices still offers sign off 
   assert.deepEqual(app.callsTo('resolveApproval').map((a) => [a[0], a[1]]), [['a4', 'accept']]);
 });
 
-test('#647 writing the spec of an item starts write-doc from the project default branch', async () => {
-  const app = await editorApp({ projectInputHints: async () => ({ defaultBranch: 'develop' }), readDoc: async () => { throw new Error('No spec for offline-mode yet.'); } });
-  await app.click('#docs-list', { dataset: { action: 'write-spec', item: 'offline-mode' } });
+// #369 the spec is written from inside the accepted intent (its editor's primary action, "Write the spec"), never
+// from the card: offline-mode's intent accepted, its spec not written yet
+const ACCEPTED_INTENT = [{ item: 'offline-mode', stage: 'intent', docs: [
+  { doc: 'intent', file: 'docs/work/offline-mode/intent.md', status: 'accepted', translation: 'intent.pt-BR.md' },
+] }];
+const intentOrNoSpec = async (_p, item, doc) => {
+  if (doc !== 'intent') throw new Error('No spec for offline-mode yet.');
+  return { item, doc: 'intent', status: 'accepted', source: { file: 'docs/work/offline-mode/intent.md', markdown: '# Intent\n\n## Problem\n\nText.\n' }, translation: null };
+};
+async function writeSpecFromIntent(api) {
+  const app = await editorApp({ listDocItems: async () => ACCEPTED_INTENT, readDoc: intentOrNoSpec, ...api });
+  await app.run("DocsActions.openDoc('offline-mode', 'intent')");
   await app.settle(10);
+  await app.click('#docs-editor', { dataset: { docsPrimary: 'write_spec' } });
+  await app.settle(10);
+  return app;
+}
+
+test('#647 writing the spec of an item starts write-doc from the project default branch', async () => {
+  const app = await writeSpecFromIntent({ projectInputHints: async () => ({ defaultBranch: 'develop' }) });
   const runs = app.callsTo('startRun');
   assert.equal(runs.length, 1, 'startRun was not called once');
   assert.equal(runs[0][0].file, 'write-doc.yaml');
-  assert.deepEqual({ ...runs[0][0].inputs }, { project_path: 'C:/repo', item: 'offline-mode', document: 'spec', title: 'offline-mode', base_branch: 'develop' });
+  const { title, ...inputs } = { ...runs[0][0].inputs };
+  assert.deepEqual(inputs, { project_path: 'C:/repo', item: 'offline-mode', document: 'spec', base_branch: 'develop' });
+  assert.equal(typeof title === 'string' && title !== '', true, `title: ${title}`);
 });
 
 test('#647 without the project hints the run starts with no base_branch input', async () => {
-  const app = await editorApp({ projectInputHints: async () => { throw new Error('no remote'); }, readDoc: async () => { throw new Error('No spec for offline-mode yet.'); } });
-  await app.click('#docs-list', { dataset: { action: 'write-spec', item: 'offline-mode' } });
-  await app.settle(10);
+  const app = await writeSpecFromIntent({ projectInputHints: async () => { throw new Error('no remote'); } });
   const runs = app.callsTo('startRun');
   assert.equal(runs.length, 1, 'startRun was not called once');
   assert.equal('base_branch' in runs[0][0].inputs, false);
@@ -165,10 +181,8 @@ test('#647 without the project hints the run starts with no base_branch input', 
 });
 
 test('#647 a new document shows no error while its run has not written the skeleton', async () => {
-  const app = await editorApp({ readDoc: async () => { throw new Error('No spec for offline-mode yet.'); } });
-  await app.click('#docs-list', { dataset: { action: 'write-spec', item: 'offline-mode' } });
-  await app.settle(10);
-  assert.equal(app.callsTo('readDoc').length > 0, true, 'the document was not read');
+  const app = await writeSpecFromIntent({});
+  assert.equal(app.callsTo('readDoc').some((a) => a[2] === 'spec'), true, 'the spec was not read');
   assert.equal(editorError(app), '');
   assert.equal(String(app.el('#docs-list-error').textContent || ''), '');
   assert.equal(app.callsTo('startRun').length, 1, 'the writer run did not start');

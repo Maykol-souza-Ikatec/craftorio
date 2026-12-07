@@ -98,12 +98,15 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #329: "Apply" sends the reviewer's note to the writer (the request "Simulated note on the draft.", the simulated
   # reviewer's note) and takes the document back to the edit; the second review scores 7: acceptable, "Good · with
   # caveats"; its note discarded, "Sign off spec" is the next step
+  # #369: the card opens the intent; "Write the spec" is the editor's primary action
   @issue-647 @issue-696 @issue-325 @issue-329
+  @issue-647 @issue-696 @issue-325 @issue-369
   Scenario: The spec of an accepted intent is written with Send to review as its next step, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
-    And I choose "Write the spec" on the item "Export runs as CSV"
+    And I choose "Open the intent" on the item "Export runs as CSV"
+    And I click the document's primary action
     Then the writer drafts the spec with the section "Requirements"
     And the document's primary action reads "Send to review"
     When I send the document to review
@@ -130,13 +133,17 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # epic's link and "Put on the roadmap" when left out, then "In stage K of the Roadmap" and "Open the Roadmap".
   # Not merged into the spec's walk above: the plan is a third document written on top of the signed-off spec.
   # #329: the review's note is open first, so the next step is to apply it; discarded, the plan's sign-off is next
+  # #369: the card opens the spec; "Write the plan" is the editor's primary action
   @issue-331 @issue-329
+  @issue-331 @issue-369
   Scenario: A plan's sign-off lists the issues it creates, their epic and the roadmap stage before the click, then shows them created and puts them on the roadmap
     Given the app is open
     And the roadmap is running as a simulation
     And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and no issue
     When I open "Documents" in the sidebar
-    And I choose "Write the plan" on the item "Export runs as CSV"
+    And I choose "Open the spec" on the item "Export runs as CSV"
+    Then the document's primary action reads "Write the plan"
+    When I click the document's primary action
     Then the writer drafts the plan with the section "Order of work"
     When I send the document to review
     Then the document's primary action reads "Apply 1 note"
@@ -191,7 +198,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
-    And I choose "Write the spec" on the item "Export runs as CSV"
+    And I choose "Open the intent" on the item "Export runs as CSV"
+    And I click the document's primary action
     Then the writer drafts the spec with the section "Requirements"
     And the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Spec" open
     And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
@@ -211,7 +219,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
-    And I choose "Write the spec" on the item "Export runs as CSV"
+    And I choose "Open the intent" on the item "Export runs as CSV"
+    And I click the document's primary action
     Then the writer drafts the spec with the section "Requirements"
     When I send the document to review
     Then the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"

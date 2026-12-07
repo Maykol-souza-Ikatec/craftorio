@@ -674,9 +674,11 @@ const SEED_DOCS = {
   plan: { status: 'accepted', title: 'Plan', body: ['## Order of work', '', '1. Step 1.', '2. Step 2.', '', '## Progress', '', '| Step | Status | Run | Commit / PR |', '|---|---|---|---|', '| 1. Step 1 | done | run-1 | abc1234 |', '| 2. Step 2 | done | run-2 | def5678 |'] },
   test: { status: 'passed', title: 'Test', body: ['## Suite and tests', '', '| Run | Unit | E2E | Result |', '|---|---|---|---|', '| run-2 | 120 passed | 3 passed | pass |'] },
 };
+// #369 an accepted plan nothing built yet: its Order of work and a Progress with no step done (the sign-off lists both)
+const ACCEPTED_PLAN = { ...SEED_DOCS.plan, body: ['## Order of work', '', '1. Step 1.', '2. Step 2.', '', '## Progress', '', '| Step | Status | Run | Commit / PR |', '|---|---|---|---|'] };
 
-const seedDoc = (slug, title, doc, issue, lang) => {
-  const d = SEED_DOCS[doc];
+const seedDoc = (slug, title, doc, issue, lang, override) => {
+  const d = override || SEED_DOCS[doc];
   return [
     '---',
     `item: ${slug}`,
@@ -694,15 +696,15 @@ const seedDoc = (slug, title, doc, issue, lang) => {
   ].join('\n');
 };
 
-function seedItem(e2e, title, docs, issue) {
+function seedItem(e2e, title, docs, issue, overrides = {}) {
   const folder = demoFolder(e2e);
   const slug = slugOf(title);
   const dir = path.join(folder, 'docs', 'work', slug);
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(path.join(folder, '.git'))) git(e2e, folder, ['init', '-q', '-b', 'main']);
   for (const doc of docs) {
-    fs.writeFileSync(path.join(dir, `${doc}.md`), seedDoc(slug, title, doc, issue, 'en'));
-    fs.writeFileSync(path.join(dir, `${doc}.pt-BR.md`), seedDoc(slug, title, doc, issue, 'pt-BR'));
+    fs.writeFileSync(path.join(dir, `${doc}.md`), seedDoc(slug, title, doc, issue, 'en', overrides[doc]));
+    fs.writeFileSync(path.join(dir, `${doc}.pt-BR.md`), seedDoc(slug, title, doc, issue, 'pt-BR', overrides[doc]));
   }
   git(e2e, folder, ['add', '-A']);
   git(e2e, folder, ['commit', '-q', '-m', `Record the ${docs[docs.length - 1]} of ${title}`]);
@@ -715,7 +717,8 @@ Given('the demo project\'s repository has the item {string} with a signed-off sp
 
 // #369 "an accepted plan": the intent, the signed-off spec and the accepted plan (its Order of work, two steps)
 Given(/^the demo project's repository has the item "([^"]*)" with (a signed-off spec|an accepted plan) and no issue$/, async ({ e2e }, title, last) => {
-  seedItem(e2e, title, last === 'an accepted plan' ? ['intent', 'spec', 'plan'] : ['intent', 'spec'], null);
+  if (last === 'an accepted plan') seedItem(e2e, title, ['intent', 'spec', 'plan'], null, { plan: ACCEPTED_PLAN });
+  else seedItem(e2e, title, ['intent', 'spec'], null);
 });
 
 Given('the demo project\'s repository has the item {string} built and tested, its test passed', async ({ e2e }, title) => {
