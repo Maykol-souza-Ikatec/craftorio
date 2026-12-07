@@ -673,16 +673,23 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # stops early (questions left): the writer drafts the intent, the skipped and unanswered questions in its Open
   # questions as open decisions, each with the writer's recommendation. The understanding and the questions come from
   # the simulated writer (4 to 6 questions): the steps read their shape, never their words; hence "at least 1".
-  # Assumption: choosing an option answers the question and opens the next one (frame C7a's "Answer and continue" has
-  # no test id in the shared contract).
-  # Budget (#333): scenarios 20 → 21 (this new path: no scenario walks an interview) and step definitions 116 → 122:
+  # Frame C7b's logic class (review round 1): choosing an option only selects it (its line enters the draft at once);
+  # the next step bar's one filled button, "Answer and continue", opens the next question. Opening another item while
+  # the interview runs shows that item's editor with no interview over it; the new item's card brings the interview
+  # back on the question it was on. An "Other" answer shows again in its text when its question comes back, and editing
+  # it replaces its line in the draft. The writing ends on frame C7c's "Draft ready" card ("Answer more questions",
+  # "Open the draft and review").
+  # Budget (#333): scenarios 20 → 21 (this new path: no scenario walks an interview) and step definitions 116 → 126:
   # the way to start chosen in the composer, the understanding card (restated / rewritten), the correction, the
-  # interview's controls (confirm, the recommended option, back, skip, write now, one definition), the question card and
-  # the draft beside it (+6); the composer's preselected interview, "with no interview" and "at least N decision cards"
-  # are merged into the existing composer, editor-opens and decision-card definitions
+  # interview's controls (confirm, the recommended option, answer and continue, back, skip, write now, open the draft:
+  # one definition), the question card and the draft beside it (+6); review round 1 (+4): the "Other" text written,
+  # the "Other" answer kept, the new item reopened from its card (no existing step opens a dated new item) and the
+  # "Draft ready" card (frame C7c); the composer's preselected interview, "with no interview" and "at least N decision
+  # cards" are merged into the existing composer, editor-opens and decision-card definitions
   @issue-333
   Scenario: A new intent started with the interview has its understanding adjusted and confirmed, asks one question per card while the answers form the draft beside it, a skipped question becoming an open decision, until I tell the writer to write
     Given the app is open
+    And the demo project's repository has the item "Keyboard shortcuts" with a draft intent
     When I open "Documents" in the sidebar
     And I type the idea "Export runs as CSV" in the New item composer
     And I start the new item from the composer
@@ -693,17 +700,37 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the interview asks the question 1 of about 6, with its options, the recommended one marked, and a free answer
     And the draft beside the interview holds 0 answered lines and 0 open decisions
     When I choose the recommended option in the interview
-    Then the interview asks the question 2 of about 6, with its options, the recommended one marked, and a free answer
+    Then the interview asks the question 1 of about 6, with its options, the recommended one marked, and a free answer, its answer chosen
     And the draft beside the interview holds 1 answered line and 0 open decisions
+    When I answer and continue in the interview
+    Then the interview asks the question 2 of about 6, with its options, the recommended one marked, and a free answer
     When I go back to the previous question in the interview
     Then the interview asks the question 1 of about 6, with its options, the recommended one marked, and a free answer, its answer kept
-    When I choose the recommended option in the interview
+    When I answer and continue in the interview
     Then the interview asks the question 2 of about 6, with its options, the recommended one marked, and a free answer
     And the draft beside the interview holds 1 answered line and 0 open decisions
+    When I open "Documents" in the sidebar
+    And I open the "Intents" tab of the Documents screen
+    And I open the intent "Keyboard shortcuts"
+    Then the editor opens on the intent of "Keyboard shortcuts", with no interview
+    When I open "Documents" in the sidebar
+    And I open the new item "Export runs as CSV" from its card
+    Then the interview asks the question 2 of about 6, with its options, the recommended one marked, and a free answer
     When I skip the question in the interview
     Then the interview asks the question 3 of about 6, with its options, the recommended one marked, and a free answer
     And the draft beside the interview holds 1 answered line and 1 open decision
+    When I write my own answer "Only the last 30 days" in the interview
+    And I answer and continue in the interview
+    Then the interview asks the question 4 of about 6, with its options, the recommended one marked, and a free answer
+    And the draft beside the interview holds 2 answered lines and 1 open decision, one of them reading "Only the last 30 days"
+    When I go back to the previous question in the interview
+    Then the interview keeps my own answer "Only the last 30 days"
+    When I write my own answer "The filter shown on the screen" in the interview
+    And I answer and continue in the interview
+    Then the draft beside the interview holds 2 answered lines and 1 open decision, one of them reading "The filter shown on the screen"
     When I tell the writer to write now in the interview
+    Then the interview says the draft is ready for my reading, offering to answer more questions or to open the draft
+    When I open the draft to review in the interview
     Then the writer drafts the intent with the section "Problem"
     When I open the section "Open questions" from the section list
     Then the section pane shows at least 1 decision card, each with its options, the recommended one marked "Recommended", and "Other" for a free text

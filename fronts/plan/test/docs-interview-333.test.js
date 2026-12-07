@@ -10,8 +10,13 @@
 //
 // The contract (the developer implements exactly this):
 // Export: like docs-writer.js, an IIFE over `typeof window !== 'undefined' ? window : globalThis`;
-//   module.exports = { HOW, howDefault, nextStep, create, confirm, adjust, rewritten, answer, skip, back, finish,
-//   resume, draftLines, progress } under Node, and window.DocsInterview = { the same + its html helpers } in the page.
+//   module.exports = { HOW, howDefault, nextStep, create, confirm, adjust, rewritten, answer, proceed, skip, back,
+//   finish, ready, resume, draftLines, progress } under Node, and window.DocsInterview = { the same + its html
+//   helpers } in the page.
+// Review round 1 (frame C7b's logic class, lines 169 and 191-193): picking an option only SELECTS it (its line enters
+//   the draft at once); the bar's one filled step "Responder e seguir" (proceed) moves on. "Pular esta" drops an answer
+//   given to that question. Answering or skipping the LAST question starts the writing. Frame C7c: the writing ends in
+//   the "Rascunho pronto" state (ready), from which "Responder mais perguntas" resumes the interview.
 // HOW = ['interview', 'direct']; howDefault = 'interview'. nextStep(how) → 'understanding' for 'interview',
 //   'draft' for 'direct'.
 // A question: { id, q, why, options: [{ id, label, recommended? }] }.
@@ -21,13 +26,21 @@
 //   'understanding' / 'rewriting' through adjust and rewritten).
 // adjust(state, correction) → phase 'rewriting', correction = the trimmed text; a blank correction changes nothing.
 // rewritten(state, understanding) → phase 'understanding', understanding REPLACED by the new text (the correction is
-//   not appended to it), correction cleared ('' ).
-// answer(state, value) answers the current question: value an option id or { other: 'text' } ("Outro");
-//   answers[q.id] = value, q.id leaves skipped, index + 1 (clamped at questions.length: all asked).
-// skip(state) → the current q.id into skipped (once), index + 1. back(state) → index - 1 (min 0), answers kept.
+//   not appended to it), correction cleared ('' ). rewritten(state, understanding, questions) with a non-empty list
+//   (the interview step's next visit may ask other questions) → those questions replace the old ones (at most 6),
+//   answers {}, skipped [], index 0; without a list (or an empty one) the questions are kept.
+// answer(state, value) selects the answer of the current question (pick: an option id, or { other: 'text' } for
+//   "Outro", a later answer replacing an earlier one): answers[q.id] = value, q.id leaves skipped, the index STAYS.
+// proceed(state) ("Responder e seguir"): with the current question answered → index + 1, or phase 'writing' (every
+//   unanswered question skipped, as finish) on the last question; without an answer it changes nothing.
+// skip(state) → the current question's answer dropped, its q.id into skipped (once), index + 1; on the last question
+//   phase 'writing' (as finish). back(state) → index - 1 (min 0), answers kept.
 // finish(state) ("Pronto, pode escrever", from phase 'questions', also on the first question) → phase 'writing';
-//   every question without an answer counts as skipped. resume(state) ("Parar e voltar à entrevista" / "Responder
-//   mais perguntas") → phase 'questions', index at the first unanswered question.
+//   every question without an answer counts as skipped. ready(state) (the draft written, frame C7c) → phase 'ready',
+//   answers and skipped kept. resume(state) ("Parar e voltar à entrevista" while writing, "Responder mais perguntas"
+//   when ready) → phase 'questions', index at the first unanswered question (the last one when all are answered).
+// The draft's open decisions (docs-decisions.js parse): write-doc's draft prompt asks for `- Alternatives: <the other
+//   options>` on one line; parse reads that one-line form too, its options separated by `;`, as it reads the list form.
 // draftLines(state) → one line per answered or skipped question, in question order: answered → { id, tag:
 //   'answered', text holding the chosen option's label or the "Outro" text }; skipped → { id, tag: 'open', text
 //   holding the recommended option's label }. A question not reached yet gives no line (until finish).
@@ -42,7 +55,10 @@
 //   docs-interview-correction, docs-interview-correction-send, docs-interview-question, docs-interview-option
 //   (data-recommended="true" on the recommended), docs-interview-other, docs-interview-back, docs-interview-skip,
 //   docs-interview-done, docs-interview-progress, docs-interview-draft, docs-interview-draft-line
-//   (data-tag="answered" | "open"). Not asserted here.
+//   (data-tag="answered" | "open"), docs-interview-other-text (the "Outro" text, holding a given "Outro" answer when
+//   its question shows again), docs-interview-ready (the "Rascunho pronto" card), docs-interview-more ("Responder
+//   mais perguntas"), docs-interview-open-draft ("Abrir o rascunho e revisar"); "Responder e seguir" is the next step
+//   bar's docs-next-step. The interview shows only on its own item's editor. Not asserted here (the E2E does).
 // workflows/write-doc.yaml: a boolean input `interview` and a step `id: interview` before `draft`; the step before
 //   it (`evidence`) routes to `interview` when `inputs.interview` holds (for an intent) and straight on to the draft
 //   (compete / draft) when it does not; a spec or a plan with the default inputs gets no interview.
@@ -73,6 +89,8 @@ const IDEA = 'Quero ver para onde foi o meu dinheiro no mês.';
 const UND = 'Você quer uma tela com o gasto do mês por categoria, com um gráfico.';
 const fresh = () => load().create({ idea: IDEA, understanding: UND, questions: QUESTIONS });
 const asking = () => load().confirm(fresh());
+// an answer given and "Responder e seguir"
+const pick = (s, value) => load().proceed(load().answer(s, value));
 
 // ---- the choice at the start ------------------------------------------------------------------------
 test('#333 interview: the two ways to start are the interview and writing directly', () => {
@@ -147,11 +165,45 @@ test('#333 interview: only "Está certo" opens the questions after an adjustment
   assert.equal(m.confirm(again).phase, 'questions');
 });
 
+test('#333 interview: other questions on the interview\'s next visit replace the old ones', () => {
+  const m = load();
+  const OTHER = [Q('week', 'Qual dia começa a semana?', 'Segunda', 'Domingo'), Q('goal', 'Mostra a meta?', 'Sim', 'Não')];
+  const s = m.rewritten(m.adjust(fresh(), 'É por semana.'), 'Uma tela semanal.', OTHER);
+  assert.equal(s.questions.map((q) => q.id).join(','), 'week,goal');
+  assert.equal(Object.keys(s.answers).length, 0);
+  assert.equal(s.index, 0);
+});
+
+test('#333 interview: a rewritten understanding without questions keeps the questions', () => {
+  const m = load();
+  const s = m.rewritten(m.adjust(fresh(), 'É por semana.'), 'Uma tela semanal.');
+  assert.equal(s.questions.map((q) => q.id).join(','), 'pain,where,period,show');
+});
+
 // ---- one question per card ----------------------------------------------------------------------------
-test('#333 interview: answering with an option records it and moves to the next question', () => {
+test('#333 interview: picking an option records it and stays on the question', () => {
   const s = load().answer(asking(), 'pain-a');
   assert.equal(s.answers.pain, 'pain-a');
+  assert.equal(s.index, 0);
+});
+
+test('#333 interview: picking another option replaces the first pick', () => {
+  const m = load();
+  const s = m.answer(m.answer(asking(), 'pain-a'), 'pain-b');
+  assert.equal(s.answers.pain, 'pain-b');
+  assert.equal(m.draftLines(s).length, 1);
+});
+
+test('#333 interview: "Responder e seguir" moves to the next question once the question is answered', () => {
+  const s = pick(asking(), 'pain-a');
   assert.equal(s.index, 1);
+  assert.equal(s.phase, 'questions');
+});
+
+test('#333 interview: "Responder e seguir" without an answer stays on the question', () => {
+  const s = load().proceed(asking());
+  assert.equal(s.index, 0);
+  assert.equal(s.phase, 'questions');
 });
 
 test('#333 interview: "Outro" records the person\'s own text', () => {
@@ -159,18 +211,63 @@ test('#333 interview: "Outro" records the person\'s own text', () => {
   assert.equal(s.answers.pain.other, 'Eu esqueço o que gastei');
 });
 
-test('#333 interview: answering the last question stops at the end of the list', () => {
+test('#333 interview: an "Outro" answer edited later keeps one line, with the new text', () => {
   const m = load();
+  const first = pick(asking(), { other: 'Eu esqueço o que gastei' });
+  const s = m.answer(m.back(first), { other: 'Não sei o que é fixo' });
+  const lines = m.draftLines(s);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].text.includes('Não sei o que é fixo'), true);
+  assert.equal(lines[0].text.includes('Eu esqueço o que gastei'), false);
+});
+
+test('#333 interview: "Responder e seguir" on the last question starts the writing', () => {
   let s = asking();
-  for (const q of QUESTIONS) s = m.answer(s, `${q.id}-a`);
-  s = m.answer(s, 'extra');
-  assert.equal(s.index, 4);
+  for (const q of QUESTIONS) s = pick(s, `${q.id}-a`);
+  assert.equal(s.phase, 'writing');
+  assert.equal(s.skipped.length, 0);
 });
 
 test('#333 interview: "Pular esta" marks the question skipped and moves on', () => {
   const s = load().skip(asking());
   assert.equal(s.skipped.join(','), 'pain');
   assert.equal(s.index, 1);
+});
+
+test('#333 interview: "Pular esta" on an answered question drops its answer, an open decision instead', () => {
+  const m = load();
+  const s = m.skip(m.answer(asking(), 'pain-b'));
+  assert.equal('pain' in s.answers, false);
+  assert.equal(m.draftLines(s).map((l) => `${l.id}:${l.tag}`).join(','), 'pain:open');
+});
+
+test('#333 interview: "Pular esta" on the last question starts the writing', () => {
+  let s = asking();
+  for (const q of QUESTIONS.slice(0, 3)) s = pick(s, `${q.id}-a`);
+  s = load().skip(s);
+  assert.equal(s.phase, 'writing');
+  assert.equal(s.skipped.join(','), 'show');
+});
+
+test('#333 interview: back to the interview after skipping the last question, "← Voltar" goes to the one before it', () => {
+  const m = load();
+  let s = asking();
+  for (const q of QUESTIONS.slice(0, 3)) s = pick(s, `${q.id}-a`);
+  s = m.resume(m.skip(s));
+  assert.equal(s.phase, 'questions');
+  assert.equal(s.index, 3);
+  s = m.back(s);
+  assert.equal(s.index, 2);
+  assert.equal(s.answers.period, 'period-a');
+});
+
+test('#333 interview: back to the interview after answering every question, "← Voltar" goes to the one before the last', () => {
+  const m = load();
+  let s = asking();
+  for (const q of QUESTIONS) s = pick(s, `${q.id}-a`);
+  s = m.back(m.resume(s));
+  assert.equal(s.index, 2);
+  assert.equal(m.progress(s).num, 3);
 });
 
 test('#333 interview: a question skipped twice is listed once', () => {
@@ -188,7 +285,7 @@ test('#333 interview: answering a skipped question takes it out of the skipped l
 
 test('#333 interview: "← Voltar" goes to the previous question and keeps its answer', () => {
   const m = load();
-  const s = m.back(m.answer(asking(), 'pain-a'));
+  const s = m.back(pick(asking(), 'pain-a'));
   assert.equal(s.index, 0);
   assert.equal(s.answers.pain, 'pain-a');
 });
@@ -199,7 +296,7 @@ test('#333 interview: "← Voltar" on the first question stays on it', () => {
 
 test('#333 interview: the progress counts the question shown, the total and the answers', () => {
   const m = load();
-  const p = m.progress(m.skip(m.answer(asking(), 'pain-a')));
+  const p = m.progress(m.skip(pick(asking(), 'pain-a')));
   assert.equal(p.num, 3);
   assert.equal(p.total, 4);
   assert.equal(p.answered, 1);
@@ -208,8 +305,10 @@ test('#333 interview: the progress counts the question shown, the total and the 
 test('#333 interview: the progress never shows a number past the total', () => {
   const m = load();
   let s = asking();
-  for (const q of QUESTIONS) s = m.answer(s, `${q.id}-a`);
+  for (const q of QUESTIONS.slice(0, 3)) s = pick(s, `${q.id}-a`);
+  s = m.answer(s, 'show-a');
   assert.equal(m.progress(s).num, 4);
+  assert.equal(m.progress(s).answered, 4);
 });
 
 // ---- "Pronto, pode escrever" and back -----------------------------------------------------------------
@@ -225,15 +324,30 @@ test('#333 interview: after "Pronto, pode escrever" every unanswered question co
 
 test('#333 interview: going back to the interview reopens the first unanswered question', () => {
   const m = load();
-  const s = m.resume(m.finish(m.answer(m.skip(asking()), 'where-a')));
+  const s = m.resume(m.finish(pick(m.skip(asking()), 'where-a')));
   assert.equal(s.phase, 'questions');
   assert.equal(s.index, 0);
 });
 
 test('#333 interview: going back after the first answers reopens past them', () => {
   const m = load();
-  const s = m.resume(m.finish(m.answer(m.answer(asking(), 'pain-a'), 'where-b')));
+  const s = m.resume(m.finish(pick(pick(asking(), 'pain-a'), 'where-b')));
   assert.equal(s.index, 2);
+});
+
+test('#333 interview: the written draft is the "Rascunho pronto" state, the answers and open decisions kept', () => {
+  const m = load();
+  const s = m.ready(m.finish(pick(asking(), 'pain-b')));
+  assert.equal(s.phase, 'ready');
+  assert.equal(m.draftLines(s).map((l) => `${l.id}:${l.tag}`).join(','), 'pain:answered,where:open,period:open,show:open');
+});
+
+test('#333 interview: "Responder mais perguntas" on the ready draft reopens the first unanswered question', () => {
+  const m = load();
+  const s = m.resume(m.ready(m.finish(pick(asking(), 'pain-b'))));
+  assert.equal(s.phase, 'questions');
+  assert.equal(s.index, 1);
+  assert.equal(s.answers.pain, 'pain-b');
 });
 
 // ---- the draft beside it ------------------------------------------------------------------------------
@@ -260,13 +374,13 @@ test('#333 interview: a skipped question becomes an open decision with the recom
 
 test('#333 interview: the questions not reached yet give no draft line', () => {
   const m = load();
-  const lines = m.draftLines(m.skip(m.answer(asking(), 'pain-a')));
+  const lines = m.draftLines(m.skip(pick(asking(), 'pain-a')));
   assert.equal(lines.map((l) => `${l.id}:${l.tag}`).join(','), 'pain:answered,where:open');
 });
 
 test('#333 interview: after "Pronto, pode escrever" each unanswered question is an open line, in order', () => {
   const m = load();
-  const lines = m.draftLines(m.finish(m.answer(m.back(m.answer(m.answer(asking(), 'pain-a'), 'where-a')), 'pain-b')));
+  const lines = m.draftLines(m.finish(m.answer(m.back(pick(pick(asking(), 'pain-a'), 'where-a')), 'pain-b')));
   assert.equal(lines.map((l) => `${l.id}:${l.tag}`).join(','), 'pain:answered,where:answered,period:open,show:open');
 });
 
@@ -276,6 +390,11 @@ test('#333 interview: no step modifies the state it is given', () => {
   const s = asking();
   const before = JSON.stringify(s);
   m.answer(s, 'pain-a');
+  m.proceed(m.answer(s, 'pain-a'));
+  assert.equal(JSON.stringify(s), before);
+  m.proceed(s);
+  m.ready(s);
+  m.rewritten(s, 'z', [Q('x', 'X?', 'A', 'B')]);
   m.skip(s);
   m.back(s);
   m.finish(s);
@@ -334,6 +453,20 @@ function afterEvidence(wf, ctx) {
   const t = (wf.steps[i].transitions || []).find((x) => x.when === undefined || evalExpr(String(x.when), ctx));
   return t ? t.goto : wf.steps[i + 1]?.id;
 }
+
+// a draft written from the interview, its skipped questions as open decisions in the draft prompt's one-line form
+test('#333 interview: an open decision with its alternatives on one line becomes a card with every option', () => {
+  const { parse } = require(path.join(DIR, 'docs-decisions.js'));
+  const DOC = [
+    '---', 'item: 2026-12-07-export-csv', 'stage: intent', 'status: draft', '---', '', '# Intent: Export CSV', '',
+    '## Problem', '', 'The runs can only be read on the screen.', '',
+    '## Open questions', '',
+    '**D1. How is the cost written?**', '**Recommended:** Dollars with two decimals.', '- Alternatives: The raw value; Ask every time', '',
+  ].join('\n');
+  const d = parse(DOC);
+  assert.equal(d.length, 1);
+  assert.equal(d[0].options.map((o) => `${o.text}${o.recommended ? '*' : ''}`).join(' | '), 'Dollars with two decimals* | The raw value | Ask every time');
+});
 
 test('#333 write-doc: there is an interview step before the draft', () => {
   const wf = loadWf();

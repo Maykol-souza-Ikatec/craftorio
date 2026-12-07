@@ -2236,8 +2236,11 @@ Given(/^the demo project has (\d+) past writer runs that recorded their first dr
 //   docs-interview-back, docs-interview-skip, docs-interview-done   "← Back", "Skip this one", "Done, go ahead and write"
 //   docs-interview-draft           the draft forming beside it; docs-interview-draft-line one line, data-tag="answered"
 //                                  (an answer) or "open" (a skipped question, an open decision)
-// Assumption (frame C7a's "Answer and continue" has no test id in the contract): choosing an option answers the
-// question, its line enters the draft at once and the next question opens.
+//   docs-interview-other-text      the "Other" text (holding a given "Other" answer when its question shows again)
+//   docs-interview-ready           the "Draft ready" card (frame C7c); docs-interview-more "Answer more questions",
+//                                  docs-interview-open-draft "Open the draft and review" (in the card or the bar)
+// Frame C7b's logic class (review round 1): choosing an option only selects it, its line entering the draft at once;
+// the next step bar's one filled button (docs-next-step, "Answer and continue") opens the next question.
 const HOW = { interview: 'docs-new-how-interview', direct: 'docs-new-how-direct' };
 const interview = (page) => page.getByTestId('docs-interview');
 const INTERVIEW_ACTIONS = {
@@ -2245,6 +2248,11 @@ const INTERVIEW_ACTIONS = {
   'go back to the previous question': 'docs-interview-back',
   'skip the question': 'docs-interview-skip',
   'tell the writer to write now': 'docs-interview-done',
+};
+// the actions outside the interview's box: the next step bar's filled button, the ready draft's link
+const INTERVIEW_PAGE_ACTIONS = {
+  'answer and continue': 'docs-next-step',
+  'open the draft to review': 'docs-interview-open-draft',
 };
 
 // a click only when the way to start is not chosen yet (the composer keeps its choices between items)
@@ -2287,11 +2295,11 @@ When('I adjust the interview\'s understanding with {string}', async ({ e2e }, te
   await box.getByTestId('docs-interview-correction-send').click();
 });
 
-When(/^I (confirm the understanding|choose the recommended option|go back to the previous question|skip the question|tell the writer to write now) in the interview$/, async ({ e2e }, action) => {
+When(/^I (confirm the understanding|choose the recommended option|answer and continue|go back to the previous question|skip the question|tell the writer to write now|open the draft to review) in the interview$/, async ({ e2e }, action) => {
   const box = interview(e2e.window);
   const target = action === 'choose the recommended option'
     ? box.getByTestId('docs-interview-option').and(box.locator('[data-recommended="true"]'))
-    : box.getByTestId(INTERVIEW_ACTIONS[action]);
+    : INTERVIEW_PAGE_ACTIONS[action] ? e2e.window.getByTestId(INTERVIEW_PAGE_ACTIONS[action]) : box.getByTestId(INTERVIEW_ACTIONS[action]);
   await expect(target).toHaveCount(1, { timeout: TURN_TIMEOUT });
   await expect(target).toBeEnabled({ timeout: TURN_TIMEOUT });
   await target.click();
@@ -2299,8 +2307,9 @@ When(/^I (confirm the understanding|choose the recommended option|go back to the
 
 // one question per card: "Question N of ~T", its text (the same one when I come back to it), at least two options with
 // one recommended, "Other", back (waiting on the first question), skip and "Done, go ahead and write"; ", its answer
-// kept": the option chosen before is still chosen
-Then(/^the interview asks the question (\d+) of about (\d+), with its options, the recommended one marked, and a free answer(, its answer kept)?$/, async ({ e2e }, num, total, kept) => {
+// kept" / ", its answer chosen": the recommended option chosen (before, or just now: the question stays until
+// "Answer and continue")
+Then(/^the interview asks the question (\d+) of about (\d+), with its options, the recommended one marked, and a free answer(, its answer (?:kept|chosen))?$/, async ({ e2e }, num, total, kept) => {
   const box = interview(e2e.window);
   const n = Number(num);
   await expect(box.getByTestId('docs-interview-progress')).toContainText(new RegExp(`\\b${n}\\b\\D+~?\\s*${total}\\b`), { timeout: TURN_TIMEOUT });
@@ -2326,11 +2335,57 @@ Then(/^the interview asks the question (\d+) of about (\d+), with its options, t
 });
 
 // the draft forming beside the interview: an answered question is a line of the text, a skipped one an open decision
-Then('the draft beside the interview holds {int} answered line(s) and {int} open decision(s)', async ({ e2e }, answered, open) => {
+// ', one of them reading "X"': an answered line holds that text, and no answered line holds the text read before it
+// (an "Other" answer edited later replaces its line)
+Then(/^the draft beside the interview holds (\d+) answered lines? and (\d+) open decisions?(?:, one of them reading "([^"]*)")?$/, async ({ e2e }, answered, open, reading) => {
   const draft = interview(e2e.window).getByTestId('docs-interview-draft');
   await expect(draft).toBeVisible();
   const lines = (tag) => draft.getByTestId('docs-interview-draft-line').and(draft.locator(`[data-tag="${tag}"]`));
-  await expect(lines('answered')).toHaveCount(answered, { timeout: TURN_TIMEOUT });
-  await expect(lines('open')).toHaveCount(open, { timeout: TURN_TIMEOUT });
+  await expect(lines('answered')).toHaveCount(Number(answered), { timeout: TURN_TIMEOUT });
+  await expect(lines('open')).toHaveCount(Number(open), { timeout: TURN_TIMEOUT });
   for (const line of await lines('answered').all()) await expect(line, 'an answer enters the text').not.toHaveText(/^\s*$/);
+  if (!reading) return;
+  await expect(lines('answered').filter({ hasText: reading }), `an answered line reads "${reading}"`).toHaveCount(1);
+  if (e2e.interviewReading && e2e.interviewReading !== reading) {
+    await expect(lines('answered').filter({ hasText: e2e.interviewReading }), `the edited answer replaced "${e2e.interviewReading}"`).toHaveCount(0);
+  }
+  e2e.interviewReading = reading;
+});
+
+// "Other": its text opened (a click on "Other" when the text is not shown yet) and filled, replacing what it held
+When('I write my own answer {string} in the interview', async ({ e2e }, text) => {
+  const box = interview(e2e.window);
+  const input = box.getByTestId('docs-interview-other-text');
+  if (!(await input.isVisible())) await box.getByTestId('docs-interview-other').click();
+  await expect(input).toBeVisible({ timeout: TURN_TIMEOUT });
+  await input.fill(text);
+});
+
+// a question shown again after an "Other" answer: its text still holds that answer, no option chosen
+Then('the interview keeps my own answer {string}', async ({ e2e }, text) => {
+  const box = interview(e2e.window);
+  const input = box.getByTestId('docs-interview-other-text');
+  await expect(input).toBeVisible({ timeout: TURN_TIMEOUT });
+  await expect(input).toHaveValue(text);
+  const marked = box.getByTestId('docs-interview-option').and(box.locator('[data-recommended="true"]'));
+  expect(await isOn(marked), 'the own answer, not the recommended option').toBe(false);
+});
+
+// back to a new item from its card in the list (its folder starts with today's date): the card's one action
+When('I open the new item {string} from its card', async ({ e2e }, title) => {
+  const row = e2e.window.locator(`[data-testid="${CARD}"][data-item$="-${slugOf(title)}"]`);
+  await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await row.locator('button[data-action]').first().click();
+  await expect(editor(e2e.window)).toBeVisible({ timeout: RUN_TIMEOUT });
+});
+
+// frame C7c: the writing over, the interview's card says the draft waits for my reading and offers to answer more
+// questions or to open the draft; the draft beside it keeps its answered lines and open decisions
+Then('the interview says the draft is ready for my reading, offering to answer more questions or to open the draft', async ({ e2e }) => {
+  const box = interview(e2e.window);
+  await expect(box.getByTestId('docs-interview-ready')).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(box.getByTestId('docs-interview-more')).toBeEnabled();
+  await expect(e2e.window.getByTestId('docs-interview-open-draft')).toBeVisible();
+  await expect(box.getByTestId('docs-interview-question'), 'no question card once the draft is ready').toHaveCount(0);
+  await expect(box.getByTestId('docs-interview-draft').getByTestId('docs-interview-draft-line').first()).toBeVisible();
 });
