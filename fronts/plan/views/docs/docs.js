@@ -764,45 +764,57 @@
   // ---- the run's events ---------------------------------------------------------------------------
   // #364 the list shown: a listed item's run moving (its step, its gate, its end) redraws its card
   const LIST_EVENTS = ['step.started', 'step.finished', 'approval.requested', 'approval.resolved'];
+  const movesListedRun = (ev) => (LIST_EVENTS.includes(ev.type) || DocsRun.RUN_ENDED.includes(ev.type))
+    && docs.items.some((it) => it.runId === ev.run_id);
   async function onRunEvent(ev) {
     const o = docs.open;
-    if (!o && ev && (LIST_EVENTS.includes(ev.type) || DocsRun.RUN_ENDED.includes(ev.type)) && docs.items.some((it) => it.runId === ev.run_id)) { await refresh(); return; }
-    if (!o || !ev) return;
+    if (!ev) return;
+    if (!o) { if (movesListedRun(ev)) await refresh(); return; }
     if (o.starting && !o.runId) { docs.early.push(ev); return; }
     if (ev.run_id !== o.runId) return;
     run.push(o, ev); run.sync(); // #328 the run's moment, from its events
-    if (ev.type === 'step.finished' && ev.step_id === 'draft') {
+    if (ev.type === 'step.finished') await onStepFinished(o, ev);
+    else if (ev.type === 'step.started' && !o.data) await reload(); // the new document's skeleton, written at the run's first step
+    else if (ev.type === 'approval.requested') await onApprovalRequested(o, ev);
+    else if (ev.type === 'approval.resolved') {
+      if (o.gate?.approval_id === ev.approval_id) o.gate = null;
+      renderGate();
+    } else if (DocsRun.RUN_ENDED.includes(ev.type)) await onRunEnded(o);
+  }
+
+  async function onStepFinished(o, ev) {
+    if (ev.step_id === 'draft') {
       // the draft is in the run's worktree (channels/docs.js): read it again; #327 a run for the recorded decisions replies once, in their flush
       if (ev.output?.reply && !o.pendingDecisions) o.messages = [...o.messages, { role: 'agent', text: ev.output.reply }];
       docs.chat?.setMessages(o.messages);
       await reload();
-    } else if (ev.type === 'step.started' && !o.data) {
-      await reload(); // the new document's skeleton, written at the run's first step
-    } else if (ev.type === 'step.finished' && ev.step_id === 'review' && ev.output) {
+    } else if (ev.step_id === 'review' && ev.output) {
       o.notes = Array.isArray(ev.output.notes) ? ev.output.notes : [];
       o.checks = Array.isArray(ev.output.checks) ? ev.output.checks : [];
       o.score = ev.output.score;
       renderNotes();
       renderSections();
-    } else if (ev.type === 'approval.requested') {
-      o.gate = ev;
-      if (!ev.edit) setDrawer(false); // #325 the sign-off's answers and the next step lead, the chat waits
-      else writer.showQueue(o); // #328 the requests queued meanwhile, ready to apply
-      renderGate();
-      renderHead();
-      // the review notes applied at the approval gate: sent now that the writer waits again
-      if (ev.edit && o.pendingNotes.length) { const list = o.pendingNotes; o.pendingNotes = []; await notes.applyEach(o, list); }
-      if (ev.edit) await decisions.flush(); // #327 the decisions recorded before the writer ran
-    } else if (ev.type === 'approval.resolved') {
-      if (o.gate?.approval_id === ev.approval_id) o.gate = null;
-      renderGate();
-    } else if (DocsRun.RUN_ENDED.includes(ev.type)) {
-      DocsPrimary.forgetRun(o, docs.items); // #263 and the list read again
-      o.gate = null; o.pendingDecisions = null; // #327 ended before its edit gate: "Record N decisions" usable again
-      renderGate();
-      await refresh();
-      await reload();
     }
+  }
+
+  async function onApprovalRequested(o, ev) {
+    o.gate = ev;
+    if (!ev.edit) setDrawer(false); // #325 the sign-off's answers and the next step lead, the chat waits
+    else writer.showQueue(o); // #328 the requests queued meanwhile, ready to apply
+    renderGate();
+    renderHead();
+    if (!ev.edit) return;
+    // the review notes applied at the approval gate: sent now that the writer waits again
+    if (o.pendingNotes.length) { const list = o.pendingNotes; o.pendingNotes = []; await notes.applyEach(o, list); }
+    await decisions.flush(); // #327 the decisions recorded before the writer ran
+  }
+
+  async function onRunEnded(o) {
+    DocsPrimary.forgetRun(o, docs.items); // #263 and the list read again
+    o.gate = null; o.pendingDecisions = null; // #327 ended before its edit gate: "Record N decisions" usable again
+    renderGate();
+    await refresh();
+    await reload();
   }
 
   // #671 the writer panel of mock-2: the selection, Apply now or Queue and Attach image beside Send
