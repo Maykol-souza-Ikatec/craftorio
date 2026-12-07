@@ -291,7 +291,8 @@ test('#345 guard: with a kit there is no draft chip and Congelar is reached afte
   const first = nextStep(app);
   await press('mockupsNextStep');
   await press('mockupReviewConfirm');
-  assert.deepEqual([chips.some((c) => c.includes('Rascunho')), first, nextStep(app)], [false, 'Revisar esta tela', 'Congelar']);
+  // #346 names the freeze step after the version it creates (mockups.freeze_version)
+  assert.deepEqual([chips.some((c) => c.includes('Rascunho')), first, nextStep(app)], [false, 'Revisar esta tela', 'Congelar a v1']);
 });
 
 // ---- the Kit drawer ---------------------------------------------------------------------------------

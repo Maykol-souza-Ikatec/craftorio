@@ -1357,6 +1357,7 @@
   }
 
   window.DiscoveryRuns = { started: runStarted };
+  window.DiscoveryColumns = { title: columnTitle }; // #346: the Mockups issues drawer's card line
   window.DiscoveryTypes = { label: typeLabel }; // #28: the Inbox's kind badge
   // the Backlog's badge of an issue's discovery card (#258): the board with that card's panel open
   window.DiscoveryActions = {
