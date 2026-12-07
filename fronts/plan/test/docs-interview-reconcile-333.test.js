@@ -193,3 +193,89 @@ test('#333 "Answer more questions": the chat shows the new answers in the owner\
   await tick(); await tick();
   assert.deepEqual(Array.from(o.messages, (x) => `${x.role}:${x.text}`), ['user:Onde? Ali', 'agent:Feito.']);
 });
+
+// review 3 (test writer): the chat shown belongs to the document open; the interview's request never writes into
+// another document's chat
+test('#333 "Answer more questions" out while another document is open: that document\'s chat gets none of the interview\'s messages', async () => {
+  let arrive;
+  const shownChats = []; // [the document open, the messages set] at each chat update
+  const api = {
+    runEvents: async () => [],
+    requestEdit: () => new Promise((r) => { arrive = () => r({ output: { source_text: '# y\n', reply: 'Feito.' } }); }),
+    applyDocRequest: async () => ({ problems: [] }),
+  };
+  const m = page(api);
+  const docs = { open: null, projectId: 'p' };
+  docs.chat = { setMessages: (list) => shownChats.push([docs.open?.item, Array.from(list || [], (x) => x.text)]) };
+  const c = m.controller({ docs, renderGate() {}, error() {}, reload: async () => {} });
+  const first = doc();
+  docs.open = first;
+  moreAnswers(m, c, first);
+  c.clear();
+  const other = doc({ runId: 'r2', item: 'i2', messages: [{ role: 'user', text: 'mine' }] });
+  docs.open = other;
+  const before = shownChats.length;
+  arrive();
+  await tick(); await tick(); await tick();
+  const intoOther = shownChats.slice(before).filter(([item]) => item === 'i2');
+  assert.deepEqual(intoOther, []);
+  assert.deepEqual(Array.from(other.messages, (x) => x.text), ['mine']);
+});
+
+test('#333 "Answer more questions" then "Done, go ahead and write" with no answer at all: no empty bubble in the chat', async () => {
+  const api = {
+    runEvents: async () => [],
+    requestEdit: async () => ({ output: { source_text: '# y\n', reply: 'Feito.' } }),
+    applyDocRequest: async () => ({ problems: [] }),
+  };
+  const m = page(api);
+  const docs = { open: null, projectId: 'p' };
+  const c = m.controller({ docs, renderGate() {}, error() {}, reload: async () => {} });
+  const o = doc();
+  docs.open = o;
+  c.event(o, { type: 'step.finished', step_id: 'interview', output: { understanding: 'U1', questions: QUESTIONS } });
+  const iv = o.interview;
+  iv.s = m.resume(m.ready(m.finish(m.confirm(iv.s)))); // written with no answer, then "Answer more questions"
+  iv.sent = {};
+  iv.after = true;
+  o.gate = { step_id: 'edit', approval_id: 'e1' };
+  c.click(() => ({ dataset: { docsInterviewNext: 'done' }, disabled: false }));
+  await tick(); await tick();
+  const empty = (o.messages || []).filter((x) => x.role === 'user' && !String(x.text || '').trim()).length;
+  assert.equal(empty, 0);
+});
+
+// the ready card's counts through the real catalogs (i18n.js picks the plural form), not a fake t
+function readyCard(lang, answers) {
+  const i18n = require('../../../packages/shared/i18n.js');
+  const box = { hidden: true, innerHTML: '', dataset: {}, addEventListener() {}, classList: { toggle() {} } };
+  const sandbox = {
+    structuredClone, console, esc: (s) => String(s), t: (k, p) => i18n.t(k, p, lang), api: {},
+    document: { querySelector: (sel) => (sel === '#docs-interview-box' ? box : null) },
+    DocsRun: { RUN_ENDED: [] }, DocsPanels: { nextStepBar: () => '' },
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(fs.readFileSync(FILE, 'utf8'), sandbox);
+  const m = sandbox.DocsInterview;
+  let s = m.confirm(m.create({ idea: 'x', understanding: 'U', questions: QUESTIONS }));
+  for (const a of answers) s = m.proceed(m.answer(s, a));
+  if (s.phase !== 'writing') s = m.finish(s);
+  return String(m.boxHtml(m.ready(s), {})).replace(/\s+/g, ' ');
+}
+
+test('#333 ready card in pt-BR, one answer and one open question: both counts singular', () => {
+  const html = readyCard('pt-BR', ['a']);
+  assert.match(html, /1 resposta sua já está no texto e 1 pergunta sem resposta virou decisão em aberto, com a recomendação do writer\./);
+  assert.doesNotMatch(html, /cada uma/);
+});
+
+test('#333 ready card in pt-BR, every question answered: the plural answers and no open part', () => {
+  const html = readyCard('pt-BR', ['a', 'b']);
+  assert.match(html, /2 respostas suas já estão no texto\. Daqui em diante/);
+  assert.doesNotMatch(html, /decis(ão|ões) em aberto/);
+});
+
+test('#333 ready card in English, no answer and two open questions: the plural open decisions', () => {
+  const html = readyCard('en', []);
+  assert.match(html, /0 of your answers are already in the text and 2 unanswered questions became open decisions, each with the writer's recommendation\./);
+});
