@@ -46,7 +46,8 @@ function setup(t) {
     projectId: 'p1', item: 'write-doc', doc: 'intent', messageId: id, request: text, runId: 'r1',
     source: { lines: { start: 15, end: 15 }, text }, translation: { lines: { start: 15, end: 15 }, text: `PT ${text}` },
   });
-  return { emit, changes, request, folder };
+  const undo = (commit) => channels.find((c) => c.channel === 'docs:undo').fn({ projectId: 'p1', commit, runId: 'r1' });
+  return { emit, changes, request, undo, folder };
 }
 
 const OUTPUT = { score: 8, summary: 'Clear.', notes: [{ anchor: 'intent-problem', severity: 'minor', text: 'Name who.' }], checks: [] };
@@ -73,6 +74,31 @@ test('#366 a change made after the review is not among the commits it read, a ch
   emit({ type: 'step.finished', step_id: 'review', visit: 2, output: OUTPUT });
   const ch = changes();
   assert.deepEqual([ch.review.visit, DocsChanges.changedSince(ch.changes, ch.review.reviewed)], [2, false]);
+});
+
+// test writer: the reviewer's case (3), undo after the review. The text the reviewer read had the change; undoing it
+// changes the text after the verdict, so the verdict is "before your changes" (the issue: "once the text changed after
+// the review"). Undoing a change made after the review brings back the text it read.
+test('#366 undoing, after the review, a change the reviewer read marks the text as changed since the review', (t) => {
+  const { emit, changes, request, undo } = setup(t);
+  emit({ type: 'step.started', step_id: 'draft' });
+  const c1 = request('m-1', 'People lose track of runs.').commit;
+  emit({ type: 'step.finished', step_id: 'review', visit: 1, output: OUTPUT });
+  undo(c1);
+  const ch = changes();
+  assert.deepEqual(ch.changes.map((c) => c.undone), [true]);
+  assert.equal(DocsChanges.changedSince(ch.changes, ch.review.reviewed), true);
+});
+
+test('#366 undoing a change made after the review brings back the reviewed text: not changed since the review', (t) => {
+  const { emit, changes, request, undo } = setup(t);
+  emit({ type: 'step.started', step_id: 'draft' });
+  request('m-1', 'People lose track of runs.');
+  emit({ type: 'step.finished', step_id: 'review', visit: 1, output: OUTPUT });
+  const c2 = request('m-2', 'People lose track of their runs.').commit;
+  undo(c2);
+  const ch = changes();
+  assert.equal(DocsChanges.changedSince(ch.changes, ch.review.reviewed), false);
 });
 
 test('#366 no review yet: docs:changes has no review', (t) => {
