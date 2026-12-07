@@ -130,8 +130,9 @@
     return rest ? `${Math.floor(s / 60)} min ${rest} s` : `${Math.floor(s / 60)} min`;
   }
 
-  const api = { RUN_ENDED, STEP_MOMENTS, current, duration, stretches, usual };
-  if (typeof module === 'object' && module.exports) { module.exports = api; return; }
+  // not named api: load() reads the preload's window.api (g.api)
+  const pure = { RUN_ENDED, STEP_MOMENTS, current, duration, stretches, usual };
+  if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   // the run's moment, its elapsed time and the usual duration of that moment ('' without a moment)
   /** @param {{ moment: { id: string, elapsedMs: number } | null, usualMs?: number | null }} args */
@@ -205,6 +206,7 @@
     // the run's events so far (a run reopened) and the past runs of the project (write-doc, newest first)
     /** @param {any} o */
     async function load(o) {
+      const api = g.api || {};
       if (o.runId) {
         const recorded = (await api.runEvents?.(o.runId).catch(() => [])) || [];
         const seen = new Set(recorded.map((/** @type {any} */ e) => e.seq).filter((/** @type {any} */ s) => s != null));
@@ -230,5 +232,5 @@
     return { html, load, moment: momentOf, push, stop, sync };
   }
 
-  g.DocsRun = { ...api, bandHtml, create, hintText, momentHtml };
+  g.DocsRun = { ...pure, bandHtml, create, hintText, momentHtml };
 })(typeof window !== 'undefined' ? window : globalThis);
