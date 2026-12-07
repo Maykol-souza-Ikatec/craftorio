@@ -417,3 +417,6 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
   .docs-editor-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .docs-section-list { max-height: 120px; }
 }
+/* demo 2026-12-07 (#384): with open decisions the card takes the section pane; the raw Open questions text is hidden */
+.docs-decision-box:not(:empty) { flex: 1 1 auto; min-height: 260px; }
+.docs-decision-box:not(:empty) ~ .docs-reader { display: none; }
