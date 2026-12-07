@@ -1,11 +1,13 @@
 // Steps of fronts/build/features/product-owner.feature's #670 scenarios: a signed-off spec's mockups
-// reach the issues. "Create epic and phase issues" on a Documents item (fronts/plan, #647) opens the
+// reach the issues. "Create epic and phase issues" in a Documents item's spec (fronts/plan, #647; opened
+// from the item's card, #369) opens the
 // Product Owner's proposal of the epic and one issue per phase; before its "add to the roadmap" action
 // the proposal shows a COVERAGE block: every mockup of the spec and the issue that covers it. A mockup
 // in scope that no issue covers blocks the proposal ("mock-4.jpg has no issue", the add-to-roadmap
 // action disabled); a mockup of a later phase is listed as a later phase and blocks nothing.
 // Reuses app.steps.js ("I open {string} in the sidebar") and fronts/plan's docs.steps.js ("I choose
-// {string} on the item {string}": the signed-off item's row offers "Create epic and phase issues").
+// "..." on|in the document of the item "...": the signed-off item's card opens the spec, which offers
+// "Create epic and phase issues").
 //
 // The seed: the item's intent (accepted) and spec (signed off) committed to the demo project's folder
 // (a git repository, fixed identity), as an earlier write-doc run leaves them, with the mockups as

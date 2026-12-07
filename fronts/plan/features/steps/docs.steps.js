@@ -198,7 +198,16 @@ function seedAcceptedIntent(e2e, title, slug, status = 'accepted', decisions = f
   e2e.docItem = { title, slug, dir };
 }
 
-When('I choose {string} on the item {string}', async ({ e2e }, action, title) => {
+// "on the item": a button of the item's card; "in the document of the item": a button of the item's document, opened
+// from its card first (#369 the card only opens the document, its next step runs inside it, e.g. "Create epic and
+// phase issues" of a signed-off spec)
+When(/^I choose "([^"]*)" (on|in the document of) the item "([^"]*)"$/, async ({ e2e }, action, where, title) => {
+  if (where !== 'on') {
+    const doc = editor(e2e.window);
+    await expect(doc).toBeVisible({ timeout: RUN_TIMEOUT });
+    await doc.getByRole('button', { name: action, exact: true }).click();
+    return;
+  }
   const row = item(e2e.window, title);
   await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
   await row.getByRole('button', { name: action, exact: true }).click();
@@ -663,7 +672,8 @@ Then('the document links back to the maintain of the item {string}', async ({ e2
 //                          its text holding the issue's number ("#629") (its href depends on the
 //                          project's remote, not checked); absent when no document names an issue
 //   docs-item-done         the row's "Done" state, shown once the plan is built and the test passed
-// "Write the plan" and "Create epic and phase issues" stay buttons of the row, found by their names.
+// #369 the row's one button opens the document ("Open the spec", "Open the plan"); "Write the plan" and "Create epic
+// and phase issues" are buttons of the opened document, found by their names.
 // The items are seeded as committed files of the demo project's repository, as an earlier run leaves them:
 // an accepted intent and a signed-off spec, and for a done item a built plan (every Progress row done)
 // and a test.md with `status: passed`.

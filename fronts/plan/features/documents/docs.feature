@@ -99,8 +99,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # reviewer's note) and takes the document back to the edit; the second review scores 7: acceptable, "Good · with
   # caveats"; its note discarded, "Sign off spec" is the next step
   # #369: the card opens the intent; "Write the spec" is the editor's primary action
-  @issue-647 @issue-696 @issue-325 @issue-329
-  @issue-647 @issue-696 @issue-325 @issue-369
+  @issue-647 @issue-696 @issue-325 @issue-329 @issue-369
   Scenario: The spec of an accepted intent is written with Send to review as its next step, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
@@ -134,8 +133,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # Not merged into the spec's walk above: the plan is a third document written on top of the signed-off spec.
   # #329: the review's note is open first, so the next step is to apply it; discarded, the plan's sign-off is next
   # #369: the card opens the spec; "Write the plan" is the editor's primary action
-  @issue-331 @issue-329
-  @issue-331 @issue-369
+  @issue-331 @issue-329 @issue-369
   Scenario: A plan's sign-off lists the issues it creates, their epic and the roadmap stage before the click, then shows them created and puts them on the roadmap
     Given the app is open
     And the roadmap is running as a simulation
