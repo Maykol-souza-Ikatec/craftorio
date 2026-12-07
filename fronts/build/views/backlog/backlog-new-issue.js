@@ -17,12 +17,11 @@
   const t = (...a) => (node ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const WORKFLOW = 'issue.yaml'; // the issue workflow (#648: issue-tracker.yaml became issue.yaml); was backlog.js ISSUE_TRACKER
-  // the radios: the issue_type input each sends ('' lets the writer pick it from the text, issue.yaml)
-  const TYPES = [
-    ['feat', 'backlog_new_issue.type_feat'],
-    ['fix', 'backlog_new_issue.type_fix'],
-    ['', 'backlog_new_issue.type_other'],
-  ];
+  const issueTypes = () => (node ? require('@craftorio/shared/issue-types') : root.IssueTypes);
+  // the radios: the issue_type input each sends ('' lets the writer pick it from the text, issue.yaml); named by the
+  // issue types' catalog (IssueTypes.issueTypeName, as the type chip and the Start drawer's picker), Other by its own key
+  const TYPES = ['feat', 'fix', ''];
+  const typeName = (type) => (type ? issueTypes().issueTypeName(type) : t('backlog_new_issue.type_other'));
 
   /** The issue workflow's inputs for the form: { request, issue_type, breaking, git_platform? }. */
   function inputsFor({ text, type = '', breaking = false, platform = null }) {
@@ -37,7 +36,7 @@
 
   /** The drawer's markup (closed): the backdrop, then the aside. */
   function markup({ projectName = '', platformLabel = null } = {}) {
-    const radios = TYPES.map(([type, key], k) => `<label class="bl-ni-type"><input type="radio" name="new-issue-type" value="${type}" data-testid="new-issue-type"${k === TYPES.length - 1 ? ' checked' : ''} /> <span>${esc(t(key))}</span></label>`).join('');
+    const radios = TYPES.map((type, k) => `<label class="bl-ni-type"><input type="radio" name="new-issue-type" value="${type}" data-testid="new-issue-type"${k === TYPES.length - 1 ? ' checked' : ''} /> <span>${esc(typeName(type))}</span></label>`).join('');
     return `
     <div id="ni-backdrop" class="drawer-backdrop hidden"></div>
     <aside id="ni-drawer" class="drawer bl-ni-drawer" role="dialog" aria-modal="true" aria-labelledby="ni-title" aria-hidden="true" data-testid="new-issue-drawer">
@@ -57,7 +56,7 @@
           <div id="ni-text-hint" class="hint">${esc(t('backlog_new_issue.what_hint'))}</div>
         </div>
         <fieldset class="field bl-ni-types">
-          <legend>${esc(t('backlog_new_issue.type'))}</legend>
+          <legend>${esc(t('issue_types.type'))}</legend>
           <div class="row">${radios}</div>
         </fieldset>
         <div class="field"><label class="check"><input type="checkbox" id="ni-breaking" data-testid="new-issue-breaking" /> <span>${esc(t('issue_types.breaking'))}</span></label></div>
@@ -67,6 +66,7 @@
           <p class="small"><span class="muted">${esc(t('backlog_new_issue.workflow'))}</span> <span class="mono">${WORKFLOW}</span></p>
           <button class="link-btn small" type="button" id="btn-ni-other" data-testid="new-issue-other-workflow">${esc(t('backlog_new_issue.other_workflow'))}</button>
         </details>
+        <p id="ni-run-note" class="muted small" data-testid="new-issue-run-note"></p>
         <p id="ni-error" class="error small hidden" role="alert" data-testid="new-issue-error"></p>
         <p id="ni-status" class="muted small hidden" role="status" aria-live="polite" data-testid="new-issue-status"></p>
       </form>
@@ -84,7 +84,8 @@
 
   function draw() {
     if ($n('#ni-drawer')) return;
-    $n('.shell')?.insertAdjacentHTML('beforeend', markup());
+    // #330 drawn through ViewRegistry.draw so a language change repaints it, as backlog.js draws the PO_DRAWER
+    (root.ViewRegistry?.draw || ((box, html) => box.insertAdjacentHTML('beforeend', html())))($n('.shell'), () => markup());
     $n('#btn-ni-close').onclick = close;
     $n('#btn-ni-cancel').onclick = close;
     $n('#ni-backdrop').onclick = close;
@@ -106,6 +107,8 @@
     draw();
     Object.assign(cur, { project, platform: project.repo ? platform : null });
     $n('#ni-where').textContent = whereText({ projectName: project.name, platformLabel: cur.platform?.label || null });
+    // #69: says whether the issue's run is real (the CLI subscriptions) or simulated, as the Start drawer's #start-real-note
+    $n('#ni-run-note').textContent = typeof simulationMode === 'function' && simulationMode() ? t('backlog_po.note_simulated') : t('start_drawer.real_run_note');
     say('#ni-error', '');
     say('#ni-status', '');
     $n('#ni-drawer').classList.add('open');
@@ -146,11 +149,13 @@
     setBusy(true);
     try {
       await root.openDrawer({ workflow: WORKFLOW, project: cur.project.id, inputs });
+      // the issue workflow missing from the workspace: the Start drawer fell back to another one; it stays open to show it
+      if (/** @type {HTMLSelectElement | null} */ ($n('#wf-select'))?.value !== WORKFLOW) { close(); return; }
       await root.startRun({ keepOpen });
       if (startRefused()) { close(); return; }
+      /** @type {HTMLFormElement} */ ($n('#ni-form')).reset(); // started: the next New issue opens empty (text, type, breaking)
       if (!keepOpen) { close(); return; }
       root.closeDrawer?.();
-      $n('#ni-text').value = '';
       say('#ni-status', t('backlog_new_issue.started'));
       $n('#ni-text').focus({ preventScroll: true });
     } catch (e) {

@@ -1,5 +1,6 @@
 ---
 "@craftorio/contract": patch
+"@craftorio/front-build": minor
 "@craftorio/shared": minor
 ---
 

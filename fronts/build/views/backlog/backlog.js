@@ -918,7 +918,7 @@
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
-          <span class="pr-meta">${esc(dateOf(i.updatedAt))}</span>
+          <span class="pr-meta"><span class="sr-only">${t('backlog.updated')} </span>${esc(dateOf(i.updatedAt))}</span>
           <span class="bl-actions">${issueMenu(i)}</span>
         </div>
         ${open ? `
@@ -1311,7 +1311,7 @@
     btn.classList.toggle('hidden', local);
     btn.disabled = !p?.repo || bl.syncing || !!PLATFORMS[bl.platform]?.soon;
     btn.textContent = bl.syncing ? t('backlog.syncing') : t('backlog.sync');
-    Object.assign($b('#btn-bl-new-issue'), { disabled: !roadmap && (!p || (!!p.repo && !!PLATFORMS[bl.platform]?.soon)), textContent: roadmap ? t('backlog.plan_backlog_issues') : t('backlog.new_issue') }); // #405: the Roadmap's own action
+    Object.assign($b('#btn-bl-new-issue'), { disabled: !roadmap && (!p || (!!p.repo && !!PLATFORMS[bl.platform]?.soon)), textContent: roadmap ? t('backlog.plan_backlog_issues') : t('backlog.new_issue'), title: roadmap ? '' : t('backlog.describe_a_problem_or_an_idea') }); // #405: the Roadmap's own action
     $b('#bl-sort').value = bl.sort;
     $b('#bl-sort').classList.toggle('hidden', bl.mode === 'roadmap' || bl.mode === 'epics');
 

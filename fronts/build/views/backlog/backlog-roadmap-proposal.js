@@ -4,13 +4,14 @@
 // form-label), its hint, then Cancel, Replace the roadmap and Add to roadmap (data-rm="replace" / "propose", read by
 // backlog-roadmap.js proposeClicked, which closes the panel once it applied). Before #405 it was a folded
 // "Product Owner proposal…" with an unlabelled field at the end of the page.
-// The text typed survives the Roadmap's redraws (kept here as it is typed). Pure markup: a test calls the functions.
+// The text typed survives the Roadmap's redraws (kept here as it is typed) of the same project: buttonHtml(projectId)
+// closes the panel and forgets the text when the Roadmap shows another project. Pure markup: a test calls the functions.
 // Browser: window.BacklogRoadmapProposal; Node: module.exports.
 (function (root) {
   const node = typeof module === 'object' && module.exports;
   const t = (...a) => (node ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const box = { open: false, text: '' };
+  const box = { open: false, text: '', project: null };
 
   const isOpen = () => box.open;
   /** Opens or closes the panel (the header button and Cancel). */
@@ -18,7 +19,9 @@
   /** Closes the panel and forgets the text (after the proposal applied). */
   const close = () => { box.open = false; box.text = ''; };
 
-  function buttonHtml() {
+  /** The header button; `projectId` (the Roadmap's project): another project than the panel's closes it and forgets its text. */
+  function buttonHtml(projectId = null) {
+    if (projectId !== box.project) { close(); box.project = projectId; }
     return `<button class="btn sm ghost" type="button" data-rm-proposal-open data-testid="roadmap-ask-po" aria-expanded="${box.open}" aria-controls="rm-proposal-panel" title="${esc(t('backlog_roadmap.paste_the_product_owner_s_build'))}">${esc(t('backlog_roadmap.ask_po_proposal'))}</button>`;
   }
 

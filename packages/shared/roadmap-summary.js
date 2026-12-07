@@ -106,8 +106,8 @@
     const stages = stagesOf(roadmap);
     const S = summaryOf(stages);
     const p = S.planned;
-    // #405: the items done (status done) and the stages that hold one, the header's Done column
-    const doneIn = stages.map((s) => (Array.isArray(s.items) ? s.items : []).filter((x) => x?.status === 'done').length);
+    // #405: the items done (RoadmapModel.stageProgress) and the stages that hold one, the header's Done column
+    const doneIn = stages.map((s) => model().stageProgress(s).done);
     return {
       stages: stages.length,
       disabled: stages.filter((s) => s.disabled).length,
