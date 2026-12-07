@@ -41,11 +41,13 @@
   const DEFAULT_LABELS = ['enhancement']; // the label write-doc's file_issues applies (workflows/write-doc.yaml)
   const LANGS = [['pt-BR', 'docs.signoff_lang_pt'], ['en', 'docs.signoff_lang_en']]; // #376 Português first (C5b)
   // #376 a plan's sentence about PRs (its English source or its pt-BR translation): one PR for all of it (ONE_PR and
-  // FOR_ALL), a split into separate PRs (a PR named with SPLIT), or the one PR for all turned down (REJECT)
+  // FOR_ALL), a split into separate PRs (SPLIT: the PRs follow the parts of the work, "PR per/por <part>", "one PR
+  // each", "each/cada <part> … PR", "separate PRs", "PRs separados"; "reviewed por two people" splits nothing), or the
+  // one PR for all turned down (REJECT)
   const ONE_PR = /\b(?:one|a single)\s+(?:PR|pull request)\b|\bn?um\s+(?:PR\s+só|só\s+PR|único\s+PR|PR)\b/i;
   const FOR_ALL = /\b(?:for all|for everything|all (?:the )?steps|everything|the whole plan|todos|tudo|o plano inteiro)\b/i;
-  const ANY_PR = /\b(?:PRs?|pull requests?)\b/i;
-  const SPLIT = /\b(?:per|each|separate|por|cada|separad\w*)\b/i;
+  const PR = String.raw`(?:PRs?|pull requests?)`;
+  const SPLIT = new RegExp(String.raw`\b${PR}\s+(?:per|por|each|cada)\b|\b(?:each|cada)\s+\S+\s.*\b${PR}\b|\bseparate\s+${PR}\b|\b${PR}\s+separad`, 'i');
   const REJECT = /\b(?:rejected|not|instead of|alternative|avoid|rejeitad\w*|em vez de|alternativa|evitar)\b|(?:^|[^\p{L}])não(?![\p{L}])/iu;
   const POLL_MS = 1500;
   const POLL_MAX = 400; // 10 minutes: the merge and the filer's turn after the accept
@@ -221,7 +223,7 @@
   // sentence by sentence (a sentence ends at ".", ";" or a line break); a recommendation wins over a split elsewhere.
   const forAll = (s) => ONE_PR.test(s) && FOR_ALL.test(s);
   const recommendsOne = (s) => forAll(s) && !SPLIT.test(s) && !REJECT.test(s);
-  const asksEach = (s) => (ANY_PR.test(s) && SPLIT.test(s)) || (forAll(s) && REJECT.test(s));
+  const asksEach = (s) => SPLIT.test(s) || (forAll(s) && REJECT.test(s));
   /** @param {{ source?: string, translation?: string }} [plan] */
   function executionMode({ source, translation } = {}) {
     const sentences = [source, translation].flatMap((md) => String(md ?? '').split(/[.;\n]/));
