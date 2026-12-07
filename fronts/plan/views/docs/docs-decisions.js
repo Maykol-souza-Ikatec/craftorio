@@ -229,9 +229,10 @@
     const all = (o) => parse(o?.data?.source?.markdown);
 
     // the chosen section's open decisions (in PT the source's section of the same index); none outside the Edit tab
+    // nor on the original, read-only (#332)
     /** @param {any} o */
     function shown(o) {
-      if (!o || o.tab !== 'edit' || o.source) return [];
+      if (!o || o.tab !== 'edit' || o.source || o.original) return [];
       const list = all(o);
       if (!list.length) return [];
       const id = sections().split(o.data.source.markdown)[ctx.sectionAt(o, ctx.sectionsOf(o))]?.id;

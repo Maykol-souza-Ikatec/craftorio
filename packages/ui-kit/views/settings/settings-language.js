@@ -5,7 +5,9 @@
 // notes, decision logs, documents; "Same as the interface" by default, named with the language the
 // interface resolves to, "Same as the interface (Português (Brasil))", #424) and the "Issues" select
 // (issues, comments, PR/MR descriptions, commit messages; #110: "Same as the interface (…)" by default too,
-// English before). The languages come
+// English before) and the "Documents" select (#332: the language the Documents editor shows a document in,
+// English or Português (Brasil), the other following unseen; "Same as the interface (…)" by default,
+// settings.language.documents saved only once chosen). The languages come
 // from packages/shared/language.js; a change saves the values as settings.language, every agent's next
 // turn reads it ([Language] line), and an Interface change redraws the open windows at once
 // (interface-language.js).
@@ -19,7 +21,11 @@
     issues: settings?.language?.issues || window.Language.SAME_AS_INTERFACE,
     // only once chosen: unset, the interface follows the computer's language
     ...(settings?.language?.interface && { interface: settings.language.interface }),
+    // #332: only once chosen too: unset, documents show in the interface language
+    ...(settings?.language?.documents && { documents: settings.language.documents }),
   });
+  // #332: the languages a document is written in (its source and its translation)
+  const documentLanguages = () => languages().filter(([code]) => code === 'en' || code === 'pt-BR');
 
   function row({ kind, label, help, options, value }) {
     const helpId = `set-language-${kind}-help`;
@@ -56,6 +62,13 @@
             help: t('settings.language.issues_help'),
             options: [sameAsInterface, ...languages()],
             value: v.issues,
+          })}
+          ${row({
+            kind: 'documents',
+            label: t('settings.language.documents'),
+            help: t('settings.language.documents_help'),
+            options: [sameAsInterface, ...documentLanguages()],
+            value: v.documents || window.Language.SAME_AS_INTERFACE,
           })}
         </div>
       </div>`;

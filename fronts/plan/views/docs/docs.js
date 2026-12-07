@@ -19,7 +19,8 @@
 // SDLC stage chain (#319: one centred column, the New item composer on top, docs-new-item.js (DocsNewItem), and the
 // items as cards with their five-stage track, state badge, actions (docs-card-actions.js) and filters, DocModel.itemState); the
 // editor has the item's six SDLC steps, the contents with each requirement, the toolbar (Edit / Diff /
-// Preview, EN / PT, Versions) and the writer panel (Apply now or Queue, Attach image)
+// Preview, Versions; #332 no EN / PT switch: the document shows in Settings' documents language, the other following
+// unseen, the English original read-only behind the toolbar's More menu, a lag line when the translation is behind) and the writer panel (Apply now or Queue, Attach image)
 // (living-doc, mock-2); each change by request is a versioned card whose detail holds Undo this change
 // and Mark reviewed (mock-3); the review shows its score, its rubric checks and the anchored notes with
 // Apply / Edit / Dismiss (mock-4); the approval gate is the sign-off panel (mock-5). Several writers is
@@ -210,7 +211,7 @@
     if (!docs.chat) mountChat();
     docs.open = {
       item, doc, data: null, runId: runId || null, creating, base: null, gate: null, changes: [], unreviewed: [], notes: [], checks: [], messages: [], selection: null, problems: [],
-      tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
+      tab: 'edit', lang: preferredLang(), original: false, moreOpen: false, source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
       section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null, drawer: { panel: 'closed', back: null }, queueEditing: null, events: [], pastRuns: null,
       // #369 any document opened from its card keeps its item's title (its sign-off, its epic)
       title: (docs.intents || []).find((i) => i.item === item)?.title || docs.items.find((i) => i.item === item)?.title || undefined,
@@ -265,7 +266,7 @@
       o.base = o.base || ch.base || null;
       const rec = DocsChanges.recorded(o.reviewVisit, ch); // #366 the verdict kept (a document opened after its review), the commits it read
       if (rec.show) { o.reviewVisit = rec.show.visit; showReview(o, rec.show.output); } o.reviewedChanges = rec.reviewed || o.reviewedChanges;
-      if (!o.data?.translation && o.lang === 'pt') o.lang = 'en';
+      if (!o.original) o.lang = o.data?.translation ? preferredLang() : 'en'; // #332 no pt-BR text yet: the English one
     } catch (e) { editorError(errMsg(e)); }
     renderEditor();
   }
@@ -323,6 +324,24 @@
 
   // the markdown shown in the reader and the contents: the source or, in PT, its translation
   const shownMarkdown = (o) => (o.lang === 'pt' && o.data?.translation ? o.data.translation.markdown : o.data?.source?.markdown) || '';
+  // #332 the document language, a preference set once (Settings › General › Language › Documents,
+  // settings.language.documents; unset or "Same as the interface", the interface's): 'pt' shows the translation
+  function preferredLang() {
+    const v = (typeof state !== 'undefined' ? state.settings : null)?.language?.documents;
+    const code = v && v !== window.Language.SAME_AS_INTERFACE ? v : window.I18n.getLanguage();
+    return code === 'pt-BR' ? 'pt' : 'en';
+  }
+  // #332 the More menu and the original's banner: only while the document shows in Português (Brasil), its original being
+  // the English source ({ mine, original }: the languages' names; null: nothing to offer)
+  const moreLangs = (o) => (preferredLang() === 'pt' && o.data?.translation
+    ? { mine: window.Language.labelOf('pt-BR'), original: window.Language.labelOf('en') } : null);
+  // #332 (frame C6b) the shown translation is behind: the latest change touched the source and not its translation
+  function translationLag(o) {
+    if (o.lang !== 'pt' || o.original || !o.data?.translation?.file) return false;
+    const last = liveChanges(o).at(-1);
+    const files = Array.isArray(last?.files) ? last.files : null;
+    return !!files && files.includes(o.data.source?.file) && !files.includes(o.data.translation.file);
+  }
   // the sections of the document with their anchors (docs-page.js)
   const outline = (md, doc) => DocsPage.outline(md, doc);
 
@@ -344,13 +363,32 @@
   const run = DocsRun.create({ docs, render: () => renderGate() }); // #328 the run's moments
   const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, syncMode: () => syncMode(), applyQueue: () => applyQueue(), refreshChat: () => docs.chat?.refresh?.() }); // #328
 
-  // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
+  // #671 the toolbar of mock-2: the view tabs, the Markdown source and Versions; #332 the More menu with the original,
+  // the original's banner and the translation's lag (frames C6, C6b)
+  let moreMenu = null; // the open More menu's keyboard and outside-click binding (Menu.bindMenu)
   function renderToolbar() {
     const o = docs.open;
     const box = $('#docs-toolbar-box');
     if (!o || !box) return;
-    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, lang: o.lang, translation: !!o.data?.translation, source: o.source });
+    moreMenu?.close(); moreMenu = null;
+    const more = moreLangs(o);
+    if (!more) o.moreOpen = false;
+    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, source: o.source, more, moreOpen: o.moreOpen, original: o.original, lag: translationLag(o) });
     $('#docs-editor-body')?.classList.toggle('docs-mode-diff', o.tab === 'diff');
+    const pop = o.moreOpen ? box.querySelector?.('[data-docs-more-pop]') : null;
+    if (pop) {
+      moreMenu = window.Menu.bindMenu(pop, { anchor: () => box.querySelector('[data-docs-more]'), onClose: () => { if (docs.open === o) { o.moreOpen = false; renderToolbar(); } } });
+      pop.querySelector?.(window.Menu.ENTRY)?.focus?.({ preventScroll: true });
+    }
+  }
+
+  // #332 the original (the English source) read-only, then back to the document in the preferred language
+  function showOriginal(on) {
+    const o = docs.open;
+    o.original = on; o.lang = on ? 'en' : preferredLang(); o.moreOpen = false; o.selection = null;
+    if (on) setDrawer(false);
+    renderSections(); review.render(); decisions.render(); renderChip(); renderReader();
+    renderGate(); // the toolbar too
   }
 
   // the reader's page (docs-page.js), in a sandboxed iframe without scripts: #325 the chosen section only (the
@@ -389,7 +427,7 @@
     const o = docs.open;
     const doc = $('#docs-reader')?.contentDocument;
     const sel = doc?.getSelection?.();
-    if (!o?.data || !sel || sel.isCollapsed || o.tab !== 'edit' || o.source) return;
+    if (!o?.data || !sel || sel.isCollapsed || o.tab !== 'edit' || o.source || o.original) return; // #332 the original is read-only
     const node = sel.getRangeAt(0).startContainer;
     const block = (node.nodeType === 1 ? node : node.parentElement)?.closest('[data-src]');
     if (!block) return;
@@ -686,7 +724,17 @@
     } else if (status !== acceptedStatus(o.doc)) {
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
-    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items, { left: review.remaining(), next: review.next() }), note, review.remaining(), inBar, moment)}`; // i18n-ignore
+    // #332 on the original (read-only) nothing writes: the next step and the writer's drawer are off, saying why; the
+    // way back is the banner's filled button
+    const readOnly = o.original ? t('docs.original_step_why', { language: window.Language.labelOf('en') }) : '';
+    let primary = DocsPrimary.primaryAction(o, docs.items, { left: review.remaining(), next: review.next() });
+    if (readOnly) { primary = primary && { ...primary, disabled: true, why: readOnly, secondary: null }; html = ''; inBar = ''; note = readOnly; }
+    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(primary, note, review.remaining(), inBar, readOnly ? '' : moment)}`; // i18n-ignore
+    const toggle = $('#docs-writer-toggle');
+    if (toggle) {
+      toggle.disabled = !!readOnly;
+      if (readOnly) toggle.setAttribute?.('title', readOnly); else toggle.removeAttribute?.('title');
+    }
     renderToolbar();
     renderChip();
     docs.chat?.refresh?.();
@@ -755,7 +803,7 @@
     }
     const section = el('[data-docs-section]'); // #325 a section item, a previous / next link
     if (section) return chooseSection(section.dataset.docsSection);
-    if (el('[data-docs-writer-toggle]')) return setDrawer(!drawerOpen());
+    if (el('[data-docs-writer-toggle]')) return o.original ? undefined : setDrawer(!drawerOpen()); // #332 read-only original
     if (el('[data-docs-unselect]')) { o.selection = null; renderChip(); return docs.chat?.refresh?.(); }
     const undo = el('[data-docs-undo]');
     if (undo) return undoChange(undo.dataset.docsUndo);
@@ -774,8 +822,9 @@
     if (next) return showView(next.dataset.docsNext);
     const tab = el('[data-docs-tab]');
     if (tab) return showTab(tab.dataset.docsTab);
-    const lang = el('[data-docs-lang]');
-    if (lang) { o.lang = lang.dataset.docsLang; o.selection = null; renderToolbar(); renderSections(); review.render(); decisions.render(); renderChip(); return renderReader(); }
+    if (el('[data-docs-more]')) { o.moreOpen = !o.moreOpen; return renderToolbar(); } // #332 the discreet More menu
+    const original = el('[data-docs-original]'); // #332 View the original (read-only) / Back to the preferred language
+    if (original) return showOriginal(original.dataset.docsOriginal === 'view');
     if (el('[data-docs-toc]')?.dataset.docsToc === 'source') return toggleSource();
     const step = el('[data-docs-step-open]');
     if (step) {

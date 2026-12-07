@@ -451,7 +451,10 @@ steps:
       required: [source_text, translation_text, reply]
       properties:
         source_text:      { type: string }
-        translation_text: { type: string }
+        # #332: the person reads and edits one language; the other follows unseen, in this same answer
+        translation_text:
+          type: string
+          description: "The whole translation, kept in step with each change: bring every change of source_text into the translation in this same answer."
         reply:            { type: string }
     choices:
       # #165: the label_key template picks the document's key (its base, engine.write_doc_approval_accept, is the intent's)

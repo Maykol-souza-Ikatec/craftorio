@@ -187,9 +187,9 @@
     }
 
     // #362 the change under review (frame C1's "one at a time" view, the edit tab): null in the whole document, the
-    // git view or the Markdown source, or when the chosen section has none left
+    // git view or the Markdown source, or when the chosen section has none left; #332 none on the original, read-only
     /** @param {any} o */
-    const shownItem = (o) => (!o || o.source || o.tab !== 'edit' ? null : current(o).list[0] || null);
+    const shownItem = (o) => (!o || o.source || o.original || o.tab !== 'edit' ? null : current(o).list[0] || null);
 
     // #362 the next step while changes are left to review (DocsPrimary): Looks good on the shown change, else the
     // section of the oldest change left ({ commit } | { section } | null)
