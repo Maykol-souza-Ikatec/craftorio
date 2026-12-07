@@ -7,7 +7,9 @@
 // commits, nothing is pushed); an accepted one offers the next stage (Write the spec / Write the plan /
 // Create the issues, or opens that document when it exists); the last stage has none. #327 a document with open
 // decisions (at the edit gate, or with no run) offers "Record N decisions" (docs-decisions.js). #329 open review notes
-// at a run's gate offer "Apply N notes" before the accept (or beside Send to review). State only: the
+// at a run's gate offer "Apply N notes" before the accept (or beside Send to review). #362 (frame C1) the writer's
+// changes left to review come first at the edit gate: Looks good / Review the next change, Send to review disabled
+// with the reason until none is left. State only: the
 // toolbar's markup is DocsPanels.toolbar's, the clicks docs.js's. Uses app.js globals (t, errMsg,
 // confirmDialog), DocsList and DocsPanels. Browser: window.DocsPrimary.
 (() => {
@@ -39,7 +41,11 @@
   // #327 "Record N decisions" (N: every open decision of the document) while its cards are shown or answered, at the run's
   // edit gate (Send to review then a secondary button beside it) or with no run writing it (a draft: the click starts
   // its writer); off with the reason while an answer is missing (DocsDecisions.recordState) or the writer works
-  function recordAction(o, it, busy, wait) {
+  // #362 frame C1: Send to review waits, disabled and saying why, while the writer's changes are left to review
+  const sendWaits = (left) => (left ? t('docs.send_waits_changes', { count: left }) : '');
+  const sendSecondary = (busy, wait, left) => ({ gate: 'send_to_review', label: t('docs.send_to_review'), disabled: busy || left > 0, why: busy ? wait : sendWaits(left) });
+
+  function recordAction(o, it, busy, wait, left) {
     const D = window.DocsDecisions;
     const decisions = D ? D.parse(o.data?.source?.markdown) : [];
     const noRun = !o.gate && !o.runId && !o.starting && !DocsList.runOf(it, o.doc);
@@ -50,35 +56,49 @@
     const st = D.recordState(decisions, answers);
     const working = !!o.pendingDecisions && !o.requesting;
     const why = busy ? wait : working ? t('docs.the_writer_is_working') : st.why ? t(st.why, D.whyParams(decisions, answers)) : '';
-    const secondary = o.gate?.edit ? { gate: 'send_to_review', label: t('docs.send_to_review'), disabled: busy, why: wait } : null;
+    const secondary = o.gate?.edit ? sendSecondary(busy, wait, left) : null;
     return { action: 'record_decisions', label: t('docs.decisions_record', { count: decisions.length }), disabled: busy || working || st.disabled, why, secondary };
   }
 
   // #329 "Apply N notes" while the review's notes are open (a queued one is no longer open), at a run's gate: each
   // note goes to the writer (at the approval gate, back to editing first); `secondary` Send to review at the edit gate
-  function notesAction(o, busy, wait) {
+  function notesAction(o, busy, wait, left) {
     const open = window.DocsReview.open(o.notes).length;
     if (!open || !o.gate) return null;
     const why = busy ? wait : !o.runId ? t('docs.the_writer_is_not_waiting') : '';
-    const secondary = o.gate.edit ? { gate: 'send_to_review', label: t('docs.send_to_review'), disabled: busy, why: wait } : null;
+    const secondary = o.gate.edit ? sendSecondary(busy, wait, left) : null;
     return { action: 'apply_notes', label: t('docs.apply_notes', { count: open }), disabled: !!why, why, secondary };
   }
 
+  // the edit gate's step: #362 the review of the changes left (Looks good on the shown change, else "Review the next
+  // change") with Send to review beside it, off with the reason; else Send to review (#696 off while a request's commit
+  // is pending)
+  function editAction(busy, wait, left, next) {
+    if (left && next) {
+      const step = next.commit ? { action: 'looks_good', label: t('docs.change_looks_good') } : { action: 'next_change', label: t('docs.review_next_change') };
+      return { ...step, disabled: busy, why: wait, secondary: sendSecondary(busy, wait, left) };
+    }
+    return { action: 'send_to_review', label: t('docs.send_to_review'), gate: 'send_to_review', disabled: busy || left > 0, why: busy ? wait : sendWaits(left) };
+  }
+
   // { action, label, disabled, why } (null: none); `items` docs:list's rows (the next document may exist)
-  function primaryAction(o, items) {
+  // #362 `review` ({ left, next }: DocsChanges' remaining() and next()): while changes are left at the edit gate, the
+  // filled step is their review (Looks good on the shown change, else "Review the next change"), Send to review beside
+  // it disabled with the reason
+  function primaryAction(o, items, review = {}) {
     if (o.doc === 'maintain' || (o.gate && !o.gate.edit && yesNoGate(o.gate)) || atLastStage(o, items)) return null;
     const busy = !!o.requesting || !!o.answering;
     const wait = t('docs.primary_wait_request');
-    const notes = notesAction(o, busy, wait);
+    const left = o.gate?.edit ? Number(review.left || 0) : 0;
+    const notes = notesAction(o, busy, wait, left);
     // #325 the approval gate's accept is the next step bar's (the sign-off panel keeps its own answers); #331 a plan's
     // names its issues and the roadmap stage (o.signoffAccept, docs-signoff.js); #329 once no review note is open
     if (o.gate && !o.gate.edit) return notes || { action: 'accept', label: o.signoffAccept || acceptLabel(o.doc), gate: 'accept', disabled: busy, why: wait };
     const it = items.find((i) => i.item === o.item);
-    const record = recordAction(o, it, busy, wait);
+    const record = recordAction(o, it, busy, wait, left);
     if (record) return record;
     if (notes) return notes;
-    // #696 off while a request's commit is pending
-    if (o.gate?.edit) return { action: 'send_to_review', label: t('docs.send_to_review'), gate: 'send_to_review', disabled: busy, why: wait };
+    if (o.gate?.edit) return editAction(busy, wait, left, review.next);
     // a run writes this document (opened here without it too): no accept under it; once accepted at its
     // gate, the next stage's label until the run ends (its merge)
     if (o.starting || o.runId || DocsList.runOf(it, o.doc)) return { action: 'wait', label: isAccepted(o) ? nextLabel(o.doc) : acceptLabel(o.doc), disabled: true, why: t('docs.the_writer_is_working') };
@@ -96,6 +116,7 @@
     if (el.dataset.docsGate) return on.answer(el.dataset.docsGate);
     const action = el.dataset.docsPrimary || '';
     if (action === 'record_decisions') return on.record(); // #327
+    if (action === 'looks_good' || action === 'next_change') return on.review(); // #362 the writer's changes first
     if (action === 'apply_notes') return on.applyNotes(); // #329
     if (action === 'accept_without_run') return on.accept();
     if (action === 'issues') return on.issues();

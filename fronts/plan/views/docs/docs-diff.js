@@ -172,7 +172,7 @@
     return `
       <div class="docs-section-head">
         <h3>${t('docs.changes_by_request')}</h3>
-        <span class="badge${pending ? ' warn' : ''}" data-testid="doc-unreviewed-count">${t('docs.unreviewed_count', { count: pending })}</span>
+        <span class="badge${pending ? ' warn' : ''}" data-testid="doc-unreviewed-count">${t('docs.changes_to_review', { count: pending })}</span>
       </div>
       ${list.length ? `<ol class="docs-change-list">${list.map(card).reverse().join('')}</ol>` : `<p class="muted small">${t('docs.no_change_yet')}</p>`}
       ${problems.length ? `<p class="small muted" title="${esc(problems.join('\n'))}">${t('docs.lint_problems_count', { count: problems.length })}</p>` : ''}`;

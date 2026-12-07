@@ -82,8 +82,11 @@ Then('the opened card shows its document {string}', async ({ e2e }, title) => {
   await expect(openedCard(e2e.window).getByTestId('card-document-title')).toContainText(title);
 });
 
-When('I press Escape', async ({ e2e }) => {
-  await e2e.window.keyboard.press('Escape');
+// #362 Enter on the page, no control focused (the Documents editor's Enter = Looks good, frame C1): a focused button
+// would take the key as its own click
+When(/^I press (Escape|Enter)$/, async ({ e2e }, key) => {
+  if (key === 'Enter') await e2e.window.evaluate(() => document.activeElement?.blur?.());
+  await e2e.window.keyboard.press(key);
 });
 
 Then('no Inbox card is open', async ({ e2e }) => {

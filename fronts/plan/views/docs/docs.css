@@ -260,6 +260,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-section-head h3 { margin: 0; font-size: 13px; }
 
 .docs-changes { min-width: 0; }
+.docs-changes:empty { display: none; } /* #362 drawn in the git view (Compare versions) only */
 .docs-change-list, .docs-note-list, .docs-check-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .docs-change { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .docs-change.unreviewed { border-color: var(--yellow); }
@@ -286,8 +287,9 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-diff-body { font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .docs-diff-body ins { text-decoration: none; background: color-mix(in srgb, var(--green) 22%, transparent); }
 .docs-diff-body del { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
-/* #326 the one-at-a-time change review in the section pane (design C1) */
-.docs-change-box { flex: 0 0 auto; max-height: 45%; overflow: auto; }
+/* #326 the one-at-a-time change review in the section pane (design C1); #362 the box is never cut: a long passage
+   scrolls inside its side, so Looks good / Undo / Ask for an adjustment stay in view with the change at 1440×900 */
+.docs-change-box { flex: 0 0 auto; }
 .docs-change-box:empty { display: none; }
 .docs-change-review { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-left: 2px solid var(--yellow); border-radius: var(--radius); }
 .docs-change-review-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -296,11 +298,12 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-change-review-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .docs-change-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px; background: var(--panel-2); border-radius: 6px; }
 .docs-change-side-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-.docs-change-text { margin: 0; font-size: 13px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.docs-change-text { margin: 0; max-height: 22vh; overflow-y: auto; font-size: 13px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .docs-change-side.before mark { color: var(--text); background: color-mix(in srgb, var(--red) 22%, transparent); text-decoration: line-through; }
 .docs-change-side.after mark { color: var(--text); background: color-mix(in srgb, var(--green) 22%, transparent); }
 .docs-change-review-actions { gap: 6px; }
 .docs-change-git { color: var(--muted); }
+.docs-change-keys { margin: 0; }
 /* #327 the open decisions as option cards in the section pane (design C2) */
 .docs-decision-box { flex: 0 0 auto; max-height: 55%; overflow: auto; }
 .docs-decision-box:empty { display: none; }
@@ -328,8 +331,8 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-decision-other-text { width: 100%; resize: vertical; font: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
 .docs-decision-other-text:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .docs-section-item { position: relative; }
-.docs-section-item:has(.docs-section-pending) { padding-right: 32px; }
-.docs-section-pending { position: absolute; top: 6px; right: 8px; }
+/* #362 the count in words under the section's name ("2 changes to review", frame C1), not a number badge */
+.docs-section-pending { font-size: 11px; color: var(--yellow); }
 .docs-changes-remaining { flex: 0 0 auto; }
 
 .docs-notes { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
@@ -362,9 +365,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-review-note { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--panel-2); }
 .docs-review-note.major { border-left: 3px solid var(--red); }
 .docs-section-item:has(.docs-section-notes) { padding-right: 32px; }
-.docs-section-item:has(.docs-section-pending):has(.docs-section-notes) { padding-right: 60px; }
 .docs-section-notes { position: absolute; top: 6px; right: 8px; }
-.docs-section-pending + .docs-section-notes { right: 36px; }
 .docs-gate-details { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .docs-gate-details summary { cursor: pointer; }
 .docs-gate-details summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }

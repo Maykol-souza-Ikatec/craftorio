@@ -78,3 +78,20 @@ test('#671 readAt reads the source before and at a request, and refuses what is 
   assert.match(at.after, /rewrites a section/);
   assert.throws(() => docs.readAt(r.dir, { item: 'demo', doc: 'spec', commit: 'HEAD; rm -rf' }));
 });
+
+test('#362 readAt also reads the pt-BR translation before and at the request', (t) => {
+  const r = makeRepo(t, { 'docs/work/demo/spec.md': SPEC, 'docs/work/demo/spec.pt-BR.md': SPEC_PT });
+  r.git('config', 'user.name', 'Test');
+  r.git('config', 'user.email', 'test@example.com');
+  r.git('config', 'core.autocrlf', 'false');
+  const { commit } = docs.applyRequest(r.dir, {
+    item: 'demo', doc: 'spec', messageId: 'm-0002',
+    source: { lines: { start: 14, end: 14 }, text: '**R2. Edit.** The person rewrites a section.' },
+    translation: { lines: { start: 14, end: 14 }, text: '**R2. Editar.** A pessoa reescreve uma seção.' },
+  });
+  const at = docs.readAt(r.dir, { item: 'demo', doc: 'spec', commit });
+  assert.equal(at.translation.file, 'docs/work/demo/spec.pt-BR.md');
+  assert.equal(at.translation.before.replace(/\r\n/g, '\n'), SPEC_PT.trim());
+  assert.match(at.translation.after, /A pessoa reescreve uma seção/);
+  assert.doesNotMatch(at.after, /reescreve/);
+});

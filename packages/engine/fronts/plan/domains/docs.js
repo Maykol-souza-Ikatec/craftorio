@@ -26,7 +26,8 @@
 //   request, newest last; undoChange(dir, { commit }) → { commit }: a revert with the `Doc-Undo:` trailer;
 // - unreviewed(dir, runDir, { base? }) / markReviewed(runDir, commit): the changes not undone and not
 //   marked, the marks in <runDir>/docs-reviewed.json;
-// - readAt(dir, { item, doc, commit }) → { file, before, after }: the source at the change's parent and at it;
+// - readAt(dir, { item, doc, commit }) → { file, before, after, translation }: the source at the change's parent and
+//   at it, #362 translation { file, before, after } the pt-BR text alike (null without one);
 // - acceptDoc(dir, { item, doc, approver?, date? }) → { commit, status }: intent → accepted, spec →
 //   signed off, plan → accepted (#633), approver and date in both front matters, one commit, the bodies unchanged; already
 //   accepted: HEAD, no commit;
@@ -417,12 +418,14 @@ function undoChange(dir, { commit: sha }) {
 }
 
 // #671 the source markdown before a change and at it (the editor's Diff tab, mock-3); '' where the file
-// did not exist
+// did not exist. #362 `translation`: the pt-BR text before and at it (the change review in the language shown),
+// null when the change leaves no translation
 function readAt(dir, { item, doc, commit: sha, folder }) {
   if (!COMMIT.test(String(sha ?? ''))) throw new Error('Not a commit.');
   const f = files(dir, item, doc, DOCS, folder);
-  const at = (rev) => gitOrNull(dir, ['show', `${rev}:${f.source}`]) || '';
-  return { item: f.item, doc, commit: sha, file: f.source, before: at(`${sha}^`), after: at(sha) };
+  const at = (rev, file = f.source) => gitOrNull(dir, ['show', `${rev}:${file}`]) || '';
+  const tr = { file: f.translation, before: at(`${sha}^`, f.translation), after: at(sha, f.translation) };
+  return { item: f.item, doc, commit: sha, file: f.source, before: at(`${sha}^`), after: at(sha), translation: tr.after ? tr : null };
 }
 
 const reviewedFile = (runDir) => path.join(runDir, REVIEWED_FILE);

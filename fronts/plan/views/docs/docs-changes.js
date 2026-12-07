@@ -4,13 +4,16 @@
 // from the request's subject (docs-notes.js's request, #327's "Record the chosen option for …"); items({ changes,
 // unreviewed, reads }) → one item per live change and per `##` section it touched (DocsSections.split of the source
 // before the change and at it, read with docs:read-at), oldest first, with the changed passage (the paragraphs that
-// differ) and reviewed (not in toReview); pending(items) → { [section id]: n }; toReview(changes, unreviewed) → the
+// differ), its pt-BR passage (`translation`, null without the translation's texts) and reviewed (not in toReview); pending(items) → { [section id]: n }; toReview(changes, unreviewed) → the
 // changes still to review (live, queued, not a chosen option: it enters reviewed), the rule every counter uses.
 // Page part: create(ctx) → { render, pendingBySection, remaining, adjust }: the chosen section's first change still to
 // review in #docs-change-box (named "<kind> · <section>", "1 of N", before and after as text with DocsDiff.textDiff,
 // Looks good / Undo / Ask for an adjustment, a discreet link to the git-like Diff tab until #330); the focus moves to
 // the next change after an answer (o.focusReview). Sections of the shown text (PT too) match the source's by index.
-// ctx: { docs, liveChanges(o), shownMarkdown(o), sectionAt(o, list), renderChip, setDrawer }. Uses app.js globals ($,
+// #362 frame C1: before / after in the language shown (an item's `translation` passage, from docs:read-at's pt-BR
+// text), the counter keeping its position (answer(commit) records o.answered), Enter = Looks good (keydown(e)) with
+// its hint, the actions under the two sides, and next() → the bar's step while changes are left ({ commit } | { section }).
+// ctx: { docs, liveChanges(o), shownMarkdown(o), sectionAt(o, list), renderChip, setDrawer, accept(commit) }. Uses app.js globals ($,
 // esc, t). Browser: window.DocsChanges; Node: module.exports (items, kindOf, pending, toReview).
 (function (root) {
   'use strict';
@@ -53,7 +56,8 @@
 
   /**
    * @param {{ changes: Array<{ commit: string, messageId?: string, subject?: string, undone?: boolean }>,
-   *   unreviewed: string[], reads: Record<string, { before?: string, after?: string } | undefined> }} args
+   *   unreviewed: string[], reads: Record<string, { before?: string, after?: string,
+   *   translation?: { before?: string, after?: string } | null } | undefined> }} args
    */
   function items({ changes, unreviewed, reads }) {
     const S = sections();
@@ -63,10 +67,15 @@
       const read = reads?.[c.commit];
       if (c.undone || !read || typeof read.before !== 'string' || typeof read.after !== 'string') continue;
       const kind = kindOf(c);
-      const was = new Map(S.split(read.before).map((/** @type {any} */ s) => [s.id, s]));
-      for (const s of S.split(read.after)) {
-        const prev = was.get(s.id);
-        if (prev && prev.text === s.text) continue;
+      const before = S.split(read.before);
+      const was = new Map(before.map((/** @type {any} */ s, /** @type {number} */ k) => [s.id, k]));
+      // #362 the pt-BR text's sections, matched by index with the source's
+      const tr = read.translation && typeof read.translation.after === 'string' ? { before: S.split(read.translation.before || ''), after: S.split(read.translation.after) } : null;
+      S.split(read.after).forEach((/** @type {any} */ s, /** @type {number} */ k) => {
+        const at = was.get(s.id);
+        const prev = at === undefined ? null : before[at];
+        if (prev && prev.text === s.text) return;
+        const trPrev = tr && at !== undefined ? tr.before[at] : null;
         out.push({
           commit: c.commit,
           messageId: c.messageId,
@@ -76,8 +85,9 @@
           sectionTitle: s.title,
           reviewed: !todo.has(c.commit),
           ...passage(prev ? prev.text : '', s.text),
+          translation: tr && tr.after[k] ? passage(trPrev ? trPrev.text : '', tr.after[k].text) : null,
         });
-      }
+      });
     }
     return out;
   }
@@ -140,23 +150,65 @@
       return o ? toReview(ctx.liveChanges(o), o.unreviewed).length : 0;
     }
 
-    // the chosen section's items still to review, oldest first, with its shown title
+    // the chosen section's items still to review, oldest first, with its shown title; #362 `done`: how many of the
+    // section's changes were answered since the document opened (o.answered), so the counter keeps its position
     /** @param {any} o */
     function current(o) {
       const { src, shown } = lists(o);
       const at = ctx.sectionAt(o, shown);
       const id = src[at]?.id;
-      return { title: shown[at]?.title || src[at]?.title || '', list: id ? all(o).filter((i) => i.section === id && !i.reviewed) : [] };
+      const done = id ? (o.answered || []).filter((/** @type {any} */ a) => a.section === id).length : 0;
+      return { title: shown[at]?.title || src[at]?.title || '', list: id ? all(o).filter((i) => i.section === id && !i.reviewed) : [], done };
+    }
+
+    // #362 the change under review (frame C1's "one at a time" view, the edit tab): null in the whole document, the
+    // git view or the Markdown source, or when the chosen section has none left
+    /** @param {any} o */
+    const shownItem = (o) => (!o || o.source || o.tab !== 'edit' ? null : current(o).list[0] || null);
+
+    // #362 the next step while changes are left to review (DocsPrimary): Looks good on the shown change, else the
+    // section of the oldest change left ({ commit } | { section } | null)
+    function next() {
+      const o = docs.open;
+      if (!o || !remaining()) return null;
+      const i = shownItem(o);
+      if (i) return { commit: i.commit };
+      const first = all(o).find((x) => !x.reviewed);
+      return { section: first ? first.section : null };
+    }
+
+    // #362 a change answered (Looks good or Undo) before the document is read again: its section's counter moves on
+    /** @param {string} commit */
+    function answer(commit) {
+      const o = docs.open;
+      if (!o) return;
+      const cur = shownItem(o);
+      const i = cur && cur.commit === commit ? cur : all(o).find((x) => x.commit === commit);
+      if (i) o.answered = [...(o.answered || []), { commit, section: i.section }];
+    }
+
+    // #362 Enter = Looks good on the shown change (frame C1), outside a field, a button or a link; true when it answered
+    /** @param {any} e */
+    function keydown(e) {
+      if (e?.key !== 'Enter' || e.defaultPrevented || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return false;
+      const el = e.target;
+      if (el?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(String(el?.tagName || ''))) return false;
+      const i = shownItem(docs.open);
+      if (!i) return false;
+      e.preventDefault?.();
+      ctx.accept(i.commit);
+      return true;
     }
 
     function render() {
       const o = docs.open;
       const box = $('#docs-change-box');
       if (!o || !box) return;
-      const { title, list } = o.source || o.tab === 'diff' ? { title: '', list: [] } : current(o);
-      const i = list[0];
+      const i = shownItem(o);
       if (!i) { box.innerHTML = ''; o.focusReview = false; return; }
-      const d = g.DocsDiff.textDiff(i.before, i.after);
+      const { title, list, done } = current(o);
+      const side = o.lang === 'pt' && i.translation ? i.translation : i; // #362 the language shown
+      const d = g.DocsDiff.textDiff(side.before, side.after);
       const ask = requestText(i);
       const active = globalThis.document?.activeElement;
       const hadFocus = !!active && active !== globalThis.document?.body && !!box.contains?.(active); // kept across a redraw
@@ -164,7 +216,7 @@
         <section class="docs-change-review" data-testid="docs-change-review" aria-labelledby="docs-change-title">
           <div class="docs-change-review-head">
             <b id="docs-change-title" class="docs-change-review-title" data-testid="docs-change-title" title="${esc(i.subject)}">${esc(`${t(`docs.change_kind_${i.kind}`)} · ${title}`)}</b>
-            <span class="badge" data-testid="docs-change-counter">${esc(t('docs.change_counter', { n: 1, total: list.length }))}</span>
+            <span class="badge" data-testid="docs-change-counter">${esc(t('docs.change_counter', { n: done + 1, total: done + list.length }))}</span>
           </div>
           ${ask ? `<p class="muted small docs-change-review-ask" title="${esc(ask)}">“${esc(ask)}”</p>` : ''}
           <div class="docs-change-review-sides">
@@ -178,6 +230,7 @@
             <span class="spacer"></span>
             <button type="button" class="btn sm ghost docs-change-git" data-testid="docs-change-git-view" data-docs-tab="diff">${t('docs.change_git_view')}</button>
           </div>
+          <p class="muted small docs-change-keys" data-testid="docs-change-keys">${t('docs.change_enter_hint')}</p>
         </section>`; // i18n-ignore
       if (o.focusReview || hadFocus) {
         o.focusReview = false;
@@ -215,7 +268,7 @@
       docs.chat?.refresh?.();
     }
 
-    return { adjust, pendingBySection, remaining, render };
+    return { adjust, answer, keydown, next, pendingBySection, remaining, render };
   }
 
   g.DocsChanges = {

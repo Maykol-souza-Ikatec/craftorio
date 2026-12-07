@@ -71,6 +71,8 @@
   // the right, always in the same place
   // #326 `remaining`: the writer's changes still to review, said before the next step (nothing when none)
   const remainingText = (n) => t(n === 1 ? 'docs.changes_remaining_one' : 'docs.changes_remaining', { count: n });
+  // #362 "1 change to review" / "2 changes to review": a section's count in words (frame C1), the git view's too
+  const toReviewText = (n) => t('docs.changes_to_review', { count: n });
   // #329 `secondaries`: the gate's secondary answers (gateAnswers: details, Back to editing, Stop) in the same bar,
   // before the one filled next step (frame C5a)
   // #328 `moment`: the run's moment as plain text (DocsRun.hintText, "<moment> · usually takes ~X"), in the status line
@@ -90,18 +92,20 @@
 
   // the editor's toolbar (mock-2): the view tabs, the language, the Markdown source toggle and Versions (#325:
   // the primary action left it for the next step bar); PT off without a translation says why, visibly too
+  // #362 the view tabs of frame C1: One at a time (edit: the section and its change to review), Whole document
+  // (preview: the whole text, the changes marked), the git view behind Compare versions (diff, doc-versions)
   function toolbar({ tab: current, lang: language, translation, source }) {
-    const tab = (id, label) => `<button type="button" role="tab" class="${current === id ? 'active' : ''}" aria-selected="${current === id}" data-docs-tab="${id}">${label}</button>`;
+    const tab = (id, label, extra = '') => `<button type="button" role="tab" class="${current === id ? 'active' : ''}" aria-selected="${current === id}" data-docs-tab="${id}"${extra}>${label}</button>`;
     const lang = (id, label, why) => `<button type="button" class="${language === id ? 'active' : ''}" aria-pressed="${language === id}" data-testid="doc-lang-${id}" data-docs-lang="${id}"${why ? off(why) : ''}>${label}</button>`;
     const noPt = translation ? '' : t('docs.pt_unavailable');
+    const versions = ` data-testid="doc-versions" title="${t('docs.versions_help')}"`;
     return `
       <div class="docs-toolbar" data-testid="doc-toolbar">
-        <div class="seg sm" role="tablist" aria-label="${t('docs.view')}">${tab('edit', t('docs.edit'))}${tab('diff', t('docs.diff'))}${tab('preview', t('docs.preview'))}</div>
+        <div class="seg sm" role="tablist" aria-label="${t('docs.view')}">${tab('edit', t('docs.view_one_at_a_time'))}${tab('preview', t('docs.view_whole_document'))}${tab('diff', t('docs.compare_versions'), versions)}</div>
         <div class="seg sm" role="group" aria-label="${t('docs.language')}">${lang('en', 'EN', '')}${lang('pt', 'PT', noPt)}</div>
         ${noPt ? `<span class="muted small docs-toolbar-why" data-testid="doc-lang-why">${esc(noPt)}</span>` : ''}
         <div class="docs-toolbar-end">
           <button type="button" class="btn sm ghost${source ? ' active' : ''}" data-testid="doc-source" data-docs-toc="source" aria-pressed="${!!source}">${t('docs.markdown_source')}</button>
-          <button type="button" class="btn sm ghost" data-testid="doc-versions" data-docs-tab="diff" title="${t('docs.versions_help')}">${t('docs.versions')}</button>
         </div>
       </div>`; // i18n-ignore
   }
@@ -126,7 +130,7 @@
       const n = Number(pending[s.id] || 0);
       const k = Number(notes[s.id] || 0);
       return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
-        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${n}</span>` : ''}${k > 0 ? ` <span class="badge docs-section-notes" data-testid="docs-section-notes" title="${esc(notesText(k))}" aria-label="${esc(notesText(k))}">${k}</span>` : ''}</button></li>`;
+        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${esc(toReviewText(n))}</span>` : ''}${k > 0 ? ` <span class="badge docs-section-notes" data-testid="docs-section-notes" title="${esc(notesText(k))}" aria-label="${esc(notesText(k))}">${k}</span>` : ''}</button></li>`;
     };
     return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
   }
@@ -139,9 +143,9 @@
     return `${link(prev, 'docs-section-prev', t('docs.previous_section'), '←')}${link(next, 'docs-section-next', t('docs.next_section'), '→')}`; // i18n-ignore
   }
 
-  // #325 the editor's frame: the section list (with the changes by request and the review) on the left, the section
-  // pane (toolbar, #326 the change to review, #327 the open decisions' cards, reader iframe, Diff page, mocks,
-  // previous / next) on the right, the writer's drawer (closed) and
+  // #325 the editor's frame: the section list (with the review) on the left, the section
+  // pane (toolbar, #326 the change to review, #327 the open decisions' cards, reader iframe, #362 the changes by request
+  // and the Diff page of the git view, mocks, previous / next) on the right, the writer's drawer (closed) and
   // the foot with the drawer's button and the next step bar (#docs-gate); docs.js fills each box
   const editorHtml = () => `
     <div id="docs-editor-area" class="hidden">
@@ -153,7 +157,6 @@
         <div id="docs-editor-body" class="docs-editor-body">
           <nav id="docs-section-list" class="docs-section-list" data-testid="docs-section-list" aria-label="${t('docs.sections')}">
             <div id="docs-section-items"></div>
-            <section id="docs-changes" class="docs-changes" data-testid="doc-changes"></section>
             <section id="docs-notes" class="docs-notes hidden"></section>
           </nav>
           <section id="docs-section-pane" class="docs-section-pane" data-testid="docs-section-pane" aria-label="${t('docs.the_document')}">
@@ -161,6 +164,7 @@
             <div id="docs-change-box" class="docs-change-box"></div>
             <div id="docs-decision-box" class="docs-decision-box"></div>
             <iframe id="docs-reader" class="docs-reader" sandbox="allow-same-origin" title="${t('docs.the_document')}"></iframe>
+            <section id="docs-changes" class="docs-changes" data-testid="doc-changes"></section>
             <section id="docs-diff" class="docs-diff" data-testid="doc-diff" aria-label="${t('docs.diff')}"></section>
             <section id="docs-mocks" class="docs-mocks hidden" data-testid="doc-mocks" aria-label="${t('docs.mocks')}"></section>
             <div id="docs-section-nav" class="docs-section-nav"></div>

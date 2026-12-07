@@ -205,17 +205,18 @@ test('#671 the section list shows the stage and file kicker and the headings; th
   assert.equal(text(fragment(html, 'doc-source')), 'Markdown source');
 });
 
-test('#671 the toolbar has the Edit, Diff and Preview tabs, EN and PT, Versions and Send to review at the edit gate', async () => {
+// #362 the view tabs follow frame C1: One at a time, Whole document, and the git view behind Compare versions
+test('#671 the toolbar has the One at a time, Whole document and Compare versions tabs, EN and PT, and Send to review at the edit gate', async () => {
   const app = await editorApp();
   await openSpec(app, [EDIT_GATE]);
   const html = allMarkup(app);
   const bar = fragment(html, 'doc-toolbar');
   assert.equal(bar !== '', true, 'no doc-toolbar');
   const tabs = elementsWith(bar, 'role="tab"').map(text);
-  assert.deepEqual(tabs, ['Edit', 'Diff', 'Preview']);
+  assert.deepEqual(tabs, ['One at a time', 'Whole document', 'Compare versions']);
   assert.equal(text(fragment(html, 'doc-lang-en')), 'EN');
   assert.equal(text(fragment(html, 'doc-lang-pt')), 'PT');
-  assert.equal(text(fragment(html, 'doc-versions')).includes('Versions'), true, 'no Versions button');
+  assert.equal(text(fragment(html, 'doc-versions')), 'Compare versions', 'no Compare versions tab');
   assert.equal(text(fragment(html, 'docs-next-step')), 'Send to review'); // #325 the next step bar's
 });
 
@@ -258,6 +259,9 @@ async function withChanges() {
 
 test('#671 each change by request is a card with its version, its quoted request and its review state', async () => {
   const app = await withChanges();
+  // #362 the changes by request are the git view's (Compare versions), no longer under the sections
+  await app.click('#t-compare-versions', { dataset: { docsTab: 'diff' }, within: ['#docs-editor'] });
+  await app.settle(10);
   const html = allMarkup(app);
   assert.equal(text(html).includes('Changes by request'), true);
   const cards = fragments(html, 'doc-change');
@@ -269,7 +273,7 @@ test('#671 each change by request is a card with its version, its quoted request
   assert.match(text(second), /[“"]Add the offline case to R1[”"]/);
   assert.equal(text(fragment(first, 'doc-change-state')), 'reviewed');
   assert.equal(text(fragment(second, 'doc-change-state')), 'unreviewed');
-  assert.match(text(fragment(html, 'doc-unreviewed-count')), /1 unreviewed/);
+  assert.match(text(fragment(html, 'doc-unreviewed-count')), /^1 change to review$/); // #362 in words, singular
 });
 
 test('#671 the detail of the first unreviewed change shows its versions, file, Undo this change, Mark reviewed and the footnote', async () => {

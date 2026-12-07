@@ -38,6 +38,8 @@
 // the bottom bar (DocsPanels.nextStepBar, a status line saying why it is off) and the writer's chat in a drawer,
 // closed until its button or a selected passage (the English or, #321, the pt-BR text) opens it; #322 every
 // disabled control has a title saying what it waits for. #326 the writer's changes reviewed one at a time in the section pane (docs-changes.js, DocsChanges).
+// #362 frame C1: the tabs One at a time / Whole document / Compare versions (the git view, with the changes by request),
+// the review's step filled in the bar while changes are left (reviewNext), Send to review waiting until none is.
 // #327 the open decisions as option cards in the section pane, every answer recorded in one writer pass (docs-decisions.js, DocsDecisions).
 // #331 a plan's sign-off previews its issues, epic and roadmap stage, then shows them created (docs-signoff.js, DocsSignoff). #369 a card only opens its document (docs-card-actions.js); the next step is in front here.
 // #364 an item started from the composer opens in the editor at once (unless its "Create another" is checked); the list
@@ -334,7 +336,7 @@
   const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer } = DocsSectionView.create({
     docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar, // i18n-ignore
     pendingBySection: (o) => review.pendingBySection(o), notesBySection: (o, list) => notes.bySection(o, list), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
-  const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer }); // #326 one change at a time
+  const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c) }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
   const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError }); // #329
@@ -360,7 +362,8 @@
     const sec = list[sectionAt(o, list)] || null;
     const changed = changeRanges(o) || [];
     o.drawnChanges = JSON.stringify(changed);
-    frame.srcdoc = DocsPage.html(shownMarkdown(o), { doc: o.doc, kicker: `${stepName(o.doc)} · ${docFile(o.doc)} · v${versionOf(o)}`, preview: o.tab === 'preview', source: o.source, range: sec, changed }); // i18n-ignore
+    // #362 Whole document (the preview tab, frame C1): the whole text with the changes marked
+    frame.srcdoc = DocsPage.html(shownMarkdown(o), { doc: o.doc, kicker: `${stepName(o.doc)} · ${docFile(o.doc)} · v${versionOf(o)}`, source: o.source, range: o.tab === 'preview' ? null : sec, changed }); // i18n-ignore
     renderMocks();
   }
 
@@ -560,8 +563,28 @@
     const o = docs.open;
     const box = $('#docs-changes');
     if (!o || !box) return;
-    box.innerHTML = DocsDiff.cards({ list: liveChanges(o), open: openChange(o), unreviewed: toReviewIds(o), problems: o.problems });
+    // #362 frame C1: the changes by request are the git view's (Compare versions), never under the sections
+    box.innerHTML = o.tab === 'diff' ? DocsDiff.cards({ list: liveChanges(o), open: openChange(o), unreviewed: toReviewIds(o), problems: o.problems }) : '';
     renderDiff();
+  }
+
+  // a view tab (#362 One at a time, Whole document, Compare versions): a selection only lives in One at a time
+  function showTab(tab) {
+    const o = docs.open;
+    o.tab = tab; o.selection = tab === 'edit' ? o.selection : null;
+    renderToolbar(); renderReader(); review.render(); decisions.render(); renderGate(); renderChanges(); renderChip();
+    docs.chat?.refresh?.();
+  }
+
+  // #362 the bar's step while changes are left: Looks good on the shown change, else the section of the next one
+  function reviewNext() {
+    const o = docs.open;
+    const next = review.next();
+    if (next?.commit) return markReviewed(next.commit);
+    if (!next?.section) return undefined;
+    o.source = false;
+    if (o.tab !== 'edit') showTab('edit');
+    return chooseSection(next.section);
   }
 
   // The Diff tab's page (mock-3): the open change's head and actions, the sections it touched (read
@@ -593,6 +616,7 @@
     const change = o.changes.find((c) => c.commit === commit);
     try {
       await api.undoDocChange(docs.projectId, commit, o.runId);
+      review.answer(commit); // #362 the counter keeps its position
       o.changeOpen = null;
       o.focusReview = true; // #326 the focus moves to the next change
       await reload();
@@ -603,7 +627,7 @@
   async function markReviewed(commit) {
     const o = docs.open;
     if (!o?.runId) return;
-    try { await api.markDocReviewed(o.runId, commit); o.focusReview = true; await reload(); } catch (e) { editorError(errMsg(e)); }
+    try { await api.markDocReviewed(o.runId, commit); review.answer(commit); o.focusReview = true; await reload(); } catch (e) { editorError(errMsg(e)); }
   }
 
   // ---- the review (#671: mock-4; #329 the verdict and the notes pinned to the sections: docs-notes.js, docs-review.js)
@@ -659,7 +683,7 @@
     } else if (status !== acceptedStatus(o.doc)) {
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
-    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining(), inBar, moment)}`; // i18n-ignore
+    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items, { left: review.remaining(), next: review.next() }), note, review.remaining(), inBar, moment)}`; // i18n-ignore
     renderToolbar();
     renderChip();
     docs.chat?.refresh?.();
@@ -687,7 +711,7 @@
 
   // #263 what the primary action does (DocsPrimary.click)
   const primaryHandlers = (o) => ({ answer: answerGate, issues: () => fileIssues(o), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
-    record: () => decisions.record(), applyNotes: () => notes.applyAll(), accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
+    record: () => decisions.record(), applyNotes: () => notes.applyAll(), review: () => reviewNext(), accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
   async function stopRun() {
@@ -745,7 +769,7 @@
     if (next?.dataset.docsNext === 'backlog') return fileIssues(o);
     if (next) return showView(next.dataset.docsNext);
     const tab = el('[data-docs-tab]');
-    if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); review.render(); decisions.render(); renderGate(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }
+    if (tab) return showTab(tab.dataset.docsTab);
     const lang = el('[data-docs-lang]');
     if (lang) { o.lang = lang.dataset.docsLang; o.selection = null; renderToolbar(); renderSections(); review.render(); decisions.render(); renderChip(); return renderReader(); }
     if (el('[data-docs-toc]')?.dataset.docsToc === 'source') return toggleSource();
@@ -941,9 +965,9 @@
         const doc = $('#docs-reader').contentDocument;
         doc?.addEventListener('mouseup', () => setTimeout(onReaderSelect, 0));
         doc?.addEventListener('keyup', (e) => { if (e.key !== 'Escape') onReaderSelect(); }); // #328 Esc's keyup never reopens it
-        doc?.addEventListener('keydown', (e) => writer.keydown(e)); // #328 Esc closes the drawer
+        doc?.addEventListener('keydown', (e) => { if (!review.keydown(e)) writer.keydown(e); }); // #328 Esc closes the drawer, #362 Enter = Looks good
       });
-      document.addEventListener('keydown', (e) => { if (docs.open && !$('#docs-editor-area')?.classList.contains('hidden')) writer.keydown(e); });
+      document.addEventListener('keydown', (e) => { if (docs.open && !$('#docs-editor-area')?.classList.contains('hidden') && !review.keydown(e)) writer.keydown(e); });
       api.onEvent?.((ev) => { onRunEvent(ev); });
     },
     // the menu's Documents entry goes back to the list (with its Items/Intents tabs) from an open document

@@ -25,7 +25,12 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # at the bottom left is gone: "I close the writer's drawer" clicks the ×); a selected passage, in the English text
   # and in the pt-BR one, offers "Apply now" and "Queue" ("Aplicar agora" / "Fila" in pt-BR), and "I ask the writer"
   # chooses "Apply now"
-  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-328 @issue-329
+  # #362 (frozen frame craftorio-docs assets/issues/editor-redesign/C1.dc.html): the change's answers are in view with
+  # it, with the hint "Enter = looks good"; while changes are left, the filled step is their review ("Looks good", or
+  # "Review the next change" from the git view) and "Send to review" waits, disabled with its reason; the counter keeps
+  # its position (2 of 2 after the first answer); the counts read in words ("1 change to review"); the view tabs are
+  # C1's, the changes by request behind "Compare versions"; Enter on the page (no control focused) answers "Looks good"
+  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-328 @issue-329 @issue-362
   Scenario: A new item's intent is drafted, changed on a selected passage, reviewed and accepted
     Given the app is open
     When I open "Documents" in the sidebar
@@ -54,20 +59,26 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the next step bar says 1 change is left to review before sending the document to review
     And the section pane shows the change 1 of 1, named in plain words after the section "Problem"
     And the change shows its passage before and after as text, only the changed words marked
-    And the change offers "Looks good", "Undo" and "Ask for an adjustment", and a discreet link to the git-like view
-    When I open the "Diff" tab of the Documents screen
-    Then the document's primary action reads "Send to review"
-    When I open the "Edit" tab of the Documents screen
+    And the change offers "Looks good", "Undo" and "Ask for an adjustment" in view, the Enter hint and a discreet link to the git-like view
+    And the document's primary action reads "Looks good", "Send to review" waiting with the reason "Review the change first"
+    When I open the "Compare versions" tab of the Documents screen
+    Then the document's primary action reads "Review the next change", "Send to review" waiting with the reason "Review the change first"
+    When I open the "One at a time" tab of the Documents screen
     And I switch the document to "PT"
     And I select a passage of the "Problema" section
     Then the selected passage offers "Apply now" and "Queue"
     When I ask the writer "Diga quem exporta as execuções" about the selected passage
     Then the changes by request show the change "Diga quem exporta as execuções"
     And the document has 2 unreviewed changes
+    And the section "Problema" shows 2 changes left to review in the section list
     And the next step bar says 2 changes are left to review before sending the document to review
+    And the section pane shows the change 1 of 2, named in plain words after the section "Problema"
+    And the document's primary action reads "Looks good", "Send to review" waiting with the reason "Review the 2 changes first"
     When I answer "Looks good" to the change under review, and the focus moves to the next change
-    Then the next step bar says 1 change is left to review before sending the document to review
-    When I answer "Looks good" to the change under review
+    Then the section pane shows the change 2 of 2, named in plain words after the section "Problema"
+    And the section "Problema" shows 1 change left to review in the section list
+    And the next step bar says 1 change is left to review before sending the document to review
+    When I press Enter
     Then the section "Problema" shows 0 changes left to review in the section list
     And the next step bar says 0 changes are left to review before sending the document to review
     When I send the document to review
@@ -144,7 +155,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I choose "Apply" on the review note
     Then the review shows no open note
     And the changes by request show the change "Simulated note on the draft."
-    When I send the document to review
+    When I answer "Looks good" to the change under review
+    And I send the document to review
     Then the review verdict reads "7" out of 10 and "Good · with caveats", coloured as "acceptable"
     And the review shows 1 open note under "General"
     When I choose "Discard" on the review note
@@ -232,7 +244,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the writer drafts the spec with the section "Requirements"
     And the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Spec" open
     And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
-    And the toolbar offers the tabs "Edit", "Diff" and "Preview"
+    And the toolbar offers the tabs "One at a time", "Whole document" and "Compare versions"
     And the toolbar switches the language between "EN" and "PT"
     And the document's primary action reads "Send to review"
     When I open the writer's drawer
@@ -391,7 +403,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I ask the writer "Split the work in two steps" about the selected passage, and the writer starts applying it
     Then the writer's run shows the moment "requests being applied" with its elapsed time and the usual time of past runs, 2 min
     And the changes by request show the change "Split the work in two steps"
-    When I send the document to review, and the reviewer starts reading
+    When I answer "Looks good" to the change under review
+    And I send the document to review, and the reviewer starts reading
     Then the writer's run shows the moment "reviewer reading" with its elapsed time and the usual time of past runs, 3 min
     When I select a passage of the "Risks" section
     And I queue "Name the risk of a large file" for the selected passage
@@ -399,7 +412,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I choose "Back to editing" at the approval gate
     And I send the writer's queue
     Then the changes by request show the change "Name the risk of a large file"
-    When I send the document to review
+    When I answer "Looks good" to the change under review
+    And I send the document to review
     Then the document's primary action reads "Apply 1 note"
     When I choose "Discard" on the review note
     And I choose "Don't put on the roadmap now" at the sign-off

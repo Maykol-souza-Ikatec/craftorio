@@ -17,8 +17,9 @@
 //   agent-chat-input, -send,       the writer's chat (packages/ui-kit/agent-chat.js) inside doc-editor
 //   agent-chat-messages
 //   doc-changes                    the changes by request; doc-change one entry per request (its text
-//                                  holds the request), inside it doc-undo-change ("Undo this change")
-//   doc-unreviewed-count           the count of unreviewed changes
+//                                  holds the request), inside it doc-undo-change ("Undo this change");
+//                                  #362 drawn in the git view only (the "Compare versions" tab, doc-versions)
+//   doc-unreviewed-count           the count of unreviewed changes, in words ("1 change to review")
 //   doc-send-to-review             "Send to review" (ends the human_edit step); #325 it is the next step bar's
 //                                  docs-next-step when it is the person's next step (see the #325 block below)
 //   doc-gate-accept                the approval gate's button: "Accept intent" or "Sign off spec" (#329 the sign-off
@@ -282,13 +283,32 @@ When(/^I (?:ask the writer "([^"]*)" about|queue "([^"]*)" for) the selected pas
 
 // ---- the changes by request and the unreviewed queue ------------------------------------------------
 
+// #362 (frame C1) the changes by request are the git view's, behind the "Compare versions" tab (doc-versions), no
+// longer under the sections: the check opens it, then goes back to the tab that was open
+async function inGitView(page, check) {
+  const tabs = editor(page).getByTestId('doc-toolbar').getByRole('tab');
+  const versions = editor(page).getByTestId('doc-versions');
+  await expect(versions).toBeVisible({ timeout: RUN_TIMEOUT });
+  const was = tabs.and(page.locator('[aria-selected="true"]'));
+  const back = (await was.count()) && (await was.getAttribute('data-testid')) !== 'doc-versions' ? await was.getAttribute('data-docs-tab') : null;
+  await versions.click();
+  await expect(versions).toHaveAttribute('aria-selected', 'true');
+  await check();
+  if (back) await tabs.and(page.locator(`[data-docs-tab="${back}"]`)).click();
+}
+
 Then('the changes by request show the change {string}', async ({ e2e }, request) => {
-  await expect(change(e2e.window, request)).toHaveCount(1, { timeout: RUN_TIMEOUT });
-  await expect(change(e2e.window, request)).toBeVisible();
+  await inGitView(e2e.window, async () => {
+    await expect(change(e2e.window, request)).toHaveCount(1, { timeout: RUN_TIMEOUT });
+    await expect(change(e2e.window, request)).toBeVisible();
+  });
 });
 
+// #362 the count in words ("1 change to review", "2 changes to review"), never "N unreviewed"
 Then('the document has {int} unreviewed change(s)', async ({ e2e }, n) => {
-  await expect(editor(e2e.window).getByTestId('doc-unreviewed-count')).toContainText(new RegExp(`(^|\\D)${n}(\\D|$)`));
+  await inGitView(e2e.window, async () => {
+    await expect(editor(e2e.window).getByTestId('doc-unreviewed-count')).toHaveText(`${n} ${n === 1 ? 'change' : 'changes'} to review`, { timeout: RUN_TIMEOUT });
+  });
 });
 
 // the undo of the unreviewed queue (#647) left E2E with its stale scenario (#220, see docs.feature)
@@ -351,9 +371,16 @@ const primaryAction = (page) => nextStepBar(page).getByTestId('docs-next-step');
 
 // #327 ", disabled with the reason ...": the button is there but waits, its reason in its tooltip (title, or its
 // wrapper's, #322) and in the bar's status line (docs-next-step-status)
-Then(/^the document's primary action reads "([^"]*)"(?:, disabled with the reason "([^"]*)")?$/, async ({ e2e }, label, reason) => {
+// #362 (frame C1) ', "Send to review" waiting with the reason ...': the bar's Send to review beside the filled step is
+// disabled, its reason in its tooltip, while the writer's changes are left to review
+Then(/^the document's primary action reads "([^"]*)"(?:, disabled with the reason "([^"]*)")?(?:, "Send to review" waiting with the reason "([^"]*)")?$/, async ({ e2e }, label, reason, sendWhy) => {
   const page = e2e.window;
   const primary = primaryAction(page);
+  if (sendWhy) {
+    const send = nextStepBar(page).getByRole('button', { name: SEND_TO_REVIEW });
+    await expect(send).toBeDisabled({ timeout: RUN_TIMEOUT });
+    await expect(send).toHaveAttribute('title', sendWhy);
+  }
   await expect(primary).toHaveCount(1, { timeout: RUN_TIMEOUT });
   await expect(primary).toHaveAccessibleName(label, { timeout: RUN_TIMEOUT });
   if (reason) {
@@ -1373,14 +1400,15 @@ const changeReview = (page) => page.getByTestId('docs-section-pane').getByTestId
 const CHANGE_ANSWERS = { 'Looks good': 'docs-change-accept', Undo: 'docs-change-undo', 'Ask for an adjustment': 'docs-change-adjust' };
 const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const normalised = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-// a count: the number shown, or (for 0) the badge absent, hidden or reading 0
+// a count: the number shown, or (for 0) the badge absent, hidden or reading 0; #362 (frame C1) in words, its plural
+// right: "1 change to review", "2 changes to review"
 async function expectCount(locator, n, what) {
   if (n === 0) {
     await expect(locator.filter({ hasText: /[1-9]/ }).filter({ visible: true }), `${what}: none left`).toHaveCount(0, { timeout: RUN_TIMEOUT });
     return;
   }
   await expect(locator, what).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(locator, what).toHaveText(new RegExp(`(^|\\D)${n}(\\D|$)`), { timeout: RUN_TIMEOUT });
+  await expect(locator, what).toHaveText(new RegExp(`(^|\\D)${n} ${n === 1 ? 'change' : 'changes'} to review(\\W|$)`), { timeout: RUN_TIMEOUT });
 }
 
 Then('the section {string} shows {int} change(s) left to review in the section list', async ({ e2e }, section, n) => {
@@ -1432,7 +1460,8 @@ Then('the change shows its passage before and after as text, only the changed wo
 });
 
 // the three answers as buttons named in the interface language; the git-like view a discreet link, not a filled button
-Then('the change offers {string}, {string} and {string}, and a discreet link to the git-like view', async ({ e2e }, a, b, c) => {
+// #362 (frame C1) the answers in view with the change (the window is 1440×900), and the hint "Enter = looks good"
+Then('the change offers {string}, {string} and {string} in view, the Enter hint and a discreet link to the git-like view', async ({ e2e }, a, b, c) => {
   const panel = changeReview(e2e.window);
   for (const label of [a, b, c]) {
     expect(CHANGE_ANSWERS[label], `"${label}" is an answer to a change`).toBeTruthy();
@@ -1440,7 +1469,9 @@ Then('the change offers {string}, {string} and {string}, and a discreet link to 
     await expect(button).toBeVisible({ timeout: RUN_TIMEOUT });
     await expect(button).toHaveAccessibleName(label);
     await expect(button).toBeEnabled();
+    await expect(button, `"${label}" is in view with the change`).toBeInViewport({ ratio: 1 });
   }
+  await expect(panel.getByTestId('docs-change-keys')).toHaveText(/Enter = looks good/i);
   const link = e2e.window.getByTestId('docs-change-git-view');
   await expect(link).toBeVisible();
   const background = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -1453,6 +1484,10 @@ When(/^I answer "([^"]*)" to the change under review(, and the focus moves to th
   const page = e2e.window;
   expect(CHANGE_ANSWERS[label], `"${label}" is an answer to a change`).toBeTruthy();
   const panel = changeReview(page);
+  // #362 a change left in another section: the bar's filled step "Review the next change" opens it first
+  const toNext = primaryAction(page).and(page.getByRole('button', { name: /^\s*Review the next change\s*$/ }));
+  await expect(panel.or(toNext).first()).toBeVisible({ timeout: RUN_TIMEOUT });
+  if (!(await panel.isVisible())) await toNext.click();
   await expect(panel).toBeVisible({ timeout: RUN_TIMEOUT });
   const title = panel.getByTestId('docs-change-title');
   const counter = panel.getByTestId('docs-change-counter');

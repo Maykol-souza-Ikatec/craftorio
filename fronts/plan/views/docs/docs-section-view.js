@@ -26,7 +26,8 @@
       o.diffs[c.commit] = entry;
       // an answer without the two texts is an error too (never a guessed "no section changed")
       api.readDocAt(docs.projectId, o.item, o.doc, c.commit, o.runId)
-        .then((r) => ({ sections: DocsDiff.compare(r.before, r.after), before: r.before, after: r.after })) // #326 the texts for DocsChanges
+        // #326 the texts for DocsChanges, #362 with the pt-BR text's (the review in the language shown)
+        .then((r) => ({ sections: DocsDiff.compare(r.before, r.after), before: r.before, after: r.after, translation: r.translation || null }))
         .catch((e) => ({ error: errMsg(e) }))
         .then((d) => {
           if (o.diffs[c.commit] !== entry) return; // read again since (another run followed)
