@@ -54,7 +54,7 @@ kind: Workflow
 metadata:
   name: write-doc
   version: 0.2.0
-  description: A writer drafts the intent, the spec or the plan of a work item and a reviewer anchors notes to its sections at once; you edit it with the writer by selection, with the notes, and sign it off.
+  description: A writer drafts a work item's intent, spec or plan and a reviewer notes its sections at once; you edit it with the writer and the notes, then sign it off.
   tags: [writing, review, documents, sdlc]
   category: plan
 
