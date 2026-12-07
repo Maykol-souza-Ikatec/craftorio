@@ -372,14 +372,19 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # (inbox) and "the app is open with slow simulated turns" (build) reused; "I queue …", the queue's open / collapse /
   # send, the × and the panel the queue was opened from merged into the existing ask, drawer and drawer-state steps.
   # Rebased on #329 (18 scenarios, 106 step definitions on main): 19 scenarios and 111 step definitions, the #328
-  # drawer variants and #329's "with the review note's text" in one drawer-state step
+  # drawer variants and #329's "with the review note's text" in one drawer-state step.
+  # Rebased on #369 and #331: the card opens the spec and "Write the plan" is the editor's primary action; the second
+  # review's note is discarded and the plan is accepted out of the roadmap ("Accept the plan and create N issues"), the
+  # walk of the #331 scenario with its existing steps
   @issue-328 @issue-320
   Scenario: While the writer's run works, the editor shows each of its moments with the time taken and the usual time of past runs, and a request queued while the reviewer reads is sent once the run allows it
     Given the app is open with slow simulated turns
     And the demo project has 2 past writer runs that recorded their first draft in 4 minutes, a request applied in 2, the review in 3 and the accept and merge in 1, and no issue creation
     And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and no issue
     When I open "Documents" in the sidebar
-    And I choose "Write the plan" on the item "Export runs as CSV"
+    And I choose "Open the spec" on the item "Export runs as CSV"
+    Then the document's primary action reads "Write the plan"
+    When I click the document's primary action
     Then the writer's run shows the moment "first draft" with its elapsed time and the usual time of past runs, 4 min
     And the writer drafts the plan with the section "Order of work"
     When I select a passage of the "Order of work" section
@@ -395,7 +400,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I send the writer's queue
     Then the changes by request show the change "Name the risk of a large file"
     When I send the document to review
-    And I choose "Accept plan" at the approval gate
+    Then the document's primary action reads "Apply 1 note"
+    When I choose "Discard" on the review note
+    And I choose "Don't put on the roadmap now" at the sign-off
+    And I choose "Accept the plan and create N issues" at the approval gate
     Then the writer's run shows the moment "accept and merge" with its elapsed time and the usual time of past runs, 1 min
     And the writer's run shows the moment "issue creation" with its elapsed time and no usual time, no past run having recorded it
 
