@@ -113,7 +113,7 @@
   // the queue (C3b): its header (the count, the toggle, the apply control) always shown, the requests always in the
   // page (hidden while it is collapsed, C3), each with its section and its passage, edit / remove, and the error of a
   // send that failed
-  /** @param {Request[]} queue @param {{ send?: { ok: boolean, why: string }, editing?: string | null, open?: boolean }} [opts] */
+  /** @param {Request[]} queue @param {{ send?: { ok: boolean, why?: string, text?: string }, editing?: string | null, open?: boolean }} [opts] */
   function queueHtml(queue, opts = {}) {
     const send = opts.send || { ok: true, why: '' };
     const list = queue || [];
@@ -135,7 +135,7 @@
         `<button type="button" class="docs-chip-x" data-docs-queue-remove="${id}" aria-label="${esc(t('docs.remove_from_queue'))}" title="${esc(t('docs.remove_from_queue'))}">×</button>` + // i18n-ignore
         '</span></li>'; // i18n-ignore
     }).join('');
-    const whyText = send.ok ? '' : send.text || t(send.why); // send.text: already in the interface's words (#332)
+    const whyText = send.ok ? '' : send.text || t(send.why || ''); // send.text: already in the interface's words (#332)
     const why = send.ok ? '' : ` disabled title="${esc(whyText)}"`; // i18n-ignore
     return `<div class="docs-writer-queue${open ? ' open' : ''}" data-testid="docs-writer-queue">` + // i18n-ignore
       '<div class="docs-queue-head">' + toggleHtml(list.length, open) + '</div>' + // i18n-ignore
@@ -155,7 +155,7 @@
   function create(ctx) {
     const $ = (/** @type {string} */ s) => document.querySelector(s);
     const runOf = (/** @type {any} */ o) => ({ moment: ctx.moment(o)?.id || null, gate: o.gate });
-    /** @param {any} o */
+    /** @param {any} o @returns {{ ok: boolean, why?: string, text?: string }} */
     function sendOf(o) {
       const locked = ctx.readOnly?.(o); // #332 on the read-only original the queue is not applied
       if (locked) return { ok: false, text: locked };
