@@ -468,6 +468,33 @@ test('#333 interview: an open decision with its alternatives on one line becomes
   assert.equal(d[0].options.map((o) => `${o.text}${o.recommended ? '*' : ''}`).join(' | '), 'Dollars with two decimals* | The raw value | Ask every time');
 });
 
+// #374 a bold phrase opening an option is its title (the card's short label): the one-line form keeps it as the
+// list form does
+test('#333 interview: an alternative on the one-line form opening with a bold phrase keeps it as the option\'s title', () => {
+  const { parse, label } = require(path.join(DIR, 'docs-decisions.js'));
+  const DOC = [
+    '---', 'item: 2026-12-07-export-csv', 'stage: intent', 'status: draft', '---', '', '# Intent: Export CSV', '',
+    '## Problem', '', 'The runs can only be read on the screen.', '',
+    '## Open questions', '',
+    '**D1. How is the cost written?**', '**Recommended:** **Dollars** with two decimals, as the usage screen does.',
+    '- Alternatives: **Raw value** as the provider reports it; **Ask** every time the file is exported', '',
+  ].join('\n');
+  const d = parse(DOC);
+  assert.equal(d.length, 1);
+  assert.deepEqual(d[0].options.map((o) => o.title ?? null), ['Dollars', 'Raw value', 'Ask']);
+  assert.deepEqual(d[0].options.map((o) => o.text), ['Dollars with two decimals, as the usage screen does.', 'Raw value as the provider reports it', 'Ask every time the file is exported']);
+  assert.deepEqual(d[0].options.map(label), ['Dollars', 'Raw value', 'Ask']);
+});
+
+// the question card's count of answers, through the real catalogs: one answer reads singular
+test('#333 interview: the answered count reads "1 respondida" / "1 answered" for one answer and plural for more', () => {
+  const I18n = require('@craftorio/shared/i18n');
+  assert.equal(I18n.t('docs.interview_answered', { count: 1 }, 'pt-BR'), '1 respondida');
+  assert.equal(I18n.t('docs.interview_answered', { count: 2 }, 'pt-BR'), '2 respondidas');
+  assert.equal(I18n.t('docs.interview_answered', { count: 0 }, 'pt-BR'), '0 respondidas');
+  assert.equal(I18n.t('docs.interview_answered', { count: 1 }, 'en'), '1 answered');
+});
+
 test('#333 write-doc: there is an interview step before the draft', () => {
   const wf = loadWf();
   const at = stepIndex(wf, 'interview');
