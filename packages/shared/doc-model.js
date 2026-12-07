@@ -56,6 +56,8 @@
 //   `headings` (`## …` lines), in place of its "nothing yet" row (every cell `—` but the last), else
 //   after its last row; the markdown unchanged without that section.
 // - #319 itemState(item), filterCounts(items): a work item's state on the Documents cards (doc-item-state.js).
+// - #376 scoreQuality(score) and VERDICT_KEYS: the reviewer's score as good / acceptable / weak and its words' keys
+//   (the editor's verdict and the plan's sign-off band read them from here).
 // Browser: window.DocModel; Node: module.exports.
 (function (root) {
   'use strict';
@@ -560,8 +562,20 @@
     return para.join(' ');
   }
 
+  // #329/#376 a reviewer's score as a quality: 'good' (>= 9) | 'acceptable' (>= 7) | 'weak' | null without a score;
+  // VERDICT_KEYS its words' catalog keys (the editor's verdict, docs-review.js, and the plan's sign-off band)
+  function scoreQuality(score) {
+    if (score === null || score === undefined || score === '') return null;
+    const n = Number(score);
+    if (!Number.isFinite(n)) return null;
+    if (n >= 9) return 'good';
+    return n >= 7 ? 'acceptable' : 'weak';
+  }
+  const VERDICT_KEYS = Object.freeze({ good: 'docs.verdict_good', acceptable: 'docs.verdict_acceptable', weak: 'docs.verdict_weak' });
+
   const api = {
     ACCEPTED,
+    VERDICT_KEYS,
     addTableRow,
     alignedLines,
     blocks,
@@ -585,6 +599,7 @@
     progressRows,
     replaceLines,
     rowDone,
+    scoreQuality,
     sections,
     selectionPayload,
     setFrontMatter,

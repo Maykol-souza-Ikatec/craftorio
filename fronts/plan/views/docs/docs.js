@@ -298,11 +298,12 @@
     const title = it?.title || o.title || window.DocModel.itemLabel(o.item);
     const current = stepOfDoc(o.doc);
     const has = (doc) => doc && (doc === 'maintain' ? !!it?.maintain : (it?.docs || []).some((d) => d.doc === doc));
-    // #376 an earlier intent or spec the item never had is skipped (the list's track rule, doc-item-state.js), not done
+    // #376 an earlier step with its own document (intent, spec, plan) the item never had is skipped, not done: the
+    // list's track rule (doc-item-state.js); build and shipped have none
     const stateAt = (s, i) => {
       if (i === current) return 'current';
       if (i > current) return 'pending';
-      return ['intent', 'spec'].includes(s.doc) && !has(s.doc) ? 'skipped' : 'done';
+      return s.doc && !has(s.doc) ? 'skipped' : 'done';
     };
     const steps = SDLC.map((s, i) => {
       const cur = i === current;
@@ -664,7 +665,7 @@
     const box = $('#docs-signoff-box');
     if (box) { box.innerHTML = html; box.hidden = !html; }
     const body = $('#docs-editor-body');
-    if (body) body.hidden = !!html;
+    if (body) body.hidden = !!html && signoff.replaces(o); // the done state read on reopen leaves the plan readable
   }
 
   function renderGate() {
@@ -734,7 +735,10 @@
       await api.resolveApproval(g.approval_id, yesNo ? choice === 'yes' : choice, signoff.feedback(o, choice), o.runId);
       if (o.gate === g) o.gate = null;
       await reload();
-    } catch (e) { editorError(errMsg(e)); } finally {
+    } catch (e) {
+      if (o.gate === g) signoff.cancel(o); // #376 the accept failed, the gate still open: the preview again
+      editorError(errMsg(e));
+    } finally {
       o.answering = false;
       if (docs.open === o) { decisions.render(); renderGate(); } // a failed answer gives the gate back (#322)
     }

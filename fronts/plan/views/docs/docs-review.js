@@ -17,7 +17,11 @@
 
   const GENERAL = 'general';
 
+  // #376 the rule and the verdict's words are DocModel's (scoreQuality, VERDICT_KEYS), shared with the plan's sign-off;
+  // the inline rule only serves this file loaded alone (no DocModel: docs-review-329.test.js's empty page)
+  const model = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/doc-model') : root.DocModel);
   function quality(score) {
+    if (model()?.scoreQuality) return model().scoreQuality(score);
     if (score === null || score === undefined || score === '') return null;
     const n = Number(score);
     if (!Number.isFinite(n)) return null;
@@ -82,7 +86,6 @@
   }
 
   // ---- markup (browser) ---------------------------------------------------------------------------------
-  const VERDICT = { good: 'docs.verdict_good', acceptable: 'docs.verdict_acceptable', weak: 'docs.verdict_weak' };
   // "N open notes" (the verdict's chip, the notes' head, the section list's badge)
   const openText = (n) => t('docs.notes_open', { count: n });
 
@@ -99,7 +102,7 @@
         <svg class="docs-verdict-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" class="docs-verdict-track"></circle><circle cx="22" cy="22" r="18" class="docs-verdict-arc" stroke-dasharray="${dash}" transform="rotate(-90 22 22)"></circle></svg>
         <div class="docs-verdict-text">
           <span class="docs-verdict-score">${t('docs.review_score', { score: shown })}</span>
-          <span class="docs-verdict-words">${t(VERDICT[q])}</span>
+          <span class="docs-verdict-words">${t(model().VERDICT_KEYS[q])}</span>
           ${stale ? `<span class="docs-pill editing" data-testid="docs-review-stale">${t('docs.review_before_changes')}</span>` : ''}
         </div>
         <span class="docs-verdict-chip${open ? '' : ' none'}" data-testid="docs-review-open">${open ? esc(openText(open)) : t('docs.notes_open_none')}</span>

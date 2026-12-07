@@ -23,12 +23,16 @@
 // and rows' status; repoName(url) → "owner/name"); between the accept and the done state, "Creating the issues…" with
 // its progress and each row's state (creating({ issues, language, created })); the accept sends the execution mode
 // the plan recommends (executionMode({ source, translation }) → 'together' for one PR for all, else 'each').
-// Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), feedback(o, choice), click(el), filed(o), request(o) };
+// Review of #376: a plan with nothing to create never shows the creating state; the poll stopping without the issues
+// draws the page again; cancel(o) after a failed accept gives the preview back; replaces(o) says when the sign-off takes
+// the document's place (the gate, the creating state, the done state of the open run; not the record's on reopen);
+// the #369 request carries the plan's execution mode. The score's rule and words are DocModel's (scoreQuality).
+// Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), cancel(o), feedback(o, choice), click(el), filed(o),
+// replaces(o), request(o) };
 // ctx: { docs, render, error, showView, refresh?, repo? } (refresh: the list read again once the issues were filed;
 // repo: the project's repository URL).
 // The engine side: packages/engine/fronts/plan/channels/plan-signoff.js (docs:signoff-choose, docs:plan-signoff,
-// docs:place-issues). Uses app.js globals (esc, t), DocModel and RoadmapModel; I18n, Platforms and DocsReview when
-// loaded. Browser: window.DocsSignoff.
+// docs:place-issues). Uses app.js globals (esc, t), DocModel and RoadmapModel; I18n and Platforms when loaded. Browser: window.DocsSignoff.
 (function (root) {
   'use strict';
 
@@ -36,12 +40,11 @@
   const ORDER = ['## Order of work', '## Ordem do trabalho'];
   const DEFAULT_LABELS = ['enhancement']; // the label write-doc's file_issues applies (workflows/write-doc.yaml)
   const LANGS = [['pt-BR', 'docs.signoff_lang_pt'], ['en', 'docs.signoff_lang_en']]; // #376 Português first (C5b)
-  const VERDICT = { good: 'docs.verdict_good', acceptable: 'docs.verdict_acceptable', weak: 'docs.verdict_weak' }; // docs-review.js's
-  // #376 a plan that recommends one PR for all its steps (its English source or its pt-BR translation)
-  const TOGETHER = [
-    /\b(?:one|a single)\s+(?:PR|pull request)\b(?!\s+(?:per|each|for each)\b)/i,
-    /\bn?um\s+(?:PR\s+só|só\s+PR|único\s+PR|PR\s+para\s+(?:todos|tudo))/i,
-  ];
+  // #376 a plan's sentence that recommends one PR for all its steps (its English source or its pt-BR translation): it
+  // names one PR, says it is for all of it, and neither splits it nor turns it down
+  const ONE_PR = /\b(?:one|a single)\s+(?:PR|pull request)\b|\bn?um\s+(?:PR\s+só|só\s+PR|único\s+PR|PR)\b/i;
+  const FOR_ALL = /\b(?:for all|for everything|all (?:the )?steps|everything|the whole plan|todos|tudo|o plano inteiro)\b/i;
+  const SPLIT_OR_NOT = /\b(?:per|each|por|cada|rejected|not|instead of|alternative|avoid|rejeitad\w*|em vez de|alternativa|evitar)\b|(?:^|[^\p{L}])não(?![\p{L}])/iu;
   const POLL_MS = 1500;
   const POLL_MAX = 400; // 10 minutes: the merge and the filer's turn after the accept
 
@@ -193,19 +196,14 @@
     };
   }
 
-  // #376 the reviewer's score band; the quality rule of DocsReview.quality (docs-review.js), which this module's
-  // Node / sandbox callers do not load
-  function quality(score) {
-    if (g.DocsReview?.quality) return g.DocsReview.quality(score);
-    if (score === null || score === undefined || score === '' || !Number.isFinite(Number(score))) return null;
-    if (Number(score) >= 9) return 'good';
-    return Number(score) >= 7 ? 'acceptable' : 'weak';
-  }
+  // #376 the reviewer's score band: the quality and the verdict's words are DocModel's (scoreQuality, VERDICT_KEYS),
+  // as the editor's verdict (docs-review.js)
+  const quality = (score) => g.DocModel.scoreQuality(score);
   function scoreBand(score) {
     const q = quality(score);
     if (!q) return null;
     const shown = g.I18n?.formatNumber ? g.I18n.formatNumber(Number(score)) : String(score);
-    const verdict = t(VERDICT[q]);
+    const verdict = t(g.DocModel.VERDICT_KEYS[q]);
     return { score: shown, verdict, label: t('docs.signoff_score', { score: shown, verdict }) };
   }
 
@@ -216,9 +214,11 @@
     return /^pt/i.test(String(uiLang || '')) ? 'pt-BR' : 'en';
   }
 
-  // #376 'together' when the plan recommends one PR for all its steps, else 'each' (one execution per issue)
+  // #376 'together' when the plan recommends one PR for all its steps, else 'each' (one execution per issue), read
+  // sentence by sentence (a sentence ends at ".", ";" or a line break)
+  const recommendsOne = (sentence) => ONE_PR.test(sentence) && FOR_ALL.test(sentence) && !SPLIT_OR_NOT.test(sentence);
   /** @param {{ source?: string, translation?: string }} [plan] */
-  const executionMode = ({ source, translation } = {}) => ([source, translation].some((md) => TOGETHER.some((re) => re.test(String(md ?? '')))) ? 'together' : 'each');
+  const executionMode = ({ source, translation } = {}) => ([source, translation].some((md) => String(md ?? '').split(/[.;\n]/).some(recommendsOne)) ? 'together' : 'each');
 
   // ---- page part ---------------------------------------------------------------------------------
 
@@ -339,7 +339,8 @@
     // state stays (read from the run's record when the screen opens the plan again)
     // #376 accepted on this run (choose) and the issues not there yet, the run still going: the creating state stays
     // once the gate is answered (docs.js clears o.gate, so the preview's own rule no longer holds)
-    const creatingNow = (o) => !!(s?.runId && s.item === o?.item && !s.record?.result && s.record?.live !== false && (!o.runId || s.runId === o.runId));
+    // (review of #376) the poll gave up (the run ended without the issues, or 10 minutes passed): no longer creating
+    const creatingNow = (o) => !!(s?.runId && s.item === o?.item && !s.record?.result && !s.stopped && s.record?.live !== false && (!o.runId || s.runId === o.runId));
     function stateOf(o) {
       if (!o || o.doc !== 'plan') return null;
       const run = o.runId || null;
@@ -373,10 +374,12 @@
 
     // the record read again until file_issues filed the issues (or failed placing them); stops when the run
     // ended without them (merge refused, run stopped, nothing filed) or after POLL_MAX reads
+    // (review of #376) stopping without them draws the page again: the creating state gives way to what is left
     function poll(tries = 0) {
       clearTimeout(timer);
       const mine = s;
-      if (!mine?.runId || mine.record?.result || tries >= POLL_MAX) return;
+      if (!mine?.runId || mine.record?.result) return;
+      if (tries >= POLL_MAX) { mine.stopped = true; ctx.render(); return; }
       timer = setTimeout(async () => {
         if (s !== mine) return;
         try { mine.record = await api.planSignoff(docs.projectId, mine.item, mine.runId); } catch { /* read again */ }
@@ -385,6 +388,7 @@
           ctx.render();
           ctx.refresh?.(); // the list reads the filed issues (docs:list), the card stops offering to create them
         } else if (mine.record?.live !== false) poll(tries + 1);
+        else { mine.stopped = true; ctx.render(); }
       }, POLL_MS);
     }
 
@@ -394,10 +398,30 @@
       if (!st?.ready || !o.runId) return null;
       const epic = st.epic?.isNew === false ? { id: st.epic.id } : { title: st.epic?.title || titleOf(o) };
       const execution = executionMode({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown }); // #376
+      const count = current(o)?.count || 0; // read before: the sign-off is the preview until the accept
       await api.choosePlanSignoff(o.runId, { epic, stage: st.stage, language: st.language, execution });
       st.runId = o.runId;
-      poll();
+      st.stopped = !count; // (review of #376) nothing to create: no "Creating the issues… 0 of 0"
+      if (count) poll();
       return st.language;
+    }
+
+    // (review of #376) the accept failed after the choices were sent (acceptDoc or resolveApproval, docs.js): the gate
+    // comes back, and with it the preview, never "Creating the issues…"
+    function cancel(o) {
+      if (!s || s.item !== o?.item || s.record?.result) return;
+      clearTimeout(timer);
+      s.runId = null;
+      s.stopped = false;
+    }
+
+    // #376 the sign-off takes the document's place at the plan's gate, while its issues are created and once they are
+    // on the run still open; the done state read from the record on reopen leaves the accepted plan readable
+    function replaces(o) {
+      const st = stateOf(o);
+      if (!st) return false;
+      if (st.record?.result) return !!o?.runId;
+      return creatingNow(o) || !!current(o);
     }
 
     // the accept's feedback to the run: the issues' language chosen at sign-off (write-doc's file_issues reads it)
@@ -433,11 +457,15 @@
       const epic = st.epic?.isNew === false ? `the existing epic ${epicRef(st.epic)}` : `a new epic named "${st.epic?.title || titleOf(o)}"`;
       const language = st.language === 'pt-BR' ? 'Portuguese (Brazil)' : 'English';
       const where = { new: 'put them in a new stage at the end of the Roadmap', next: 'put them in the next open stage of the Roadmap', none: 'do not put them on the roadmap now' }[st.stage] || '';
+      // (review of #376) the execution mode the plan recommends, as the gate's accept sends it
+      const execution = executionMode({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown });
+      const how = execution === 'together' ? 'one roadmap item holding all the issues (one PR for all)' : 'one roadmap item per issue';
       return [
         `Create the issues of the accepted plan${file}, one per step still to do, under ${epic}:`,
         issues,
         `Write them in ${language} (issues_language: ${st.language}).`,
         `Roadmap (stage: ${st.stage}): ${where}.`,
+        `Execution (execution: ${execution}): ${how}.`,
       ].join('\n');
     }
 
@@ -463,11 +491,13 @@
 
     return {
       acceptLabel: (o) => current(o)?.acceptLabel || null,
+      cancel,
       choose,
       click,
       feedback,
       filed,
       html,
+      replaces,
       request,
     };
   }
