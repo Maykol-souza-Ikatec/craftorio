@@ -29,6 +29,11 @@
 //   the preview replaces the document as at `approval`; a writer's change to review (`docs-change-review`), the writer's
 //   drawer opened by Back to editing (data-docs-gate="revise") or open decisions (`docs-decision-card`) keep
 //   `#docs-editor-body` shown.
+// - (review 4) read in the DOM (the harness does not apply docs.css, which hides the sign-off while the writer's drawer is
+//   open): accepted at the edit gate with the drawer open, `signoff-creating` is drawn and `#docs-writer-drawer` is
+//   hidden; the read-only original (#332, `docs-original-back` in its banner) at the plan's gate keeps
+//   `#docs-editor-body` shown; #369's preview with the drawer open is never an empty area (the body shown or the drawer
+//   closed).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
@@ -280,6 +285,46 @@ test('#376 (edit gate) open decisions and no open note: their cards stay in view
   });
   assert.notEqual(fragment(pageHtml(app), 'data-testid="docs-decision-card"'), '', 'no open decision card (docs-decision-card)');
   assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the document (#docs-editor-body) is hidden while decisions are open');
+});
+
+// ---- review 4 of #376: the writer's drawer and the read-only original beside the sign-off ---------------------
+// The DOM harness does not apply docs.css (".docs-editor:has(.docs-writer-drawer:not([hidden])) .docs-plan-signoff"
+// hides the sign-off while the drawer is open), so the contract is read in the DOM: the sign-off in view means the
+// drawer closed (`#docs-writer-drawer` hidden), the document in view means `#docs-editor-body` shown.
+const drawerClosed = (app) => app.el('#docs-writer-drawer').hidden === true;
+
+test('#376 (edit gate) accepted with the writer\'s drawer open: the drawer closes and "Criando as issues…" is in view', async () => {
+  const app = await atPlanEditGate({ planSignoff: async (_p, _item, runId) => (runId === 'r1' ? { runId: 'r1', live: true } : null) });
+  await app.click('#docs-editor', { dataset: { docsGate: 'revise' } });
+  await app.settle(20);
+  assert.equal(drawerClosed(app), false, 'the writer\'s drawer did not open (precondition)');
+  await app.click('#docs-editor', { dataset: { docsGate: 'accept' } });
+  await app.settle(20);
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-creating"'), '', 'no creating state after the accept');
+  assert.equal(drawerClosed(app), true, 'the writer\'s drawer is still open over the creating state (docs.css hides the sign-off then)');
+});
+
+test('#376 the read-only original (#332) at the plan\'s gate: the document stays in view, its way back reachable', async () => {
+  const PT_PLAN = '# Plano: Resumo do mês\n\n## Ordem do trabalho\n\n1. Cálculos do resumo\n2. Tela e entrada no menu\n3. Docs e versão\n';
+  const app = await documents('pt-BR', {
+    getSettings: async () => ({ lastProject: 'p1', developerMode: true, language: { documents: 'pt-BR' } }),
+    readDoc: async (p, item, d) => ({ ...(await readDoc(p, item, d)), ...(item === PLANNED && d === 'plan' ? { translation: { file: `docs/work/${PLANNED}/plan.pt-BR.md`, markdown: PT_PLAN } } : {}) }),
+  });
+  await open(app, PLANNED, 'plan', [REVIEW, APPROVAL]);
+  await app.click('#docs-editor', { dataset: { docsOriginal: 'view' }, within: ['#docs-section-pane', '#docs-editor'] });
+  await app.settle(20);
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="docs-original-back"'), '', 'the original is not shown (no docs-original-back: precondition)');
+  assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the read-only original (#docs-editor-body) is hidden behind the sign-off: its way back is out of reach');
+});
+
+test('#376 an accepted plan with no run (#369) with the writer\'s drawer open: never the empty area', async () => {
+  const app = await documents();
+  await open(app, TO_CREATE, 'plan');
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-preview"'), '', 'no preview of the issues to create (precondition)');
+  await app.click('#docs-editor', { dataset: { docsWriterToggle: '' } });
+  await app.settle(20);
+  const bodyShown = !isHidden(app.el('#docs-editor-body'));
+  assert.equal(bodyShown || drawerClosed(app), true, 'the document is hidden and the drawer open (docs.css hides the preview then): an empty area');
 });
 
 // ---- 8. skipped documents in the stepper ------------------------------------------------------------------
