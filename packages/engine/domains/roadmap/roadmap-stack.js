@@ -59,7 +59,9 @@ function stackOn(r, itemId, runOf, { modeOf = null } = {}) {
 function stackedStage(r, at) {
   const left = r.stages[at].items.filter((x) => !isFinished(x));
   if (!left.length || left.some((x) => x.status !== 'waiting_merge')) return -1;
-  return nextStage(r, at);
+  const next = nextStage(r, at);
+  // #423: a disabled next stage (#284) starts nothing: the roadmap does not move into it
+  return next >= 0 && r.stages[next].disabled ? -1 : next;
 }
 
 /**

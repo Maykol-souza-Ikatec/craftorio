@@ -26,7 +26,7 @@ const prFixMethods = {
   // runs it (runPrFix). Past MAX_FIX_ROUNDS each round asks the owner first (a gate; not allowed: no turn).
   // #228: `onQueued` is called when a round past the limit is queued after the owner allows it (the PRs screen's
   // draft lets its sent comments go then). → { queued, round?, limit?, error? }
-  prFixFromApp({ prompt = '', ids = [], note = '', by = null, requests = [], onQueued = null } = {}) {
+  prFixFromApp({ prompt = '', ids = [], note = '', by = /** @type {string | null} */ (null), requests = [], onQueued = null } = {}) {
     const target = this.prMonitorTarget();
     if (!target) return { queued: false, error: 'the run is not waiting in its PR monitor' };
     if (this.prFix || this.prFixAsking) return { queued: false, error: 'a fix is already running' };

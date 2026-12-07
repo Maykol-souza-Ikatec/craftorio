@@ -87,9 +87,11 @@ module.exports = (ctx) => {
     const baseFailures = baseHealth.knownFailures(ws.root, data.projectId);
     // #465: the base check's last state (running, green, red), the Roadmap's "Base check" card
     const baseCheck = ctx.baseCheckState?.(data.projectId) || null;
+    // #423: the project's run slots in use vs the runs that only wait (the Roadmap bar's "0/3 working · 1 waiting for merge")
+    const slots = ctx.runSlots?.(data.projectId) || null;
     const { queue: _retired, ...synced } = data;
     // #105: without a local push status, a local backlog (no repository) keeps its `local: true`
-    return { ...synced, local: local || (synced.local === true ? true : null), roadmap, refresh, autoEpic: !!project?.autoEpic, issues, releases, conflictMap, baseFailures, baseCheck };
+    return { ...synced, local: local || (synced.local === true ? true : null), roadmap, refresh, autoEpic: !!project?.autoEpic, issues, releases, conflictMap, baseFailures, baseCheck, slots };
   }
 
   // The Backlog Refresh banner (#161, packages/engine/domains/backlog/backlog-refresh.js): the merges on the base since the

@@ -121,12 +121,15 @@
   }
   const titleLine = (r, lead = '') => `<div class="rnb-title">${lead}<b class="rnb-title-text">${runTitleHtml(r, r.id)}</b>${StatusPill.resumedLink(r.resumedBy)} ${badges(r)}</div>`;
 
-  function summaryHtml(s) {
+  // #423: "0/3 working · 1 waiting": the run slots in use (of the limit) vs the live runs that only wait and hold none
+  const slotsHtml = (slots) => (slots ? `<div class="small muted" data-testid="run-slots-summary" title="${esc(t('run_slots.hint'))}">${esc(t('run_slots.summary', { used: slots.used, max: slots.max, waiting: slots.waiting }))}</div>` : '');
+
+  function summaryHtml(s, slots = null) {
     const card = (cls, head, big, foot, extra = '') => `<div class="rnb-kpi ${cls}"><div class="rnb-kpi-head">${head}</div><div class="rnb-kpi-big">${big}</div>${extra}<div class="rnb-kpi-foot">${foot}</div></div>`;
     const rate = s.last24h.rate;
     const w = s.waiting;
     return `<section class="rnb-summary" aria-label="${t('runsboard.summary')}" data-testid="runsboard-summary">
-      ${card('', t('runsboard.now'), t('runsboard.n_running', { n: s.running }), t('runsboard.agents_active', { count: s.activeAgents }))}
+      ${card('', t('runsboard.now'), t('runsboard.n_running', { n: s.running }), t('runsboard.agents_active', { count: s.activeAgents }), slotsHtml(slots))}
       ${card(w.count ? 'rnb-kpi-warn' : '', t('runsboard.waiting_for_you'), t('runsboard.n_runs', { count: w.count }), w.count ? t('runsboard.waiting_since', { time: dur(w.sinceMinutes) }) : t('runsboard.nothing_waits'))}
       ${card('', t('runsboard.last_24h'), `${s.last24h.success} <small class="rnb-ok">${t('runsboard.word_success')}</small> · ${s.last24h.failed} <small class="rnb-bad">${t('runsboard.word_failed')}</small>`,
     rate == null ? t('runsboard.no_finished_runs') : s.last24h.prevRate == null ? t('runsboard.success_rate', { rate }) : t('runsboard.success_rate_vs', { rate, prev: s.last24h.prevRate }),
@@ -277,7 +280,7 @@
     const d = rb.data;
     if (!d) { box.innerHTML = rb.error ? `<p class="error small">${esc(rb.error)}</p>` : `<p class="muted small">${t('runsboard.loading')}</p>`; return; }
     const focus = focusKey();
-    box.innerHTML = noRunsAtAll(d) ? emptyHtml() : `${rb.error ? `<p class="error small">${esc(rb.error)}</p>` : ''}${summaryHtml(d.summary)}${attentionHtml(d.attention)}${toolbarHtml(d)}${runningHtml(d.running)}
+    box.innerHTML = noRunsAtAll(d) ? emptyHtml() : `${rb.error ? `<p class="error small">${esc(rb.error)}</p>` : ''}${summaryHtml(d.summary, d.slots)}${attentionHtml(d.attention)}${toolbarHtml(d)}${runningHtml(d.running)}
       <div class="rnb-split">${doneHtml(d.done)}${detailHtml(rb.detail)}</div>`;
     wireRunCards(box, wr(), render, { rows: false });
     restoreFocus(focus);
