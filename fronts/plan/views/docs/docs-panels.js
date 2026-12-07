@@ -2,7 +2,7 @@
 // (craftorio-docs intents/2026-10-31-write-doc/images/): the editor's toolbar (mock-2), the review with its rubric checks
 // and anchored notes (mock-4) and the sign-off gate (mock-5). Markup only, from the values docs.js
 // passes (#319: the New item side panel became the composer of docs-new-item.js); #263 the toolbar's one highlighted
-// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). #325 the editor's frame (editorHtml), its section list and links, the next step bar; #326 the section pane's change review box (docs-changes.js), each section's changes still to review and the bar's count. #329 the review keeps only its rubric checks (the verdict and the notes are docs-review.js's); an intent's or a spec's approval gate has no sign-off panel (gateAnswers: Back to editing, Stop and a collapsed Details), only a plan's keeps it (#331). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
+// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). #325 the editor's frame (editorHtml), its section list and links, the next step bar; #326 the section pane's change review box (docs-changes.js), each section's changes still to review and the bar's count. #329 the review keeps only its rubric checks (the verdict and the notes are docs-review.js's); no approval gate has a sign-off panel over the document any more (gateAnswers: Back to editing, Stop and a collapsed Details; a plan's issues preview is docs-signoff.js's, #331). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
 (() => {
   // #322 a disabled control says what it waits for: ' disabled title="…"' ('' when enabled)
   const off = (why) => ` disabled title="${esc(why)}"`;
@@ -21,9 +21,9 @@
         <li class="docs-check" data-testid="doc-review-check"><span class="docs-check-name" title="${esc(c.name)}">${esc(c.name)}</span>${result(c.result)}</li>`).join('')}</ul>`; // i18n-ignore
   }
 
-  // #329 the approval gate of an intent or a spec without the sign-off panel over the document (frame C5a): the
+  // #329 the approval gate (an intent, a spec, a plan: no sign-off panel over the document, frames C5a / C5b): the
   // accept is the next step bar's only filled button; Back to editing and Stop are secondary, the gate's message and
-  // the front matter the accept writes (`from` → `to`) in a collapsed "Details"
+  // the front matter the accept writes (`from` → `to`, the file's own keys) in a collapsed "Details"
   function gateAnswers({ from, to, message, wait }) {
     const today = new Date().toISOString().slice(0, 10);
     const fm = `status: ${esc(from || 'draft')} → <span class="docs-fm-new">${esc(to || '')}</span> · approver: ${t('docs.your_git_name')} · date: ${today}`; // i18n-ignore
@@ -37,51 +37,12 @@
       <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>`; // i18n-ignore
   }
 
-  // the sign-off panel: the review and unreviewed pills, the front matter the gate writes (`from` →
-  // `to`), the next steps (nothing starts before their own click) and its three answers
-  // the gate's words per document (intent, spec, #633 plan): its answer and the next steps
+  // the gate's accept per document (intent, spec, #633 plan; #331 a plan's names its issues, docs-signoff.js)
   const GATE = {
-    intent: { accept: () => t('docs.accept_intent'), next: () => [[t('docs.write_the_spec'), t('docs.next_spec_help')]] },
-    spec: {
-      accept: () => t('docs.sign_off_spec'),
-      next: () => [[t('docs.create_epic_and_phase_issues'), t('docs.next_issues_help')], [t('docs.start_the_build'), t('docs.next_build_help')]],
-    },
-    plan: { accept: () => t('docs.accept_plan'), next: () => [[t('docs.create_epic_and_phase_issues'), t('docs.next_plan_issues_help')], [t('docs.start_the_build'), t('docs.next_plan_build_help')]] },
+    intent: { accept: () => t('docs.accept_intent') },
+    spec: { accept: () => t('docs.sign_off_spec') },
+    plan: { accept: () => t('docs.accept_plan') },
   };
-
-  // #331 `accept`: a plan's accept naming its issues and the roadmap stage (docs-signoff.js), else the gate's word.
-  // #329 only a plan's approval gate keeps this panel (its issues' preview, #331); an intent's or a spec's is gateAnswers
-  function signoff({ doc, file, from, to, score, open, pending, message, versions, wait, accept }) {
-    const today = new Date().toISOString().slice(0, 10);
-    const spec = doc === 'spec';
-    const gate = GATE[doc] || GATE.intent;
-    // the front matter's own keys, as the file spells them
-    const fm = `status: ${esc(from || 'draft')} → <span class="docs-fm-new">${esc(to || '')}</span> · approver: ${t('docs.your_git_name')} · date: ${today}`; // i18n-ignore
-    const next = gate.next();
-    return `
-      <section class="docs-signoff" data-testid="doc-signoff" aria-labelledby="docs-signoff-heading">
-        <div class="docs-signoff-head">
-          <h3 id="docs-signoff-heading">${spec ? t('docs.sign_off_required', { file }) : t('docs.acceptance_required', { file })}</h3>
-          <span class="spacer"></span>
-          ${score !== undefined ? `<span class="docs-pill done" data-testid="doc-signoff-review">${open === 1 ? t('docs.review_pill_one', { score: esc(score), count: open }) : t('docs.review_pill', { score: esc(score), count: open })}</span>` : ''}
-          <span class="docs-pill${pending ? ' editing' : ' done'}" data-testid="doc-signoff-unreviewed">${pending === 1 ? t('docs.unreviewed_changes_one', { count: pending }) : t('docs.unreviewed_changes', { count: pending })}</span>
-        </div>
-        ${message ? `<p class="muted small docs-gate-message" title="${esc(message)}">${esc(message)}</p>` : ''}
-        <div class="docs-signoff-fm">
-          <b class="small">${spec ? t('docs.front_matter_after_sign_off') : t('docs.front_matter_after_acceptance')}</b>
-          <code class="docs-signoff-fm-line" data-testid="doc-signoff-frontmatter">${fm}</code>
-        </div>
-        <div class="docs-signoff-next">${next.map(([title, help]) => `
-          <div class="docs-next-card" data-testid="doc-signoff-next"><b>${title}</b><p class="muted small">${help}</p></div>`).join('')}</div>
-        <div class="row docs-signoff-actions">
-          <button type="button" class="btn" data-testid="doc-gate-accept" data-docs-gate="accept"${wait}>${esc(accept || gate.accept())}</button>
-          <button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>
-          <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>
-          <span class="spacer"></span>
-          <span class="muted small mono">${t('docs.versions_count', { count: versions })}</span>
-        </div>
-      </section>`; // i18n-ignore
-  }
 
   // #263 the label of an accepted document's primary action: the next stage (docs.js's primaryAction)
   const NEXT_STAGE = {
@@ -155,7 +116,7 @@
   // index }): one button per section with its title and its state in words; a state that cannot be told is left out
   // #326 pending: { [id]: n } the changes a section still has to review, a badge (nothing at 0)
   // #329 notes: { [id]: n } the review's open notes pinned to a section (DocsReview.counts), a neutral badge (nothing at 0)
-  const notesText = (n) => t(n === 1 ? 'docs.notes_open_one' : 'docs.notes_open', { count: n });
+  const notesText = (n) => window.DocsReview.openText(n);
   function sectionList({ sections, states, current, pending = {}, notes = {} }) {
     const item = (s, i) => {
       const st = states[s.id] || null;
@@ -228,7 +189,6 @@
     review,
     sectionList,
     sectionNav,
-    signoff,
     toolbar,
   };
 })();

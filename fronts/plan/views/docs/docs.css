@@ -349,16 +349,8 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-gate-details summary { cursor: pointer; }
 .docs-gate-details summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
-.docs-signoff { flex-basis: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); }
-.docs-signoff-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.docs-signoff-head h3 { margin: 0; font-size: 14px; }
-.docs-signoff-fm { display: flex; flex-direction: column; gap: 4px; }
 .docs-signoff-fm-line { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .docs-fm-new { color: var(--green); }
-.docs-signoff-next { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-.docs-next-card { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); }
-.docs-next-card p { margin: 4px 0 0; }
-.docs-signoff-actions { gap: 8px; flex-wrap: wrap; }
 /* #331 a plan's sign-off (design C5b): the issues it creates, their epic and roadmap stage, then the issues created */
 .docs-plan-signoff { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; padding: 16px 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .docs-plan-signoff-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }

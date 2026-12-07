@@ -57,11 +57,11 @@
   // #329 "Apply N notes" while the review's notes are open (a queued one is no longer open), at a run's gate: each
   // note goes to the writer (at the approval gate, back to editing first); `secondary` Send to review at the edit gate
   function notesAction(o, busy, wait) {
-    const open = (o.notes || []).filter((n) => !n.queued).length;
+    const open = window.DocsReview.open(o.notes).length;
     if (!open || !o.gate) return null;
     const why = busy ? wait : !o.runId ? t('docs.the_writer_is_not_waiting') : '';
     const secondary = o.gate.edit ? { gate: 'send_to_review', label: t('docs.send_to_review'), disabled: busy, why: wait } : null;
-    return { action: 'apply_notes', label: t(open === 1 ? 'docs.apply_notes_one' : 'docs.apply_notes', { count: open }), disabled: !!why, why, secondary };
+    return { action: 'apply_notes', label: t('docs.apply_notes', { count: open }), disabled: !!why, why, secondary };
   }
 
   // { action, label, disabled, why } (null: none); `items` docs:list's rows (the next document may exist)

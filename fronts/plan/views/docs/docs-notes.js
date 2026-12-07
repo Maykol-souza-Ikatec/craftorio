@@ -1,22 +1,27 @@
 // @ts-check
-// Documents screen (#329, views/docs/docs.js): the reviewer's open notes in the editor. create(ctx) → { bySection,
-// render, apply, applyAll, onNote, changed }: render draws the verdict (#docs-verdict) and the open notes grouped by
-// section with the rubric checks (#docs-notes) from DocsReview's markup; bySection(o, list) → { [shown section id]: n }
-// for the section list (grouped on the source, matched by index in PT); onNote(action, i): Apply (sent to the writer;
-// at the approval gate, back to editing first: the note waits, queued, until the writer answers it), Edit (its text in
-// the writer's drawer, on its section's first block) and Discard (immediate, with Undo putting it back at its place);
-// applyAll: the bar's "Apply N notes"; apply(n): one note as a request, it leaves the list once the change is in.
-// A queued note is no longer open. ctx: docs, outline, matchesNote, noteKey, renderSections, renderGate, renderChip,
-// setDrawer, sendFromView, answerGate, yesNoGate, editorError. Uses app.js globals ($, t, showToast).
-// Browser: window.DocsNotes.
+// Documents screen (#329, views/docs/docs.js): the reviewer's open notes in the editor. create(ctx) → { applyAll,
+// applyEach, bySection, changed, onNote, render, restore }: render draws the verdict (#docs-verdict) and the open notes
+// grouped by section with the rubric checks (#docs-notes) from DocsReview's markup (the group titles as the page shows
+// them, PT included); bySection(o, list) → { [shown section id]: n } for the section list (grouped on the source,
+// matched by index in PT); onNote(action, i): Apply (sent to the writer; at the approval gate, back to editing first:
+// the note waits, queued, until the writer answers it; a revise that does not go through opens it again), Edit (its
+// text in the writer's drawer, on its section's first block) and Discard (immediate, with Undo putting it back at its
+// place); applyAll: the bar's "Apply N notes"; applyEach(o, list): the notes sent one by one while `o` is open at its
+// edit gate, the rest handed back (listed again, or kept for this document's next opening, restore(o)): a note is
+// never lost nor sent to another document. A queued note is no longer open (DocsReview.open).
+// ctx: docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer,
+// sendFromView, answerGate, yesNoGate, editorError. Uses app.js globals ($, t, showToast). Browser: window.DocsNotes.
 (function (root) {
   'use strict';
 
   function create(ctx) {
     const { docs } = ctx;
-    // the open notes (a note applied at the approval gate waits, queued, for the writer: no longer open)
-    const openNotes = (o) => (o?.notes || []).filter((n) => !n.queued);
+    const openNotes = (o) => root.DocsReview.open(o?.notes);
     const sourceSections = (o) => root.DocsSections.split(o?.data?.source?.markdown || '');
+    // the notes a request in flight could not send once their document was left: { 'item/doc': [note…] }
+    /** @type {Map<string, any[]>} */
+    const left = new Map();
+    const keyOf = (o) => `${o.item}/${o.doc}`;
 
     function bySection(o, list) {
       const src = sourceSections(o);
@@ -37,16 +42,15 @@
         band.classList.toggle('hidden', !verdict);
         band.innerHTML = verdict;
       }
-      const notes = root.DocsReview.notesHtml({ notes: open, sections: sourceSections(o), doc: o.doc, index: (n) => o.notes.indexOf(n), canApply: !!o.runId, why: t('docs.the_writer_is_not_waiting') });
+      const notes = root.DocsReview.notesHtml({ notes: open, sections: sourceSections(o), shown: ctx.sectionsOf(o), doc: o.doc, index: (n) => o.notes.indexOf(n), canApply: !!o.runId, why: t('docs.the_writer_is_not_waiting') });
       const html = `${notes}${root.DocsPanels.review({ checks: o.checks })}`;
       box.classList.toggle('hidden', !html);
       box.innerHTML = html;
     }
 
     // the selection a review note points to: the first block of its section, its quote when it is there; a note
-    // pinned by a requirement's section (DocsReview), else (General) the document's first section with text
-    function selection(n) {
-      const o = docs.open;
+    // pinned by a requirement's or a decision's section (DocsReview), else (General) the document's first section with text
+    function selection(o, n) {
       const md = o?.data?.source?.markdown;
       const list = ctx.outline(md || '', o?.doc);
       const pinned = sourceSections(o).find((s) => s.id === root.DocsReview.sectionOf(n.anchor, sourceSections(o), o?.doc));
@@ -68,18 +72,51 @@
       if (docs.open?.gate) ctx.renderGate();
     }
 
-    // queued at the approval gate: sent once the writer waits again (docs.js onRunEvent)
+    // notes not sent (their document left, or no longer at its edit gate): open again, in the document shown when it
+    // is the same one, else kept for its next opening
+    function handBack(o, rest) {
+      for (const n of rest) n.queued = false;
+      const shown = docs.open && keyOf(docs.open) === keyOf(o) ? docs.open : null;
+      if (!shown) { left.set(keyOf(o), [...(left.get(keyOf(o)) || []), ...rest]); return; }
+      shown.notes = [...shown.notes, ...rest.filter((n) => !shown.notes.includes(n))];
+      changed();
+    }
+
+    // a document opened again: the notes handed back while it was closed
+    function restore(o) {
+      const kept = left.get(keyOf(o));
+      if (!kept) return;
+      left.delete(keyOf(o));
+      o.notes = [...kept];
+    }
+
+    // queued at the approval gate: sent once the writer waits again (docs.js onRunEvent); a revise that does not go
+    // through (it failed, or another answer is on its way) opens them again
     async function queue(o, list) {
       for (const n of list) { n.queued = true; o.pendingNotes.push(n); }
       changed();
-      if (o.gate && !ctx.yesNoGate(o.gate)) await ctx.answerGate('revise');
+      const g = o.gate;
+      if (!g || ctx.yesNoGate(g)) return;
+      await ctx.answerGate('revise');
+      if (o.gate !== g) return;
+      for (const n of list) n.queued = false;
+      o.pendingNotes = o.pendingNotes.filter((x) => !list.includes(x));
+      if (docs.open === o) changed();
+    }
+
+    // one by one while `o` is the open document at its edit gate (the writer answers one request at a time)
+    async function applyEach(o, list) {
+      for (let k = 0; k < list.length; k += 1) {
+        if (docs.open !== o || !o.gate?.edit) { handBack(o, list.slice(k)); return; }
+        await apply(o, list[k]);
+      }
     }
 
     async function applyAll() {
       const o = docs.open;
       const list = openNotes(o);
       if (!list.length || !o.runId || !o.gate) return undefined;
-      if (o.gate.edit) { for (const n of list) await apply(n); return undefined; }
+      if (o.gate.edit) return applyEach(o, list);
       return queue(o, list);
     }
 
@@ -88,7 +125,7 @@
       const n = o?.notes[i];
       if (!n || n.queued) return undefined;
       if (action === 'apply') {
-        if (o.gate?.edit) return apply(n);
+        if (o.gate?.edit) return apply(o, n);
         return o.runId ? queue(o, [n]) : undefined;
       }
       const at = o.notes.indexOf(n);
@@ -101,7 +138,7 @@
         } } });
       }
       if (action === 'edit') {
-        o.selection = selection(n);
+        o.selection = selection(o, n);
         ctx.setDrawer(true); // #325 the text box is in the drawer, closed by default
         if (docs.chat?.input) { docs.chat.input.value = n.text; docs.chat.input.focus?.(); }
         ctx.renderChip();
@@ -110,10 +147,10 @@
       return changed();
     }
 
-    async function apply(n) {
-      const o = docs.open;
+    // one note as a request on `o`; it leaves the list once the change is in
+    async function apply(o, n) {
       o.mode = 'now';
-      o.selection = selection(n);
+      o.selection = selection(o, n);
       ctx.renderChip();
       const res = await ctx.sendFromView(request(n));
       n.queued = false;
@@ -123,12 +160,13 @@
     }
 
     return {
-      apply,
       applyAll,
+      applyEach,
       bySection,
       changed,
       onNote,
       render,
+      restore,
     };
   }
 

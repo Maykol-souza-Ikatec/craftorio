@@ -206,6 +206,7 @@
       tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
       section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null,
     };
+    notes.restore(docs.open); // #329 the notes a request in flight could not send once this document was left
     $('#docs-list-area').classList.add('hidden');
     $('#docs-editor-area').classList.remove('hidden');
     setDrawer(false);
@@ -328,7 +329,7 @@
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
-  const notes = DocsNotes.create({ docs, outline, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError }); // #329
+  const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError }); // #329
 
   // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
@@ -611,19 +612,8 @@
 
   // ---- the review (#671: mock-4; #329 the verdict and the notes pinned to the sections: docs-notes.js, docs-review.js)
   const renderNotes = () => notes.render();
-  const applyNote = (n) => notes.apply(n);
 
   // ---- the gates ----------------------------------------------------------------------------------
-  // #671 the sign-off panel of mock-5: the review and unreviewed pills, the front matter the gate
-  // writes, the next steps (nothing starts before their own click) and its three answers
-  function signoffHtml(o, g, wait) {
-    return DocsPanels.signoff({
-      doc: o.doc, file: docFile(o.doc), from: o.data?.status, to: acceptedStatus(o.doc),
-      score: o.score, open: o.notes.length, pending: toReviewIds(o).length,
-      message: g.message, versions: versionOf(o), wait, accept: o.signoffAccept,
-    });
-  }
-
   function renderGate() {
     const o = docs.open;
     const box = $('#docs-gate');
@@ -646,10 +636,9 @@
         <p class="muted small docs-gate-message" title="${esc(g.message || '')}">${esc(g.message || '')}</p>
         <button type="button" class="btn" data-testid="doc-gate-retry" data-docs-gate="yes"${wait}>${t('docs.retry_the_merge')}</button>
         <button type="button" class="btn ghost" data-testid="doc-gate-stop" data-docs-gate="no"${wait}>${t('docs.stop_as_failed')}</button>`;
-    } else if (g && o.doc === 'plan') {
-      html = signoffHtml(o, g, wait); // #331 a plan's sign-off previews its issues
     } else if (g) {
-      // #329 no sign-off panel over the document: the accept is the bar's, Back to editing / Stop secondary
+      // #329 no sign-off panel over the document: the accept is the bar's, Back to editing / Stop secondary (a plan's
+      // issues preview, #331, is signoff.html above the bar)
       if (wait) note = t('docs.primary_wait_request');
       inBar = DocsPanels.gateAnswers({ from: o.data?.status, to: acceptedStatus(o.doc), message: g.message, wait });
     } else if (o.doc === 'maintain') {
@@ -796,7 +785,7 @@
       renderGate();
       renderHead();
       // the review notes applied at the approval gate: sent now that the writer waits again
-      if (ev.edit && o.pendingNotes.length) { const list = o.pendingNotes; o.pendingNotes = []; for (const n of list) await applyNote(n); }
+      if (ev.edit && o.pendingNotes.length) { const list = o.pendingNotes; o.pendingNotes = []; await notes.applyEach(o, list); }
       if (ev.edit) await decisions.flush(); // #327 the decisions recorded before the writer ran
     } else if (ev.type === 'approval.resolved') {
       if (o.gate?.approval_id === ev.approval_id) o.gate = null;
