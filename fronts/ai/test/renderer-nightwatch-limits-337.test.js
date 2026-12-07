@@ -193,7 +193,7 @@ test('#337 "Expand all limits" offers ×1.5, ×2 and ×3, with ×2 selected', as
 test('#337 expanded, the summary is one line with tonight\'s values and the nightly budget', async () => {
   const { box } = await openForm({ current: stateWith() });
   await expand(box);
-  assert.equal(textOf(box.html, 'nw-limits-summary'), '×2 tonight: context 80M, cost US$ 240, duration 16h, turns ×2; nightly budget US$ 150');
+  assert.equal(textOf(box.html, 'nw-limits-summary'), '×2 tonight: context 80M, cost $240, duration 16h, turns ×2; nightly budget $150'); // #387: I18n.formatCost, 'en'
   assert.equal(outerOf(box.html, 'nw-limits-warning'), null, 'a nightly budget is set: no warning');
 });
 
@@ -203,7 +203,7 @@ test('#337 picking ×3 updates the summary', async () => {
   const sel = byTestid(box, 'nw-limits-multiplier');
   sel.value = '3';
   await fire(sel);
-  assert.match(textOf(box.html, 'nw-limits-summary'), /^×3 tonight: context 120M, cost US\$ 360, duration 24h, turns ×3/);
+  assert.match(textOf(box.html, 'nw-limits-summary'), /^×3 tonight: context 120M, cost \$360, duration 24h, turns ×3/);
 });
 
 test('#337 without a nightly budget the group warns that nothing caps tonight\'s spending', async () => {
@@ -218,9 +218,9 @@ test('#337 Customize opens one row per limit, each with its day value', async ()
   await fire(byTestid(box, 'nw-limits-customize'), 'click');
   for (const row of ['context', 'cost', 'duration', 'turns', 'budget']) assert.ok(outerOf(box.html, `nw-limits-row-${row}`), `no nw-limits-row-${row}`);
   assert.match(textOf(box.html, 'nw-limits-row-context'), /40M/);
-  assert.match(textOf(box.html, 'nw-limits-row-cost'), /US\$ 120/);
+  assert.match(textOf(box.html, 'nw-limits-row-cost'), /\$120/);
   assert.match(textOf(box.html, 'nw-limits-row-duration'), /8h/);
-  assert.match(textOf(box.html, 'nw-limits-row-budget'), /US\$ 75/);
+  assert.match(textOf(box.html, 'nw-limits-row-budget'), /\$75/);
 });
 
 test('#337 turning on with ×3 expanded turns the watch on, then sends the limits', async () => {
@@ -251,7 +251,7 @@ test('#337 while the watch is on the screen shows the limits in force, changeabl
   const { view, box } = loadView(state);
   view.mount();
   await view.show();
-  assert.match(textOf(box.html, 'nw-active-limits') || '', /×2 tonight: context 80M, cost US\$ 240, duration 16h, turns ×2; nightly budget US\$ 150/);
+  assert.match(textOf(box.html, 'nw-active-limits') || '', /×2 tonight: context 80M, cost \$240, duration 16h, turns ×2; nightly budget \$150/);
   assert.ok(outerOf(outerOf(box.html, 'nw-active-limits'), 'nw-limits-multiplier'), 'the active limits can be changed (nw-limits-multiplier)');
 });
 
@@ -279,5 +279,5 @@ test('#337 a custom nightly budget with no nightly budget set is not shown as a 
   await view.show();
   const text = textOf(box.html, 'nw-active-limits') || '';
   assert.match(text, /No nightly budget: nothing caps tonight's spending/);
-  assert.doesNotMatch(text, /nightly budget US\$/);
+  assert.doesNotMatch(text, /nightly budget \$/);
 });

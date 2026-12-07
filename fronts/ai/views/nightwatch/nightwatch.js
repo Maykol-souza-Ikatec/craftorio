@@ -21,8 +21,12 @@
   // #273: times, days and the end-time field in the owner's zone (time-zone.js)
   const zone = () => (typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined);
   // #387: dates, numbers and money in the interface language (TimeZone.formatLocale, I18n.formatNumber / formatCost)
-  const hm = (iso) => (iso ? TimeZone.formatLocale(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, zone()) : '—');
-  const day = (iso) => TimeZone.formatLocale(iso, { month: 'short', day: 'numeric' }, zone());
+  // a host without TimeZone.formatLocale (an older preload, a test sandbox) formats in the runtime's locale
+  const fmtAt = (iso, opts) => (typeof TimeZone !== 'undefined' && typeof TimeZone.formatLocale === 'function'
+    ? TimeZone.formatLocale(iso, opts, zone())
+    : new Date(iso).toLocaleString(undefined, { ...opts, timeZone: zone() }));
+  const hm = (iso) => (iso ? fmtAt(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '—');
+  const day = (iso) => fmtAt(iso, { month: 'short', day: 'numeric' });
   const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
   const usd = (n) => (n == null ? '—' : I18n.formatCost(n));
   const num = (n) => I18n.formatNumber(n);
