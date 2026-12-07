@@ -26,7 +26,7 @@
 
   /**
    * @typedef {{ id: string, label: string, recommended?: boolean }} Option
-   * @typedef {{ id: string, q: string, why?: string, options: Option[] }} Question
+   * @typedef {{ id: string, q: string, why?: string, section?: string, options: Option[] }} Question
    * @typedef {string | { other: string }} Answer
    * @typedef {{ phase: string, idea: string, understanding: string, questions: Question[], index: number,
    *   answers: Record<string, Answer>, skipped: string[], correction: string }} State
@@ -140,14 +140,21 @@
   /** @param {string} why */
   const off = (why) => ` disabled title="${esc(why)}"`; // i18n-ignore
 
-  /** @param {State} s @param {{ fixing?: boolean, correction?: string }} ui */
+  // an option row of the frames (radio, label, the "Recommended" badge): the understanding's and the question's
+  /** @param {string} attrs @param {boolean} on @param {string} label @param {string} [extra] */
+  const row = (attrs, on, label, extra = '') => `<button type="button" class="docs-decision-option" ${attrs} aria-pressed="${on}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text">${esc(label)}</span>${extra}</button>`; // i18n-ignore
+  const recBadge = () => `<span class="badge docs-decision-rec">${esc(t('docs.interview_recommended'))}</span>`; // i18n-ignore
+
+  // frame C7b: "It's right" / "Adjust" as option rows ("It's right" opens the questions at once; the bar's filled
+  // "It's right, continue" does the same), the correction under "Adjust"
+  /** @param {State} s @param {{ fixing?: boolean, correction?: string, adjusted?: boolean }} ui */
   function understandingHtml(s, ui) {
     const rewriting = s.phase === 'rewriting';
     const actions = rewriting
       ? `<p class="docs-interview-status" role="status"><span class="docs-decision-dot" aria-hidden="true"></span>${esc(t('docs.interview_rereading'))}</p>` // i18n-ignore
-      : `<div class="docs-interview-actions">
-          <button type="button" class="btn primary" data-testid="docs-interview-confirm" data-docs-interview="confirm">${esc(t('docs.interview_confirm'))}</button>
-          <button type="button" class="btn" data-testid="docs-interview-adjust" data-docs-interview="adjust" aria-expanded="${!!ui.fixing}">${esc(t('docs.interview_adjust'))}</button>
+      : `<div class="docs-decision-options">
+          ${row('data-testid="docs-interview-confirm" data-docs-interview="confirm"', !ui.fixing, t('docs.interview_confirm'))}
+          ${row(`data-testid="docs-interview-adjust" data-docs-interview="adjust" aria-expanded="${!!ui.fixing}"`, !!ui.fixing, t('docs.interview_adjust'))}
         </div>${ui.fixing ? `
         <label class="docs-decision-other-field"><span class="muted small">${esc(t('docs.interview_what_wrong'))}</span>
           <textarea rows="2" class="docs-decision-other-text" data-testid="docs-interview-correction" data-docs-interview-text="correction" placeholder="${esc(t('docs.interview_in_your_words'))}">${esc(ui.correction || '')}</textarea></label>
@@ -155,7 +162,7 @@
     return `
       <article class="docs-interview-card" data-testid="docs-interview-understanding-card">
         <span class="docs-interview-kicker">${esc(t('docs.interview_before_questions'))}</span>
-        <h2 class="docs-interview-title">${esc(t('docs.interview_understood'))}:</h2>
+        <h2 class="docs-interview-title">${esc(t(ui.adjusted ? 'docs.interview_understood_now' : 'docs.interview_understood'))}:</h2>
         <p class="docs-interview-understanding" data-testid="docs-interview-understanding">${esc(s.understanding)}</p>
         ${actions}
         <p class="muted small docs-interview-note">${esc(t('docs.interview_then_questions'))}</p>
@@ -169,7 +176,7 @@
     const p = progress(s);
     const chosen = s.answers[q.id];
     const isOther = !!chosen && typeof chosen === 'object';
-    const opt = (/** @type {Option} */ o) => `<button type="button" class="docs-decision-option" data-testid="docs-interview-option" data-docs-interview-option="${esc(o.id)}"${o.recommended ? ' data-recommended="true"' : ''} aria-pressed="${chosen === o.id}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text">${esc(o.label)}</span>${o.recommended ? `<span class="badge docs-decision-rec">${esc(t('docs.interview_recommended'))}</span>` : ''}</button>`; // i18n-ignore
+    const opt = (/** @type {Option} */ o) => row(`data-testid="docs-interview-option" data-docs-interview-option="${esc(o.id)}"${o.recommended ? ' data-recommended="true"' : ''}`, chosen === o.id, o.label, o.recommended ? recBadge() : ''); // i18n-ignore
     const dots = s.questions.map((x, i) => {
       const label = t(x.id in s.answers ? 'docs.interview_dot_answered' : 'docs.interview_dot', { num: i + 1 });
       return `<button type="button" class="docs-interview-dot" data-docs-interview-go="${i}" data-answered="${x.id in s.answers}"${i === s.index ? ' aria-current="true"' : ''} aria-label="${esc(label)}" title="${esc(label)}"></button>`; // i18n-ignore
@@ -186,10 +193,9 @@
         ${q.why ? `<p class="muted small docs-interview-why">${esc(q.why)}</p>` : ''}
         <div class="docs-decision-options">
           ${(q.options || []).map(opt).join('')}
-          <button type="button" class="docs-decision-option" data-testid="docs-interview-other" data-docs-interview="other" aria-pressed="${isOther}" aria-expanded="${!!ui.otherOpen || isOther}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text">${esc(t('docs.interview_other'))}</span></button>
+          ${row(`data-testid="docs-interview-other" data-docs-interview="other" aria-expanded="${!!ui.otherOpen || isOther}"`, !!ui.otherOpen || isOther, t('docs.interview_other'))}
           ${ui.otherOpen || isOther ? `<label class="docs-decision-other-field"><span class="muted small">${esc(t('docs.interview_your_answer'))}</span>
-            <textarea rows="2" class="docs-decision-other-text" data-testid="docs-interview-other-text" data-docs-interview-text="other" placeholder="${esc(t('docs.interview_in_your_words'))}">${esc(otherText)}</textarea></label>
-          <div class="docs-interview-actions"><button type="button" class="btn" data-testid="docs-interview-other-send" data-docs-interview="other-send"${otherText.trim() ? '' : off(t('docs.interview_write_your_answer'))}>${esc(t('docs.interview_answer_and_continue'))}</button></div>` : ''}
+            <textarea rows="2" class="docs-decision-other-text" data-testid="docs-interview-other-text" data-docs-interview-text="other" placeholder="${esc(t('docs.interview_in_your_words'))}">${esc(otherText)}</textarea></label>` : ''}
         </div>
         <div class="docs-interview-foot">
           <div class="docs-interview-actions">
@@ -215,15 +221,31 @@
       </article>`; // i18n-ignore
   }
 
+  // frame C7b's draft beside the interview, by the intent's sections (a question's optional `section`, else the
+  // expected outcome): an answer under its section, a question not reached yet as "Still to write" (data-tag
+  // pending), a skipped one under Decisions as an open decision with the recommendation
+  /** @type {Record<string, string>} */
+  const SEC_KEY = { problem: 'docs.interview_sec_problem', outcome: 'docs.interview_sec_outcome', affected: 'docs.interview_sec_affected', constraints: 'docs.interview_sec_constraints', decisions: 'docs.interview_sec_decisions' };
+  const SECTIONS = ['problem', 'outcome', 'affected', 'constraints'];
   /** @param {State | null} s */
   function draftHtml(s) {
-    const lines = s ? draftLines(s) : [];
-    const line = (/** @type {DraftLine} */ l) => `<li class="docs-interview-line" data-testid="docs-interview-draft-line" data-tag="${l.tag}"><span class="docs-interview-line-text">${esc(l.tag === 'open' ? t('docs.interview_open_line', { question: l.q, recommended: l.text }) : l.text)}</span><span class="muted small">${esc(t(l.tag === 'open' ? 'docs.interview_tag_open' : 'docs.interview_tag_answered', { num: l.num }))}</span></li>`; // i18n-ignore
-    const group = (/** @type {string} */ key, /** @type {DraftLine[]} */ list) => (list.length ? `<section class="docs-interview-section"><h3>${esc(t(key))}</h3><ul>${list.map(line).join('')}</ul></section>` : ''); // i18n-ignore
+    const done = new Map((s ? draftLines(s) : []).map((l) => [l.id, l]));
+    /** @type {Record<string, Array<{ tag: string, text: string, num: number }>>} */
+    const by = { decisions: [] };
+    (s?.questions || []).forEach((q, i) => {
+      const l = done.get(q.id);
+      const sec = l?.tag === 'open' ? 'decisions' : (SECTIONS.includes(String(q.section)) ? String(q.section) : 'outcome');
+      const text = !l ? t('docs.interview_pending_line', { num: i + 1 }) : l.tag === 'open' ? t('docs.interview_open_line', { question: l.q, recommended: l.text }) : l.text;
+      (by[sec] ||= []).push({ tag: l?.tag || 'pending', text, num: i + 1 });
+    });
+    const tagKey = { answered: 'docs.interview_tag_answered', open: 'docs.interview_tag_open', pending: 'docs.interview_tag_pending' };
+    const line = (/** @type {{ tag: string, text: string, num: number }} */ l) => `<li class="docs-interview-line" data-testid="docs-interview-draft-line" data-tag="${l.tag}"><span class="docs-interview-line-text">${esc(l.text)}</span><span class="muted small">${esc(t(tagKey[/** @type {'answered'} */ (l.tag)], { num: l.num }))}</span></li>`; // i18n-ignore
+    const sections = [...SECTIONS, 'decisions'].filter((k) => by[k]?.length)
+      .map((k) => `<section class="docs-interview-section"><h3>${esc(t(SEC_KEY[k]))}</h3><ul>${by[k].map(line).join('')}</ul></section>`).join(''); // i18n-ignore
     return `
       <aside class="docs-interview-draft" data-testid="docs-interview-draft" aria-label="${esc(t('docs.interview_draft_title'))}">
         <div class="docs-interview-draft-head"><strong>${esc(t('docs.interview_draft_title'))}</strong><span class="muted small">${esc(t('docs.interview_draft_help'))}</span></div>
-        ${lines.length ? group('docs.interview_draft_answers', lines.filter((l) => l.tag === 'answered')) + group('docs.interview_draft_open', lines.filter((l) => l.tag === 'open')) : `<p class="muted small">${esc(t('docs.interview_draft_empty'))}</p>`}
+        ${sections}
       </aside>`; // i18n-ignore
   }
 
@@ -253,6 +275,29 @@
     if (s.phase === 'understanding') return t('docs.interview_hint_confirm');
     if (s.phase === 'questions') { const p = progress(s); return t('docs.interview_hint_question', { num: p.num, total: p.total }); }
     return '';
+  }
+
+  // frame C7b's one filled next step in the bar: { action, label, disabled, why, hint }, null while the writer works
+  // (understanding: "It's right, continue", or "Send the adjustment" under "Adjust"; a question: "Answer and continue",
+  // off until an option is chosen or "Other" written, "Answer and write the draft" on the last one)
+  /** @param {State | null} s @param {any} ui */
+  function nextOf(s, ui = {}) {
+    if (!s || s.phase === 'rewriting' || s.phase === 'writing') return null;
+    if (s.phase === 'understanding') {
+      if (ui.fixing) return { action: 'correction-send', label: t('docs.interview_send_adjustment'), disabled: !String(ui.correction || '').trim(), why: t('docs.interview_write_what_to_adjust'), hint: t('docs.interview_hint_adjust') };
+      return { action: 'confirm', label: t('docs.interview_confirm_next'), disabled: false, why: '', hint: t(ui.adjusted ? 'docs.interview_hint_confirm_again' : 'docs.interview_hint_confirm') };
+    }
+    const q = current(s) || s.questions[s.questions.length - 1];
+    if (!q) return null;
+    const p = progress(s);
+    const chosen = q.id in s.answers;
+    const last = s.index >= s.questions.length - 1;
+    const disabled = ui.otherOpen ? !String(ui.other || '').trim() : !chosen;
+    return {
+      action: 'answer-next', label: t(last ? 'docs.interview_answer_and_write' : 'docs.interview_answer_and_continue'), disabled,
+      why: t(ui.otherOpen ? 'docs.interview_write_your_answer' : 'docs.interview_choose_or_skip'),
+      hint: t(chosen ? 'docs.interview_hint_chosen' : 'docs.interview_hint_question', { num: p.num, total: p.total }),
+    };
   }
 
   // The controller: ctx { docs, renderGate, error }. Its state on the open document: o.interview { s, gate, ui, pending }
