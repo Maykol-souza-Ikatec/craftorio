@@ -303,7 +303,8 @@
     const stateAt = (s, i) => {
       if (i === current) return 'current';
       if (i > current) return 'pending';
-      return s.doc && !has(s.doc) ? 'skipped' : 'done';
+      if (s.doc && !has(s.doc)) return 'skipped';
+      return 'done';
     };
     const steps = SDLC.map((s, i) => {
       const cur = i === current;
@@ -311,7 +312,7 @@
       const skipped = st === 'skipped' ? `<span class="muted small docs-step-skipped">${t('docs.legend_skipped')}</span>` : '';
       const name = `<span class="docs-step-num">${i + 1}</span><span class="docs-step-text"><b>${s.name()}</b><span class="mono small">${s.file}</span>${skipped}</span>`; // #261 the status sits in the title bar, so no step grows
       const inner = !cur && has(s.doc) ? `<button type="button" class="docs-step-open" data-docs-step-open="${s.doc}">${name}</button>` : name;
-      return `<li class="docs-step${cur ? ' current' : ''}${st === 'done' || st === 'skipped' ? ` ${st}` : ''}" data-testid="doc-step" data-state="${st}"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
+      return `<li class="docs-step${cur ? ' current' : ''}${i < current ? ` ${st}` : ''}" data-testid="doc-step" data-state="${st}"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
     }).join('<li class="docs-step-arrow" aria-hidden="true">→</li>'); // i18n-ignore
     const version = `${esc(docFile(o.doc))} · v${versionOf(o)}${o.gate?.edit ? ` · ${t('docs.pill_editing')}` : ''}`; // i18n-ignore
     const folder = itemFolder(it, o.item, o.data?.source?.file); // #264 the documents' real folder
