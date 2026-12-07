@@ -237,15 +237,14 @@
     return { answered, open: lines.length - answered };
   }
 
-  // frame C7c's sentence ("4 answers ... and 2 unanswered questions became open decisions ..."), each count singular or
-  // plural, the open part only when a question is left; `ready` the written draft's tense, else the writing one's
+  // frame C7c's sentence ("4 answers ... and 2 unanswered questions became open decisions ..."), each count a catalog
+  // plural (i18n.js picks the form), the open part only when a question is left; `ready` the written draft's tense
   /** @param {State} s @param {boolean} ready */
   function countsText(s, ready) {
     const c = counts(s);
-    const n = (/** @type {string} */ many, /** @type {string} */ one, /** @type {number} */ count) => t(count === 1 ? one : many, { count });
-    const answered = ready ? n('docs.interview_ready_answered', 'docs.interview_ready_answered_one', c.answered) : n('docs.interview_writing_answered', 'docs.interview_writing_answered_one', c.answered);
+    const answered = t(ready ? 'docs.interview_ready_answered' : 'docs.interview_writing_answered', { count: c.answered });
     if (!c.open) return t(ready ? 'docs.interview_ready_text_all' : 'docs.interview_writing_text_all', { answered });
-    const open = ready ? n('docs.interview_ready_open', 'docs.interview_ready_open_one', c.open) : n('docs.interview_writing_open', 'docs.interview_writing_open_one', c.open);
+    const open = t(ready ? 'docs.interview_ready_open' : 'docs.interview_writing_open', { count: c.open });
     return t(ready ? 'docs.interview_ready_text' : 'docs.interview_writing_text', { answered, open });
   }
 
@@ -430,7 +429,7 @@
       const iv = o.interview;
       const src = o.data?.source?.markdown;
       if (!iv?.more || !gate?.approval_id || typeof src !== 'string') return;
-      const { text, answers } = iv.more;
+      const { text, answers, sent } = iv.more;
       const tr = o.data.translation?.markdown;
       const whole = (/** @type {string} */ md) => ({ start: 1, end: md.split('\n').length });
       const say = (/** @type {string} */ role, /** @type {string} */ said) => { o.messages = [...(o.messages || []), { role, text: said, ts: new Date().toISOString() }]; ctx.docs.chat?.setMessages?.(o.messages); };
@@ -449,6 +448,7 @@
           typeof tr === 'string' && typeof out.translation_text === 'string' ? { lines: whole(tr), text: out.translation_text } : null, o.runId);
         o.problems = done?.problems || []; // the rewritten document's lint problems, as docs.js's requests show them
         say('agent', out.reply || turn.text || '');
+        iv.sent = sent; // the next "Answer more questions" shows only what changed after these
         if (iv.s) iv.s = ready(iv.s);
       } catch (e) {
         o.messages = (o.messages || []).slice(0, -1); // the request not made: out of the chat again
@@ -458,7 +458,9 @@
       } finally {
         o.requesting = false;
         iv.ui.sending = false;
-        if (mine(o)) { render(o); await ctx.reload?.(); }
+        // the document shown, maybe read again while the request was out (left and reopened): its object, not `o`
+        const shown = ctx.docs.open;
+        if (shown?.interview === iv) { render(shown); await ctx.reload?.(); }
       }
     }
 
@@ -477,6 +479,7 @@
     async function reconcile(o) {
       const iv = o.interview;
       iv.left = false;
+      if (iv.ui.sending) return; // "Answer more questions" out: its finally redraws the document shown
       if (iv.more) { if (o.gate?.step_id === 'edit') sendMore(o, o.gate); return; }
       const phase = iv.s?.phase;
       if (!['writing', 'rewriting'].includes(phase) || iv.pending || iv.resolving) return;
@@ -565,9 +568,15 @@
     function write(o) {
       const iv = o.interview;
       const text = feedback(iv.s);
+      // the chat shows the owner's own words: each answer new since the last one sent, "question answer" (docs-decisions.js)
+      const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+      const lines = draftLines(iv.s).filter((l) => l.tag === 'answered');
+      const fresh = lines.filter((l) => !same(iv.s.answers[l.id], iv.sent?.[l.id]));
+      const sent = structuredClone(iv.s.answers);
       iv.s = finish(iv.s);
-      if (!iv.after) { respond(o, 'write', text); return; }
-      iv.more = { text: `Build the owner's new interview answers into the draft (a question now answered leaves Open questions):\n${text}`, answers: text }; // i18n-ignore
+      if (!iv.after) { iv.sent = sent; respond(o, 'write', text); return; }
+      const said = (fresh.length ? fresh : lines).map((l) => `${l.q} ${l.text}`).join('\n');
+      iv.more = { text: `Build the owner's new interview answers into the draft (a question now answered leaves Open questions):\n${text}`, answers: said, sent }; // i18n-ignore
       if (o.gate?.step_id === 'edit') sendMore(o, o.gate);
       else iv.ui.waiting = true;
     }

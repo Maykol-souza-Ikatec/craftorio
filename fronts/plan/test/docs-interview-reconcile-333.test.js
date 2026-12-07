@@ -133,3 +133,63 @@ test('#333 the document never left: the run log is not read again', async () => 
   assert.equal(reads, 0);
   assert.equal(o.interview.s.phase, 'writing');
 });
+
+// "Answer more questions" from the ready card: the answers changed, the edit gate waiting (review 3)
+function moreAnswers(m, c, o) {
+  c.event(o, { type: 'step.finished', step_id: 'interview', output: { understanding: 'U1', questions: QUESTIONS } });
+  const iv = o.interview;
+  iv.s = m.answer(m.confirm(iv.s), 'a');
+  iv.sent = { pain: 'a' }; // the first `write` answer sent this one
+  iv.s = m.answer({ ...iv.s, index: 1 }, 'b');
+  iv.after = true;
+  o.gate = { step_id: 'edit', approval_id: 'e1' };
+  c.click(() => ({ dataset: { docsInterviewNext: 'done' }, disabled: false }));
+}
+
+test('#333 reopened while "Answer more questions" is out: no "Draft ready" before the rewrite, then the shown document read again', async () => {
+  let arrive;
+  let reloads = 0;
+  const events = [
+    { type: 'approval.requested', step_id: 'interview_answers', approval_id: 'a1' },
+    { type: 'approval.resolved', approval_id: 'a1' },
+    { type: 'step.finished', step_id: 'draft' },
+  ];
+  const api = {
+    runEvents: async () => events,
+    requestEdit: () => new Promise((r) => { arrive = () => r({ output: { source_text: '# y\n', reply: 'Feito.' } }); }),
+    applyDocRequest: async () => ({ problems: [] }),
+  };
+  const m = page(api);
+  const docs = { open: null, projectId: 'p' };
+  const c = m.controller({ docs, renderGate() {}, error() {}, reload: async () => { reloads++; } });
+  const first = doc();
+  docs.open = first;
+  moreAnswers(m, c, first);
+  assert.equal(first.interview.ui.sending, true);
+  c.clear();
+  const again = doc();
+  docs.open = again;
+  c.render(again);
+  await tick();
+  assert.notEqual(again.interview.s.phase, 'ready');
+  arrive();
+  await tick(); await tick(); await tick();
+  assert.equal(again.interview.s.phase, 'ready');
+  assert.equal(reloads, 1);
+});
+
+test('#333 "Answer more questions": the chat shows the new answers in the owner\'s words, not the writer\'s prompt', async () => {
+  const api = {
+    runEvents: async () => [],
+    requestEdit: async () => ({ output: { source_text: '# y\n', reply: 'Feito.' } }),
+    applyDocRequest: async () => ({ problems: [] }),
+  };
+  const m = page(api);
+  const docs = { open: null, projectId: 'p' };
+  const c = m.controller({ docs, renderGate() {}, error() {}, reload: async () => {} });
+  const o = doc();
+  docs.open = o;
+  moreAnswers(m, c, o);
+  await tick(); await tick();
+  assert.deepEqual(Array.from(o.messages, (x) => `${x.role}:${x.text}`), ['user:Onde? Ali', 'agent:Feito.']);
+});
