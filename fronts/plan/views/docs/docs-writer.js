@@ -209,7 +209,8 @@
     function keydown(e) {
       const o = ctx.docs.open;
       if (!o || e.defaultPrevented) return;
-      const input = /** @type {HTMLInputElement | null} */ (/** @type {any} */ (e.target)?.closest?.('[data-docs-queue-input]') || null);
+      const target = /** @type {Element | null} */ (e.target);
+      const input = /** @type {HTMLInputElement | null} */ (target?.closest?.('[data-docs-queue-input]') || null);
       if (input && (e.key === 'Enter' || e.key === 'Escape')) {
         e.preventDefault();
         if (e.key === 'Enter') o.queue = edit(o.queue, input.dataset.docsQueueInput || '', input.value);

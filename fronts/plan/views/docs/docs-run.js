@@ -31,52 +31,69 @@
   /** @param {any} ev */
   const msOf = (ev) => Date.parse(String(ev?.ts || ''));
 
+  /**
+   * @typedef {{ id: string, start: number }} Open
+   * @typedef {{ done: Array<{ id: string, ms: number }>, open: Open | null, draftEnded: Open | null }} WalkState
+   */
+
+  /** @param {WalkState} st @param {any} ev */
+  function finish(st, ev) {
+    if (st.open) st.done.push({ id: st.open.id, ms: Math.max(0, msOf(ev) - st.open.start) });
+    st.open = null;
+  }
+
+  // a step of STEP_MOMENTS starts or finishes; consecutive first-draft steps make one stretch
+  /** @param {WalkState} st @param {any} ev @param {string} moment */
+  function onStep(st, ev, moment) {
+    if (ev.type === 'step.started') {
+      if (moment === 'first-draft' && st.draftEnded) {
+        st.done.pop();
+        st.open = st.draftEnded;
+      } else st.open = { id: moment, start: msOf(ev) };
+      st.draftEnded = null;
+      return;
+    }
+    if (st.open && st.open.id === moment) {
+      const was = st.open;
+      finish(st, ev);
+      st.draftEnded = moment === 'first-draft' ? was : null;
+    }
+  }
+
+  /** @param {any} ev */
+  const isAccept = (ev) => (ev.step_id === 'approval' && ev.choice === 'accept') || (ev.step_id === 'merge_blocked' && ev.approved === true);
+  /** @param {any} ev */
+  const isMerged = (ev) => (ev.type === 'action.executed' && ev.command === 'merge: local') || ev.type === 'worktree.merged';
+  const BREAKS_DRAFT = new Set(['step.started', 'session.message_sent', 'approval.requested', 'approval.resolved']);
+
+  // the other events: a writer turn of the edit gate, the gates, the merge and the run's end
+  /** @param {WalkState} st @param {any} ev */
+  function onOther(st, ev) {
+    const type = ev.type;
+    if (BREAKS_DRAFT.has(type) || ENDED.has(type)) st.draftEnded = null;
+    const openId = st.open?.id;
+    if (type === 'session.message_sent' && ev.step_id === 'edit') st.open = { id: 'applying', start: msOf(ev) };
+    else if (type === 'session.message_received' && ev.step_id === 'edit') { if (openId === 'applying') finish(st, ev); }
+    else if (type === 'approval.resolved') st.open = isAccept(ev) ? { id: 'merging', start: msOf(ev) } : null;
+    else if (type === 'approval.requested') {
+      if (openId === 'merging' && ev.step_id === 'merge_blocked') finish(st, ev);
+      else st.open = null; // a gate waits for the person
+    } else if (isMerged(ev)) { if (openId === 'merging') finish(st, ev); }
+    else if (ENDED.has(type)) st.open = null;
+  }
+
   // one pass over the events: the finished stretches and the moment still open after the last event
   /** @param {any[] | undefined} events */
   function walk(events) {
-    /** @type {Array<{ id: string, ms: number }>} */
-    const done = [];
-    /** @type {{ id: string, start: number } | null} */
-    let open = null;
-    /** @type {{ id: string, start: number } | null} */
-    let draftEnded = null; // a first-draft step just finished: the next first-draft step continues its stretch
-    const finish = (/** @type {any} */ ev) => {
-      if (open) done.push({ id: open.id, ms: Math.max(0, msOf(ev) - open.start) });
-      open = null;
-    };
+    /** @type {WalkState} */
+    const st = { done: [], open: null, draftEnded: null };
     for (const ev of Array.isArray(events) ? events : []) {
-      const type = ev?.type;
-      const moment = STEP_MOMENTS[ev?.step_id];
-      if (type === 'step.started' && moment) {
-        if (moment === 'first-draft' && draftEnded) {
-          done.pop();
-          open = draftEnded;
-        } else open = { id: moment, start: msOf(ev) };
-        draftEnded = null;
-        continue;
-      }
-      if (type === 'step.finished' && moment) {
-        if (open && open.id === moment) {
-          const was = open;
-          finish(ev);
-          draftEnded = moment === 'first-draft' ? was : null;
-        }
-        continue;
-      }
-      if (type === 'step.started' || type === 'session.message_sent' || type === 'approval.requested' || type === 'approval.resolved' || ENDED.has(type)) draftEnded = null;
-      if (type === 'session.message_sent' && ev.step_id === 'edit') open = { id: 'applying', start: msOf(ev) };
-      else if (type === 'session.message_received' && ev.step_id === 'edit') { if (open?.id === 'applying') finish(ev); }
-      else if (type === 'approval.resolved') {
-        const accept = (ev.step_id === 'approval' && ev.choice === 'accept') || (ev.step_id === 'merge_blocked' && ev.approved === true);
-        open = accept ? { id: 'merging', start: msOf(ev) } : null;
-      } else if (type === 'approval.requested') {
-        if (open?.id === 'merging' && ev.step_id === 'merge_blocked') finish(ev);
-        else open = null; // a gate waits for the person
-      } else if ((type === 'action.executed' && ev.command === 'merge: local') || type === 'worktree.merged') {
-        if (open?.id === 'merging') finish(ev);
-      } else if (ENDED.has(type)) open = null;
+      if (!ev) continue;
+      const moment = STEP_MOMENTS[ev.step_id];
+      if (moment && (ev.type === 'step.started' || ev.type === 'step.finished')) onStep(st, ev, moment);
+      else onOther(st, ev);
     }
-    return { done, open };
+    return { done: st.done, open: st.open };
   }
 
   /** @param {any[] | undefined} events @param {number} now */
