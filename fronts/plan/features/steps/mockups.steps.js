@@ -1368,9 +1368,17 @@ Then('the mockup\'s canvas still shows v{int} with the chip {string}', async ({ 
   // the previous version stays on the canvas: no loader in its place
   await expect(win.getByTestId('mockup-canvas')).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(win.getByTestId('mockup-designer-loader')).toBeHidden();
+  // #345 nothing covers the canvas and its chip (toBeVisible does not see an occluding card): no kit empty state
+  await expect(win.getByTestId('mockups-kit-empty')).toBeHidden({ timeout: LOAD_TIMEOUT });
   const chip = versionChip(win);
   await expect(chip).toBeVisible({ timeout: DESIGNER_TIMEOUT });
   await expect(chip).toContainText(looseText(text));
+  // the chip is the element on top at its own centre
+  expect(await chip.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!top && (top === el || el.contains(top));
+  }), 'the chip is not covered').toBe(true);
   await headerVersion(win, n);
 });
 
@@ -1555,9 +1563,26 @@ Then('the Kit drawer lists {string} used {int} times and {string} new in this mo
   await expect(box.getByTestId('mockups-kit-used').filter({ hasText: fresh })).toHaveCount(0);
 });
 
+// a drawer row of the kit's components or of the new ones (its component button carries aria-pressed)
+const kitRow = (win, component) => kitDrawer(win).locator('[data-testid="mockups-kit-used"], [data-testid="mockups-kit-new"]').filter({ hasText: component });
+
+Then('the mockup\'s canvas outlines neither {string} nor {string}', async ({ e2e }, first, second) => {
+  const win = mockupWindow(e2e);
+  const canvas = win.frameLocator('[data-testid="mockup-canvas"]');
+  for (const component of [first, second]) {
+    await expect(kitRow(win, component).locator('xpath=self::*[@aria-pressed] | .//*[@aria-pressed]').first()).toHaveAttribute('aria-pressed', 'false', { timeout: LOAD_TIMEOUT });
+    const uses = canvas.locator(kitAttr(component));
+    await expect(uses.first()).toBeAttached({ timeout: LOAD_TIMEOUT });
+    const count = await uses.count();
+    for (let i = 0; i < count; i += 1) {
+      await expect.poll(() => outlined(uses.nth(i)), { timeout: LOAD_TIMEOUT, message: `use ${i + 1} of "${component}" is no longer outlined` }).toBe(false);
+    }
+  }
+});
+
 Then('the mockup\'s canvas outlines the {int} uses of {string} and not {string}', async ({ e2e }, count, component, other) => {
   const win = mockupWindow(e2e);
-  const chosen = kitDrawer(win).getByTestId('mockups-kit-used').filter({ hasText: component });
+  const chosen = kitRow(win, component);
   await expect(chosen.locator('xpath=self::*[@aria-pressed] | .//*[@aria-pressed]').first()).toHaveAttribute('aria-pressed', 'true', { timeout: LOAD_TIMEOUT });
   const canvas = win.frameLocator('[data-testid="mockup-canvas"]');
   const uses = canvas.locator(kitAttr(component));
@@ -1565,9 +1590,13 @@ Then('the mockup\'s canvas outlines the {int} uses of {string} and not {string}'
   for (let i = 0; i < count; i += 1) {
     await expect.poll(() => outlined(uses.nth(i)), { timeout: LOAD_TIMEOUT, message: `use ${i + 1} of "${component}" is outlined on the canvas` }).toBe(true);
   }
-  const rest = canvas.locator(kitAttr(other)).first();
-  await expect(rest).toBeAttached();
-  expect(await outlined(rest), `"${other}" is not outlined`).toBe(false);
+  // the other component's uses are not outlined (after choosing another, the previous outlines are gone)
+  const rest = canvas.locator(kitAttr(other));
+  await expect(rest.first()).toBeAttached();
+  const others = await rest.count();
+  for (let i = 0; i < others; i += 1) {
+    await expect.poll(() => outlined(rest.nth(i)), { timeout: LOAD_TIMEOUT, message: `use ${i + 1} of "${other}" is not outlined` }).toBe(false);
+  }
 });
 
 Then('the mockup editor\'s health pill details {string}', async ({ e2e }, list) => {

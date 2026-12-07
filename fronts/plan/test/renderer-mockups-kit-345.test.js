@@ -60,13 +60,17 @@ const kitWith = (checks) => ({
 });
 const KIT = kitWith({ lint: { problems: 0 }, axe: { violations: 2 }, storybook: { available: false } });
 
-async function editor({ kit = null, api = {} } = {}) {
+// review of round 1: a screen of a project without a kit that already has a version (v1) is a DRAFT (its canvas
+// shown, the chip "Rascunho · sem kit", as the E2E scenario of the draft); the empty state covers a screen with no
+// version yet. `versions` picks which one a test opens.
+const V1 = [{ commit: COMMIT, message: 'First draft' }];
+async function editor({ kit = null, api = {}, versions = kit ? V1 : [] } = {}) {
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1', interfaceLanguage: 'pt-BR' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
       getSettings: async () => ({ lastProject: 'p1', language: { interface: 'pt-BR' } }),
-      listMockupVersions: async () => [{ commit: COMMIT, message: 'First draft' }],
+      listMockupVersions: async () => versions.map((v) => ({ ...v })),
       readMockupChat: async () => [],
       listMockupVariants: async () => ({ current: 'main', variants: [{ name: 'main' }] }),
       listMockupFlows: async () => [],
@@ -199,7 +203,39 @@ test('#345 the engine\'s kit-progress event marks the current moment of the buil
   assert.deepEqual([KIT_PROGRESS(app).length > 0, current], [true, ['Montando os componentes']], html);
 });
 
+test('#345 without a kit the empty state shows the kit build\'s estimate before "Gerar o UI kit do projeto" (D15)', async () => {
+  const { app } = await editor();
+  const shown = regionText(app, 'mockups-kit-empty', 'mockups-kit-empty');
+  // MockupModel's build-kit estimate: $1.50 to $4.00
+  assert.deepEqual([/1[.,]50/.test(shown), /4[.,]00/.test(shown), app.callsTo('buildMockupKit').length], [true, true, 0], shown);
+});
+
+// frame Ci: toolsOff / toolsWhy — the bottom bar's Pedir ao designer, Versões and Mais wait for the kit or a draft
+const TOOLS = ['mockups-designer-btn', 'mockups-versions-btn', 'mockups-more-btn'];
+const toolState = (app) => TOOLS.map((id) => {
+  const el = app.el(`#${id}`);
+  return [id, !!el && el.disabled === true, /Gere o UI kit ou comece um rascunho primeiro/i.test(String(el?.title || ''))];
+});
+
+test('#345 without a kit and before a draft the bar\'s Pedir ao designer, Versões and Mais are disabled and say why', async () => {
+  const { app } = await editor();
+  assert.deepEqual(toolState(app), TOOLS.map((id) => [id, true, true]));
+});
+
+test('#345 choosing "Desenhar um rascunho sem kit" enables the bar\'s Pedir ao designer, Versões and Mais', async () => {
+  const { app, press } = await editor();
+  await press('mockupsKitSketch');
+  assert.deepEqual(toolState(app).map(([id, off]) => [id, off]), TOOLS.map((id) => [id, false]));
+});
+
 // ---- a draft without a kit -------------------------------------------------------------------------
+
+test('#345 a screen that already has v1 in a project without a kit opens as a draft: canvas uncovered, chip "Rascunho · sem kit"', async () => {
+  const { app } = await editor({ versions: V1 });
+  const chips = ['mockups-version-chip', 'mockups-draft-chip'].filter((id) => !hidden(app, id)).map((id) => ownText(app, id));
+  assert.deepEqual([hidden(app, 'mockups-kit-empty'), chips.some((c) => c.includes('Rascunho · sem kit')), nextStep(app)],
+    [true, true, 'Gerar o UI kit do projeto'], JSON.stringify(chips));
+});
 
 test('#345 a draft without a kit shows the chip "Rascunho · sem kit" on the canvas', async () => {
   const { app, press } = await editor();
@@ -267,6 +303,30 @@ test('#345 clicking a component in the Kit drawer outlines its uses on the canva
   assert.deepEqual(highlights.at(-1), ['m2', 'm3', 'm4'], JSON.stringify(posted));
 });
 
+test('#345 choosing another component of the Kit drawer replaces the outlines, and choosing it again clears them', async () => {
+  const { press, posted } = await drawer();
+  await press('mockupsKitComponent', 'button-primary');
+  posted.length = 0;
+  await press('mockupsKitComponent', 'card-post');
+  const afterOther = posted.filter((m) => m?.type === 'mockup:highlight').map((m) => [...(m.mids || [])].sort()).at(-1);
+  posted.length = 0;
+  await press('mockupsKitComponent', 'card-post');
+  const afterAgain = posted.filter((m) => m?.type === 'mockup:highlight').map((m) => [...(m.mids || [])].sort()).at(-1);
+  assert.deepEqual([afterOther, afterAgain], [['m5'], []], JSON.stringify(posted));
+});
+
+test('#345 "Promover ao kit" in the Kit drawer promotes the new component\'s element under the name given', async () => {
+  const { app, press } = await drawer({ api: { promoteMockupToKit: async () => ({ ok: true }) } });
+  await press('mockupsKitPromote', 'bar-chart');
+  const dialogOpen = !hidden(app, 'mockup-name-dialog');
+  app.el('#mockup-name-input').value = 'Bar chart';
+  const form = app.el('#mockup-name-form');
+  const ev = { type: 'submit', target: form, currentTarget: form, preventDefault() {}, stopPropagation() {} };
+  if (typeof form.onsubmit === 'function') await form.onsubmit(ev); else form.dispatchEvent(ev);
+  await app.settle(10);
+  assert.deepEqual([dialogOpen, app.callsTo('promoteMockupToKit')], [true, [['p1', SLUG, 'm7', 'Bar chart']]]);
+});
+
 // ---- the kit's health, real data only ------------------------------------------------------------------
 
 const healthDetails = async (kit) => {
@@ -283,4 +343,21 @@ test('#345 the health pill\'s details show the kit build\'s lint, axe and Storyb
 test('#345 a health value the kit build did not report is unknown, never a pass', async () => {
   const details = await healthDetails(kitWith({ storybook: { available: false } }));
   assert.deepEqual([/limpo/i.test(details), /0 problemas/.test(details), /desconhecid|sem dados|não verificad/i.test(details)], [false, false, true], details);
+});
+
+test('#345 after a designer turn whose lint found nothing the lint line says clean, not unknown', async () => {
+  // the kit build reported no lint; the turn's own lint (sendMockupChat's problems) did, and found none
+  const { app, press } = await editor({
+    kit: kitWith({ storybook: { available: false } }),
+    api: { sendMockupChat: async () => ({ commit: 'd00d', problems: [], reply: 'Feito.', costUsd: 0.05 }) },
+  });
+  const input = app.el('[data-testid="agent-chat-input"]');
+  for (const fn of app.el('[data-agent-chat-form]').listeners.submit || []) {
+    input.value = 'Troque o título';
+    fn({ type: 'submit', preventDefault() {}, stopPropagation() {} });
+  }
+  await app.settle(20);
+  await press('mockupsHealth');
+  const details = regionText(app, 'mockups-health-details', 'mockups-health-details');
+  assert.deepEqual([app.callsTo('sendMockupChat').length, /Lint[^·\n]*limpo/i.test(details), /Lint[^·\n]*desconhecid/i.test(details)], [1, true, false], details);
 });

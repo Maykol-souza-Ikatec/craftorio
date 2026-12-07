@@ -212,6 +212,10 @@ Feature: Project mockups in Plan & Design
     Then the Kit drawer lists "Button/primary" used 2 times and "Promo banner" new in this mockup with "Promote to the kit"
     When I choose "Button/primary" in the mockup editor's "Kit drawer"
     Then the mockup's canvas outlines the 2 uses of "Button/primary" and not "Promo banner"
+    When I choose "Promo banner" in the mockup editor's "Kit drawer"
+    Then the mockup's canvas outlines the 1 uses of "Promo banner" and not "Button/primary"
+    When I choose "Promo banner" in the mockup editor's "Kit drawer"
+    Then the mockup's canvas outlines neither "Promo banner" nor "Button/primary"
     When I open the mockup editor's health pill
     Then the mockup editor's health pill details "lint, axe, Storybook"
     And the mockup editor says the screen uses the static kit because the project has no Storybook
