@@ -145,10 +145,10 @@ for (const status of ['failed', 'cancelled']) {
 
 // ---- unchanged ----------------------------------------------------------------------------------------
 
-test('#189 unchanged: without a kit the screen still offers "Build the visual kit" with its estimate, no loader', async () => {
+test('#189 unchanged: without a kit the screen still offers "Build the project\'s UI kit" (#345) with its estimate, no loader', async () => {
   const { html } = await mockups({ kit: null, active: [] });
   const out = text(html());
-  assert.deepEqual([hasLoader(html()), out.includes('Build the visual kit'), out.includes('$1.50'), out.includes('$4.00')], [false, true, true, true]);
+  assert.deepEqual([hasLoader(html()), out.includes('Build the project\'s UI kit'), out.includes('$1.50'), out.includes('$4.00')], [false, true, true, true]);
 });
 
 test('#189 unchanged: a kit with components and no run loads as today, "Kit ready" and no loader', async () => {

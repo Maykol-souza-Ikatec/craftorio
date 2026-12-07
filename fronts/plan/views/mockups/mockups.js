@@ -53,7 +53,7 @@
   // tab: 'gallery' or 'kit' (#835); dialog: what the New mockup dialog does, 'new' or 'recreate' (#836)
   // #189 active: runs:active's rows (the project's live ui-kit-map run); kitRunIds: the ui-kit-map runs seen;
   // mapEnded: { runId, status, error } of one that finished here (workflow.finished); ticks: the loader's timer
-  const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new', active: [], kitRunIds: new Set(), mapEnded: null, ticks: 0, designer: null, env: [], estimateSeq: 0 };
+  const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new', active: [], kitRunIds: new Set(), mapEnded: null, ticks: 0, designer: null, env: [], estimateSeq: 0, kitBuild: null };
   // a run's status: stopped without success (RunProgress, packages/shared/run-progress-model.js)
   const runFailed = (status) => !!window.RunProgress?.runFailed?.(status);
   const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 8h18M8 21h8M12 18v3" /></svg>';
@@ -178,13 +178,22 @@
     return JSON.stringify([mk.projectId, screens, componentCount(), mk.kit?.kit?.tokens?.length ?? 0, m?.runId || '', mapFailure()?.status || '']);
   }
 
+  // #345 (design frame Ci) the next step Build the project's UI kit, a secondary Draw a draft without a kit (the New
+  // mockup dialog: the kit is required to freeze, not to draw); while the kit builds, its moments (mockups-kit-drawer.js)
   function emptyHtml(kitEstimate) {
+    if (mk.kitBuild) return `<div class="mockups-empty" data-testid="mockups-empty">${window.MockupsKitDrawer.buildingHtml(mk.kitBuild)}</div>`;
+    const icon = (name) => window.Icons.icon(name);
     return `
       <div class="mockups-empty" data-testid="mockups-empty">
-        <h2>${t('mockups.no_mockups_yet')}</h2>
+        ${icon('kit')}
+        <h2>${t('mockups.kit_empty_title')}</h2>
         <p class="muted">${t('mockups.empty_next_step')}</p>
         <p class="mockups-estimate small"><span class="badge neutral">${esc(estimateText(kitEstimate))}</span> <span class="muted">${t('mockups.free_when_simulated')}</span></p>
-        <button type="button" class="btn primary" data-testid="mockups-build-kit" data-mockups-build-kit>${t('mockups.build_the_visual_kit')}</button>
+        <button type="button" class="btn primary" data-testid="mockups-build-kit" data-mockups-build-kit>${icon('kit')}<span>${t('mockups.generate_kit')}</span></button>
+        <p class="row mockups-kit-sketch-line">
+          <button type="button" class="btn sm" data-testid="mockups-kit-sketch" data-mockups-kit-sketch aria-describedby="mockups-sketch-hint">${icon('pointer')}<span>${t('mockups.kit_sketch')}</span></button>
+          <span id="mockups-sketch-hint" class="muted small">${t('mockups.kit_sketch_hint')}</span>
+        </p>
       </div>`;
   }
 
@@ -250,7 +259,7 @@
     let body;
     if (!mk.kit) {
       body = `${badge('neutral', t('mockups.no_kit'))} <span class="muted small">${esc(estimateText(kitEstimate))}</span>
-         <button type="button" class="btn sm" data-testid="mockups-build-kit" data-mockups-build-kit>${t('mockups.build_the_visual_kit')}</button>`;
+         <button type="button" class="btn sm" data-testid="mockups-build-kit" data-mockups-build-kit>${window.Icons.icon('kit')}<span>${t('mockups.generate_kit')}</span></button>`;
     } else if (mapping) {
       body = `${badge('neutral', t('mockups.kit_mapping'))} <span class="muted small">${esc(t('mockups.kit_tokens', { count: tokens }))}</span>`;
     } else if (failure) {
@@ -319,7 +328,7 @@
     else if (mk.tab === 'kit' && mk.kit && window.MockupsKit) panel = window.MockupsKit.html(mk);
     const project = $('#mockups-project');
     if (project) { project.textContent = mk.projectName || mk.projectId; project.classList.remove('hidden'); }
-    body.innerHTML = `${mk.kit ? tabsHtml() : ''}${kitHtml(kitEstimate)}
+    body.innerHTML = `${mk.kit ? tabsHtml() : ''}${mk.kitBuild ? window.MockupsKitDrawer.buildingHtml(mk.kitBuild) : kitHtml(kitEstimate)}
       ${panel}`;
     if (mk.tab === 'kit' && mk.kit && !mapping) window.MockupsKit?.mounted?.();
     watch();
@@ -327,7 +336,7 @@
 
   // #189/#192 while a kit's components are mapped or a screen is drawn: the elapsed times tick every
   // second and the screen asks again every few seconds (a run of another machine sends no event here)
-  const waiting = () => !!mappingRun() || mk.screens.some((s) => s.designer && !s.designer.failed);
+  const waiting = () => !!mk.kitBuild || !!mappingRun() || mk.screens.some((s) => s.designer && !s.designer.failed);
   function watch() {
     if (mk.timer || !waiting()) return;
     mk.timer = setInterval(() => {
@@ -369,11 +378,23 @@
     if (mk.busy || !mk.projectId) return;
     mk.busy = true;
     mk.mapEnded = null;
+    // #345 the building card's moments, the engine's mockups:kit-progress moving them (onKitProgress)
+    mk.kitBuild = { startedAt: new Date().toISOString(), moment: 'reading-code' };
+    render(mk.kitEstimate);
     try {
       const out = await api.buildMockupKit(mk.projectId);
+      mk.kitBuild = null;
       showToast(t('mockups.kit_built'), t('mockups.kit_tokens', { count: out?.tokens ?? 0 }));
       await refresh();
-    } catch (e) { errorLine(errMsg(e)); } finally { mk.busy = false; }
+    } catch (e) { errorLine(errMsg(e)); } finally {
+      mk.busy = false;
+      if (mk.kitBuild) { mk.kitBuild = null; render(mk.kitEstimate); }
+    }
+  }
+  function onKitProgress(p) {
+    if (!mk.kitBuild || p?.projectId !== mk.projectId) return;
+    mk.kitBuild = { startedAt: p.startedAt || mk.kitBuild.startedAt, moment: p.moment || mk.kitBuild.moment };
+    render(mk.kitEstimate);
   }
 
   // #191 Map again: the kit is built again (machine step, then ui-kit-map when real) once its estimate is confirmed
@@ -586,6 +607,7 @@
 
   function onBodyClick(e) {
     if (e.target.closest('[data-mockups-build-kit]')) return buildKit();
+    if (e.target.closest('[data-mockups-kit-sketch]')) return openNew('new');
     if (e.target.closest('[data-mockups-map-again]')) return mapAgain();
     if (e.target.closest('[data-mockups-export-repo]')) return openExportRepo();
     if (e.target.closest('[data-mockups-export]')) return exportZip();
@@ -729,6 +751,7 @@
       // #192 the editor's loader opens the designer's run here
       window.AgentsWindow?.onNavigate?.('mockups:open-run', (target) => { if (target?.runId) showRun(target.runId); });
       api.onEvent?.(onRunEvent);
+      api.onMockupKitProgress?.(onKitProgress);
       $('#mockups-body').onclick = onBodyClick;
       $('#mockups-new-form').onsubmit = submitNew;
       $('#mockups-new-provider').onchange = onProviderChange;

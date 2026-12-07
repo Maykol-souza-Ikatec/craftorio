@@ -75,8 +75,8 @@ test('#625 a project without kit and screens shows the empty state with the kit 
   assert.deepEqual([empty.includes('$1.50'), empty.includes('$4.00')], [true, true]);
 });
 
-test('#625 the empty state offers "Build the visual kit"', async () => {
-  assert.equal(textOf(allMarkup(await mockups()), 'mockups-build-kit', 'button'), 'Build the visual kit');
+test('#625 the empty state offers "Build the project\'s UI kit" (#345 renamed it)', async () => {
+  assert.equal(textOf(allMarkup(await mockups()), 'mockups-build-kit', 'button'), 'Build the project\'s UI kit');
 });
 
 test('#625 the Mockups screen offers "New mockup"', async () => {

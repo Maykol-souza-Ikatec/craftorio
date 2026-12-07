@@ -62,7 +62,8 @@
 // Delete this screen. Focus mode (F, not while typing; Esc or mockups-focus-exit leaves) keeps the canvas only.
 // Test ids (#343): mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-toolbar,
 // mockups-zoom-label, mockups-bottom-bar, mockups-next-step, mockups-more-menu, mockups-focus-exit,
-// mockups-side, mockups-editor-kit-panel (the shell's markup and panels: mockups-shell.js).
+// mockups-side (the shell's markup and panels: mockups-shell.js). #345 the UI kit (mockups-kit-drawer.js): no kit,
+// the canvas' card and the next step Build the project's UI kit (Freeze never offered); the Kit drawer.
 // #344 the designer is a bottom drawer, closed by default (Ask the designer, or the floating selection bar), its turns
 // local (ed.turn: a "v3 on its way" chip, a queue, Try again after a failure: mockups-designer.js); Versions is a
 // bottom strip with Compare as its toggle. Test ids (#344):
@@ -101,7 +102,7 @@
     panel: null, chatOpen: false, menu: null, observer: null,
     // #344 turn: the chat's turn on its way ({ version, startedAt, message }) or failed ({ failed, error, message,
     // version }), null otherwise; queue: MockupsDesigner.createQueue (made at mount; each request keeps its images)
-    turn: null, queue: null,
+    turn: null, queue: null, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null, // #345 mockups-kit-drawer.js
   };
   const MD = () => window.MockupsDesigner;
   const icon = (name) => window.Icons.icon(name);
@@ -117,6 +118,7 @@
   const errorLine = (msg) => { const p = q('#mockup-error'); if (p) p.textContent = msg || ''; };
   // #343 the shell (mockups-shell.js): focus mode, the side panels, the popovers, the More menu; made at mount
   let shell = null;
+  let kit = null; // #345 the UI kit: the no-kit card, the draft gate, the Kit drawer (mockups-kit-drawer.js); made at mount
 
   // ---- the canvas and its frame -----------------------------------------------------------------
   function applyFrame() {
@@ -180,12 +182,14 @@
   // #343 the one filled next step: Review this screen → Freeze → Prepare issues (attached) / Start a development run
   // attr: the step's own action attribute on the button (onClick's actions: data-mockup-review-screen, …)
   // #344 before them: Try again after a failed turn, Send the queue when it waits (design frames Cd, Cf)
-  const STEP_ATTRS = ['data-mockup-review-screen', 'data-mockup-freeze', 'data-mockup-prepare-issues', 'data-mockup-start-run', 'data-mockup-retry-turn', 'data-mockup-send-queue'];
+  const STEP_ATTRS = ['data-mockup-review-screen', 'data-mockup-freeze', 'data-mockup-prepare-issues', 'data-mockup-start-run', 'data-mockup-retry-turn', 'data-mockup-send-queue', 'data-mockup-build-kit'];
   function nextStep() {
     const d = designerState();
     if (d?.failed && ed.versions.length) return { label: t('mockups.try_again'), iconName: 'history', run: retryTurn, help: MD().failedText({ current: ed.versions.length, reason: d.error }), attr: STEP_ATTRS[4] };
     const queued = ed.queue?.queued().length || 0;
     if (queued && !ed.queue.busy()) return { label: t('mockups.send_queue', { count: queued }), iconName: 'chat', run: () => ed.queue.flush(), help: t('mockups.send_queue_help'), attr: STEP_ATTRS[5] };
+    const buildKit = kit?.nextStep(); // #345 without a kit: Build the UI kit, never Review or Freeze
+    if (buildKit) return buildKit;
     if (!ed.reviewed) return { label: t('mockups.review_screen'), iconName: 'check', run: openReview, attr: STEP_ATTRS[0] };
     if (!ed.frozen) return { label: t('mockups.freeze'), iconName: 'freeze', run: freeze, help: t('mockups.freeze_help'), attr: STEP_ATTRS[1] };
     return ed.attachedCard
@@ -198,7 +202,9 @@
     const step = nextStep();
     // #344 while the designer draws, the step waits and says why (the moment)
     const d = designerState();
-    const why = !ed.versions.length ? t('mockups.next_step_wait') : d && !d.failed ? drawer.momentText(d) : '';
+    const why = step.wait ?? (!ed.versions.length ? t('mockups.next_step_wait') : d && !d.failed ? drawer.momentText(d) : '');
+    const hint = q('#mockups-next-hint'); // #345 the bar says why Freeze is not offered yet
+    if (hint) hint.textContent = step.attr === 'data-mockup-build-kit' ? step.help : '';
     STEP_ATTRS.forEach((a) => btn.removeAttribute?.(a));
     btn.setAttribute?.(step.attr, '');
     btn.innerHTML = `${icon(step.iconName)}<span>${esc(step.label)}</span>`;
@@ -213,18 +219,7 @@
     q('#mockup-version').textContent = latest ? `v${ed.versions.length} · ${String(latest.commit).slice(0, 7)}` : '';
     renderHealth();
     renderNextStep();
-    const lint = q('#mockup-lint');
-    lint.className = `badge ${ed.problems.length ? 'warning' : 'success'}`;
-    lint.textContent = ed.problems.length ? t('mockups.lint_problems', { count: ed.problems.length }) : t('mockups.lint_clean');
-    lint.title = ed.problems.map((p) => `${p.rule}: ${p.value}`).join('\n');
-    const axe = q('#mockup-axe');
-    axe.classList.toggle('hidden', !ed.axe);
-    if (ed.axe) {
-      const v = ed.axe.violations || [];
-      axe.className = `badge ${ed.axe.error || v.length ? 'warning' : 'success'}`;
-      axe.textContent = v.length ? t('mockups.axe_problems', { count: v.length }) : t('mockups.axe_clean');
-      axe.title = ed.axe.error || v.map((x) => `${x.id} (${x.impact || '—'}, ${x.nodes}): ${x.help}`).join('\n');
-    }
+    kit.render(); // #345 the health details' lint and axe, the no-kit card, the draft chip, the Kit drawer
   }
 
   // #194 SetupModel's badge of a CLI not installed or not signed in (the app's state.cliTools, start-drawer.js), else null
@@ -445,12 +440,6 @@
 
   // ---- the selection chips (the inspector's descriptions) ---------------------------------------
   function renderChips() {
-    // #343 the Kit panel's Promote needs one selected element, and says so
-    const promote = q('#mockups-kit-promote');
-    if (promote) {
-      promote.disabled = ed.selection.length !== 1;
-      promote.title = promote.disabled ? t('mockups.promote_select_one') : t('mockups.promote_help');
-    }
     // #344 the floating selection bar and the drawer's context: the selected element (its kit name or text)
     const sel = ed.selection;
     const name = sel.map((s) => s.kit || s.text || s.selector?.split(' > ').pop() || s.mid).join(', ');
@@ -510,8 +499,6 @@
     const live = screen?.components === 'storybook';
     el.textContent = live ? t('mockups.components_storybook') : t('mockups.components_static_kit');
     el.className = `badge ${live ? 'success' : 'neutral'}`;
-    const kit = q('#mockups-kit-source');
-    if (kit) kit.textContent = el.textContent;
   }
 
   // #192 a screen whose first version the designer is drawing: the large loader (title, elapsed time, the
@@ -523,7 +510,7 @@
   };
   // #344 the designer's state: the chat's own turn (ed.turn), else the screen's run (mockups:list `designer`)
   const designerState = () => (drawer ? drawer.state() : ed.designer);
-  const renderMoment = () => drawer?.renderMoment();
+  const renderMoment = () => { drawer?.renderMoment(); kit?.render(); }; // #345 the draft chip when no turn holds it
 
   function renderDesigner() {
     const box = q('#mockup-designer');
@@ -617,6 +604,7 @@
       ed.screens = Array.isArray(screens) ? screens : [];
       if (ed.flow && !ed.flows.some((f) => f.name === ed.flow.name)) ed.flow = null;
     } catch (e) { errorLine(errMsg(e)); }
+    await kit?.read(projectId, slug); // #345 the project's kit (null: none yet) and the screen's markup
     // #343 the last next step: Prepare issues for a screen a Discovery card holds, else Start a development run
     try {
       const cards = await api.listDiscoveryCards?.(projectId);
@@ -837,6 +825,7 @@
   }
 
   function onClick(e) {
+    if (kit.onClick(e)) return; // #345 the draft, the drawer's components and their Promote
     const frame = e.target.closest('[data-mockup-frame]');
     if (frame) { ed.frame = frame.dataset.mockupFrame; applyFrame(); reloadCanvas(); return; }
     const back = e.target.closest('[data-mockup-restore]');
@@ -859,7 +848,7 @@
       mockupsZoomMenu: () => shell.togglePopover('zoom'), // #360 the zoom value opens Fit, 100%, 50%
       mockupsDesigner: () => shell.toggleChat(),
       mockupsVersions: () => shell.togglePanel('versions'),
-      mockupsKit: () => shell.togglePanel('kit'),
+      mockupsKit: () => { shell.togglePanel('kit'); kit.render(); },
       mockupsMore: () => shell.toggleMore(),
       mockupsFocus: () => shell.setFocus(!ed.focus),
       mockupsFocusExit: () => shell.setFocus(false),
@@ -919,6 +908,7 @@
       if (ed.root && !e.target?.closest?.('.mockups-popover, [data-mockups-health], [data-mockups-variant-menu], [data-mockups-zoom-menu]')) shell?.closePopovers();
     });
     window.addEventListener('resize', () => { if (ed.root) window.MockupsToolbar.apply(ed, q); });
+    kit.wire(); // #345 the engine's moments of the kit build
   }
 
   function onKey(e) {
@@ -949,6 +939,7 @@
     ed.close = typeof close === 'function' ? close : null;
     ed.frame = window.MockupModel.DEFAULT_FRAME;
     shell = window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine });
+    kit = window.MockupsKitDrawer.create(ed, q, { redraw: () => { renderMoment(); renderHead(); }, promote: (mid) => { ed.selection = [{ mid }]; openNameDialog('promote'); }, errorLine });
     el.innerHTML = window.MockupsShell.markup(ed);
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
@@ -978,7 +969,7 @@
     ed.queue?.clear();
     ed.observer?.disconnect?.();
     shell?.closeMore();
-    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false });
+    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null });
   }
 
   if (window.document?.addEventListener) {
