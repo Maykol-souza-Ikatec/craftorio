@@ -9,7 +9,10 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
   # (data-testid="settings-language") holds an "AI agents" select (language.agents, #327) and an "Issues"
   # select (language.issues, its help tied with aria-describedby, #328); both default to the interface's
   # language, named: "Same as the interface (English)" in E2E (#424, #110).
-  @issue-273 @issue-327 @issue-328 @issue-383
+  # #332: the group also holds a "Documents" select (aria-label "Documents"), the language the Documents editor shows
+  # an item's documents in, set once; it defaults to the interface's language like the others. Assumed: it lists
+  # only the languages a document is kept in (English and Português (Brasil)), after the default option.
+  @issue-273 @issue-327 @issue-328 @issue-383 @issue-332
   Scenario: The languages and the time zone are the interface's and the computer's until chosen; the time zone is kept and its list has a search box
     Given the app is open
     When I open "Settings" in the sidebar
@@ -20,6 +23,8 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
     And the "Issues" language is "Same as the interface (English)"
     And the "Issues" language list offers "Same as the interface (English), English, Português (Brasil), Español, Français, Deutsch, Italiano, 日本語, 中文, 한국어"
     And the "Issues" language's help names issues, PR/MR descriptions and commit messages
+    And the "Documents" language is "Same as the interface (English)"
+    And the "Documents" language list offers "Same as the interface (English), English, Português (Brasil)"
     And the time zone is the computer's time zone
     And the time zone list offers "Asia/Tokyo"
     And the time zone list offers "America/Sao_Paulo"
@@ -36,20 +41,23 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
   # A run started at 01:14 UTC: 22:14 in São Paulo (UTC-3), 10:14 in Tokyo (UTC+9). The run list's
   # "started" time is data-testid="run-list-started" in its row (#273), and names the zone it is in in its
   # tooltip ("with the zone in tooltips where it matters").
-  @issue-273 @issue-327 @issue-328
-  Scenario: The languages chosen for the AI agents and for issues are kept after a reload, and the run list shows a run's start in the chosen time zone
+  # #332: the documents language chosen is kept like the others
+  @issue-273 @issue-327 @issue-328 @issue-332
+  Scenario: The languages chosen for the AI agents, for issues and for documents are kept after a reload, and the run list shows a run's start in the chosen time zone
     Given the app is open
     And the demo workspace gains a finished run "tzr00273" started at "01:14" UTC three days ago
     When I open "Settings" in the sidebar
     And I open the "General" settings tab
     And I choose "Português (Brasil)" as the "AI agents" language
     And I choose "Español" as the "Issues" language
+    And I choose "Português (Brasil)" as the "Documents" language
     And I open "Runs" in the sidebar
     And I reload the app
     And I open "Settings" in the sidebar
     And I open the "General" settings tab
     Then the "AI agents" language is "Português (Brasil)"
     And the "Issues" language is "Español"
+    And the "Documents" language is "Português (Brasil)"
     When I choose the time zone "America/Sao_Paulo"
     And I open "Runs" in the sidebar
     And I search the runs for "tzr00273"

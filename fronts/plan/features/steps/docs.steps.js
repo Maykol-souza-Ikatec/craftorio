@@ -493,7 +493,7 @@ Then('no issue was filed and no build was started', async ({ e2e }) => {
 
 // ---- #671: the screens as in the mockups (docs/work/write-doc/images/mock-1..5.jpg, living-doc.jpg) ----
 // Assumes the data-testids of the #671 contract: doc-stepper with six doc-step (aria-current="step" on the
-// open one); doc-toolbar (tabs by role, doc-lang-en, doc-lang-pt, doc-versions, doc-send-to-review);
+// open one); doc-toolbar (tabs by role, doc-versions, doc-send-to-review; #332 no doc-lang-en / doc-lang-pt any more);
 // doc-writer-panel (doc-apply-now, doc-queue, doc-attach-image; #325 inside the writer's drawer, the outline
 // doc-toc replaced by the section list). The review's score and notes and the sign-off panel of mock-4/5 were redrawn
 // by #329 (its block below). The list and the New item panel of #671 were redrawn by #319 (its block below).
@@ -550,10 +550,16 @@ Then('the toolbar offers the tabs {string}, {string} and {string}', async ({ e2e
   for (const name of [a, b, c]) await expect(toolbar.getByRole('tab', { name, exact: true })).toBeVisible();
 });
 
-Then('the toolbar switches the language between {string} and {string}', async ({ e2e }, en, pt) => {
-  const toolbar = editor(e2e.window).getByTestId('doc-toolbar');
-  await expect(toolbar.getByTestId('doc-lang-en')).toHaveText(en);
-  await expect(toolbar.getByTestId('doc-lang-pt')).toHaveText(pt);
+// #332: the EN / PT switch (#671's doc-lang-en / doc-lang-pt) is gone: the document shows in the documents language
+// of Settings, and no tab or button of the editor picks a language
+Then('the editor offers no language tabs', async ({ e2e }) => {
+  const ed = editor(e2e.window);
+  await expect(ed).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(ed.getByTestId('doc-toolbar')).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(ed.getByTestId(/^doc-lang-/)).toHaveCount(0);
+  const languageName = /^\s*(EN|PT|PT-BR|English|Português|Português \(Brasil\))\s*$/;
+  await expect(ed.getByRole('tab', { name: languageName })).toHaveCount(0);
+  await expect(ed.getByRole('button', { name: languageName })).toHaveCount(0);
 });
 
 const WRITER_CONTROLS = { 'Apply now': 'doc-apply-now', Queue: 'doc-queue', 'Attach image': 'doc-attach-image' };
@@ -1207,7 +1213,7 @@ Then('the Documents screen shows the track\'s legend and the filters {string}, e
 //                          its label), docs-next-step-status the status line on its left saying why it is disabled
 //   docs-writer-drawer     the writer's chat drawer at the bottom (the `hidden` attribute when closed), opened by
 //                          docs-writer-toggle or by selecting a passage; the toggle closes it too
-// The language switch is the toolbar's doc-lang-en / doc-lang-pt (#671, aria-pressed on the shown one). A disabled
+// The toolbar's language switch (#671 doc-lang-en / doc-lang-pt) is gone with #332 (see its block below). A disabled
 // control's reason (#322) is its title (or its wrapper's, as a disabled button gets no hover), the same text shown
 // as a visible line of the screen.
 
@@ -1414,12 +1420,57 @@ Then('the editor fits a {int}×{int} window, the page not scrolling as a whole a
   }
 });
 
-// "EN" | "PT": the toolbar's language switch (doc-lang-en / doc-lang-pt)
-When('I switch the document to {string}', async ({ e2e }, label) => {
-  const lang = editor(e2e.window).getByTestId(`doc-lang-${label.toLowerCase()}`);
-  await expect(lang).toBeEnabled({ timeout: RUN_TIMEOUT });
-  await lang.click();
-  await expect(lang).toHaveAttribute('aria-pressed', 'true');
+// ---- #332: the documents language is a preference, the other follows unseen ----------------------------
+// (frozen frames craftorio-docs assets/issues/editor-redesign/C6.dc.html, C6b.dc.html) The toolbar's EN / PT switch is
+// gone (the steps "I switch the document to …" and "the toolbar switches the language between …" went with it): the
+// document shows in Settings › General's "Documents" language (settings-language.steps.js), each accepted change
+// updates the other language in the same run. Assumes these data-testids (the developer adds them):
+//   docs-translation-lag    the line saying the other language is behind (absent while it is in step)
+//   docs-more-menu          the editor's discreet "More" menu button (aria-expanded); docs-view-original its item
+//                           "View the original (<language>) · read-only"
+//   docs-original-banner    shown while the original is shown, naming its language and "read-only"; its button
+//                           docs-original-back takes me back to the document in my language
+const originalBanner = (page) => editor(page).getByTestId('docs-original-banner');
+
+Then('the editor shows no lag of the other language', async ({ e2e }) => {
+  const ed = editor(e2e.window);
+  await expect(ed).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(ed.getByTestId('docs-translation-lag')).toHaveCount(0, { timeout: RUN_TIMEOUT });
+});
+
+When('I open the original from the editor\'s {string} menu', async ({ e2e }, name) => {
+  const menu = editor(e2e.window).getByTestId('docs-more-menu');
+  await expect(menu).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(menu).toContainText(name);
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  const item = editor(e2e.window).getByTestId('docs-view-original');
+  await expect(item).toBeVisible();
+  await expect(item).toContainText(/read-only/i);
+  await item.click();
+});
+
+// read-only: the banner names the language, nothing writes (no writer's drawer toggle, no next step to click)
+Then('the editor shows the original in {string}, read-only, on the section {string}', async ({ e2e }, language, section) => {
+  const page = e2e.window;
+  const banner = originalBanner(page);
+  await expect(banner).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(banner).toContainText(language);
+  await expect(banner).toContainText(/read-only/i);
+  await expect(heading(page, section)).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(firstBlock(page, section)).not.toHaveText('');
+  for (const testId of ['docs-writer-toggle', 'docs-next-step']) {
+    const control = page.getByTestId(testId).filter({ visible: true });
+    if (await control.count()) await expect(control.first(), `${testId} is disabled on the original`).toBeDisabled();
+  }
+});
+
+When('I go back from the original to the document in my language', async ({ e2e }) => {
+  const page = e2e.window;
+  const back = originalBanner(page).getByTestId('docs-original-back');
+  await expect(back).toBeVisible({ timeout: RUN_TIMEOUT });
+  await back.click();
+  await expect(originalBanner(page)).toHaveCount(0);
 });
 
 // ---- #326: the writer's changes reviewed one at a time in the section pane ------------------------------

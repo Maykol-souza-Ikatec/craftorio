@@ -37,7 +37,11 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # step; rebased on #362: while the writer's changes are left to review "Review again" waits with the reason (the
   # one next step of C1), once none is left it sits beside the sign-off; after "Review again" the verdict is on the
   # current text, its new note is applied or discarded, then only the sign-off is left
-  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-328 @issue-329 @issue-362 @issue-366
+  # #332 (frozen frames craftorio-docs assets/issues/editor-redesign/C6.dc.html, C6b.dc.html): the EN / PT tabs are
+  # gone, the document shows in the documents language of Settings (English here, the interface's): the second request
+  # is asked in English on "Problem" too (it was asked in the pt-BR text after "I switch the document to "PT""); the
+  # pt-BR edit is the #332 scenario below
+  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-328 @issue-329 @issue-362 @issue-366 @issue-332
   Scenario: A new item's intent is drafted already reviewed, changed on a selected passage, reviewed again and accepted
     Given the app is open
     When I open "Documents" in the sidebar
@@ -80,22 +84,22 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I open the "Compare versions" tab of the Documents screen
     Then the document's primary action reads "Review the next change", "Review again" waiting with the reason "Review the change first"
     When I open the "One at a time" tab of the Documents screen
-    And I switch the document to "PT"
-    And I select a passage of the "Problema" section
+    Then the editor offers no language tabs
+    When I select a passage of the "Problem" section
     Then the selected passage offers "Apply now" and "Queue"
-    When I ask the writer "Diga quem exporta as execuções" about the selected passage
-    Then the changes by request show the change "Diga quem exporta as execuções"
+    When I ask the writer "Say which runs the file holds" about the selected passage
+    Then the changes by request show the change "Say which runs the file holds"
     And the document has 2 unreviewed changes
-    And the section "Problema" shows 2 changes left to review in the section list
+    And the section "Problem" shows 2 changes left to review in the section list
     And the next step bar says 2 changes are left to review before the sign-off
-    And the section pane shows the change 1 of 2, named in plain words after the section "Problema"
+    And the section pane shows the change 1 of 2, named in plain words after the section "Problem"
     And the document's primary action reads "Looks good", "Review again" waiting with the reason "Review the 2 changes first"
     When I answer "Looks good" to the change under review, and the focus moves to the next change
-    Then the section pane shows the change 2 of 2, named in plain words after the section "Problema"
-    And the section "Problema" shows 1 change left to review in the section list
+    Then the section pane shows the change 2 of 2, named in plain words after the section "Problem"
+    And the section "Problem" shows 1 change left to review in the section list
     And the next step bar says 1 change is left to review before the sign-off
     When I press Enter
-    Then the section "Problema" shows 0 changes left to review in the section list
+    Then the section "Problem" shows 0 changes left to review in the section list
     And the next step bar says 0 changes are left to review before the sign-off
     And the review verdict is marked "before your changes"
     And the document's primary action reads "Accept intent", with "Review again" beside it
@@ -103,13 +107,54 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the review verdict reads "7" out of 10 and "Good · with caveats", coloured as "acceptable"
     And the review verdict is on the current text
     And the review shows 1 open note under "General"
-    And the section "Problema" shows 0 open notes in the section list
+    And the section "Problem" shows 0 open notes in the section list
     And the document's primary action reads "Apply 1 note"
     When I choose "Discard" on the review note
     Then the review shows no open note
     And the document's primary action reads "Accept intent", with no "Review again" beside it
     When I choose "Accept intent" at the approval gate
     Then the document is shown as "Accepted"
+
+  # #332 (frozen frames craftorio-docs assets/issues/editor-redesign/C6.dc.html, C6b.dc.html): a new path, the
+  # documents language of Settings › General (the "Documents" select) set to Português (Brasil) while the interface
+  # stays in English: the editor shows the document in pt-BR with no EN / PT tabs, its edits go to the pt-BR text and
+  # the English one follows unseen (the lag line shows only when the other language is behind, none in a simulated
+  # run); the English original opens read-only from the discreet "More" menu, and its banner takes me back.
+  # Assumes these data-testids (the developer adds them):
+  #   docs-more-menu          the editor's discreet "More" menu button (aria-expanded), its items inside docs-more-items
+  #   docs-view-original      its item "View the original (English) · read-only"
+  #   docs-original-banner    the banner while the original is shown ("You are viewing the original in English ·
+  #                           read-only"), its button docs-original-back ("Back to Português (Brasil)")
+  #   docs-translation-lag    the line saying the other language is behind (absent while it is in step)
+  # Read-only: while the original is shown the writer's drawer toggle (docs-writer-toggle) and the next step
+  # (docs-next-step) are not offered or disabled.
+  # Budget (#332): scenarios 19 → 20 (this new path) and step definitions 111 → 116: "the editor offers no language
+  # tabs" replaces "the toolbar switches the language between …" and "I switch the document to …" (both dropped with
+  # the tabs, -2 +1); the lag line, the menu's original, the original's read-only check and the way back (+4); Settings'
+  # "I open the … settings tab" and "I choose … as the … language" (+2, features/steps, used by settings-general)
+  @issue-332
+  Scenario: With Português (Brasil) as the documents language, a new item's intent is shown and changed in Portuguese with no language tabs, and the English original opens read-only from a discreet menu
+    Given the app is open
+    When I open "Settings" in the sidebar
+    And I open the "General" settings tab
+    And I choose "Português (Brasil)" as the "Documents" language
+    And I open "Documents" in the sidebar
+    And I start a new item "Export runs as CSV"
+    Then the writer drafts the intent with the section "Problema"
+    And the editor offers no language tabs
+    And the editor shows no lag of the other language
+    When I select a passage of the "Problema" section
+    Then the selected passage offers "Apply now" and "Queue"
+    When I ask the writer "Diga quem exporta as execuções" about the selected passage
+    Then the changes by request show the change "Diga quem exporta as execuções"
+    And the section pane shows the change 1 of 1, named in plain words after the section "Problema"
+    When I answer "Looks good" to the change under review
+    Then the section "Problema" shows 0 changes left to review in the section list
+    And the editor shows no lag of the other language
+    When I open the original from the editor's "More" menu
+    Then the editor shows the original in "English", read-only, on the section "Problem"
+    When I go back from the original to the document in my language
+    Then the section pane shows the section "Problema" with its previous and next section links
 
   # #326: "Undo" on the change under review really reverts the passage's text (the #647 undo of the change list left
   # E2E, see below); "Ask for an adjustment" opens the writer's drawer with the change's passage, ready for a request
@@ -260,7 +305,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #366: the spec opens already reviewed, no "Send to review"; with #329 the simulated reviewer leaves 1 open note, so
   # the next step is "Apply 1 note" (the sign-off once no note is open). The baseline 671-editor.png still shows the
   # editor before #366 and must be taken again on purpose (npm run test:e2e:update -- --grep @issue-366)
-  @issue-671 @issue-325 @issue-366 @visual
+  # #332: the toolbar's EN / PT language switch is gone (the document shows in the documents language of Settings)
+  @issue-671 @issue-325 @issue-366 @issue-332 @visual
   Scenario: The editor shows the item's six stages, the section list, the toolbar, the next step and the writer's drawer
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
@@ -271,7 +317,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Spec" open
     And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
     And the toolbar offers the tabs "One at a time", "Whole document" and "Compare versions"
-    And the toolbar switches the language between "EN" and "PT"
+    And the editor offers no language tabs
     And the document's primary action reads "Apply 1 note", with no "Send to review" beside it
     When I open the writer's drawer
     Then the writer panel offers "Apply now", "Queue" and "Attach image"
