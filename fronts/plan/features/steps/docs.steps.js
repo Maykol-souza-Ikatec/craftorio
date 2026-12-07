@@ -470,7 +470,9 @@ Then('the writer panel offers {string}, {string} and {string}', async ({ e2e }, 
   }
 });
 
+// a toast (e.g. "Approval waiting") goes away by itself: the baseline waits for it, so it never covers the bar
 Then('the editor looks like the baseline {string}', async ({ e2e }, name) => {
+  await expect(e2e.window.getByTestId('toast').filter({ visible: true }), 'no toast over the editor').toHaveCount(0, { timeout: RUN_TIMEOUT });
   await fitToBaseline(editor(e2e.window), name);
   await expect(editor(e2e.window)).toHaveScreenshot(name);
 });
@@ -487,8 +489,8 @@ Then('the editor looks like the baseline {string}', async ({ e2e }, name) => {
 //                          note that names no section of the document, e.g. an old review's, shown under "General"),
 //                          its text docs-note-text and its buttons docs-note-apply ("Apply": sent to the writer, the
 //                          note leaves the open notes), docs-note-edit ("Edit": its text in the writer's drawer, to
-//                          rework before it is sent) and docs-note-discard ("Discard": the note leaves the open notes,
-//                          after a "Confirm discard" when the note asks for an optional reason)
+//                          rework before it is sent) and docs-note-discard ("Discard": the note leaves the open notes
+//                          at once, an Undo brings it back)
 //   docs-section-notes     in a docs-section-item, the count of the section's open notes (none or 0 when it has none)
 // The next step bar (#325): with open notes its one filled button is the next note action ("Apply 1 note"); with none
 // open it is the sign-off ("Accept intent", "Sign off spec", "Accept plan"). The big sign-off panel is gone.
@@ -498,8 +500,8 @@ Then('the editor looks like the baseline {string}', async ({ e2e }, name) => {
 const reviewVerdict = (page) => editor(page).getByTestId('docs-review-verdict');
 const openNotes = (page) => editor(page).getByTestId('docs-review-notes').getByTestId('docs-review-note');
 const NOTE_ACTIONS = { Apply: 'docs-note-apply', Edit: 'docs-note-edit', Discard: 'docs-note-discard' };
-// the hue (0-360) of each quality's colour; amber (hue 30-60) is never one of them
-const QUALITY_HUES = { good: [90, 170], acceptable: [200, 260], weak: [-20, 20] };
+// the hue ranges (0-360) of each quality's colour (red wraps around 0); amber (hue 30-60) is never one of them
+const QUALITY_HUES = { good: [[90, 170]], acceptable: [[200, 260]], weak: [[340, 360], [0, 20]] };
 
 // the saturated hues of an element's text, border and background colours ("rgb(a)" strings)
 const huesOf = (el) => {
@@ -513,7 +515,7 @@ const huesOf = (el) => {
     if (d < 0.2) return null; // grey, white, black: not a quality's colour
     let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
     h *= 60;
-    return h > 180 ? h - 360 : h < -180 ? h + 360 : h;
+    return ((h % 360) + 360) % 360; // 0-360, so the blue of "acceptable" (#7c9cff, 225) stays 225
   }).filter((h) => h !== null);
 };
 
@@ -526,8 +528,8 @@ Then('the review verdict reads {string} out of 10 and {string}, coloured as {str
   await expect(verdict).toContainText(new RegExp(`(^|[^\\d.])${escapeRe(score)}(\\.0)?\\s*/\\s*10(\\D|$)`));
   await expect(verdict).toContainText(words);
   const hues = await verdict.evaluate(huesOf);
-  const [from, to] = QUALITY_HUES[quality];
-  expect(hues.some((h) => h >= from && h <= to), `the verdict is coloured as "${quality}" (hues ${hues.join(', ')})`).toBe(true);
+  const inRange = (h) => QUALITY_HUES[quality].some(([from, to]) => h >= from && h <= to);
+  expect(hues.some(inRange),`the verdict is coloured as "${quality}" (hues ${hues.join(', ')})`).toBe(true);
   expect(hues.some((h) => h >= 30 && h <= 60), 'the verdict is never amber').toBe(false);
 });
 
@@ -569,10 +571,6 @@ When('I choose {string} on the review note', async ({ e2e }, action) => {
   const button = note.getByTestId(NOTE_ACTIONS[action]);
   await expect(button).toBeEnabled();
   await button.click();
-  if (action !== 'Discard') return;
-  // the discard may ask for an optional reason first, then "Confirm discard"
-  const confirm = note.getByRole('button', { name: /confirm/i });
-  if (await confirm.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await confirm.click();
 });
 
 // ---- #696: a long title cut with an ellipsis (mock-2) ----------------------------------------------------
@@ -1374,8 +1372,8 @@ When(/^I answer "([^"]*)" to the change under review(, and the focus moves to th
 //   signoff-done           the done state after the accept: the created issues (signoff-issue rows), the epic's link
 //                          (signoff-epic), its line ("In stage K of the Roadmap" / "out of the roadmap for now") and
 //                          its buttons by name ("Open the Roadmap", "Put on the roadmap")
-// The accept is the gate's doc-gate-accept (in doc-signoff) and the next step bar's docs-next-step, both with the
-// label that names the count and the stage. "N" in a phrase stands for the number of issues listed, "K" for the
+// The accept is the next step bar's docs-next-step only (#329: no sign-off panel repeats it), with the label that
+// names the count and the stage. "N" in a phrase stands for the number of issues listed, "K" for the
 // roadmap stage's number (read from the done state, then looked for on the Roadmap).
 
 const signoffPreview = (page) => editor(page).getByTestId('signoff-preview');
@@ -1426,8 +1424,9 @@ Then('the sign-off\'s accept reads {string}', async ({ e2e }, label) => {
   const n = await signoffPreview(e2e.window).getByTestId('signoff-issue').count();
   expect(n, 'the sign-off lists issues').toBeGreaterThan(0);
   const name = label.replace(/\bN\b/g, String(n));
-  await expect(editor(e2e.window).getByTestId('doc-signoff').getByTestId('doc-gate-accept')).toHaveAccessibleName(name);
+  // #329 the sign-off is the bar's one filled button, never repeated (no doc-gate-accept in a panel over the document)
   await expect(primaryAction(e2e.window)).toHaveAccessibleName(name);
+  await expect(editor(e2e.window).getByRole('button', { name, exact: true }), `"${name}" is offered once`).toHaveCount(1);
 });
 
 // a choice of the sign-off: a roadmap stage before the accept (then it is the chosen one), or a button of the done

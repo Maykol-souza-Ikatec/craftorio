@@ -17,6 +17,7 @@
 // - a note's `anchor` (a leading '#' ignored) pins it to a section when it equals the section's id
 //   ('requirements'), or `<doc>-<section id>` ('spec-requirements'), or names a requirement inside the section:
 //   `<doc>-r<n>` / `r<n>` (case-insensitive) → the section whose text holds a line starting with `**R<n>.`;
+//   likewise a decision: `<doc>-d<n>` / `d<n>` (case-insensitive) → the section holding the decision row `**D<n>.`;
 // - a note without anchor, with an empty anchor, or with an anchor matching no section → 'general';
 // - notes undefined or empty → {}; group does not modify its arguments.
 //
@@ -81,6 +82,25 @@ test('#329 group: an anchor naming a requirement (r<n>, <doc>-r<n>, any case) pi
   const { group } = load();
   const notes = [note('r1', 'a'), note('spec-r2', 'b'), note('#SPEC-R3', 'c'), note('R2', 'd')];
   assert.deepEqual(texts(group(notes, split(DOC), 'spec')), { requirements: ['a', 'b', 'd'], delivery: ['c'] });
+});
+
+// two decision rows in two sections (Open questions: D1, Risks: D2) after DOC's sections
+const DECISIONS_DOC = [
+  DOC,
+  '## Open questions',
+  '',
+  '**D1. Offline list?** Should the list work offline? **Recommended:** yes.',
+  '',
+  '## Risks',
+  '',
+  '**D2. Cache size?** How much the list keeps. **Recommended:** 50 MB.',
+  '',
+].join('\n');
+
+test('#329 group: an anchor naming a decision (d<n>, <doc>-d<n>, any case) pins the note to the section holding **D<n>.', () => {
+  const { group } = load();
+  const notes = [note('d1', 'a'), note('spec-d2', 'b'), note('#SPEC-D1', 'c'), note('D2', 'd')];
+  assert.deepEqual(texts(group(notes, split(DECISIONS_DOC), 'spec')), { 'open-questions': ['a', 'c'], risks: ['b', 'd'] });
 });
 
 test('#329 group: a note without anchor, with an empty anchor or an anchor matching no section goes under general', () => {

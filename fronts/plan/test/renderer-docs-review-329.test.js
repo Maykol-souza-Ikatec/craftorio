@@ -27,6 +27,18 @@
 //   (docs.sign_off_spec for a spec). Disabled, it has a non-empty title.
 // - no old sign-off panel (`[data-testid="doc-signoff"]`, DocsPanels.signoff) over the document: the accept label
 //   is the text of exactly one button of the editor.
+// - each group of the notes list is an element with `data-docs-notes-group="<section id | general>"` whose first
+//   heading (h1-h6) is the section's title as the document writes it, or docs.notes_general (pt-BR "Geral").
+// - at the edit gate (step_id 'edit', edit: { agent: 'writer' }) with N >= 2 open notes `#docs-next-step` (the only
+//   primary button) reads docs.apply_notes ("Apply 2 notes"); its click (its data-* replayed on `#docs-editor`)
+//   sends every open note to the writer (a requestEdit whose arguments hold the note's text) and the list empties.
+//   Leaving the editor while those requests are on their way (another document opened, then this one again) loses
+//   no note and duplicates none: once the request in flight answers, each note was either sent or is still listed,
+//   exactly once.
+// - Discard shows the app's toast (#toast) with an action button (data-toast-action, common.undo); its click puts
+//   the note back in the open list and in its section's count.
+// - a failed revise at the approval gate (resolveApproval rejecting) when applying a note: the note stays open
+//   (still listed, its section's count unchanged) and `#docs-editor-error`'s text holds the rejection's message.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -71,6 +83,11 @@ const APPROVAL = {
   choices: [{ id: 'accept', label: 'Sign off spec' }, { id: 'revise', label: 'Back to the edit' }, { id: 'stop', label: 'Stop without accepting' }],
 };
 const ACCEPT_KEY = 'docs.sign_off_spec'; // the spec's accept (DocsPanels.GATE.spec)
+// the writer's edit gate (as renderer-docs-sections-325.test.js)
+const EDIT_GATE = { type: 'approval.requested', approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } };
+// two open notes: requirements (r1) and design
+const TWO = NOTES.slice(0, 2);
+const WRITER_OUT = { output: { source_text: 'x', translation_text: 'x', reply: 'Done.' } };
 
 async function editorApp({ lang = 'en', api = {} } = {}) {
   const app = loadApp({
@@ -205,6 +222,33 @@ async function clickNote(app, testid, noteText = null) {
   return true;
 }
 
+// a click on the drawn next step button (its data-* replayed on a fake target, bubbling through the editor); the
+// click's promise (it resolves once the handler is done), null when no next step is drawn
+function clickNextStep(app) {
+  const button = fragment(fragment(editorHtml(app), 'data-testid="docs-next-step-bar"'), 'data-testid="docs-next-step"');
+  if (!button) return null;
+  const attrs = Object.fromEntries(Object.entries(attrsOf(button)).filter(([k]) => k.startsWith('data-')));
+  const dataset = Object.fromEntries(Object.entries(attrs).map(([k, v]) => [camel(k), v]));
+  clicks += 1;
+  return app.click(`#t-step-${clicks}`, { dataset, attrs, within: ['#docs-gate', '#docs-editor'] });
+}
+
+// the toast's action button: its label ('' when none) and its click (as renderer-toast-action-281.test.js)
+const toastAction = (app) => {
+  const html = String(app.el('#toast').innerHTML || '');
+  return text(fragment(html, 'data-toast-action'));
+};
+const clickToastAction = (app) => app.click('[data-toast-action]', { dataset: { toastAction: '' }, within: ['#toast'] });
+
+// the first heading's text of the notes group (data-docs-notes-group) holding the note whose text has `noteText`
+const groupHeadingOf = (app, noteText) => {
+  const all = elementsWith(byTestid(app, 'docs-review-notes')[0] || '', 'data-docs-notes-group=');
+  const g = all.find((html) => text(html).includes(noteText));
+  return g ? text(/<h[1-6]\b[\s\S]*?<\/h[1-6]>/.exec(g)?.[0] ?? '') : null;
+};
+// the requestEdit calls whose arguments hold `t`
+const sentWith = (app, t) => app.callsTo('requestEdit').filter((args) => args.some((a) => String(a).includes(t))).length;
+
 // ---- the verdict ----------------------------------------------------------------------------------------
 test('#329 the review score is its own element: good quality, the score and the verdict in words, never amber; none before a review', async () => {
   const app = await editorApp();
@@ -318,4 +362,97 @@ test('#329 no old sign-off panel over the document: the accept is the text of ex
   assert.equal(byTestid(app, 'doc-signoff').length, 0, 'the old sign-off panel is still drawn');
   const accepts = controls(app).filter((c) => c.tag === 'button' && c.text === tr(ACCEPT_KEY)).map((c) => c.attrs['data-testid'] || '');
   assert.deepEqual(accepts, ['docs-next-step']);
+});
+
+// ---- the group titles in pt-BR ----------------------------------------------------------------------------
+test('#329 in pt-BR a note without section sits under the group "Geral"', async () => {
+  const app = await editorApp({ lang: 'pt-BR' });
+  await openSpec(app, [review(8)]);
+  const heading = groupHeadingOf(app, 'An old note without anchor.') ?? '';
+  assert.equal(heading.includes('Geral'), true, `the group heading: "${heading}"`);
+});
+
+test('#329 in pt-BR a pinned note\'s group is titled with its section\'s title', async () => {
+  const app = await editorApp({ lang: 'pt-BR' });
+  await openSpec(app, [review(8)]);
+  assert.equal(groupHeadingOf(app, 'Say how the page is sandboxed.'), 'Design');
+});
+
+// ---- Undo of a discard ------------------------------------------------------------------------------------
+test('#329 Discard offers Undo in the toast', async () => {
+  const app = await editorApp();
+  await openSpec(app, [review(8), APPROVAL]);
+  await clickNote(app, 'docs-note-discard', 'sandboxed');
+  assert.equal(toastAction(app), 'Undo');
+});
+
+test('#329 Undo of a discard puts the note back in the open list and in its section\'s count', async () => {
+  const app = await editorApp();
+  await openSpec(app, [review(8), APPROVAL]);
+  assert.equal(await clickNote(app, 'docs-note-discard', 'sandboxed'), true, 'no Discard on the design note');
+  await clickToastAction(app);
+  await app.settle(10);
+  assert.deepEqual(sectionCounts(app), { requirements: '2', design: '1' });
+  assert.equal(notes(app).filter((n) => n.text.includes('sandboxed')).length, 1);
+});
+
+// ---- a failed revise at the approval gate -----------------------------------------------------------------
+const failingRevise = () => ({ api: { resolveApproval: async () => { throw new Error('The run is gone.'); } } });
+
+test('#329 Apply at the approval gate whose revise fails keeps the note open (listed, its count unchanged)', async () => {
+  const app = await editorApp(failingRevise());
+  await openSpec(app, [review(8), APPROVAL]);
+  assert.equal(await clickNote(app, 'docs-note-apply', 'Name the offline case.'), true, 'no Apply on the r1 note');
+  assert.equal(notes(app).filter((n) => n.text.includes('Name the offline case.')).length, 1, 'the note left the open list');
+  assert.equal(sectionCounts(app).requirements, '2');
+});
+
+test('#329 Apply at the approval gate whose revise fails shows the error in the editor', async () => {
+  const app = await editorApp(failingRevise());
+  await openSpec(app, [review(8), APPROVAL]);
+  await clickNote(app, 'docs-note-apply', 'Name the offline case.');
+  const shown = String(app.el('#docs-editor-error').textContent || '');
+  assert.equal(shown.includes('The run is gone.'), true, `the editor error: "${shown}"`);
+});
+
+// ---- Apply N notes at the edit gate -----------------------------------------------------------------------
+test('#329 at the edit gate with two open notes the only primary button reads "Apply 2 notes"', async () => {
+  const app = await editorApp();
+  await openSpec(app, [review(8, TWO), EDIT_GATE]);
+  assert.deepEqual([nextStep(app).text, primaryButtons(app)], ['Apply 2 notes', ['docs-next-step']]);
+});
+
+test('#329 Apply 2 notes at the edit gate sends every open note to the writer and the open list empties', async () => {
+  const app = await editorApp();
+  await openSpec(app, [review(8, TWO), EDIT_GATE]);
+  const clicked = clickNextStep(app);
+  assert.notEqual(clicked, null, 'no next step drawn');
+  await clicked;
+  await app.settle(20);
+  assert.deepEqual(TWO.map((n) => sentWith(app, n.text)), [1, 1], 'a note was not sent (or sent twice)');
+  assert.equal(notes(app).length, 0);
+});
+
+test('#329 leaving the editor while Apply 2 notes is on its way loses no note and duplicates none', async () => {
+  let release = () => {};
+  let calls = 0;
+  const requestEdit = async () => {
+    calls += 1;
+    if (calls === 1) return new Promise((resolve) => { release = () => resolve(WRITER_OUT); });
+    return WRITER_OUT;
+  };
+  const app = await editorApp({ api: { requestEdit } });
+  await openSpec(app, [review(8, TWO), EDIT_GATE]);
+  const clicked = clickNextStep(app);
+  assert.notEqual(clicked, null, 'no next step drawn');
+  await app.settle(10);
+  await app.run(`DocsActions.openDoc('${ITEM}', 'intent')`); // another document
+  await app.settle(10);
+  await openSpec(app); // back to the spec
+  release();
+  await clicked;
+  await app.settle(20);
+  const listed = (t) => notes(app).filter((n) => n.text.includes(t)).length;
+  // each note sent or still listed, exactly once
+  assert.deepEqual(TWO.map((n) => sentWith(app, n.text) + listed(n.text)), [1, 1]);
 });
