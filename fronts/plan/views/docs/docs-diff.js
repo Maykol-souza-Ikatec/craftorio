@@ -155,17 +155,21 @@
 
   // the changes by request, newest first: one card per change with its version, its quoted request and
   // its review state (the open one marked), the unreviewed count, the lint problems after the last one
+  // #374 a change's request in the interface language (a chosen option's English subject, DocsChanges.subjectText:
+  // docs-changes.js loads after this file, so it is looked up when drawn)
+  const askOf = (subject) => (root.DocsChanges?.subjectText ? root.DocsChanges.subjectText(subject) : String(subject || ''));
   function cards({ list, open, unreviewed, problems }) {
     const pending = list.filter((c) => unreviewed.includes(c.commit)).length;
     const card = (c, i) => {
       const todo = unreviewed.includes(c.commit);
+      const ask = askOf(c.subject);
       return `
         <li class="docs-change${todo ? ' unreviewed' : ''}${c === open ? ' open' : ''}" data-testid="doc-change" data-docs-change="${esc(c.commit)}">
           <div class="docs-change-top">
             <b>v${i + 2}</b>
             <span class="docs-pill${todo ? ' editing' : ' done'}" data-testid="doc-change-state">${todo ? t('docs.change_unreviewed') : t('docs.change_reviewed')}</span>
           </div>
-          <span class="docs-change-text" title="${esc(c.subject)}">“${esc(c.subject)}”</span>
+          <span class="docs-change-text" title="${esc(ask)}">“${esc(ask)}”</span>
           <span class="mono muted small" title="${esc(c.commit)}">${esc(String(c.commit).slice(0, 8))}</span>
         </li>`; // i18n-ignore
     };
@@ -183,7 +187,7 @@
     return `
       <div class="docs-change-detail" data-testid="doc-change-detail">
         <div class="docs-diff-head">
-          <b class="docs-diff-title" title="${esc(subject)}">v${from} → v${to} · <span class="mono">${esc(file)}</span> · “${esc(subject)}”</b>
+          <b class="docs-diff-title" title="${esc(askOf(subject))}">v${from} → v${to} · <span class="mono">${esc(file)}</span> · “${esc(askOf(subject))}”</b>
           <span class="spacer"></span>
           ${canUndo ? `<button type="button" class="btn sm ghost" data-testid="doc-undo-change" data-docs-undo="${esc(commit)}">${t('docs.undo_this_change')}</button>` : ''}
           ${unreviewed && canUndo ? `<button type="button" class="btn sm" data-testid="doc-mark-reviewed" data-docs-reviewed="${esc(commit)}">${t('docs.mark_reviewed')}</button>` : ''}

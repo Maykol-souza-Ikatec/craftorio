@@ -65,6 +65,21 @@
       return out;
     }
 
+    // #374 { [section index]: { open: ids, decided: ids } } the source's decisions by the index of their section
+    function decisionsAt(md, src, list) {
+      /** @type {Record<number, { open: string[], decided: string[] }>} */
+      const out = {};
+      const at = (section) => {
+        const k = src.findIndex((s) => s.id === section);
+        if (k < 0 || k >= list.length) return null;
+        out[k] = out[k] || { open: [], decided: [] };
+        return out[k];
+      };
+      for (const d of DocsDecisions.parse(md)) at(d.section)?.open.push(d.id);
+      for (const d of DocsDecisions.decided(md)) at(d.section)?.decided.push(d.id);
+      return out;
+    }
+
     // the section list on the left (the stage and file kicker, each section with its review state) and the
     // previous / next links under the chosen section
     function renderSections() {
@@ -81,7 +96,10 @@
       const states = DocsSections.states(marked, { changes: changeRanges(o), reviewed: o.reviewed });
       const pending = ctx.pendingBySection?.(o) || {}; // #326 the changes each section still has to review
       const notes = ctx.notesBySection?.(o, list) || {}; // #329 the review's open notes pinned to each section
-      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending, notes })}`; // i18n-ignore
+      // #374 frame C2: the open decisions' rows and the "Decided · N" group under their section (matched by index in PT);
+      // none over the Markdown source
+      const decisions = open && !o.source ? decisionsAt(md, src, list) : {};
+      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending, notes, decisions, focus: o.decisionFocus || null })}`; // i18n-ignore
       const nav = $('#docs-section-nav');
       if (nav) nav.innerHTML = i < 0 || o.source ? '' : DocsPanels.sectionNav({ prev: list[i - 1] || null, next: list[i + 1] || null });
     }

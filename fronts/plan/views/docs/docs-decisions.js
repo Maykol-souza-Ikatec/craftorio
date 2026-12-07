@@ -17,6 +17,13 @@
 // the same id), their clicks, "Other"'s typing, and the ONE writer turn (run:request-edit with the batch, then one
 // docs:apply-request: the source from the first decision to its section's end, the translation from its aligned
 // block to the end of the section of the same index), a run started first when none (forgotten when none starts).
+// #374 frame C2: parse gives an option's title (a bold phrase opening it) and label(option) its short label (the title,
+// else its first clause, capitalised, ≤ 60 characters); decided(markdown) → the recorded decisions ({ id, section }, "Decided · N");
+// recordState records a PARTIAL set (off only with no answer or a blank "Other"); cardsHtml draws ONE card (the focus,
+// else the first unanswered), "next" to the following decision, the record button "Record N decisions" (N answered;
+// "Recording… · usually takes ~1 min" while the writer works) and "N decisions recorded in a single pass" after;
+// create's acceptRecommendation answers the shown decision with its recommendation (the next step, DocsPrimary), a
+// row of the section list (data-docs-decision-row, DocsPanels.sectionList) or "next" shows that decision's card.
 // Uses app.js globals ($, esc, t, api, errMsg) in the page. Browser: window.DocsDecisions; Node: module.exports.
 (function (root) {
   'use strict';
@@ -33,29 +40,63 @@
   const ALTERNATIVE = /^\s*-\s*(Alternative|Alternativa):\s*(.+)$/;
   const ALTERNATIVES = /^\s*-\s*(Alternatives|Alternativas):\s*$/;
   const ITEM = /^\s+-\s+(.+)$/;
+  const TITLE = /^\s*\*\*([^*]+)\*\*\s*(.*)$/; // #374 a bold phrase opening an option: the writer-given title
+  const CLAUSE = /, |; |: | — | \(|\. /; // #374 where an option's first clause ends
+  const LABEL_MAX = 60; // #374 an option's short label, at most (then cut at a word boundary, with "…")
 
   // an option's or a question's plain text: no bold, italics or backticks, a trailing period dropped
   /** @param {string} s */
   const plain = (s) => String(s || '').replace(/\*\*|\*|`/g, '').trim().replace(/\.$/, '').trim();
 
   /**
-   * @typedef {{ text: string, recommended: boolean }} Option
+   * @typedef {{ text: string, recommended: boolean, title?: string }} Option
    * @typedef {{ id: string, question: string, section: string, line: number, options: Option[] }} Decision
    * @typedef {Record<string, { option?: number, other?: string } | undefined>} Answers
    */
 
-  /** @param {string | undefined | null} markdown @returns {Decision[]} */
-  function parse(markdown) {
+  // an option as written: its whole plain text; #374 a bold phrase opening it (with more text after) its title
+  /** @param {string} raw @param {boolean} recommended @returns {Option} */
+  function optionOf(raw, recommended) {
+    /** @type {Option} */
+    const o = { text: plain(raw), recommended };
+    const m = TITLE.exec(raw);
+    if (m && plain(m[1]) && plain(m[2])) o.title = plain(m[1]);
+    return o;
+  }
+
+  // #374 an option's short label: its title, else its first clause; capitalised, no trailing period, at most
+  // LABEL_MAX characters (cut at a word boundary, ending with "…")
+  /** @param {Partial<Option> | null | undefined} option */
+  function label(option) {
+    const text = String(option?.text || '');
+    const at = text.search(CLAUSE);
+    let s = String(option?.title || (at > 0 ? text.slice(0, at) : text)).trim().replace(/[.\s]+$/, '');
+    if (s.length > LABEL_MAX) {
+      const cut = s.slice(0, LABEL_MAX + 1).lastIndexOf(' ');
+      s = `${s.slice(0, cut > 0 ? cut : LABEL_MAX).replace(/[,;:\s]+$/, '')}…`;
+    }
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  // the decisions of the open-questions sections: the open ones and (#374) the recorded ones ({ id, section })
+  /** @param {string | undefined | null} markdown @returns {{ open: Decision[], decided: Array<{ id: string, section: string }> }} */
+  function scan(markdown) {
     const rows = String(markdown || '').split('\n').map((r) => r.replace(/\r$/, ''));
     /** @type {Decision[]} */
     const out = [];
+    /** @type {Array<{ id: string, section: string }>} */
+    const decided = [];
     for (const s of sections().split(markdown || '')) {
       if (!OPEN_SECTION.test(s.id)) continue;
       let fenced = false;
       /** @type {(Decision & { chosen?: boolean }) | null} */
       let cur = null;
       let inAlts = false;
-      const close = () => { if (cur && !cur.chosen) { delete cur.chosen; out.push(cur); } cur = null; };
+      const close = () => {
+        if (cur?.chosen) decided.push({ id: cur.id, section: cur.section });
+        else if (cur) { delete cur.chosen; out.push(cur); }
+        cur = null;
+      };
       for (let n = s.start; n <= s.end; n += 1) {
         const row = rows[n - 1] ?? '';
         const fence = FENCE.test(row);
@@ -67,25 +108,32 @@
           cur = { id: d[1], question: plain(d[2]), section: s.id, line: n, options: [] };
           inAlts = false;
           const rec = RECOMMENDED.exec(d[3]);
-          if (rec && plain(rec[2])) cur.options.push({ text: plain(rec[2]), recommended: true });
+          if (rec && plain(rec[2])) cur.options.push(optionOf(rec[2], true));
           if (CHOSEN.test(d[3])) cur.chosen = true;
           continue;
         }
         if (!cur) continue;
         if (CHOSEN.test(row)) { cur.chosen = true; continue; }
         const rec = RECOMMENDED.exec(row);
-        if (rec) { inAlts = false; if (plain(rec[2])) cur.options.push({ text: plain(rec[2]), recommended: true }); continue; }
+        if (rec) { inAlts = false; if (plain(rec[2])) cur.options.push(optionOf(rec[2], true)); continue; }
         const alt = ALTERNATIVE.exec(row);
-        if (alt) { inAlts = false; cur.options.push({ text: plain(alt[2]), recommended: false }); continue; }
+        if (alt) { inAlts = false; cur.options.push(optionOf(alt[2], false)); continue; }
         if (ALTERNATIVES.test(row)) { inAlts = true; continue; }
         const item = inAlts ? ITEM.exec(row) : null;
-        if (item) { cur.options.push({ text: plain(item[1]), recommended: false }); continue; }
+        if (item) { cur.options.push(optionOf(item[1], false)); continue; }
         if (row.trim()) inAlts = false;
       }
       close();
     }
-    return out;
+    return { open: out, decided };
   }
+
+  /** @param {string | undefined | null} markdown @returns {Decision[]} */
+  const parse = (markdown) => scan(markdown).open;
+
+  // #374 the decisions already recorded (a **Chosen:** / **Escolhido:** answer), { id, section }: "Decided · N"
+  /** @param {string | undefined | null} markdown */
+  const decided = (markdown) => scan(markdown).decided;
 
   // { [section id]: n } the open decisions each section holds (the section list's 'decisions' state)
   /** @param {string | undefined | null} markdown */
@@ -136,9 +184,17 @@
   function recordState(decisions, answers) {
     const list = decisions || [];
     const count = list.filter((d) => valid(d, answers)).length;
-    const disabled = count < list.length;
-    const why = !disabled ? '' : otherEmpty(list, answers) ? 'docs.decisions_why_other_empty' : 'docs.decisions_why_unanswered';
-    return { count, disabled, why };
+    // #374 a partial set is recorded (the rest stays open): off only with no answer or an "Other" without its text
+    const why = otherEmpty(list, answers) ? 'docs.decisions_why_other_empty' : count === 0 ? 'docs.decisions_why_unanswered' : '';
+    return { count, disabled: !!why, why };
+  }
+
+  // #374 the decision "Accept the recommendation" answers: the focused one while it has no answer, else the next one
+  // without an answer (null: every decision answered)
+  /** @param {Decision[]} decisions @param {Answers} answers @param {string | null} [focus] */
+  function target(decisions, answers, focus = null) {
+    const d = (decisions || []).find((x) => x.id === focus);
+    return d && !valid(d, answers) ? d.id : nextOpen(decisions, answers, focus);
   }
 
   // the parameters of recordState's reason: the decision whose "Other" has no text, how many have no answer
@@ -167,35 +223,44 @@
     module.exports = {
       acceptAll,
       batch,
+      decided,
+      label,
       nextOpen,
       openBySection,
       parse,
       recordState,
       subject,
+      target,
+      valid,
       whyParams,
     };
     return;
   }
 
   // ---- the page ---------------------------------------------------------------------------------------
-  /** @param {Decision} d @param {Answers} answers @param {string | null} focus @param {number} total */
-  function cardHtml(d, answers, focus, total) {
+  // #374 "Recording… · usually takes ~1 min" (DocsRun's "<moment> · usually takes ~X"), while the writer records
+  const RECORD_USUAL_MS = 60000;
+  const recordingText = () => `${t('docs.decisions_recording')} · ${t('docs.run_usual', { duration: g.DocsRun?.duration ? g.DocsRun.duration(RECORD_USUAL_MS) : '1 min' })}`; // i18n-ignore
+
+  /** @param {Decision} d @param {Answers} answers @param {string | null} focus @param {number} count */
+  function cardHtml(d, answers, focus, count) {
     const a = answers?.[d.id];
     const chosen = a && Number.isInteger(a.option) ? Number(a.option) : null;
     const isOther = !!a && chosen === null && typeof a.other === 'string';
     const id = esc(d.id);
     const qid = `docs-decision-q-${id}`;
+    // #374 each option by its short label, the whole text on demand (its tooltip)
     const option = (/** @type {Option} */ o, /** @type {number} */ i) => `
-        <button type="button" class="docs-decision-option" data-testid="docs-decision-option" data-docs-decision="${id}" data-docs-option="${i}"${o.recommended ? ' data-recommended="true"' : ''} aria-pressed="${chosen === i}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text">${esc(o.text)}</span>${o.recommended ? `<span class="badge docs-decision-rec">${t('docs.decision_recommended')}</span>` : ''}</button>`;
+        <button type="button" class="docs-decision-option" data-testid="docs-decision-option" data-docs-decision="${id}" data-docs-option="${i}"${o.recommended ? ' data-recommended="true"' : ''} aria-pressed="${chosen === i}" title="${esc(o.text)}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text" data-testid="docs-decision-option-label">${esc(label(o))}</span>${o.recommended ? `<span class="badge docs-decision-rec">${t('docs.decision_recommended')}</span>` : ''}</button>`;
     const other = `
         <button type="button" class="docs-decision-option" data-testid="docs-decision-other" data-docs-decision="${id}" data-docs-option="other" aria-pressed="${isOther}"><span class="docs-decision-radio" aria-hidden="true"></span><span class="docs-decision-text">${t('docs.decision_other')}</span></button>`;
     const field = isOther ? `
         <label class="docs-decision-other-field"><span class="muted small">${t('docs.decision_other_label')}</span>
           <textarea rows="2" class="docs-decision-other-text" data-testid="docs-decision-other-text" data-docs-decision="${id}" placeholder="${esc(t('docs.decision_other_placeholder'))}">${esc(a?.other || '')}</textarea></label>` : '';
     const answered = valid(d, answers);
-    // the frame's decided note: an answer is kept here until "Record N decisions" sends it to the writer
+    // the frame's decided note: an answer is kept here until "Record N decisions" (#374 N: the answered ones) sends it
     const status = answered ? `
-        <p class="docs-decision-status" data-testid="docs-decision-status"><span class="docs-decision-dot" aria-hidden="true"></span>${esc(t('docs.decision_staged', { label: t('docs.decisions_record', { count: total }) }))}</p>` : '';
+        <p class="docs-decision-status" data-testid="docs-decision-status"><span class="docs-decision-dot" aria-hidden="true"></span>${esc(t('docs.decision_staged', { label: t('docs.decisions_record', { count }) }))}</p>` : '';
     return `
       <article class="docs-decision-card" data-testid="docs-decision-card" data-docs-decision="${id}"${answered ? ' data-answered="true"' : ''}${focus === d.id ? ' aria-current="true"' : ''} aria-labelledby="${qid}">
         <p id="${qid}" class="docs-decision-question"><span class="mono docs-decision-id">${id}</span> ${esc(d.question)}</p>
@@ -204,17 +269,39 @@
       </article>`;
   }
 
-  /** @param {{ decisions: Decision[], answers: Answers, focus: string | null }} args */
-  function cardsHtml({ decisions, answers, focus }) {
-    if (!decisions?.length) return '';
+  // #374 the decisions' record button: "Record N decisions" (N answered, a partial set), shown once one is answered;
+  // "Recording… · usually takes ~1 min" while the writer records
+  /** @param {{ count: number, disabled?: boolean, why?: string, recording?: boolean } | null | undefined} record */
+  function recordHtml(record) {
+    if (!record || (!record.recording && !(record.count > 0))) return '';
+    const text = record.recording ? recordingText() : t('docs.decisions_record', { count: record.count });
+    const off = record.recording || record.disabled ? ` disabled title="${esc(record.recording ? text : record.why || '')}"` : '';
+    return `<button type="button" class="btn sm docs-decisions-record" data-testid="docs-decisions-record" data-docs-decisions-record${off}>${esc(text)}</button>`; // i18n-ignore
+  }
+
+  // #374 frame C2: ONE card, the focused decision's (no focus or an unknown one: the first without an answer, else the
+  // first), "next" to the following one (the first after the last), the record button and, once recorded, how many
+  // went in the writer's single pass. record: { count, disabled, why, recording }; recorded: n decisions just recorded
+  /** @param {{ decisions: Decision[], answers: Answers, focus: string | null, record?: any, recorded?: number }} args */
+  function cardsHtml({ decisions, answers, focus, record = null, recorded = 0 }) {
+    const done = recorded > 0 ? `<p class="small docs-decisions-recorded" data-testid="docs-decisions-recorded" role="status">${esc(t('docs.decisions_recorded', { count: recorded }))}</p>` : '';
+    if (!decisions?.length) return done ? `<section class="docs-decisions" data-testid="docs-decisions">${done}</section>` : ''; // i18n-ignore
+    const open = nextOpen(decisions, answers);
+    const shown = decisions.find((d) => d.id === focus) || decisions.find((d) => d.id === open) || decisions[0];
+    const i = decisions.indexOf(shown);
+    const following = decisions.length > 1 ? decisions[(i + 1) % decisions.length] : null;
+    const next = following ? `<button type="button" class="btn sm ghost docs-decision-next" data-testid="docs-decision-next" data-docs-decision-next="${esc(following.id)}">${esc(t('docs.decision_next', { id: following.id }))}</button>` : '';
+    const count = decisions.filter((d) => valid(d, answers)).length;
     return `
       <section class="docs-decisions" data-testid="docs-decisions" aria-labelledby="docs-decisions-title">
         <div class="docs-decisions-head">
           <b id="docs-decisions-title" class="docs-decisions-title">${t('docs.decisions_title')}</b>
-          <button type="button" class="btn sm" data-testid="docs-decisions-accept-all" data-docs-decisions-accept-all title="${esc(t('docs.decisions_accept_all_help'))}">${t('docs.decisions_accept_all')}</button>
+          <span class="muted small mono docs-decisions-counter">${esc(t('docs.change_counter', { n: i + 1, total: decisions.length }))}</span>
+          <button type="button" class="btn sm ghost" data-testid="docs-decisions-accept-all" data-docs-decisions-accept-all title="${esc(t('docs.decisions_accept_all_help'))}">${t('docs.decisions_accept_all')}</button>
         </div>
-        ${decisions.map((d) => cardHtml(d, answers, focus, decisions.length)).join('')}
-        <p class="muted small docs-decisions-help">${t('docs.decisions_help')}</p>
+        ${cardHtml(shown, answers, shown.id, count)}
+        <div class="docs-decisions-foot">${next}<span class="spacer"></span>${recordHtml(record)}</div>
+        ${done}
       </section>`; // i18n-ignore
   }
 
@@ -279,6 +366,8 @@
       ctx.renderGate();
     }
 
+    /** @type {string | null} */
+    let shownFocus = null; // the focus the section list last marked
     function render() {
       const o = docs.open;
       const box = $('#docs-decision-box');
@@ -286,9 +375,13 @@
       const list = shown(o);
       o.decisionsShown = list.length > 0; // the next step bar's "Record N decisions" (DocsPrimary)
       const answers = o.answers || {};
-      const focus = list.some((d) => d.id === o.decisionFocus) ? o.decisionFocus : nextOpen(list, answers);
-      box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus });
+      const focus = list.some((d) => d.id === o.decisionFocus) ? o.decisionFocus : nextOpen(list, answers) || list[0]?.id || null;
+      o.decisionFocus = focus; // #374 the one card shown: the next step's "Accept the recommendation" (DocsPrimary)
+      const st = recordState(all(o), answers);
+      const record = { ...st, why: st.why ? t(st.why, whyParams(all(o), answers)) : '', recording: !!o.recordingDecisions };
+      box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus, record, recorded: o.decisionsRecorded || 0 });
       box.oninput = onInput;
+      if (focus !== shownFocus) { shownFocus = focus; ctx.renderSections?.(); } // #374 the section list marks the card's row
       const move = o.moveDecisionFocus;
       o.moveDecisionFocus = null;
       if (move === 'other') box.querySelector?.(`textarea[data-docs-decision="${focus}"]`)?.focus?.();
@@ -301,9 +394,23 @@
     function click(el) {
       const o = docs.open;
       if (!o) return false;
+      if (el('[data-docs-decisions-record]')) { record(); return true; } // #374 the answered ones, a partial set
+      // #374 the card's "next" or a decision's row in the section list: that decision's card (its section chosen first)
+      const to = el('[data-docs-decision-next]')?.dataset?.docsDecisionNext || el('[data-docs-decision-row]')?.dataset?.docsDecisionRow;
+      if (to) {
+        const d = all(o).find((x) => x.id === to);
+        if (!d) return true;
+        o.decisionFocus = to;
+        o.moveDecisionFocus = 'card';
+        o.decisionsRecorded = 0;
+        if (!shown(o).some((x) => x.id === to)) ctx.chooseSection?.(d.section);
+        render();
+        ctx.renderGate();
+        return true;
+      }
       if (el('[data-docs-decisions-accept-all]')) {
         o.answers = acceptAll(all(o), o.answers || {});
-        o.decisionFocus = nextOpen(shown(o), o.answers);
+        o.decisionFocus = nextOpen(shown(o), o.answers) || o.decisionFocus;
         o.moveDecisionFocus = 'card';
       } else {
         const opt = el('[data-docs-option]');
@@ -338,11 +445,16 @@
         request,
         `Lines ${lines.start}-${lines.end} of ${o.data.source.file}:`,
         md.split('\n').slice(lines.start - 1, lines.end).join('\n'),
+        // #374 a partial set: the decisions not named in the request stay open, as written
+        'Record only the decisions named above; leave every other decision of these lines open, exactly as written.',
         'Answer source_text with the lines that replace these lines, translation_text with the same lines in Português (Brasil), reply with one sentence.',
       ].join('\n');
       o.messages = [...o.messages, { role: 'user', text: b.map((x) => `${x.id}: ${x.choice}`).join('\n'), ts: new Date().toISOString() }];
       docs.chat?.setMessages?.(o.messages);
       o.requesting = true;
+      o.recordingDecisions = true; // #374 "Recording… · usually takes ~1 min" on the record button and the next step
+      o.decisionsRecorded = 0;
+      render();
       ctx.renderGate();
       try {
         const turn = await api.requestEdit(o.runId, o.gate.approval_id, prompt, undefined, b);
@@ -358,14 +470,36 @@
         o.answers = {};
         o.decisionFocus = null;
         o.requesting = false;
+        o.recordingDecisions = false;
+        o.decisionsRecorded = b.length; // #374 "N decisions recorded in a single pass", until the next decision click
         await ctx.reload();
       } catch (e) {
         o.messages = o.messages.slice(0, -1);
         docs.chat?.setMessages?.(o.messages);
         ctx.editorError(errMsg(e));
       } finally {
-        if (o.requesting) { o.requesting = false; ctx.renderGate(); }
+        if (o.requesting || o.recordingDecisions) { o.requesting = false; o.recordingDecisions = false; render(); ctx.renderGate(); }
       }
+    }
+
+    // #374 the next step "Accept the recommendation": the shown decision answered with its recommended option (nothing
+    // goes to the writer), the card moving on to the next decision without an answer
+    function acceptRecommendation() {
+      const o = docs.open;
+      if (!o) return;
+      const list = all(o);
+      const d = list.find((x) => x.id === target(list, o.answers || {}, o.decisionFocus));
+      const i = d ? d.options.findIndex((x) => x.recommended) : -1;
+      if (!d || i < 0) return;
+      o.answers = { ...(o.answers || {}), [d.id]: { option: i } };
+      const next = nextOpen(list, o.answers, d.id);
+      o.decisionFocus = next || d.id;
+      o.moveDecisionFocus = 'card';
+      o.decisionsRecorded = 0;
+      const to = list.find((x) => x.id === next);
+      if (to && !shown(o).some((x) => x.id === to.id)) ctx.chooseSection?.(to.section);
+      render();
+      ctx.renderGate();
     }
 
     // "Record N decisions": every answer in one pass; a document no run is writing gets its writer first (the
@@ -390,7 +524,7 @@
       await send(o, answers);
     }
 
-    return { click, flush, record, render };
+    return { acceptRecommendation, click, flush, record, render };
   }
 
   g.DocsDecisions = {
@@ -398,11 +532,16 @@
     batch,
     cardsHtml,
     create,
+    decided,
+    label,
     nextOpen,
     openBySection,
     parse,
     recordState,
+    recordingText,
     subject,
+    target,
+    valid,
     whyParams,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -78,8 +78,9 @@
   // before the one filled next step (frame C5a)
   // #328 `moment`: the run's moment as plain text (DocsRun.hintText, "<moment> · usually takes ~X"), in the status line
   // instead of "The writer is working"; the moment itself, with its elapsed time, is in the band under the header
+  // #374 `primary.status`: what the enabled step is about ("D1 · or choose another option above"), when no note says more
   function nextStepBar(primary, note = '', remaining = 0, secondaries = '', moment = '') {
-    let status = primary?.disabled ? primary.why || '' : note;
+    let status = primary?.disabled ? primary.why || '' : note || primary?.status || '';
     if (moment && (!status || status === t('docs.the_writer_is_working'))) status = moment;
     const left = remaining > 0 ? remainingText(remaining) : '';
     return `
@@ -144,13 +145,23 @@
   // #326 pending: { [id]: n } the changes a section still has to review, a badge (nothing at 0)
   // #329 notes: { [id]: n } the review's open notes pinned to a section (DocsReview.counts), a neutral badge (nothing at 0)
   const notesText = (n) => window.DocsReview.openText(n);
-  function sectionList({ sections, states, current, pending = {}, notes = {} }) {
+  // #374 frame C2 decisions: { [section index]: { open: ['D1', …], decided: ['D4', …] } } and focus (the card shown):
+  // under its section one row per open decision ("D1 · to decide", a click shows its card: data-docs-decision-row, no
+  // data-docs-section) and the recorded ones in a collapsed "Decided · N" group
+  function decisionRows(at, focus) {
+    if (!at) return '';
+    const row = (id) => `<li><button type="button" class="docs-decision-row" data-testid="docs-decision-row" data-docs-decision="${esc(id)}" data-docs-decision-row="${esc(id)}"${id === focus ? ' aria-current="true"' : ''}><span class="docs-decision-row-dot" aria-hidden="true"></span>${esc(t('docs.decision_to_decide', { id }))}</button></li>`;
+    const done = at.decided || [];
+    const group = done.length ? `<li><details class="docs-decisions-decided" data-testid="docs-decisions-decided"><summary>${esc(t('docs.decisions_decided', { count: done.length }))}</summary><ul class="docs-decided-ids">${done.map((id) => `<li class="mono small">${esc(id)}</li>`).join('')}</ul></details></li>` : '';
+    return (at.open || []).length || group ? `<li class="docs-decision-rows"><ul>${(at.open || []).map(row).join('')}${group}</ul></li>` : ''; // i18n-ignore
+  }
+  function sectionList({ sections, states, current, pending = {}, notes = {}, decisions = {}, focus = null }) {
     const item = (s, i) => {
       const st = states[s.id] || null;
       const n = Number(pending[s.id] || 0);
       const k = Number(notes[s.id] || 0);
       return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
-        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${esc(toReviewText(n))}</span>` : ''}${k > 0 ? ` <span class="badge docs-section-notes" data-testid="docs-section-notes" title="${esc(notesText(k))}" aria-label="${esc(notesText(k))}">${k}</span>` : ''}</button></li>`;
+        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${esc(toReviewText(n))}</span>` : ''}${k > 0 ? ` <span class="badge docs-section-notes" data-testid="docs-section-notes" title="${esc(notesText(k))}" aria-label="${esc(notesText(k))}">${k}</span>` : ''}</button></li>${decisionRows(decisions[i], focus)}`;
     };
     return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
   }

@@ -10,7 +10,10 @@
 // decisions (at the edit gate, or with no run) offers "Record N decisions" (docs-decisions.js). #329 open review notes
 // at a run's gate offer "Apply N notes" before the accept (#366 Review again beside it). #362 (frame C1) the writer's
 // changes left to review come first at the edit gate: Looks good / Review the next change, Review again (#366, the
-// Send to review of #362) and the sign-off waiting with the reason until none is left. State only: the
+// Send to review of #362) and the sign-off waiting with the reason until none is left. #374 (frame C2) the shown
+// decision without an answer comes first: "Accept the recommendation" with its status "D1 · or choose another option
+// above"; "Record N decisions" (N answered) once every one is answered; "Recording… · usually takes ~1 min" says why
+// the step waits while the writer records. State only: the
 // toolbar's markup is DocsPanels.toolbar's, the clicks docs.js's. Uses app.js globals (t, errMsg,
 // confirmDialog), DocsList and DocsPanels. Browser: window.DocsPrimary.
 (() => {
@@ -72,9 +75,18 @@
     if (!decisions.length || !engaged || isAccepted(o) || !(o.gate?.edit || noRun || o.pendingDecisions)) return null;
     const st = D.recordState(decisions, answers);
     const working = !!o.pendingDecisions && !o.requesting;
-    const why = busy ? wait : working ? t('docs.the_writer_is_working') : st.why ? t(st.why, D.whyParams(decisions, answers)) : '';
+    // #374 while the writer records: "Recording… · usually takes ~1 min" says why the step waits
+    const busyWhy = o.recordingDecisions ? D.recordingText() : wait;
     const secondary = reviewAgain(o, busy, wait, left); // #366
-    return { action: 'record_decisions', label: t('docs.decisions_record', { count: decisions.length }), disabled: busy || working || st.disabled, why, secondary };
+    // #374 frame C2: the shown decision without an answer is the step ("Accept the recommendation", "D1 · or choose
+    // another option above"); recording, N the answered ones, is the last step
+    const id = D.target(decisions, answers, o.decisionFocus);
+    const next = decisions.find((d) => d.id === id);
+    if (next && next.options.some((x) => x.recommended) && !working) {
+      return { action: 'accept_recommendation', label: t('docs.decisions_accept_recommendation'), disabled: busy, why: busyWhy, status: t('docs.decisions_or_choose', { id }), secondary };
+    }
+    const why = busy ? busyWhy : working ? t('docs.the_writer_is_working') : st.why ? t(st.why, D.whyParams(decisions, answers)) : '';
+    return { action: 'record_decisions', label: t('docs.decisions_record', { count: st.count }), disabled: busy || working || st.disabled, why, secondary };
   }
 
   // #329 "Apply N notes" while the review's notes are open (a queued one is no longer open), at a run's gate: each
@@ -143,6 +155,7 @@
     if (el.dataset.docsGate) return on.answer(el.dataset.docsGate);
     const action = el.dataset.docsPrimary || '';
     if (action === 'record_decisions') return on.record(); // #327
+    if (action === 'accept_recommendation') return on.acceptRecommendation(); // #374
     if (action === 'looks_good' || action === 'next_change') return on.review(); // #362 the writer's changes first
     if (action === 'apply_notes') return on.applyNotes(); // #329
     if (action === 'accept_without_run') return on.accept();

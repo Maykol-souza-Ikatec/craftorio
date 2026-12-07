@@ -137,8 +137,14 @@
 
   // ---- the page ---------------------------------------------------------------------------------------
   // the request in plain words under the title: a note's text, a typed request as written
+  // #374 a change's request in the interface language: a chosen option's subject (the commit's, in English) translated
+  /** @param {string | undefined} subject */
+  const subjectText = (subject) => {
+    const s = String(subject || '');
+    return OPTION.test(s) ? t('docs.change_option_request', { choices: s.replace(OPTION, '') }) : s;
+  };
   /** @param {{ kind: string, subject: string }} i */
-  const requestText = (i) => (i.kind === 'note' ? i.subject.replace(/^Apply the review note on #[^:]*:\s*/, '') : i.subject);
+  const requestText = (i) => (i.kind === 'note' ? i.subject.replace(/^Apply the review note on #[^:]*:\s*/, '') : subjectText(i.subject));
 
   /** @param {Array<{ text: string, changed: boolean }>} parts */
   const partsHtml = (parts) => parts.map((p) => (p.changed ? `<mark>${esc(p.text)}</mark>` : esc(p.text))).join('');
@@ -304,6 +310,7 @@
     pending,
     recorded,
     reviewedAt,
+    subjectText,
     toReview,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
