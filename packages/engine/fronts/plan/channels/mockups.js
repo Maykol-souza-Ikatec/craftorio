@@ -408,16 +408,21 @@ module.exports = (ctx) => {
     const files = project.folder ? styleFiles(project.folder) : [];
     await moment('components');
     const { tokens, fonts } = MockupModel.extractTokens(files);
-    // only real data: what the machine step found (lint and axe are not run here, so they stay unreported)
-    const checks = { storybook: { available: !!(project.folder && mockups.detectStorybook(project.folder).available) } };
-    const kit = { sources: [...new Set(tokens.map((t) => t.file))], tokens, fonts, components: [], inferences: [], checks, builtAt: new Date().toISOString() };
+    const tokensCss = MockupModel.tokensCss(tokens);
     // #191 the project's fonts in the kit; Google Fonts are downloaded only for a real kit (no network simulated)
     let fontFiles = { css: '', files: [] };
     try {
       fontFiles = await kitFonts.collectFonts({ folder: project.folder || null, files, fetch: simulation.simulationOnly() ? null : (ctx.fetch || globalThis.fetch) });
     } catch (e) { console.error('Mockups kit fonts:', e.message); }
     await moment('checks');
-    const { commit } = mockups.writeKit(wsRoot(), projectId, { tokensCss: MockupModel.tokensCss(tokens), componentsCss: '', kit, fonts: fontFiles });
+    // only real data: the kit lint (D11) of the token sheet the machine step wrote, and Storybook; axe needs a
+    // screen's markup (the machine step has no components yet), so it stays unreported
+    const checks = {
+      lint: { problems: MockupModel.lintMockup({ html: '', css: tokensCss, tokens: tokensCss }).length },
+      storybook: { available: !!(project.folder && mockups.detectStorybook(project.folder).available) },
+    };
+    const kit = { sources: [...new Set(tokens.map((t) => t.file))], tokens, fonts, components: [], inferences: [], checks, builtAt: new Date().toISOString() };
+    const { commit } = mockups.writeKit(wsRoot(), projectId, { tokensCss, componentsCss: '', kit, fonts: fontFiles });
     if (simulation.simulationOnly()) return { commit, tokens: tokens.length, runId: null };
     const started = await ctx.startWorkflowRun({ file: KIT_WORKFLOW, mock: false, projectId, inputs: { project_path: project.folder || '', project_id: projectId, mockup_dir: mockups.projectDir(wsRoot(), projectId) } });
     return { commit, tokens: tokens.length, runId: started?.runId || null };

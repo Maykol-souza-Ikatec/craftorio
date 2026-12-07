@@ -58,8 +58,14 @@
     };
   }
 
-  // #835 Compare: the changed elements carry data-testid="mockup-changed" and an outline
+  // #835 Compare: the changed elements carry data-testid="mockup-changed" and an outline; #345 the Kit drawer's
+  // pick replaces the previous outlines (an empty list clears them)
   function highlight(doc, mids) {
+    for (const el of doc.querySelectorAll?.('[data-testid="mockup-changed"]') || []) {
+      el.removeAttribute('data-testid');
+      el.style.outline = '';
+      el.style.outlineOffset = '';
+    }
     for (const mid of Array.isArray(mids) ? mids : []) {
       const el = doc.querySelector(`[data-mid="${String(mid).replace(/[^\w-]/g, '')}"]`);
       if (!el) continue;

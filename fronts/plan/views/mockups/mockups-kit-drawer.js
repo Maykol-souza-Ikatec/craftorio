@@ -13,17 +13,21 @@
 //   data-kit attributes, by MockupModel.kitCatalogue's slug) with their counts, the ones the kit does not hold with
 //   Promote to the kit; a click on a component posts mockup:highlight with its uses' data-mids to the canvas;
 // - the health details' lint and axe lines: the kit build's kit.checks; a value it did not report is unknown.
-// window.MockupsKitDrawer.create(ed, q, { redraw, promote, errorLine }) → { read, missing, covers, nextStep,
-// render, onClick, wire }; buildingHtml / kitUses are pure.
+// - a screen with a version is a draft (the card never covers it); before the kit or a draft, the bar's Ask the
+//   designer, Versions and More are disabled with the reason (frame Ci); the empty card shows the D15 estimate.
+// window.MockupsKitDrawer.create(ed, q, { redraw, promote, errorLine, money }) → { read, missing, covers, kitChecks,
+// nextStep, render, onClick, wire }; buildingHtml / kitUses / elapsedText are pure.
 // Test ids: mockups-kit-empty, mockups-kit-moments, mockups-kit-drawer, mockups-kit-used, mockups-kit-new,
 // mockups-kit-promote-new.
 (() => {
   const icon = (/** @type {string} */ name) => window.Icons.icon(name);
   // the build's moments, in order: [the engine's moment, its label's key]
   const MOMENTS = [['reading-code', 'mockups.kit_moment_reading'], ['components', 'mockups.kit_moment_components'], ['checks', 'mockups.kit_moment_checks']];
-  // the usual length of a kit build (minutes): the design frame's figure, until builds record their own
-  const USUAL_KIT_MIN = 3;
-  const elapsed = (/** @type {string} */ iso) => {
+  // the usual length of a kit build: the design frame's figure (~3 min), until builds record their own
+  const USUAL_KIT_MS = 3 * 60000;
+  const usual = () => window.MockupsDesigner.usualText(USUAL_KIT_MS);
+  // the time since an ISO date ("12 s"), "—" without one; the editor's and the Mockups screen's elapsed times too
+  const elapsedText = (/** @type {string} */ iso) => {
     const at = Date.parse(iso || '');
     return Number.isNaN(at) ? '—' : fmtDur(Math.max(0, Date.now() - at));
   };
@@ -66,8 +70,8 @@
     return `
       <div class="mockups-loader mockups-kit-building" role="status" data-testid="mockups-kit-moments">
         <span class="spinner" aria-hidden="true"></span>
-        <h2>${esc(t('mockups.kit_generating'))} · <span class="mono" data-mockups-elapsed="${esc(build.startedAt)}">${esc(elapsed(build.startedAt))}</span></h2>
-        <p class="muted small">${esc(t('mockups.kit_usual', { count: USUAL_KIT_MIN }))}</p>
+        <h2>${esc(t('mockups.kit_generating'))} · <span class="mono" data-mockups-elapsed="${esc(build.startedAt)}">${esc(elapsedText(build.startedAt))}</span></h2>
+        <p class="muted small">${esc(t('mockups.kit_usual', { usual: usual() }))}</p>
         <ol class="mockups-kit-moments">${items}</ol>
       </div>`;
   }
@@ -76,7 +80,7 @@
    * @param {any} ed the editor's state (mockup-editor.js `ed`): kit (undefined before it is read, null without
    * one), markup (the screen's html), kitBuild ({ startedAt, moment } while it builds), draft, kitPick
    * @param {(sel: string) => any} q the editor root's querySelector
-   * @param {{ redraw: () => void, promote: (mid: string, name: string) => void, errorLine: (msg?: string) => void }} hooks
+   * @param {{ redraw: () => void, promote: (mid: string, name: string) => void, errorLine: (msg?: string) => void, money: (n: number) => string }} hooks
    */
   function create(ed, q, hooks) {
     /** @type {any} */
@@ -84,10 +88,18 @@
     const components = () => (Array.isArray(ed.kit?.kit?.components) ? ed.kit.kit.components : []);
     // the project has no kit (read, and null); before the read nothing is gated
     const missing = () => ed.kit === null;
-    // a screen of a project without a kit is a draft
+    // a screen of a project without a kit is a draft: chosen (Draw a draft) or already drawn (a version)
     const isDraft = () => missing() && (ed.draft || ed.versions.length > 0);
-    // the card over the canvas: the empty state until a draft is chosen, the moments while the kit builds
-    const covers = () => !!ed.kitBuild || (missing() && !ed.draft);
+    // the card over the canvas: the empty state until there is a draft, the moments while the kit builds
+    const covers = () => !!ed.kitBuild || (missing() && !isDraft());
+    // the kit build's own checks: { lint, axe } problem counts, null when it did not report one
+    function kitChecks() {
+      const checks = ed.kit?.kit?.checks || {};
+      return {
+        lint: Number.isFinite(checks.lint?.problems) ? checks.lint.problems : null,
+        axe: Number.isFinite(checks.axe?.violations) ? checks.axe.violations : null,
+      };
+    }
 
     async function read(/** @type {string} */ projectId, /** @type {string} */ slug) {
       const [kit, markup] = await Promise.all([
@@ -115,8 +127,20 @@
     // the one filled next step while the project has no kit (before Review and Freeze), else null
     function nextStep() {
       if (!missing()) return null;
-      const help = ed.kitBuild ? t('mockups.kit_generating') : isDraft() ? t('mockups.freeze_needs_kit') : t('mockups.kit_build_help', { count: USUAL_KIT_MIN });
-      return { label: t('mockups.generate_kit'), iconName: 'kit', run: build, help, attr: 'data-mockup-build-kit', wait: ed.kitBuild ? help : '' };
+      // frame Ci: while it builds the step waits, "Generating the project's UI kit · usually takes ~3 min"
+      if (ed.kitBuild) {
+        const wait = `${t('mockups.kit_generating')} · ${t('mockups.kit_usual', { usual: usual() })}`;
+        return { label: t('mockups.kit_generating'), iconName: 'history', run: build, help: wait, attr: 'data-mockup-build-kit', wait };
+      }
+      const help = isDraft() ? t('mockups.freeze_needs_kit') : t('mockups.kit_build_help', { usual: usual() });
+      return { label: t('mockups.generate_kit'), iconName: 'kit', run: build, help, attr: 'data-mockup-build-kit', wait: '' };
+    }
+
+    // D15: the build's estimate before the step that starts it (free when simulated)
+    function estimateHtml() {
+      const e = window.MockupModel.estimateCost('build-kit');
+      const text = t('mockups.estimate', { min: hooks.money(e.min), max: hooks.money(e.max), model: e.model || '—' });
+      return `<p class="mockups-estimate small"><span class="badge neutral">${esc(text)}</span> <span class="muted">${esc(t('mockups.free_when_simulated'))}</span></p>`;
     }
 
     function emptyHtml() {
@@ -125,6 +149,7 @@
           ${icon('kit')}
           <h2 id="mockups-kit-empty-title">${esc(t('mockups.kit_empty_title'))}</h2>
           <p class="muted small">${esc(t('mockups.kit_empty_help'))}</p>
+          ${estimateHtml()}
           <p class="row mockups-kit-sketch-line">
             <button type="button" class="btn sm" data-mockups-kit-sketch aria-describedby="mockups-kit-sketch-hint">${icon('pointer')}<span>${esc(t('mockups.kit_sketch'))}</span></button>
             <span id="mockups-kit-sketch-hint" class="muted small">${esc(t('mockups.kit_sketch_hint'))}</span>
@@ -162,20 +187,19 @@
         </div>`;
     }
 
-    // the health details' lint and axe lines: a turn's lint and the canvas' axe first, else the kit build's checks
+    // the health details' lint and axe lines: a turn's lint (ed.problems, null until a turn reports) and the
+    // canvas' axe first, else the kit build's checks
     function renderHealth() {
-      const checks = ed.kit?.kit?.checks || {};
+      const { lint: kitLint, axe: kitAxe } = kitChecks();
       const lint = q('#mockup-lint');
       if (lint) {
-        const kitLint = Number.isFinite(checks.lint?.problems) ? checks.lint.problems : null;
-        const count = ed.problems.length || kitLint;
+        const count = Array.isArray(ed.problems) ? ed.problems.length : kitLint;
         lint.className = `badge ${count ? 'warning' : count === 0 ? 'success' : 'neutral'}`;
         lint.textContent = count ? t('mockups.lint_problems', { count }) : count === 0 ? t('mockups.lint_clean') : t('mockups.lint_unknown');
-        lint.title = ed.problems.map((/** @type {any} */ p) => `${p.rule}: ${p.value}`).join('\n');
+        lint.title = (ed.problems || []).map((/** @type {any} */ p) => `${p.rule}: ${p.value}`).join('\n');
       }
       const axe = q('#mockup-axe');
       if (!axe) return;
-      const kitAxe = Number.isFinite(checks.axe?.violations) ? checks.axe.violations : null;
       // #625 no axe line until the canvas or the kit build reports one (the lint line says "unknown" meanwhile)
       axe.classList.toggle('hidden', !ed.axe && kitAxe === null);
       if (ed.axe) {
@@ -195,7 +219,7 @@
       if (tick || !ed.kitBuild || typeof setInterval !== 'function') return;
       tick = setInterval(() => {
         if (!ed.kitBuild || !ed.root) { clearInterval(tick); tick = null; return; }
-        ed.root.querySelectorAll?.('#mockups-kit-empty [data-mockups-elapsed]').forEach((/** @type {any} */ el) => { el.textContent = elapsed(el.dataset.mockupsElapsed); });
+        ed.root.querySelectorAll?.('#mockups-kit-empty [data-mockups-elapsed]').forEach((/** @type {any} */ el) => { el.textContent = elapsedText(el.dataset.mockupsElapsed); });
       }, 1000);
     }
 
@@ -222,8 +246,18 @@
         kitBtn.disabled = missing();
         kitBtn.title = missing() ? t('mockups.kit_none_yet') : t('mockups.kit_drawer_title');
       }
+      // frame Ci (toolsOff / toolsWhy): before the kit or a draft, Ask the designer, Versions and More wait
+      const toolsOff = missing() && !isDraft();
+      for (const id of ['#mockups-designer-btn', '#mockups-versions-btn', '#mockups-more-btn']) {
+        const btn = q(id);
+        if (!btn) continue;
+        btn.disabled = toolsOff;
+        if (toolsOff) btn.title = t('mockups.kit_tools_why');
+        else if (btn.title === t('mockups.kit_tools_why')) btn.title = '';
+      }
       const drawer = q('#mockups-kit-drawer');
       if (drawer && ed.panel === 'kit') drawer.innerHTML = drawerHtml();
+      else if (ed.kitPick) outline(null); // the drawer closed: its outlines go with it
       renderHealth();
     }
 
@@ -240,12 +274,17 @@
       const row = e.target.closest('[data-mockups-kit-component]');
       if (!row) return false;
       const slug = row.dataset.mockupsKitComponent;
-      ed.kitPick = ed.kitPick === slug ? null : slug;
-      const { used, fresh } = kitUses(ed.markup, components());
-      const mids = ed.kitPick ? ([...used, ...fresh].find((u) => u.slug === slug)?.mids || []).filter(Boolean) : [];
-      q('#mockup-canvas')?.contentWindow?.postMessage({ type: 'mockup:highlight', mids }, '*');
+      outline(ed.kitPick === slug ? null : slug);
       render();
       return true;
+    }
+
+    // the canvas outlines a component's uses (the inspector replaces the previous ones; null clears them)
+    function outline(/** @type {string | null} */ slug) {
+      ed.kitPick = slug;
+      const { used, fresh } = kitUses(ed.markup, components());
+      const mids = slug ? ([...used, ...fresh].find((u) => u.slug === slug)?.mids || []).filter(Boolean) : [];
+      q('#mockup-canvas')?.contentWindow?.postMessage({ type: 'mockup:highlight', mids }, '*');
     }
 
     // the engine's moments of the build (registered once)
@@ -259,6 +298,7 @@
 
     return {
       covers,
+      kitChecks,
       missing,
       nextStep,
       onClick,
@@ -271,6 +311,7 @@
   window.MockupsKitDrawer = {
     buildingHtml,
     create,
+    elapsedText,
     kitUses,
   };
 })();

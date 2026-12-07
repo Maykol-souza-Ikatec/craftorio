@@ -189,7 +189,7 @@
       <div class="mockups-empty" data-testid="mockups-empty">
         ${icon('kit')}
         <h2>${t('mockups.kit_empty_title')}</h2>
-        <p class="muted">${t('mockups.empty_next_step')}</p>
+        <p class="muted">${t('mockups.kit_empty_help')}</p>
         <p class="mockups-estimate small"><span class="badge neutral">${esc(estimateText(kitEstimate))}</span> <span class="muted">${t('mockups.free_when_simulated')}</span></p>
         <button type="button" class="btn primary" data-testid="mockups-build-kit" data-mockups-build-kit>${icon('kit')}<span>${t('mockups.generate_kit')}</span></button>
         <p class="row mockups-kit-sketch-line">
@@ -234,10 +234,8 @@
     const stale = !Number.isNaN(builtAt) && Date.parse(r?.startedAt || '') < builtAt - 60000;
     return r && runFailed(r.status) && !stale ? r : null;
   }
-  const elapsedHtml = (iso) => {
-    const at = Date.parse(iso || '');
-    return Number.isNaN(at) ? '' : `<span class="mono" data-mockups-elapsed="${esc(iso)}">${esc(fmtDur(Math.max(0, Date.now() - at)))}</span>`;
-  };
+  const elapsedText = (iso) => window.MockupsKitDrawer.elapsedText(iso);
+  const elapsedHtml = (iso) => (Number.isNaN(Date.parse(iso || '')) ? '' : `<span class="mono" data-mockups-elapsed="${esc(iso)}">${esc(elapsedText(iso))}</span>`);
   // #189 the large loader in place of the empty gallery / the components list while they are mapped
   function kitLoaderHtml(run) {
     return `
@@ -345,7 +343,7 @@
       const shown = !$('#view-mockups')?.classList.contains('hidden');
       if (!waiting()) { clearInterval(mk.timer); mk.timer = null; return; }
       if (!shown) return;
-      document.querySelectorAll('[data-mockups-elapsed]').forEach((el) => { el.textContent = fmtDur(Math.max(0, Date.now() - Date.parse(el.dataset.mockupsElapsed))); });
+      document.querySelectorAll('[data-mockups-elapsed]').forEach((el) => { el.textContent = elapsedText(el.dataset.mockupsElapsed); });
       mk.ticks += 1;
       if (mk.ticks % 4 === 0) refresh({ poll: true });
     }, 1000);

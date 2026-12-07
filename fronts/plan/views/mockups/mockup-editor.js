@@ -61,8 +61,8 @@
 // Attach to a Discovery card, Prepare issues (refused until frozen), Share (refused until the security review),
 // Delete this screen. Focus mode (F, not while typing; Esc or mockups-focus-exit leaves) keeps the canvas only.
 // Test ids (#343): mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-toolbar,
-// mockups-zoom-label, mockups-bottom-bar, mockups-next-step, mockups-more-menu, mockups-focus-exit,
-// mockups-side (the shell's markup and panels: mockups-shell.js). #345 the UI kit (mockups-kit-drawer.js): no kit,
+// mockups-zoom-label, mockups-bottom-bar, mockups-next-step, mockups-more-menu, mockups-focus-exit (the shell's
+// markup and panels: mockups-shell.js). #345 the UI kit (mockups-kit-drawer.js): no kit,
 // the canvas' card and the next step Build the project's UI kit (Freeze never offered); the Kit drawer.
 // #344 the designer is a bottom drawer, closed by default (Ask the designer, or the floating selection bar), its turns
 // local (ed.turn: a "v3 on its way" chip, a queue, Try again after a failure: mockups-designer.js); Versions is a
@@ -75,12 +75,12 @@
   const query = () => { try { return new URLSearchParams(window.location?.search || ''); } catch { return new URLSearchParams(); } };
   const isWindowPage = () => query().get('window') === 'mockup';
   // projectId, slug, frame (a FRAMES id), selection ([inspector descriptions]), versions, problems (kit
-  // lint), axe (the canvas' violations, null before it reports), totalUsd (the chat's cost so far)
+  // lint of the last turn, null until a turn reports: unknown is not clean), axe (the canvas' violations, null before it reports), totalUsd (the chat's cost so far)
   // #835: variant / variants (the repository's branches), screens (mockups:list), flows ([{ name }]), flow
   // (the chosen flow { name, links } or null), mode ('select' | 'interact'), compare (null or { from, to,
   // changed }), dialog (what the name dialog does: 'variant' | 'promote')
   const ed = {
-    projectId: null, slug: null, frame: null, selection: [], versions: [], problems: [], axe: null, totalUsd: 0, chat: null, root: null,
+    projectId: null, slug: null, frame: null, selection: [], versions: [], problems: null, axe: null, totalUsd: 0, chat: null, root: null,
     variant: 'main', variants: [], screens: [], flows: [], flow: null, mode: 'select', compare: null, dialog: null, attach: null,
     // #192 designer: the screen's mockups:list `designer` ({ runId, startedAt } while its first version is
     // drawn, `failed` after its run failed), null once drawn; tick: the loader's elapsed-time timer
@@ -102,7 +102,7 @@
     panel: null, chatOpen: false, menu: null, observer: null,
     // #344 turn: the chat's turn on its way ({ version, startedAt, message }) or failed ({ failed, error, message,
     // version }), null otherwise; queue: MockupsDesigner.createQueue (made at mount; each request keeps its images)
-    turn: null, queue: null, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null, // #345 mockups-kit-drawer.js
+    turn: null, queue: null, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null, promoteMid: null, // #345 mockups-kit-drawer.js
   };
   const MD = () => window.MockupsDesigner;
   const icon = (name) => window.Icons.icon(name);
@@ -169,9 +169,12 @@
     window.MockupsToolbar.apply(ed, q); // Draw | Interact pressed
   }
 
-  // #343 the health pill: the kit lint's problems and the canvas' axe violations, in words
+  // #343 the health pill: the kit lint's problems and the canvas' axe violations, in words; #345 the kit build's
+  // checks until a turn or the canvas reports its own
   function renderHealth() {
-    const count = ed.problems.length + (ed.axe ? (ed.axe.violations || []).length + (ed.axe.error ? 1 : 0) : 0);
+    const fromKit = kit?.kitChecks() || { lint: null, axe: null };
+    const lint = Array.isArray(ed.problems) ? ed.problems.length : fromKit.lint || 0;
+    const count = lint + (ed.axe ? (ed.axe.violations || []).length + (ed.axe.error ? 1 : 0) : fromKit.axe || 0);
     const pill = q('#mockups-health-pill');
     pill.className = `badge mockups-health ${count ? 'warning' : 'success'}`;
     pill.innerHTML = `${icon(count ? 'alert' : 'check')}<span>${esc(count ? t('mockups.health_problems', { count }) : t('mockups.health_clean'))}</span>`;
@@ -364,6 +367,7 @@
     q('#mockup-name-help').textContent = t(d.help);
     q('#mockup-name-input').value = '';
     q('#mockup-name-error').textContent = '';
+    ed.promoteMid = null; // #345 the Kit drawer's element to promote, apart from the selection
     openModal('#mockup-name-dialog');
     q('#mockup-name-input').focus({ preventScroll: true });
   }
@@ -377,10 +381,9 @@
         await api.createMockupVariant(ed.projectId, name);
         showToast(t('mockups.variant_created', { name }), ed.slug);
       } else if (ed.dialog === 'promote') {
-        await api.promoteMockupToKit(ed.projectId, ed.slug, ed.selection[0]?.mid, name);
+        await api.promoteMockupToKit(ed.projectId, ed.slug, ed.promoteMid || ed.selection[0]?.mid, name);
         showToast(t('mockups.promoted', { name }), ed.slug);
-        ed.selection = [];
-        renderChips();
+        if (!ed.promoteMid) { ed.selection = []; renderChips(); }
       } else if (ed.dialog === 'flow') {
         const out = await api.saveMockupFlow(ed.projectId, name, []);
         ed.flow = { name: String(out?.file || name).replace(/^flows\/|\.json$/g, ''), links: [] };
@@ -504,10 +507,7 @@
   // #192 a screen whose first version the designer is drawing: the large loader (title, elapsed time, the
   // generate-screen estimate, Open run) in place of the canvas; after a failed run: the message, Try again
   // and Delete. The chat stays disabled (its reason in the compose slot) until the first version exists.
-  const elapsedText = (iso) => {
-    const at = Date.parse(iso || '');
-    return Number.isNaN(at) ? '—' : fmtDur(Math.max(0, Date.now() - at));
-  };
+  const elapsedText = (iso) => window.MockupsKitDrawer.elapsedText(iso);
   // #344 the designer's state: the chat's own turn (ed.turn), else the screen's run (mockups:list `designer`)
   const designerState = () => (drawer ? drawer.state() : ed.designer);
   const renderMoment = () => { drawer?.renderMoment(); kit?.render(); }; // #345 the draft chip when no turn holds it
@@ -673,7 +673,7 @@
       q,
       sendChat: (text, selection, refs, slug) => api.sendMockupChat(ed.projectId, slug, text, selection, refs, null, ed.frame, ed.provider, ed.model),
       saveRef: (dataUrl, ext) => api.saveMockupRef(ed.projectId, dataUrl, ext),
-      loaded: (out) => { ed.problems = Array.isArray(out?.problems) ? out.problems : []; return load(ed.projectId, ed.slug, { bust: out?.commit || String(Date.now()) }); },
+      loaded: (out) => { ed.problems = Array.isArray(out?.problems) ? out.problems : null; return load(ed.projectId, ed.slug, { bust: out?.commit || String(Date.now()) }); },
       redraw: () => { renderDesigner(); renderNextStep(); },
       retryScreen,
       errText: errMsg,
@@ -847,7 +847,7 @@
       mockupsVariantMenu: () => shell.togglePopover('variants'),
       mockupsZoomMenu: () => shell.togglePopover('zoom'), // #360 the zoom value opens Fit, 100%, 50%
       mockupsDesigner: () => shell.toggleChat(),
-      mockupsVersions: () => shell.togglePanel('versions'),
+      mockupsVersions: () => { shell.togglePanel('versions'); kit.render(); }, // #345 the Kit drawer's outlines go
       mockupsKit: () => { shell.togglePanel('kit'); kit.render(); },
       mockupsMore: () => shell.toggleMore(),
       mockupsFocus: () => shell.setFocus(!ed.focus),
@@ -939,7 +939,7 @@
     ed.close = typeof close === 'function' ? close : null;
     ed.frame = window.MockupModel.DEFAULT_FRAME;
     shell = window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine });
-    kit = window.MockupsKitDrawer.create(ed, q, { redraw: () => { renderMoment(); renderHead(); }, promote: (mid) => { ed.selection = [{ mid }]; openNameDialog('promote'); }, errorLine });
+    kit = window.MockupsKitDrawer.create(ed, q, { redraw: () => { renderMoment(); renderHead(); }, promote: (mid, name) => { openNameDialog('promote'); ed.promoteMid = mid; q('#mockup-name-input').value = name || ''; }, errorLine, money });
     el.innerHTML = window.MockupsShell.markup(ed);
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
@@ -969,7 +969,7 @@
     ed.queue?.clear();
     ed.observer?.disconnect?.();
     shell?.closeMore();
-    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null });
+    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false, kit: undefined, markup: '', kitBuild: null, draft: false, kitPick: null, promoteMid: null, problems: null });
   }
 
   if (window.document?.addEventListener) {

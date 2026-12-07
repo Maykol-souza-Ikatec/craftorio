@@ -7,6 +7,7 @@
 //   RunProgress.clockText; usual "~N s" under a minute, else "~N min"; left out when unknown: undefined, null, 0).
 // - versionChip({ current, drawing?, failed? }) → the canvas chip: "v3 on its way · you are seeing v2" while
 //   drawing, "v3 failed · v2 kept" after a failure, '' otherwise (`current` the version shown).
+// - usualText(ms) → a usual duration in words ("45 s", "3 min"; the kit build's too, mockups-kit-drawer.js).
 // - failedText({ current, reason? }) → what failed in words: the version that failed, the reason, the one kept.
 // - usualMs(history) → how long a turn usually takes: the median of the chat's measured turns (an owner's entry
 //   `at` → the designer's answer `at`, mockups.appendChat), else null (nothing measured: the moment leaves "usually" out).
@@ -281,6 +282,7 @@
     failedText,
     queueHtml,
     usualMs,
+    usualText,
     variantsHtml,
     versionCardsHtml,
     versionChip,
