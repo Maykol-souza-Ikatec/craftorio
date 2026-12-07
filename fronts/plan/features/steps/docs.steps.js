@@ -350,16 +350,18 @@ When(/^I choose "([^"]*)" in the next step bar(, and the reviewer starts reading
   await expect(primaryAction(page)).toBeEnabled({ timeout: TURN_TIMEOUT });
 });
 
-// #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists.
+// #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists
+// (withCount: one listed reads "1 issue", the catalog's "one" form of docs.signoff_accept_create).
 // #329 the big sign-off panel over the document is gone: the accept is the next step bar's filled button (the gate's
 // doc-gate-accept is still found when there is no bar's button, e.g. inside a plan's sign-off preview).
 // #328 "Back to editing" is the gate's secondary answer (doc-gate-revise), once the reviewer has read
+const withCount = (label, n) => label.replace(/\bN issues\b/g, n === 1 ? '1 issue' : `${n} issues`).replace(/\bN\b/g, String(n));
 When('I choose {string} at the approval gate', async ({ e2e }, label) => {
   const bar = primaryAction(e2e.window);
   const gate = label === 'Back to editing' ? editor(e2e.window).getByTestId('doc-gate-revise')
     : (await bar.count()) ? bar : editor(e2e.window).getByTestId('doc-gate-accept');
   const listed = /\bN\b/.test(label) ? await editor(e2e.window).getByTestId('signoff-preview').getByTestId('signoff-issue').count() : 0;
-  const action = listed ? label.replace(/\bN\b/g, String(listed)) : label;
+  const action = listed ? withCount(label, listed) : label;
   await expect(gate).toBeEnabled({ timeout: TURN_TIMEOUT });
   await expect(gate).toHaveAccessibleName(action, { timeout: TURN_TIMEOUT });
   // #366 what "no issue filed, no build started" compares against, taken right before the accept (it was taken at
@@ -617,10 +619,24 @@ const huesOf = (el) => {
 };
 
 // "good" | "acceptable" | "weak"; the score as the scenario writes it ("7" also reads "7.0")
-Then('the review verdict reads {string} out of 10 and {string}, coloured as {string}', async ({ e2e }, score, words, quality) => {
-  expect(QUALITY_HUES[quality], `"${quality}" is a quality of the review`).toBeTruthy();
+// #366 'marked "before your changes"': the text changed after the review, the verdict (docs-review-verdict, #329)
+// says so (docs-review-stale inside it); 'on the current text': no such mark, the review read the text as it is
+// (one definition with the score's, rebased on #328: the documents suite's step budget)
+Then(/^the review verdict (?:reads "([^"]*)" out of 10 and "([^"]*)", coloured as "([^"]*)"|is marked "([^"]*)"|is on the current text)$/, async ({ e2e }, score, words, quality, stale) => {
   const verdict = reviewVerdict(e2e.window);
   await expect(verdict).toBeVisible({ timeout: RUN_TIMEOUT });
+  if (score == null) { // an unmatched group: null (playwright-bdd) or undefined
+    await expect(verdict).toContainText(/\d(\.\d+)?\s*\/\s*10/);
+    const mark = verdict.getByTestId('docs-review-stale');
+    if (stale) {
+      await expect(mark).toBeVisible({ timeout: RUN_TIMEOUT });
+      await expect(mark).toContainText(stale);
+    } else {
+      await expect(mark.filter({ visible: true }), 'the verdict is on the current text').toHaveCount(0, { timeout: RUN_TIMEOUT });
+    }
+    return;
+  }
+  expect(QUALITY_HUES[quality], `"${quality}" is a quality of the review`).toBeTruthy();
   await expect(verdict).toHaveAttribute('data-quality', quality, { timeout: RUN_TIMEOUT });
   await expect(verdict).toContainText(new RegExp(`(^|[^\\d.])${escapeRe(score)}(\\.0)?\\s*/\\s*10(\\D|$)`));
   await expect(verdict).toContainText(words);
@@ -628,21 +644,6 @@ Then('the review verdict reads {string} out of 10 and {string}, coloured as {str
   const inRange = (h) => QUALITY_HUES[quality].some(([from, to]) => h >= from && h <= to);
   expect(hues.some(inRange),`the verdict is coloured as "${quality}" (hues ${hues.join(', ')})`).toBe(true);
   expect(hues.some((h) => h >= 30 && h <= 60), 'the verdict is never amber').toBe(false);
-});
-
-// #366 'marked "before your changes"': the text changed after the review, the verdict (docs-review-verdict, #329)
-// says so (docs-review-stale inside it); 'on the current text': no such mark, the review read the text as it is
-Then(/^the review verdict is (?:marked "([^"]*)"|on the current text)$/, async ({ e2e }, stale) => {
-  const verdict = reviewVerdict(e2e.window);
-  await expect(verdict).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(verdict).toContainText(/\d(\.\d+)?\s*\/\s*10/);
-  const mark = verdict.getByTestId('docs-review-stale');
-  if (stale) {
-    await expect(mark).toBeVisible({ timeout: RUN_TIMEOUT });
-    await expect(mark).toContainText(stale);
-  } else {
-    await expect(mark.filter({ visible: true }), 'the verdict is on the current text').toHaveCount(0, { timeout: RUN_TIMEOUT });
-  }
 });
 
 // "no open note" or N open notes; "under <section>": each pinned to that section (its id, read from the section list),
@@ -1616,7 +1617,7 @@ Then('the sign-off\'s roadmap stage says {string} and {string}', async ({ e2e },
 Then('the sign-off\'s accept reads {string}', async ({ e2e }, label) => {
   const n = await signoffPreview(e2e.window).getByTestId('signoff-issue').count();
   expect(n, 'the sign-off lists issues').toBeGreaterThan(0);
-  const name = label.replace(/\bN\b/g, String(n));
+  const name = withCount(label, n);
   // #329 the sign-off is the bar's one filled button, never repeated (no doc-gate-accept in a panel over the document)
   await expect(primaryAction(e2e.window)).toHaveAccessibleName(name);
   await expect(editor(e2e.window).getByRole('button', { name, exact: true }), `"${name}" is offered once`).toHaveCount(1);

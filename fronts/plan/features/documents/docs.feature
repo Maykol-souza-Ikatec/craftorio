@@ -416,9 +416,16 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # walk of the #331 scenario with its existing steps
   # Rebased on #366: "Send to review" is gone; the reviewer reads right after the first draft (its moment follows the
   # first draft's before the editor opens on the reviewed plan), and once a request changed the text "Review again" in
-  # the next step bar starts the review the request is queued during; after the queue is sent the text changed again,
-  # so "Review again" gives the review whose note is discarded before the accept
-  @issue-328 @issue-320 @issue-366
+  # the next step bar starts the review the request is queued during; that review's note is still open once the queue
+  # is sent (the text changed again, so "Review again" is offered beside it) and is discarded before the accept, which
+  # needs no new review (one slow reviewer turn less: the review after the draft already adds one to the walk); the
+  # drawer, still open on the queue, is closed first (with the plan's issues below it covers the section pane's notes;
+  # the "Send to review" this walk clicked before #366 took the run away from the edit); rebased on #362: each writer's
+  # change is answered "Looks good" before "Review again" (it waits while a change is left to review).
+  # The walk's slow turns (draft, its review, a request, a second review, the queued request, the accept and the issues)
+  # take about 4 min on WSL, over the 180 s of a scenario (playwright.config.js): @timeout:300000 (playwright-bdd) gives
+  # this scenario 5 min
+  @issue-328 @issue-320 @issue-366 @timeout:300000
   Scenario: While the writer's run works, the editor shows each of its moments with the time taken and the usual time of past runs, and a request queued while the reviewer reads is sent once the run allows it
     Given the app is open with slow simulated turns
     And the demo project has 2 past writer runs that recorded their first draft in 4 minutes, a request applied in 2, the review in 3 and the accept and merge in 1, and no issue creation
@@ -443,9 +450,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I choose "Back to editing" at the approval gate
     And I send the writer's queue
     Then the changes by request show the change "Name the risk of a large file"
-    When I answer "Looks good" to the change under review
-    And I choose "Review again" in the next step bar
-    Then the document's primary action reads "Apply 1 note"
+    When I close the writer's drawer
+    And I answer "Looks good" to the change under review
+    Then the document's primary action reads "Apply 1 note", with "Review again" beside it
     When I choose "Discard" on the review note
     And I choose "Don't put on the roadmap now" at the sign-off
     And I choose "Accept the plan and create N issues" at the approval gate

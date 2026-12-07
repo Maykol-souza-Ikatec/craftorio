@@ -2,7 +2,7 @@
 // Documents screen (#328, closes #320, views/docs/docs.js): the moment a write-doc run is in while it works, read
 // from its recorded events only (frames C4a-C4f). Moments: 'first-draft' (the steps of STEP_MOMENTS, consecutive
 // ones one stretch), 'applying' (a writer turn of the edit gate: session.message_sent → session.message_received
-// with step_id 'edit'), 'reviewing' (the review step), 'merging' (the accept of `approval` or an approved
+// with step_id 'edit'), 'reviewing' (the review step), 'merging' (the accept of `edit` (#366) or `approval`, or an approved
 // `merge_blocked` → action.executed 'merge: local' / worktree.merged / an approval.requested of merge_blocked) and
 // 'filing-issues' (file_issues). A gate waiting for the person or a run that ended is no moment (null).
 // Pure part (Node and page): current(events, now) → null | { id, startedAt, elapsedMs }; stretches(events) → the
@@ -66,8 +66,9 @@
     }
   }
 
+  // #366 the sign-off is answered at the edit gate now (`edit` accept); `approval` stays for the runs started before
   /** @param {any} ev */
-  const isAccept = (ev) => (ev.step_id === 'approval' && ev.choice === 'accept') || (ev.step_id === 'merge_blocked' && ev.approved === true);
+  const isAccept = (ev) => ((ev.step_id === 'approval' || ev.step_id === 'edit') && ev.choice === 'accept') || (ev.step_id === 'merge_blocked' && ev.approved === true);
   /** @param {any} ev */
   const isMerged = (ev) => (ev.type === 'action.executed' && ev.command === 'merge: local') || ev.type === 'worktree.merged';
   const BREAKS_DRAFT = new Set(['step.started', 'session.message_sent', 'approval.requested', 'approval.resolved']);

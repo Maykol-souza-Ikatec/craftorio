@@ -138,6 +138,22 @@ test('#328 current: "Back to the edit" and a blocked merge are no moment; an app
   assert.deepEqual(now(retry, 503), { id: 'merging', startedAt: S(500), elapsedMs: 3000 });
 });
 
+// #366 the review runs right after the draft and the sign-off is the edit gate's accept (no approval step)
+test('#366 current: the sign-off answered at the edit gate merges; its "Review again" reads again, no merge', () => {
+  const reviewed = [...upTo(10),
+    { ts: at(150), type: 'step.started', step_id: 'review', visit: 1, step_type: 'agent', agent: 'reviewer' },
+    { ts: at(180), type: 'step.finished', step_id: 'review', visit: 1, output: { score: 7, summary: 'ok', notes: [] } },
+    { ts: at(180), type: 'step.started', step_id: 'edit', visit: 1, step_type: 'human_edit' },
+    { ts: at(181), type: 'approval.requested', approval_id: 'g1', step_id: 'edit', edit: { agent: 'writer' } }];
+  assert.equal(now(reviewed, 190), null, 'the edit gate after the review waits for the person');
+  const again = [...reviewed, { ts: at(200), type: 'approval.resolved', approval_id: 'g1', step_id: 'edit', choice: 'review_again', by: 'user' }];
+  assert.equal(now(again, 201), null, '"Review again" is no merge');
+  const accept = [...reviewed, { ts: at(200), type: 'approval.resolved', approval_id: 'g1', step_id: 'edit', choice: 'accept', by: 'user' }];
+  assert.deepEqual(now(accept, 205), { id: 'merging', startedAt: S(200), elapsedMs: 5000 });
+  const merged = [...accept, { ts: at(212), type: 'action.executed', command: 'merge: local', exit_code: 0, output: 'merged' }];
+  assert.deepEqual(plain(load().stretches(merged)).filter((s) => s.id === 'merging'), [{ id: 'merging', ms: 12000 }]);
+});
+
 test('#328 current: only real data, no event or unknown events only give no moment', () => {
   const { current } = load();
   assert.equal(plain(current([], S(10))), null);
