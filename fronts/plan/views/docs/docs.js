@@ -728,15 +728,15 @@
     if (choice === 'revise' && g.edit) { setDrawer(true); return; } // #366 the edit gate has no revise: Back to editing opens the writer
     o.answering = true;
     decisions.render(); renderGate(); // #322 its answers off, with the reason, while this one is on its way
+    const yesNo = yesNoGate(g);
     try {
-      const yesNo = yesNoGate(g);
       // the SDLC gate: the front matter changes and commits before the run hears accept; #331 a plan's sign-off choices first
       if (choice === 'accept' && !yesNo) await signoff.choose(o).then(() => api.acceptDoc(docs.projectId, o.item, o.doc, o.runId));
       await api.resolveApproval(g.approval_id, yesNo ? choice === 'yes' : choice, signoff.feedback(o, choice), o.runId);
       if (o.gate === g) o.gate = null;
       await reload();
     } catch (e) {
-      if (o.gate === g) signoff.cancel(o); // #376 the accept failed, the gate still open: the preview again
+      if (o.gate === g && choice === 'accept' && !yesNo) signoff.cancel(o); // #376 the plan's accept failed, the gate still open: the preview again (another gate's failed answer keeps the creating state)
       editorError(errMsg(e));
     } finally {
       o.answering = false;
