@@ -916,7 +916,7 @@
       $('#docs-reader').addEventListener('load', () => {
         const doc = $('#docs-reader').contentDocument;
         doc?.addEventListener('mouseup', () => setTimeout(onReaderSelect, 0));
-        doc?.addEventListener('keyup', () => onReaderSelect());
+        doc?.addEventListener('keyup', (e) => { if (e.key !== 'Escape') onReaderSelect(); }); // #328 Esc's keyup never reopens it
         doc?.addEventListener('keydown', (e) => writer.keydown(e)); // #328 Esc closes the drawer
       });
       document.addEventListener('keydown', (e) => { if (docs.open && !$('#docs-editor-area')?.classList.contains('hidden')) writer.keydown(e); });
