@@ -432,12 +432,15 @@
       const { text, answers, sent } = iv.more;
       const tr = o.data.translation?.markdown;
       const whole = (/** @type {string} */ md) => ({ start: 1, end: md.split('\n').length });
-      const say = (/** @type {string} */ role, /** @type {string} */ said) => { o.messages = [...(o.messages || []), { role, text: said, ts: new Date().toISOString() }]; ctx.docs.chat?.setMessages?.(o.messages); };
+      // the chat shown only while this document is the one open (another document's chat never gets these messages)
+      const show = () => { if (ctx.docs.open === o) ctx.docs.chat?.setMessages?.(o.messages); };
+      const say = (/** @type {string} */ role, /** @type {string} */ said) => { o.messages = [...(o.messages || []), { role, text: said, ts: new Date().toISOString() }]; show(); };
+      const asked = !!String(answers || '').trim(); // no answer at all: no empty bubble
       iv.more = null;
       iv.ui.waiting = false;
       iv.ui.sending = true;
       o.requesting = true;
-      say('user', answers); // the chat holds the request and the writer's answer, as docs.js's requests and decisions do
+      if (asked) say('user', answers); // the chat holds the request and the writer's answer, as docs.js's requests and decisions do
       render(o);
       try {
         const prompt = [`Request: ${text}`, 'Answer source_text with the whole document (its front matter too), translation_text with the whole document in Português (Brasil), reply with one sentence.'].join('\n'); // i18n-ignore
@@ -451,8 +454,7 @@
         iv.sent = sent; // the next "Answer more questions" shows only what changed after these
         if (iv.s) iv.s = ready(iv.s);
       } catch (e) {
-        o.messages = (o.messages || []).slice(0, -1); // the request not made: out of the chat again
-        ctx.docs.chat?.setMessages?.(o.messages);
+        if (asked) { o.messages = (o.messages || []).slice(0, -1); show(); } // the request not made: out of the chat again
         if (iv.s) iv.s = resume(iv.s);
         ctx.error(e instanceof Error ? e.message : String(e));
       } finally {
