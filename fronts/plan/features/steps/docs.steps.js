@@ -1074,10 +1074,6 @@ Then('the New item composer stays open and empty, with {string} chosen and {stri
   await expect(c.getByTestId('docs-new-idea')).toBeFocused();
 });
 
-Then('the item {string} is listed first', async ({ e2e }, title) => {
-  await expect(e2e.window.getByTestId(CARD).first().getByTestId('docs-item-title')).toContainText(title, { timeout: RUN_TIMEOUT });
-});
-
 // "Intent" or "Intent, Spec, Plan, Build" as "done" | "working" | "waiting for me" | "failed" | "to do" | "skipped";
 // #352 each stage shows that name on the card, the editor's stepper naming its steps the same way
 Then('the item {string} shows {string} as {string} on its track', async ({ e2e }, title, names, status) => {

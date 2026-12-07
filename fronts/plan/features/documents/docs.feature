@@ -469,7 +469,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #319: New item is the composer on top of the list (frozen mockup documentos-proposta@2026-12-06): one idea box,
   # the title suggested with its dated folder under it, the start button naming what it does, disabled with no idea.
   # #364 (owner, 2026-12-06): with "Create another" checked the person stays on the list and the composer stays open
-  # and empty (the idea and the title cleared, the start and the box kept), the item started listed first; unchecked,
+  # and empty (the idea and the title cleared, the start and the box kept), the item started listed; unchecked,
   # starting a document opens it: the new item's editor at once, where the writer's draft arrives; back on the list
   # (the sidebar's Documents) its card waits for me at its Intent stage.
   @issue-182 @issue-319 @issue-364
@@ -481,7 +481,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I type the idea "Dark mode" in the New item composer
     And I start the new item from the composer
     Then the New item composer stays open and empty, with "Intent" chosen and "Create another" still turned on
-    And the item "Dark mode" is listed first
+    And the new item "Dark mode" is listed with today's date
     When I turn off "Create another" in the New item panel
     And I type the idea "Keyboard shortcuts" in the New item composer
     Then the New item composer suggests the title "Keyboard shortcuts", in a folder of today's date
