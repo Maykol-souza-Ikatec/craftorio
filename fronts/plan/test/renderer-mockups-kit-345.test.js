@@ -203,6 +203,17 @@ test('#345 the engine\'s kit-progress event marks the current moment of the buil
   assert.deepEqual([KIT_PROGRESS(app).length > 0, current], [true, ['Montando os componentes']], html);
 });
 
+// frame Ci: while the kit builds the bottom bar holds no next step, only the hint with the elapsed time and the usual
+// duration (its tick runs on setInterval, a no-op in the harness: not checked here)
+test('#345 while the kit builds the bar hides the next step and its hint says "Gerando o UI kit · <elapsed> · costuma levar ~N min"', async () => {
+  const { app, press } = await editor();
+  const before = hidden(app, 'mockups-next-step');
+  await press('mockupsNextStep');
+  const hint = ownText(app, 'mockups-next-hint');
+  assert.deepEqual([before, hidden(app, 'mockups-next-step'), /^Gerando o UI kit · \S*\d\S*(?: \d+\s*s)? · costuma levar ~\s*\d+\s*min$/.test(hint)],
+    [false, true, true], hint);
+});
+
 test('#345 without a kit the empty state shows the kit build\'s estimate before "Gerar o UI kit do projeto" (D15)', async () => {
   const { app } = await editor();
   const shown = regionText(app, 'mockups-kit-empty', 'mockups-kit-empty');
@@ -335,6 +346,16 @@ test('#345 opening Pedir ao designer with a component chosen in the Kit drawer c
   await press('mockupsDesigner');
   const highlights = posted.filter((m) => m?.type === 'mockup:highlight').map((m) => [...(m.mids || [])]);
   assert.deepEqual(highlights.at(-1), [], JSON.stringify(posted));
+});
+
+test('#345 choosing "Revisar esta tela" with a component chosen in the Kit drawer clears its outlines on the canvas', async () => {
+  const { app, press, posted } = await drawer();
+  await press('mockupsKitComponent', 'button-primary');
+  posted.length = 0;
+  const step = nextStep(app);
+  await press('mockupsNextStep');
+  const highlights = posted.filter((m) => m?.type === 'mockup:highlight').map((m) => [...(m.mids || [])]);
+  assert.deepEqual([step, highlights.at(-1)], ['Revisar esta tela', []], JSON.stringify(posted));
 });
 
 test('#345 "Promover ao kit" in the Kit drawer promotes the new component\'s element under the name given', async () => {
