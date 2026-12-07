@@ -27,6 +27,48 @@ async function seedMode(t, mode) {
   return { ws, project };
 }
 
+// an app folder like appDir whose packages/engine/fronts/plan/domains lacks mockup-links.js (a base before #346,
+// --ref main): every other entry links to the real one. Null when this machine cannot make symbolic links.
+function appWithoutLinks(t) {
+  const mirror = fs.mkdtempSync(path.join(os.tmpdir(), 'app-no-links-346-'));
+  t.after(() => fs.rmSync(mirror, { recursive: true, force: true, maxRetries: 5 }));
+  const chain = ['packages', 'engine', 'fronts', 'plan', 'domains'];
+  try {
+    let real = appDir;
+    let fake = mirror;
+    for (let depth = 0; depth <= chain.length; depth += 1) {
+      for (const name of fs.readdirSync(real)) {
+        if (name === chain[depth] || (depth === chain.length && name === 'mockup-links.js')) continue;
+        const target = path.join(real, name);
+        fs.symlinkSync(target, path.join(fake, name), fs.statSync(target).isDirectory() ? 'junction' : 'file');
+      }
+      if (depth === chain.length) break;
+      real = path.join(real, chain[depth]);
+      fake = path.join(fake, chain[depth]);
+      fs.mkdirSync(fake);
+    }
+  } catch (e) {
+    if (e.code === 'EPERM') return null;
+    throw e;
+  }
+  return mirror;
+}
+
+test('#346 on a base without the links domain, --mode editor-linked seeds the editor as it was: no error, no link', async (t) => {
+  const base = appWithoutLinks(t);
+  if (!base) { t.skip('no symbolic links on this machine'); return; }
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'seed-mockups-346-base-'));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 }));
+  const ws = workspace.setupWorkspace(path.join(scratch, 'workspace'), { persist: false });
+  const created = await projects.createProject(ws.projects, { name: 'demo-app', description: 'Sample project (simulated data)' });
+  const project = projects.updateProject(ws.projects, created.id, { repo: DEMO_REPO });
+  const args = parseArgs(['--view', 'mockups', '--mode', 'editor-linked']);
+  await VIEWS.mockups.seed({ appDir: base, args, project, projects, src, workspace, ws });
+  const orders = mockups.listScreens(ws.root, project.id).find((s) => s.slug === 'orders-dashboard');
+  assert.equal(orders?.slug, 'orders-dashboard');
+  assert.equal(orders.link ?? null, null);
+});
+
 test('#346 only the editor modes capture the editor window', () => {
   const second = (mode) => VIEWS.mockups.secondWindow(parseArgs(['--view', 'mockups', ...(mode ? ['--mode', mode] : [])]));
   assert.equal(second('editor'), true);
