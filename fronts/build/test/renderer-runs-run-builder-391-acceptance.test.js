@@ -217,7 +217,7 @@ test('#407 View JSON shows that event\'s JSON only, and a second click hides it'
   const pres = rowsHtml(app).match(/<pre>[\s\S]*?<\/pre>/g) || [];
   assert.equal(pres.length, 1);
   assert.match(pres[0], /review/);
-  assert.match(text(rowsHtml(app)), /Hide JSON|JSON/);
+  assert.match(text(rowsHtml(app)), /Hide JSON/);
   await app.click('[data-ev-json="2"]', { dataset: { evJson: '2' }, within: ['#tab-events'] });
   assert.equal(/<pre/.test(rowsHtml(app)), false);
 });
