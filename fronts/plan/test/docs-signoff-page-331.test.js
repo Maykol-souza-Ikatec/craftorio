@@ -123,8 +123,9 @@ async function waiting(answers) {
 
 test('#331 page: the accept keeps the sign-off\'s choices, then the record is read until the issues are placed', async () => {
   const { p, chosen, reads } = await waiting((n) => (n < 2 ? { live: true } : { live: true, result: RESULT }));
-  // #376 the choices carry the plan's execution mode (docs-signoff-376.test.js); this plan recommends none: 'each'
-  assert.deepEqual(chosen, [JSON.stringify(['r1', { epic: { title: 'Monthly summary' }, stage: 'new', language: 'en', execution: 'each' }])]);
+  // #376 the choices carry the plan's execution mode (docs-signoff-376.test.js); this plan says nothing about
+  // PRs: #331's one roadmap item, 'together'
+  assert.deepEqual(chosen, [JSON.stringify(['r1', { epic: { title: 'Monthly summary' }, stage: 'new', language: 'en', execution: 'together' }])]);
   await p.drain();
   assert.equal(reads(), 2);
   assert.equal(p.timers.length, 0);

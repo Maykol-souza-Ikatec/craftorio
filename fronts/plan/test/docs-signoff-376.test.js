@@ -30,15 +30,17 @@
 // defaultLanguage(uiLang, settings?) → the issues' language selected when the sign-off opens: an explicit
 //   settings.language.issues ('en' or 'pt-BR', not 'interface') wins; otherwise 'pt-BR' for a Portuguese interface
 //   (uiLang starting with "pt"), 'en' for any other.
-// executionMode({ source, translation }) → 'together' when the plan (its source or its pt-BR translation) recommends
-//   one PR for ALL its steps, read sentence by sentence (a sentence ends at ".", ";" or a line break):
-//   - the sentence names one PR (EN "one PR" / "a single PR" / "one pull request" / "a single pull request"; PT "um PR"
-//     / "um PR só" / "um só PR" / "um único PR") AND says it is for all of it (EN "for all", "for everything", "all
-//     (the) steps", "everything", "the whole plan"; PT "todos", "tudo", "o plano inteiro");
-//   - and the sentence neither splits it (EN "per", "each"; PT "por", "cada") nor turns it down (EN "rejected", "not",
-//     "instead of", "alternative", "avoid"; PT "rejeitad…", "não", "em vez de", "alternativa", "evitar");
-//   otherwise 'each' (one execution per issue, #331's behaviour). (Review of #376: "Each step ships as one PR" or
-//   "Rejected: one PR for everything" are not a recommendation of one PR for all.)
+// executionMode({ source, translation }) → 'together' by default (#331 on main: every filed issue goes in ONE roadmap
+//   item, one run, one PR), and when the plan recommends one PR for all its steps. 'each' only when the plan (its
+//   source or its pt-BR translation), read sentence by sentence (a sentence ends at ".", ";" or a line break):
+//   - explicitly splits the work into separate PRs: a sentence naming a PR that splits it (EN "per", "each"; PT "por",
+//     "cada": "One PR per front", "Each step ships as one PR", "Um PR por passo");
+//   - or turns down the one PR for all: a sentence naming one PR for all of it (EN "one PR" / "a single PR" / "one
+//     pull request"; PT "um PR" / "um PR só" / "um único PR"; with EN "for all", "everything", "all (the) steps"; PT
+//     "todos", "tudo") that rejects it (EN "rejected", "not", "instead of", "alternative", "avoid"; PT "rejeitad…",
+//     "não", "em vez de", "alternativa", "evitar").
+//   A plan that says nothing about PRs, an empty one, or one PR for a single part ("Deliver the CSV builder as a
+//   single PR") stays 'together'. (Review of #376, round 6, after the rebase on main e32ccd72d.)
 //
 // Page part (create(ctx), as docs-signoff-page-331.test.js drives it), in a pt-BR interface:
 //   (the testids follow the #376 E2E steps already in fronts/plan/features/steps/docs.steps.js: the heading a role
@@ -250,25 +252,30 @@ test('#376 executionMode: the plan recommends one PR for all → "together"', ()
   assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Tudo num único PR.') }), 'together');
 });
 
-test('#376 executionMode: one PR that is not for all of it, or turned down → "each" (review of #376)', () => {
+test('#376 executionMode: the one PR for all turned down → "each" (review of #376)', () => {
   const executionMode = fn(load('pt-BR'), 'executionMode');
-  assert.equal(executionMode({ source: planWith('Each step ships as one PR.') }), 'each');
   assert.equal(executionMode({ source: planWith('Rejected: one PR for everything (too big to review).') }), 'each');
   assert.equal(executionMode({ source: planWith('Alternative considered: a single PR for all the steps, too big.') }), 'each');
   assert.equal(executionMode({ source: planWith('Do not ship it as one PR for all the steps.') }), 'each');
-  assert.equal(executionMode({ source: planWith('Deliver the CSV builder as a single PR.') }), 'each');
   assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Rejeitado: um PR só para tudo.') }), 'each');
-  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Cada passo vira um PR.') }), 'each');
   assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Não entregar tudo num único PR.') }), 'each');
 });
 
-test('#376 executionMode: one PR per step, or nothing said → "each"', () => {
+test('#376 executionMode: separate PRs recommended explicitly → "each"', () => {
   const executionMode = fn(load('pt-BR'), 'executionMode');
   assert.equal(executionMode({ source: planWith('One PR per front.') }), 'each');
   assert.equal(executionMode({ source: planWith('The suites move, one PR each.') }), 'each');
-  assert.equal(executionMode({ source: planWith('Nothing about it.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Each step ships as one PR.') }), 'each');
   assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Um PR por passo.') }), 'each');
-  assert.equal(executionMode({ source: '' }), 'each');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Cada passo vira um PR.') }), 'each');
+});
+
+test('#376 executionMode: nothing said about PRs, an empty plan or one PR for a single part → "together" (#331\'s one item)', () => {
+  const executionMode = fn(load('pt-BR'), 'executionMode');
+  assert.equal(executionMode({ source: planWith('Nothing about it.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Nada sobre isso.') }), 'together');
+  assert.equal(executionMode({ source: '' }), 'together');
+  assert.equal(executionMode({ source: planWith('Deliver the CSV builder as a single PR.') }), 'together');
 });
 
 // ---- the page part (create(ctx)), as docs-signoff-page-331.test.js drives it, in pt-BR -----------------
@@ -277,6 +284,7 @@ const PROJECT = 'proj';
 const ITEM = '2026-12-06-resumo-do-mes';
 const PLAN = ['# Plan', '', '## Order of work', '', '1. Summary calculations', '2. Docs and version', ''].join('\n');
 const PLAN_ONE_PR = ['# Plan', '', '## Order of work', '', '1. Summary calculations', '2. Docs and version', '', '## Risks', '', '**Recommended:** one PR for all the steps.', ''].join('\n');
+const PLAN_PER_STEP = ['# Plan', '', '## Order of work', '', '1. Summary calculations', '2. Docs and version', '', '## Risks', '', 'One PR per step.', ''].join('\n');
 
 function page(api, lang = 'pt-BR') {
   const timers = [];
@@ -347,11 +355,14 @@ test('#376 page: the accept sends the plan\'s execution mode with the choices', 
   const api = { ...API, choosePlanSignoff: async (runId, choices) => { chosen.push(JSON.stringify(choices)); return {}; } };
   const one = await shown(gate({ data: { source: { markdown: PLAN_ONE_PR } } }), api);
   await one.p.view.choose(gate({ data: { source: { markdown: PLAN_ONE_PR } } }));
-  const each = await shown(gate(), api);
-  await each.p.view.choose(gate());
-  assert.equal(chosen.length, 2);
+  const each = await shown(gate({ data: { source: { markdown: PLAN_PER_STEP } } }), api);
+  await each.p.view.choose(gate({ data: { source: { markdown: PLAN_PER_STEP } } }));
+  const silent = await shown(gate(), api);
+  await silent.p.view.choose(gate());
+  assert.equal(chosen.length, 3);
   assert.equal(JSON.parse(chosen[0]).execution, 'together');
   assert.equal(JSON.parse(chosen[1]).execution, 'each');
+  assert.equal(JSON.parse(chosen[2]).execution, 'together');
 });
 
 // ---- review of #376: the creating state's edges, the #369 request ------------------------------------------
@@ -390,6 +401,8 @@ test('#369/#376 page: the request of an accepted plan with no run carries the pl
   };
   const together = await asked(PLAN_ONE_PR);
   assert.match(together, /execution: together/, `request: ${together}`);
-  const each = await asked(PLAN);
+  const each = await asked(PLAN_PER_STEP);
   assert.match(each, /execution: each/, `request: ${each}`);
+  const silent = await asked(PLAN);
+  assert.match(silent, /execution: together/, `request: ${silent}`);
 });
