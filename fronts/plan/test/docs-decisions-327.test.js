@@ -47,6 +47,23 @@
 //     holding the free text (escaped);
 //   - one `data-testid="docs-decisions-accept-all"` button (data-docs-decisions-accept-all) with the text
 //     t('docs.decisions_accept_all').
+//
+// #374 (frame C2) changes the contract above:
+// recordState: a PARTIAL set can be recorded: disabled only when no decision has a valid answer (why
+//   'docs.decisions_why_unanswered') or an "Other" was chosen without a text (why 'docs.decisions_why_other_empty');
+//   with one valid answer or more and no blank "Other": { count, disabled: false, why: '' }.
+// label(option) (Node and page) → the option's short label: the writer-given title (parse sets option.title from a
+//   bold phrase that opens the option, e.g. `**Recommended:** **Local search** a field above…` → title 'Local search';
+//   text stays the whole plain text), else the first clause of its text (cut at the first ", " "; " ": " " — " " ("
+//   or ". "), its first letter upper-cased, no trailing period, at most 60 characters (longer: cut at a word boundary,
+//   ending with "…").
+// cardsHtml({ decisions, answers, focus }) draws ONE card: the `focus` decision's (no focus or an unknown one: the
+//   first without a valid answer, else the first), aria-current="true"; only its options; each option's short label
+//   in a `data-testid="docs-decision-option-label"` element, the whole text in the card too (on demand: a title, a
+//   details, a hidden part); with more than one decision a `data-testid="docs-decision-next"` control with
+//   data-docs-decision-next="<the following decision's id, the first after the last>".
+// DocsDiff.cards (the v-change cards): a chosen-option change ("Record the chosen option for …", the English commit
+//   subject) shows its request in the interface language.
 // i18n (packages/shared/i18n/en.json and pt-BR.json, flat keys): docs.decision_recommended ("Recommended" /
 //   "Recomendado"), docs.decision_other ("Other" / "Outro"), docs.decisions_accept_all, docs.decisions_record
 //   ({count}: "Record N decisions" / "Gravar N decisões", a plural object or a text), docs.decisions_why_unanswered,
@@ -190,11 +207,18 @@ test('#327 recordState: every decision answered → "Record N decisions" enabled
   assert.deepEqual(plain(recordState(list, acceptAll(list, {}))), { count: 3, disabled: false, why: '' });
 });
 
-test('#327 recordState: a decision with no answer yet disables the button, with the reason', () => {
+test('#327 recordState: no answer yet disables the button, with the reason', () => {
   const { parse, recordState } = load();
   const list = parse(DOC);
   assert.deepEqual(plain(recordState(list, {})), { count: 0, disabled: true, why: 'docs.decisions_why_unanswered' });
-  assert.deepEqual(plain(recordState(list, { D1: { option: 0 }, D3: { option: 0 } })), { count: 2, disabled: true, why: 'docs.decisions_why_unanswered' });
+});
+
+test('#374 recordState: a partial set can be recorded, counting only the answered decisions', () => {
+  const { parse, recordState } = load();
+  const list = parse(DOC);
+  assert.deepEqual(plain(recordState(list, { D1: { option: 0 } })), { count: 1, disabled: false, why: '' });
+  assert.deepEqual(plain(recordState(list, { D1: { option: 0 }, D3: { option: 0 } })), { count: 2, disabled: false, why: '' });
+  assert.deepEqual(plain(recordState(list, { D2: { other: 'A toolbar icon' } })), { count: 1, disabled: false, why: '' });
 });
 
 test('#327 recordState: "Other" chosen without a text disables the button, with its own reason', () => {
@@ -256,9 +280,9 @@ test('#327 the reader marks only the open decisions\' blocks (.dec), not an answ
 
 // ---- the cards (the page part) --------------------------------------------------------------------------
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-function page() {
+function page(lang = 'en') {
   const I18n = require('@craftorio/shared/i18n');
-  const sandbox = { t: (k, p) => I18n.t(k, p, 'en'), esc: escHtml, console };
+  const sandbox = { t: (k, p) => I18n.t(k, p, lang), esc: escHtml, console };
   sandbox.window = sandbox;
   const files = [path.join(ROOT, 'packages', 'shared', 'doc-model.js'), path.join(DIR, 'docs-sections.js'), path.join(DIR, 'docs-diff.js'), path.join(DIR, 'docs-changes.js'), path.join(DIR, 'docs-decisions.js')];
   for (const f of files) {
@@ -266,7 +290,7 @@ function page() {
       if (f.endsWith('docs-decisions.js')) throw e; // a sibling that needs more of the page is not this test's
     }
   }
-  return sandbox.DocsDecisions || {};
+  return Object.assign(sandbox.DocsDecisions || {}, { DocsDiff: sandbox.DocsDiff });
 }
 // each element's opening tag carrying `mark`
 const tags = (html, mark) => [...String(html).matchAll(/<[a-zA-Z][^>]*>/g)].map((m) => m[0]).filter((t) => t.includes(mark));
@@ -278,26 +302,36 @@ test('#327 in the page the module is window.DocsDecisions with the pure function
   assert.deepEqual(['parse', 'nextOpen', 'acceptAll', 'recordState', 'batch', 'subject', 'cardsHtml'].map((k) => typeof api[k]), Array(7).fill('function'));
 });
 
-test('#327 cardsHtml: one card per open decision with its question, the focused one current', () => {
+const cardIds = (html) => tags(html, 'data-testid="docs-decision-card"').map((t) => attr(t, 'data-docs-decision'));
+const optionIds = (html) => tags(html, 'data-testid="docs-decision-option"').map((t) => `${attr(t, 'data-docs-decision')}:${attr(t, 'data-docs-option')}`);
+
+test('#374 cardsHtml: one card at a time, the focused decision\'s, current, with only its question and options', () => {
   const api = page();
   const decisions = api.parse(DOC);
   const html = String(api.cardsHtml({ decisions, answers: {}, focus: 'D2' }));
-  const cards = tags(html, 'data-testid="docs-decision-card"');
-  assert.deepEqual(cards.map((t) => attr(t, 'data-docs-decision')), ['D1', 'D2', 'D3']);
-  assert.deepEqual(cards.filter((t) => attr(t, 'aria-current') === 'true').map((t) => attr(t, 'data-docs-decision')), ['D2']);
-  assert.deepEqual(['Offline?', 'Where the export lives', 'Export format'].filter((q) => !textOf(html).includes(q)), []);
+  assert.deepEqual(cardIds(html), ['D2']);
+  assert.deepEqual(tags(html, 'data-testid="docs-decision-card"').map((t) => attr(t, 'aria-current')), ['true']);
+  assert.equal(textOf(html).includes('Where the export lives'), true, textOf(html));
+  assert.deepEqual(['Offline?', 'Export format'].filter((q) => textOf(html).includes(q)), [], 'another decision\'s question is drawn');
+  assert.deepEqual(optionIds(html), ['D2:0', 'D2:1', 'D2:2']);
 });
 
-test('#327 cardsHtml: each option a control, the recommended one marked "Recommended", "Other" on every card', () => {
+test('#374 cardsHtml: with no focus (or an unknown one) the card is the first unanswered decision', () => {
   const api = page();
   const decisions = api.parse(DOC);
-  const html = String(api.cardsHtml({ decisions, answers: {}, focus: 'D1' }));
+  assert.deepEqual(cardIds(String(api.cardsHtml({ decisions, answers: {}, focus: null }))), ['D1']);
+  assert.deepEqual(cardIds(String(api.cardsHtml({ decisions, answers: { D1: { option: 0 } }, focus: 'D9' }))), ['D2']);
+});
+
+test('#327 cardsHtml: each option a control, the recommended one marked "Recommended", "Other" on the card, one accept-all', () => {
+  const api = page();
+  const decisions = api.parse(DOC);
+  const html = String(api.cardsHtml({ decisions, answers: {}, focus: 'D2' }));
   const options = tags(html, 'data-testid="docs-decision-option"');
-  assert.deepEqual(options.map((t) => `${attr(t, 'data-docs-decision')}:${attr(t, 'data-docs-option')}`), ['D1:0', 'D2:0', 'D2:1', 'D2:2', 'D3:0', 'D3:1']);
-  assert.deepEqual(options.filter((t) => attr(t, 'data-recommended') === 'true').map((t) => `${attr(t, 'data-docs-decision')}:${attr(t, 'data-docs-option')}`), ['D1:0', 'D2:0', 'D3:0']);
+  assert.deepEqual(options.filter((t) => attr(t, 'data-recommended') === 'true').map((t) => `${attr(t, 'data-docs-decision')}:${attr(t, 'data-docs-option')}`), ['D2:0']);
   assert.equal(textOf(html).includes('Recommended'), true, 'no "Recommended" label (docs.decision_recommended)');
   const others = tags(html, 'data-testid="docs-decision-other"');
-  assert.deepEqual(others.map((t) => [attr(t, 'data-docs-decision'), attr(t, 'data-docs-option')]), [['D1', 'other'], ['D2', 'other'], ['D3', 'other']]);
+  assert.deepEqual(others.map((t) => [attr(t, 'data-docs-decision'), attr(t, 'data-docs-option')]), [['D2', 'other']]);
   assert.equal(/\bOther\b/.test(textOf(html)), true, 'no "Other" label (docs.decision_other)');
   const all = tags(html, 'data-testid="docs-decisions-accept-all"');
   assert.equal(all.length, 1, 'no single accept-all control');
@@ -307,13 +341,88 @@ test('#327 cardsHtml: each option a control, the recommended one marked "Recomme
 test('#327 cardsHtml: the chosen option is pressed; "Other" chosen shows its free-text field with the text, escaped', () => {
   const api = page();
   const decisions = api.parse(DOC);
-  const html = String(api.cardsHtml({ decisions, answers: { D1: { option: 0 }, D2: { other: 'A <b>toolbar</b> icon' } }, focus: 'D3' }));
-  const pressed = tags(html, 'data-testid="docs-decision-option"').filter((t) => attr(t, 'aria-pressed') === 'true').map((t) => `${attr(t, 'data-docs-decision')}:${attr(t, 'data-docs-option')}`);
+  const answers = { D1: { option: 0 }, D2: { other: 'A <b>toolbar</b> icon' } };
+  const d1 = String(api.cardsHtml({ decisions, answers, focus: 'D1' }));
+  const pressed = tags(d1, 'data-testid="docs-decision-option"').filter((t) => attr(t, 'aria-pressed') === 'true').map((t) => `${attr(t, 'data-docs-decision')}:${attr(t, 'data-docs-option')}`);
   assert.deepEqual(pressed, ['D1:0']);
+  const html = String(api.cardsHtml({ decisions, answers, focus: 'D2' }));
   const fields = tags(html, 'data-testid="docs-decision-other-text"');
-  assert.equal(fields.length >= 1, true, 'no free-text field for the "Other" answer');
+  assert.equal(fields.length, 1, 'no free-text field for the "Other" answer');
   assert.equal(html.includes('<b>toolbar</b>'), false, 'the free text is not escaped');
   assert.equal(html.includes('A &lt;b&gt;toolbar&lt;/b&gt; icon'), true, 'the free text is not in its field');
+});
+
+test('#374 cardsHtml: a "next" control leads to the following decision (the first after the last); none with one decision', () => {
+  const api = page();
+  const decisions = api.parse(DOC);
+  const nextOf = (focus) => tags(String(api.cardsHtml({ decisions, answers: {}, focus })), 'data-testid="docs-decision-next"').map((t) => attr(t, 'data-docs-decision-next'));
+  assert.deepEqual(nextOf('D1'), ['D2']);
+  assert.deepEqual(nextOf('D3'), ['D1']);
+  const single = String(api.cardsHtml({ decisions: api.parse(DOC_PT), answers: {}, focus: 'D1' }));
+  assert.equal(tags(single, 'data-testid="docs-decision-next"').length, 0);
+});
+
+// ---- short option labels (#374) -------------------------------------------------------------------------
+const LONG = [
+  '# Spec: search', '', '## Open questions', '',
+  '**D1. Where the search lives**',
+  '- **Recommended:** a field above the expenses list, next to the filters, because people search what they see.',
+  '- Alternatives:',
+  '  - keep the search local to the expenses list; the global search comes later.',
+  '  - search the description the category the amount and the date of every expense in the list as you type them.',
+  '',
+  '**D2. Search engine**',
+  '- **Recommended:** **Local search** a field above the list that filters as you type.',
+  '- Alternative: CSV.',
+  '',
+].join('\n');
+
+test('#374 label: an option\'s short label is its first clause, capitalised, without a trailing period', () => {
+  const { parse, label } = load();
+  const [d1, d2] = parse(LONG);
+  assert.equal(label(d1.options[0]), 'A field above the expenses list');
+  assert.equal(label(d1.options[1]), 'Keep the search local to the expenses list');
+  assert.equal(label(d2.options[1]), 'CSV');
+  assert.equal(label({ text: 'yes', recommended: true }), 'Yes');
+});
+
+test('#374 label: a long first clause is cut at a word boundary, at most 60 characters, ending with "…"', () => {
+  const { parse, label } = load();
+  const text = 'search the description the category the amount and the date of every expense in the list as you type them';
+  const l = String(label(parse(LONG)[0].options[2]));
+  assert.equal(l.endsWith('…'), true, l);
+  assert.equal(l.length <= 61, true, `${l.length} characters: ${l}`);
+  const words = l.slice(0, -1).trim();
+  assert.equal(words.length > 10, true, l);
+  assert.equal(`S${text.slice(1)}`.startsWith(words), true, l);
+  assert.equal(text[words.length], ' ', `cut mid-word: ${l}`);
+});
+
+test('#374 label: a bold phrase opening the option is the writer-given title; the option\'s text stays whole', () => {
+  const { parse, label } = load();
+  const opt = parse(LONG)[1].options[0];
+  assert.equal(label(opt), 'Local search');
+  assert.equal(String(opt.text).includes('a field above the list that filters as you type'), true, String(opt.text));
+});
+
+test('#374 cardsHtml: each option shows its short label; the whole text is still in the card', () => {
+  const api = page();
+  const html = String(api.cardsHtml({ decisions: api.parse(LONG), answers: {}, focus: 'D1' }));
+  const labels = [...html.matchAll(/data-testid="docs-decision-option-label"[^>]*>([^<]*)</g)].map((m) => m[1].trim());
+  assert.deepEqual(labels.slice(0, 2), ['A field above the expenses list', 'Keep the search local to the expenses list']);
+  assert.equal(labels.length, 3, html);
+  assert.equal(html.includes('because people search what they see'), true, 'the whole recommendation is not in the card');
+});
+
+// ---- the v-change card's language (#374) ---------------------------------------------------------------
+test('#374 the v-change card of a recorded decision shows its request in the interface language', () => {
+  const { DocsDiff } = page('pt-BR');
+  assert.equal(typeof DocsDiff?.cards, 'function', 'DocsDiff.cards is not in the page');
+  const change = { commit: 'c9dec00374', messageId: 'req-1', subject: 'Record the chosen option for D1: sim; D2: um botão na lista', files: ['docs/work/demo/spec.md'], undone: false };
+  const html = String(DocsDiff.cards({ list: [change], open: null, unreviewed: [], problems: [] }));
+  const card = textOf(html.slice(html.indexOf('data-testid="doc-change"')));
+  assert.equal(card.includes('Record the chosen option'), false, card);
+  assert.deepEqual(['D1', 'sim', 'D2', 'um botão na lista'].filter((w) => !card.includes(w)), [], card);
 });
 
 // ---- i18n ---------------------------------------------------------------------------------------------

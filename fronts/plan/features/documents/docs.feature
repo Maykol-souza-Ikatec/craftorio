@@ -417,8 +417,22 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # Budget (#327): scenarios 16 → 17 (this new path) and step definitions 90 → 95: the decision cards, an option chosen
   # (with "Other"'s text and the focus), a decision's answer, "accept every recommendation" and the one writer request;
   # the seed, the disabled reason and the click merged into the existing draft-intent, primary-action and click steps
-  @issue-327
-  Scenario: A draft's open decisions are answered on their option cards, every recommendation accepted at once, and recorded in one writer pass
+  # #374 (frozen frame craftorio-docs assets/issues/editor-redesign/C2.dc.html): the section list has one row per open
+  # decision ("D1 · to decide") and a collapsed "Decided · N" group; the pane shows one card at a time, the focused one,
+  # the others reached from their rows and the "next" control; each option shows a short label (its first clause,
+  # capitalised: the seed's D1 recommendation is a longer sentence), the full text on demand (assumed: its tooltip); the
+  # next step is "Accept the recommendation" for the focused decision ("D1 · or choose another option above"), which
+  # answers it with its recommended option and moves to the next; "Record N decisions" counts the answered ones and
+  # records a partial set (the rest stays open), "Recording… · usually takes ~1 min" while the writer works, then "N
+  # decision(s) recorded in a single pass"; with every decision answered the next step is "Record N decisions".
+  # Replaced (#374 removed the behaviour): the stacked cards, "Record 2 decisions" disabled while a decision has no answer,
+  # the answers changed on their cards after "accept every recommendation" and "Other"'s confirmation (C2 confirms
+  # "Other" with its own next step, not in #374's contract; "Other" stays checked on the card as an option).
+  # Budget (#374): none raised; the card step rewritten in place, the decision rows and the recording states added, the
+  # option-chosen and decision-answered steps (no longer walked) removed; the record button, the next-step status and the
+  # next decision control merged into the existing primary-action, click and open-section steps
+  @issue-327 @issue-374
+  Scenario: A draft's open decisions are answered one card at a time, the recommendation accepted as the next step, recorded in part and then the rest in one writer pass
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with a draft intent and its open decisions
     When I open "Documents" in the sidebar
@@ -426,21 +440,27 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I open the intent "Export runs as CSV"
     Then the section "Open questions" is shown in the section list as "with open decisions"
     When I open the section "Open questions" from the section list
-    Then the section pane shows 2 decision cards, each with its options, the recommended one marked "Recommended", and "Other" for a free text
-    When I choose the option "Every run of the project" on the decision "D1", and the focus moves to the next unanswered decision
-    Then the decision "D1" is answered "Every run of the project"
-    And the document's primary action reads "Record 2 decisions", disabled with the reason "1 decision has no answer yet"
-    When I accept every recommendation
-    Then the decision "D1" is answered "Every run of the project"
-    And the decision "D2" is answered "A comma"
-    And the document's primary action reads "Record 2 decisions"
-    When I choose the option "Other" on the decision "D2"
-    Then the document's primary action reads "Record 2 decisions", disabled with the reason "D2: Other needs a text"
-    When I choose the option "Other" on the decision "D2" with the text "A tab"
-    Then the decision "D2" is answered "A tab"
-    And the document's primary action reads "Record 2 decisions"
+    Then the section list shows the decisions "D1, D2" as "to decide", and no decided group
+    And the section pane shows only the decision card "D1", its options by their short labels "The runs shown on the Runs screen, Every run of the project, The runs of the last 30 days", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
+    And the document's primary action reads "Accept the recommendation", its status "D1 · or choose another option above"
+    When I open the decision "D2" with the next decision control
+    Then the section pane shows only the decision card "D2", its options by their short labels "A comma, A semicolon", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
+    When I open the decision "D1" from the section list
+    Then the section pane shows only the decision card "D1", its options by their short labels "The runs shown on the Runs screen, Every run of the project, The runs of the last 30 days", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
     When I click the document's primary action
-    Then the writer gets the 2 answers in one request, the decision "D2" answered "A tab"
+    Then the section pane shows only the decision card "D2", its options by their short labels "A comma, A semicolon", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
+    And the document's record button reads "Record 1 decision"
+    And the document's primary action reads "Accept the recommendation", its status "D2 · or choose another option above"
+    And the section list shows the decision "D2" as "to decide", and the decided group "Decided · 1", collapsed
+    When I click the document's record button
+    Then the decisions' record reads "Recording… · usually takes ~1 min" while the writer works, then "1 decision recorded in a single pass"
+    And the writer gets the 1 answer in one request, the decision "D1" answered "The runs shown on the Runs screen"
+    And the section list shows the decision "D2" as "to decide", and the decided group "Decided · 1", collapsed
+    When I accept every recommendation
+    Then the document's primary action reads "Record 1 decision"
+    When I click the document's primary action
+    Then the writer gets the 1 answer in one request, the decision "D2" answered "A comma"
+    And the section list shows no decision to decide, and the decided group "Decided · 2", collapsed
 
   # #328 (closes #320): a new path, a write-doc run followed through its moments (the editor said only "The writer is
   # working"): first draft, requests being applied, reviewer reading, accept and merge, issue creation, each its own
