@@ -1,0 +1,173 @@
+// #422 the PR monitor merges a green PR/MR itself when the project's auto_merge option is on
+// (fragments/pr-pipeline.yaml `pr_monitor`, packages/engine/engine/run/transitions.js pollPrMonitor). Acceptance
+// tests, written before the code, on the engine's methods with a fake run (as pr-monitor-809.test.js): the PR is
+// read through the fake `probe` and every platform command goes through the fake `machine.prCommand`, the run's
+// two machine-adapter seams (the same runner the card's Merge uses, service/areas/runs.js prActions).
+//
+// The interface these tests assume (the developer implements it as named):
+// - The project's option reaches the run as `ctx.inputs.auto_merge` = { enabled, method, require_review_score? }
+//   (project-manifest.js parseManifest's normalised value). Absent / enabled false: the monitor never merges (#809).
+// - The probe's answer (fetchPrMonitor's card) may carry `native_auto_merge: true` when the repository has the
+//   platform's own auto-merge turned on: the monitor then requests it (`gh pr merge <n> --auto --<method>`)
+//   instead of merging directly.
+// - pollPrMonitor, with the option on:
+//     green card        → one platform command through this.machine.prCommand({ cli, args }) → { exit_code, output }
+//                         (the adapter's autoMergeCommand: `gh pr merge 9 --repo github.com/acme/widgets --squash`,
+//                         never --admin); a direct merge that exits 0 ends the run (success) at once or on the next
+//                         read that says merged; `auto_merge.state` 'merged'.
+//     native, exit 0    → keeps waiting, `auto_merge.state` 'requested'.
+//     non-zero exit     → keeps waiting (null, no endStatus), `auto_merge: { state: 'refused', reason: <message> }`.
+//     CI still running  → no command, `auto_merge.state` 'waiting_checks'.
+//     red check while a native auto-merge is requested → the adapter's cancelAutoMergeCommand
+//                         (`gh pr merge 9 ... --disable-auto`), `auto_merge.state` 'cancelled', and the run goes to
+//                         the CI fix path (a fix round queued, #811 prFix, or a next step other than 'end').
+// - `auto_merge` is on each `pr.monitor` event the monitor emits (and on the step's output once it ends).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const yaml = require('js-yaml');
+
+const transitions = () => require('../../engine/run/transitions');
+const FRAGMENT = path.join(__dirname, '..', '..', '..', '..', 'fragments', 'pr-pipeline.yaml');
+const monitorStep = () => ({ ...(yaml.load(fs.readFileSync(FRAGMENT, 'utf8')).steps?.pr_monitor || {}), id: 'pr_monitor' });
+
+const GH = { url: 'https://github.com/acme/widgets/pull/9', number: 9 };
+const GREEN = { state: 'ready', detail: 'ready to merge (all 1 checks passed)', ci: { status: 'passed', failed: [] }, review: { status: 'approved', by: ['bob'] }, conflicts: { status: 'none' }, comments: { unanswered: 0 }, result: { ready: true, blockers: [] } };
+const RUNNING = { state: 'pending', detail: 'CI running', ci: { status: 'running', failed: [] }, review: { status: 'approved', by: ['bob'] }, conflicts: { status: 'none' }, comments: { unanswered: 0 }, result: { ready: false, blockers: ['CI running'] } };
+const FAILING = { state: 'failing', detail: 'CI failed (lint)', ci: { status: 'failed', failed: ['lint'] }, review: { status: 'approved', by: ['bob'] }, conflicts: { status: 'none' }, comments: { unanswered: 0 }, result: { ready: false, blockers: ['CI failed (lint)'] } };
+const MERGED = { state: 'merged', detail: 'merged' };
+const ON = { enabled: true, method: 'squash' };
+
+// reads: the probe's answers in order (then GREEN; MERGED once a direct merge exited 0);
+// commands: prCommand's answers in order ({ exit_code, output }, then exit 0)
+function fakeRun({ pr = GH, reads = [], commands = [], autoMerge = ON } = {}) {
+  const step = monitorStep();
+  const seen = { probes: [], events: [], commands: [], agents: 0, gates: 0, actions: [] };
+  const output = { pr_url: pr.url, pr_number: pr.number, conflict: false, ci_status: 'success' };
+  const inputs = { mode: 'remote', base_branch: 'main', ...(autoMerge ? { auto_merge: autoMerge } : {}) };
+  const run = {
+    ...transitions().methods,
+    runId: 'run-422',
+    wf: { steps: [step] },
+    ctx: { inputs, steps: { ci: { output }, pr_open: { output } }, vars: {}, worktree_dir: '' },
+    inputs: {},
+    probeStats: {},
+    abort: new AbortController(),
+    machine: {
+      transitionFault: () => {},
+      prCommand: async ({ cli, args }) => {
+        seen.commands.push([cli, ...(args || [])]);
+        const r = commands.length ? commands.shift() : { exit_code: 0, output: '' };
+        // the platform: a direct merge that exits 0 merged the PR, the next reads say so
+        if (r.exit_code === 0 && args?.[1] === 'merge' && !args.includes('--auto') && !args.includes('--disable-auto')) seen.merged = true;
+        return r;
+      },
+    },
+    emitEvent: (type, data) => seen.events.push({ type, ...data }),
+    probe: async (args) => {
+      seen.probes.push(args.target);
+      if (seen.merged) return MERGED;
+      return reads.length ? reads.shift() : GREEN;
+    },
+    sendToAgent: async () => { seen.agents++; return { text: '' }; },
+    requestApproval: async () => { seen.gates++; return { answer: 'stop' }; },
+    runAction: async (cmd) => { seen.actions.push(cmd); },
+    loopWait: async (s) => s.id,
+    notePreexistingFailures: () => {},
+    recordEvidence: () => {},
+    saveScenarios: () => {},
+    logDecisions: () => {},
+  };
+  return { run, step, seen };
+}
+const monitorEvents = (seen) => seen.events.filter((e) => e.type === 'pr.monitor');
+const lastAutoMerge = (seen, st) => st?.output?.auto_merge || monitorEvents(seen).filter((e) => e.auto_merge).at(-1)?.auto_merge || {};
+const mergeCommands = (seen) => seen.commands.filter((c) => c[1] === 'pr' && c[2] === 'merge');
+// polls until the step gives a next step, at most `times` reads
+async function pollUntilNext(run, step, st, times) {
+  let next = null;
+  for (let i = 0; i < times && !next; i++) next = await run.pollPrMonitor(step, st);
+  return next;
+}
+
+test('#422 auto_merge on: a green PR is merged by the monitor with the project\'s method, never --admin', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN] });
+  await pollUntilNext(run, step, {}, 2);
+  const m = mergeCommands(seen)[0] || [];
+  assert.deepEqual([mergeCommands(seen).length, m[0], m[3], m.includes('--squash'), m.includes('--auto'), m.includes('--admin')], [1, 'gh', '9', true, false, false]);
+});
+
+test('#422 auto_merge on: the run ends as success once the monitor\'s merge landed, without an agent or gate', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN] });
+  const next = await pollUntilNext(run, step, {}, 2);
+  assert.deepEqual([next, run.endStatus?.status ?? 'success', seen.agents, seen.gates, run.prMonitor ?? null], ['end', 'success', 0, 0, null]);
+});
+
+test('#422 auto_merge on: the run says it merged the PR itself (auto_merge.state merged)', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN] });
+  const st = {};
+  await pollUntilNext(run, step, st, 2);
+  assert.equal(lastAutoMerge(seen, st).state, 'merged');
+});
+
+test('#422 auto_merge on with method rebase: the monitor merges with --rebase', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN], autoMerge: { enabled: true, method: 'rebase' } });
+  await pollUntilNext(run, step, {}, 2);
+  const m = mergeCommands(seen)[0] || [];
+  assert.deepEqual([m.includes('--rebase'), m.includes('--squash')], [true, false]);
+});
+
+test('#422 auto_merge absent: a green PR is never merged by the monitor, the run keeps waiting (#809)', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN], autoMerge: null });
+  const next = await run.pollPrMonitor(step, {});
+  assert.deepEqual([next, mergeCommands(seen).length, run.endStatus ?? null], [null, 0, null]);
+});
+
+test('#422 auto_merge disabled: a green PR is never merged by the monitor', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN], autoMerge: { enabled: false, method: 'squash' } });
+  const next = await run.pollPrMonitor(step, {});
+  assert.deepEqual([next, mergeCommands(seen).length], [null, 0]);
+});
+
+test('#422 auto_merge on: CI still running → no merge command, the run waits for the checks (waiting_checks)', async () => {
+  const { run, step, seen } = fakeRun({ reads: [RUNNING] });
+  const st = {};
+  const next = await run.pollPrMonitor(step, st);
+  assert.deepEqual([next, mergeCommands(seen).length, lastAutoMerge(seen, st).state], [null, 0, 'waiting_checks']);
+});
+
+test('#422 auto_merge on: the platform refusing the merge keeps the run waiting and says why (refused, reason)', async () => {
+  const msg = 'Pull request is not mergeable: review required';
+  const { run, step, seen } = fakeRun({ reads: [GREEN], commands: [{ exit_code: 1, output: msg }] });
+  const st = {};
+  const next = await run.pollPrMonitor(step, st);
+  const a = lastAutoMerge(seen, st);
+  assert.deepEqual([next, run.endStatus ?? null, run.prMonitor, a.state, String(a.reason || '').includes(msg)], [null, null, 'pr_monitor', 'refused', true]);
+});
+
+test('#422 auto_merge on, the repository has native auto-merge: the monitor requests it (--auto) and keeps waiting (requested)', async () => {
+  const { run, step, seen } = fakeRun({ reads: [{ ...GREEN, native_auto_merge: true }] });
+  const st = {};
+  const next = await run.pollPrMonitor(step, st);
+  const m = mergeCommands(seen)[0] || [];
+  assert.deepEqual([next, m.includes('--auto'), m.includes('--squash'), m.includes('--admin'), lastAutoMerge(seen, st).state], [null, true, true, false, 'requested']);
+});
+
+test('#422 auto_merge on: a red check while a native auto-merge is pending cancels it (gh pr merge --disable-auto)', async () => {
+  const { run, step, seen } = fakeRun({ reads: [{ ...GREEN, native_auto_merge: true }, { ...FAILING, native_auto_merge: true }] });
+  const st = {};
+  await run.pollPrMonitor(step, st);
+  await run.pollPrMonitor(step, st);
+  const cancel = seen.commands.find((c) => c.includes('--disable-auto')) || [];
+  assert.deepEqual([cancel[0], cancel[1], cancel[2], cancel[3], lastAutoMerge(seen, st).state], ['gh', 'pr', 'merge', '9', 'cancelled']);
+});
+
+test('#422 auto_merge on: after cancelling on a red check the run goes back to the CI fix path, never ends', async () => {
+  const { run, step } = fakeRun({ reads: [{ ...GREEN, native_auto_merge: true }, { ...FAILING, native_auto_merge: true }] });
+  const st = {};
+  await run.pollPrMonitor(step, st);
+  const next = await run.pollPrMonitor(step, st);
+  const toFix = run.prFix?.phase === 'requested' || (typeof next === 'string' && next !== 'end');
+  assert.deepEqual([toFix, run.endStatus ?? null], [true, null]);
+});

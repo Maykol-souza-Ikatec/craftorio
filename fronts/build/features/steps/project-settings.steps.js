@@ -270,10 +270,12 @@ When("I keep the project's documents in the repository of {string}", async ({ e2
   await where.selectOption({ label: name });
 });
 
-// a setting the open section does not show
+// a setting the open section does not show: a switch named by its label, or (#422) any control labelled so
+// ("Merge method", "Minimum review score")
 Then('the project settings do not offer {string}', async ({ e2e }, label) => {
   await expect(settings(e2e.window).getByTestId('project-settings-content')).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(visible(setting(e2e.window, label)), `the project settings offer no "${label}"`).toHaveCount(0);
+  const control = setting(e2e.window, label).or(settings(e2e.window).getByLabel(label, { exact: true }));
+  await expect(visible(control), `the project settings offer no "${label}"`).toHaveCount(0);
 });
 
 Then("the project settings warn that the documents' repository is public", async ({ e2e }) => {
@@ -336,4 +338,56 @@ When('I choose {string} above the issue types in the project settings', async ({
   await expect(filter).toBeVisible({ timeout: LOAD_TIMEOUT });
   await filter.click();
   await expect.poll(() => filter.evaluate((el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true'), { message: `the filter "${label}" is on` }).toBe(true);
+});
+
+// ---- #422: auto-merge, per project (saved as .craftorio/project.yaml `auto_merge: { enabled, method, require_review_score }`)
+// What the settings expose (NEW, the developer adds them), in whichever section holds them (the steps reveal it):
+// - data-testid="project-auto-merge-toggle": "Auto-merge", a role="checkbox" named by its label (as the other flags:
+//   "the project settings show … turned …", "I turn on … in the project settings"), off by default;
+// - data-testid="project-auto-merge-method": "Merge method", labelled so (aria-label or <label>), shown only while
+//   Auto-merge is on: a native select whose options are "Squash", "Merge", "Rebase" (squash|merge|rebase), or
+//   tiles / radios named by those labels (the picked one aria-pressed or aria-checked "true"); "Squash" by default;
+// - data-testid="project-auto-merge-score": "Minimum review score", labelled so, a number input shown only while
+//   Auto-merge is on, empty by default (no minimum: require_review_score left out).
+// Both are hidden while Auto-merge is off: "the project settings do not offer "Merge method"" checks it.
+const autoMergeMethod = (page) => settings(page).getByTestId('project-auto-merge-method');
+const autoMergeScore = (page) => settings(page).getByTestId('project-auto-merge-score');
+const methodSelect = async (method) => {
+  const own = await method.evaluate((el) => el.tagName === 'SELECT');
+  if (own) return method;
+  const inner = method.locator('select');
+  return (await inner.count()) ? inner.first() : null;
+};
+
+// the methods offered in this order, the one picked, and the minimum review score ("none": the field is empty)
+Then('the project settings offer the auto-merge methods {string}, {string} and {string}, with {string} picked, and the minimum review score {string}', async ({ e2e }, a, b, c, picked, score) => {
+  const page = e2e.window;
+  const method = autoMergeMethod(page);
+  await revealInProjectSettings(page, method, LOAD_TIMEOUT);
+  await expect(method, 'the auto-merge method').toBeVisible({ timeout: LOAD_TIMEOUT });
+  const labels = [a, b, c];
+  const select = await methodSelect(method);
+  if (select) {
+    const options = await select.evaluate((el) => [...el.options].map((o) => o.textContent.trim()));
+    expect(options, 'the auto-merge methods, in this order').toEqual(labels);
+    await expect.poll(() => select.evaluate((el) => el.selectedOptions?.[0]?.textContent?.trim() || ''), { message: `the auto-merge method "${picked}" is picked` }).toBe(picked);
+  } else {
+    for (const label of labels) await expect(choice(method, label), `the auto-merge method "${label}"`).toBeVisible();
+    for (const label of labels) {
+      await expect.poll(() => choice(method, label).evaluate(isPicked), { message: `the auto-merge method "${label}" is ${label === picked ? '' : 'not '}picked` }).toBe(label === picked);
+    }
+  }
+  const field = autoMergeScore(page);
+  await expect(field, 'the minimum review score').toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(field).toHaveValue(String(score).toLowerCase() === 'none' ? '' : String(score));
+});
+
+When('I pick the auto-merge method {string} and the minimum review score {int} in the project settings', async ({ e2e }, label, score) => {
+  const page = e2e.window;
+  const method = autoMergeMethod(page);
+  await revealInProjectSettings(page, method, LOAD_TIMEOUT);
+  const select = await methodSelect(method);
+  if (select) await select.selectOption({ label });
+  else await choice(method, label).click();
+  await autoMergeScore(page).fill(String(score));
 });
