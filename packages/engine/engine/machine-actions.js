@@ -182,8 +182,9 @@ function real() {
     ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
     // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)
     pushBase: ({ repo, base }) => pushBase({ repo, base }),
-    // #290: sdlc-record's push_docs pushes a separate documents repository's base (docs-push.js, never forced)
-    pushDocs: ({ repo, base, files, push }) => pushDocs(repo, { base, files, push }),
+    // #290: sdlc-record's push_docs pushes a separate documents repository's base (docs-push.js, never forced);
+    // #358 `update`: in Remote mode the product's local base, first updated on origin/<base>
+    pushDocs: ({ repo, base, files, push, update }) => pushDocs(repo, { base, files, push, update }),
     // what a ship needs before it does anything (WorkflowRun.shipGuard): checked
     guardShip: (check) => check(),
     // a transition's action / merge / ship: no simulated failure

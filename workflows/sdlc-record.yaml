@@ -20,8 +20,10 @@
 # start from the project, docs-location.js) records there (e.g. craftorio-docs/intents/<item>/), the product
 # repository untouched; the chain also starts for an issue an item's front matter lists (`issues:`). Then
 # push_docs pushes that documents repository's base only with docs_push yes (Project Settings › Documents ›
-# Commit and push automatically, off by default), after the content check, never forced and never the product
-# repository; off, rejected or failed, the commit waits in the local base and the run says why (never failed).
+# Commit and push automatically, off by default), after the content check, never forced; off, rejected or
+# failed, the commit waits in the local base and the run says why (never failed). #358 the product repository's
+# local base only in Remote mode (pr_url set): the documents have no other way there, so it is pushed after the
+# record whatever docs_push says, first rebased on origin/<base> (the merged PR); in Local mode the owner pushes.
 # sdlc-test closes the Test stage at the code owner's gate, sdlc-release writes deploy.md.
 # =============================================================================
 
@@ -135,7 +137,7 @@ steps:
 
   # #702: plan.md's Progress row (and `status: built` at N of N), test.md's evidence row, the images.
   # Known limit: the record merges `local` only. A project that works with PRs starts it once its PR merged
-  # (#341: merged_commit is the PR's merge commit, chaining.md): the record stays a local commit until pushed.
+  # (#341: merged_commit is the PR's merge commit, chaining.md): push_docs then pushes the local base (#358).
   - id: record
     type: record_docs
     item: "{{ inputs.item }}"
@@ -156,8 +158,9 @@ steps:
           - {{ p.file }}: {{ p.message }}{% endfor %}
 
   # #290: the separate documents repository's local base pushed when the project allows it (docs_push yes),
-  # after the content check; never forced, never the product repository (no docs_repo: nothing pushed). Off,
-  # blocked, rejected or failed: the commit stays local, the run's log says why, and the run never fails here.
+  # after the content check; never forced. The product repository (no docs_repo) only in Remote mode (#358,
+  # docs-push.js pushTarget: pr_url set; rebased on origin/<base> first), else nothing pushed. Off, blocked,
+  # rejected or failed: the commit stays local, the run's log says why, and the run never fails here.
   - id: push_docs
     type: push_docs
     push: "{{ inputs.docs_push }}"

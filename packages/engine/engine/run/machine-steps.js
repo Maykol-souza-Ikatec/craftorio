@@ -568,14 +568,15 @@ const methods = {
   // `type: push_docs` (#290, after the record's `merge: local`): pushes the documents repository's local base
   // (worktree.repo / .base) when `push` (sdlc-record: `{{ inputs.docs_push }}`) says yes, after the content check
   // (packages/engine/engine/docs-push.js, never forced). Nothing pushed without inputs.docs_repo (the product is
-  // never pushed) or when nothing merged. Never fails the run; a `log` (kind push_docs) carries the message.
+  // pushed only in Remote mode: #358 a target with `remote`, pushed whatever `push` says, updated on origin first)
+  // or when nothing merged. Never fails the run; a `log` (kind push_docs) carries the message.
   // #303 sdlc-test's stage record committed in the documents checkout itself: its docs_branch (pushTarget).
   async runPushDocsStep(step) {
     const nothing = (message, status = 'skipped') => ({ kind: 'push_docs', status, pushed: false, findings: [], reason: message, message });
-    const push = pushesOn(step, this.ctx);
     const target = pushTarget({ recorded: this.ctx.steps?.[step.from || 'record']?.output || {}, inputs: this.ctx.inputs, worktree: this.worktree, localMerge: this.ctx.local_merge, simulated: this.machine.simulated });
+    const push = !!target.remote || pushesOn(step, this.ctx);
     const output = target.skip ? nothing(target.skip)
-      : await Promise.resolve().then(() => this.machine.pushDocs({ repo: target.repo, base: target.base, files: target.files, push })).catch((e) => nothing(`Not pushed: ${String(e.message).split('\n')[0]}. The commit stays in the local ${target.base}.`, 'failed'));
+      : await Promise.resolve().then(() => this.machine.pushDocs({ repo: target.repo, base: target.base, files: target.files, push, update: !!target.remote })).catch((e) => nothing(`Not pushed: ${String(e.message).split('\n')[0]}. The commit stays in the local ${target.base}.`, 'failed'));
     const level = output.pushed || ['waiting', 'skipped'].includes(output.status) ? 'info' : 'warn';
     this.emitEvent('log', { level, kind: 'push_docs', step_id: step.id, status: output.status, message: output.message });
     return output;

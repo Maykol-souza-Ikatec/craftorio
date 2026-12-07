@@ -1,8 +1,9 @@
 // @ts-check
 // #290 the push of a separate documents repository after sdlc-record's merge (`type: push_docs`,
 // run/machine-steps.js runPushDocsStep), when the project's setting "Commit and push automatically"
-// (Project Settings › Documents, docs.push, docs-location.js) is on. Never the product repository: the
-// step only runs with a docs_repo, and the product's main keeps its own rule.
+// (Project Settings › Documents, docs.push, docs-location.js) is on. The product repository only in Remote
+// mode (#358, pushTarget): there the documents have no other way to the repository; in Local mode its main
+// keeps its own rule (the owner pushes it).
 // - safeContentFindings(repoDir, files) → [{ file, line, rule }]: the content check before anything is
 //   published (`files` repository-relative with `/`, `line` 1-based): 'home-folder' (a /home/<user>/ or
 //   /Users/<user>/ path), 'windows-user' (<drive>:\Users\<user>\) and 'token' (the token shapes of
@@ -17,14 +18,18 @@
 //   'rejected', a refusal of the remote ([remote rejected], a hook) → 'rejected' with the remote's words; any
 //   other error (no remote, no network, no credentials) → 'failed'; else 'pushed'. The commit always stays in
 //   the local base.
-// - pushTarget({ recorded, inputs, worktree, localMerge, simulated }) → { repo, base, files } | { skip }: the
-//   repository a push_docs step pushes (#303: sdlc-test's stage record, the documents checkout's docs_branch).
+//   #358 `update`: the local base first updated on origin/<base> (local-push.js updateBase, a rebase of its own
+//   commits, never forced; a conflict → 'rejected', the base as it was).
+// - pushTarget({ recorded, inputs, worktree, localMerge, simulated }) → { repo, base, files, remote? } | { skip }: the
+//   repository a push_docs step pushes (#303: sdlc-test's stage record, the documents checkout's docs_branch;
+//   #358 `remote`: sdlc-record's product repository in Remote mode, pushed with `update` whatever docs_push says).
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { BASELINE } = require('./redact-baseline');
 const { git } = require('./worktree');
+const { updateBase } = require('../domains/local/local-push'); // #358
 
 const PUSH_TIMEOUT_MS = 120e3;
 const RULES = [
@@ -90,11 +95,17 @@ function refusal(said, base) {
   return [bang ? bang.replace(/^!\s*/, '') : '', ...remote].filter(Boolean).join('; ') || 'the remote rejected the push';
 }
 
-/** @param {string} repoDir @param {{ base?: string, files?: string[], push?: boolean }} [opts] */
-async function pushDocs(repoDir, { base = '', files = [], push = false } = {}) {
+/** @param {string} repoDir @param {{ base?: string, files?: string[], push?: boolean, update?: boolean }} [opts] */
+async function pushDocs(repoDir, { base = '', files = [], push = false, update = false } = {}) {
   const out = (status, message, extra = {}) => ({ kind: 'push_docs', status, pushed: status === 'pushed', findings: [], reason: status === 'pushed' ? '' : message, message, ...extra });
   try {
     if (!push) return out('waiting', `The documents commit is in the local ${base}, waiting for the owner's push (Project Settings › Documents › Commit and push automatically is off).`);
+    // #358 Remote mode: the PR merged on origin, so the local base is behind it; its own commits (the documents)
+    // go on top of origin/<base> first, never a force push. A conflict leaves the base as it was.
+    if (update) {
+      const updated = await updateBase({ repo: repoDir, base });
+      if (updated.conflict) return out('rejected', `Not pushed: ${updated.error} Push it from the Roadmap once resolved.`, { reason: updated.error });
+    }
     const findings = await commitFindings(repoDir, base, files);
     if (findings.length) {
       const where = findings.map((f) => (f.line ? `${f.file}:${f.line} (${f.rule})` : `${f.file} (${f.rule})`)).join(', ');
@@ -117,18 +128,22 @@ async function pushDocs(repoDir, { base = '', files = [], push = false } = {}) {
 // #303 what a push_docs step pushes: { repo, base, files } or { skip: why nothing is pushed }. sdlc-record merged
 // its worktree into the documents repository's local base (worktree.repo / .base, after `merge: local`);
 // sdlc-test's stage record (recordStage's output carries `status_set`) committed in the documents checkout
-// itself, whose `docs_branch` is pushed with the record's files. Never the product (no docs_repo: skip).
+// itself, whose `docs_branch` is pushed with the record's files. The product (no docs_repo) only in Remote mode
+// (#358: the Code & Build run opened a PR, `pr_url`): its local base, merged into by the record, holds the item's
+// documents (the writer's and the record's commits) and nothing else reaches the repository; `remote: true`
+// pushes it whatever docs_push says, after updating it on origin/<base>. In Local mode: skip, the owner pushes.
 /** @param {{ recorded?: any, inputs?: any, worktree?: any, localMerge?: any, simulated?: boolean }} run */
 function pushTarget({ recorded = {}, inputs = {}, worktree = null, localMerge = null, simulated = false }) {
   const docsRepo = String(inputs.docs_repo || '').trim();
   const files = recorded.files || [];
-  if (!docsRepo) return { skip: 'Nothing pushed: the documents live in the product repository, which the app never pushes.' };
+  if (!docsRepo && !String(inputs.pr_url || '').trim()) return { skip: 'Nothing pushed: the documents live in the product repository, whose local base the owner pushes (Local mode).' };
   if (Object.hasOwn(recorded, 'status_set')) {
+    if (!docsRepo) return { skip: 'Nothing pushed: a Test stage record in the product repository stays in its local base.' };
     if (!files.length) return { skip: 'Nothing pushed: the run recorded nothing in the documents repository.' };
     return { repo: docsRepo, base: String(inputs.docs_branch || '').trim() || 'main', files };
   }
   if (!localMerge || !worktree?.repo) return { skip: `Nothing pushed: ${simulated ? 'a simulated run merges nothing locally' : 'the run did not merge into the documents repository\'s local base'}.` };
-  return { repo: worktree.repo, base: worktree.base, files };
+  return docsRepo ? { repo: worktree.repo, base: worktree.base, files } : { repo: worktree.repo, base: worktree.base, files, remote: true };
 }
 
 module.exports = {

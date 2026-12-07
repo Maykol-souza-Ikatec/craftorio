@@ -10,7 +10,8 @@
 //     else nothing changes and the result gives the reason and the commands to run;
 //   - updateAndPush: when the push is rejected (origin/<base> moved), `git pull --rebase origin
 //     <base>` where <base> is checked out (a temporary worktree when it is checked out nowhere),
-//     then the push. A conflict aborts the rebase: <base> is left exactly as it was, nothing is lost.
+//     then the push. A conflict aborts the rebase: <base> is left exactly as it was, nothing is lost;
+//   - updateBase: that update alone, nothing pushed (#358: sdlc-record's push_docs in Remote mode).
 
 const fs = require('fs');
 const os = require('os');
@@ -157,13 +158,15 @@ async function pushBase({ repo, base = null }) {
 }
 
 /**
- * Brings the local <base> up to date with origin/<base> (`git pull --rebase`) and pushes it.
- * Runs where <base> is checked out (refused when that checkout has uncommitted changes to tracked
- * files), or in a temporary worktree when it is checked out nowhere. A conflict aborts the rebase:
- * <base> keeps every local commit, and the conflicting files are returned.
- * @returns {Promise<{ pushed: boolean, conflict?: boolean, files?: string[], checkout?: string, error?: string, commits?, issues?, status }>}
+ * Brings the local <base> up to date with origin/<base> (`git pull --rebase`), nothing pushed (#358: sdlc-record's
+ * push_docs in Remote mode, before its content check and push). Runs where <base> is checked out (refused when
+ * that checkout has uncommitted changes to tracked files), or in a temporary worktree when it is checked out
+ * nowhere. A conflict aborts the rebase: <base> keeps every local commit, and the conflicting files are returned;
+ * any other error (no remote, no network, no credentials) is thrown.
+ * @param {{ repo: string, base?: string|null }} opts
+ * @returns {Promise<{ root: string, base: string, conflict?: boolean, files?: string[], checkout?: string|null, error?: string }>}
  */
-async function updateAndPush({ repo, base = null }) {
+async function updateBase({ repo, base = null }) {
   const root = await repoRoot(repo);
   if (!root) throw new Error(`${repo || '(no folder)'} is not a git repository.`);
   base = base || await defaultBase(root);
@@ -187,9 +190,8 @@ async function updateAndPush({ repo, base = null }) {
       await tryGit(['rebase', '--abort'], dir); // back to the local commits as they were
       if (!files.length) throw e; // not a conflict (network, auth): the caller shows the error
       return {
-        pushed: false, conflict: true, files, checkout: checkout?.dir || null,
+        root, base, conflict: true, files, checkout: checkout?.dir || null,
         error: `The local ${base} conflicts with origin/${base} in ${files.join(', ')}. The update was undone: the local ${base} still has every local commit.`,
-        status: await localStatus({ repo: root, base, fetch: false }),
       };
     }
   } finally {
@@ -199,7 +201,20 @@ async function updateAndPush({ repo, base = null }) {
       await tryGit(['worktree', 'prune'], root);
     }
   }
-  return pushBase({ repo: root, base });
+  return { root, base };
+}
+
+/**
+ * Brings the local <base> up to date with origin/<base> (updateBase) and pushes it (pushBase).
+ * @returns {Promise<{ pushed: boolean, conflict?: boolean, files?: string[], checkout?: string, error?: string, commits?, issues?, status }>}
+ */
+async function updateAndPush({ repo, base = null }) {
+  const updated = await updateBase({ repo, base });
+  if (updated.conflict) {
+    const { root, base: b, ...rest } = updated;
+    return { pushed: false, ...rest, status: await localStatus({ repo: root, base: b, fetch: false }) };
+  }
+  return pushBase({ repo: updated.root, base: updated.base });
 }
 
 /**
@@ -238,4 +253,5 @@ module.exports = {
   parseClosingLog,
   pushBase,
   updateAndPush,
+  updateBase,
 };

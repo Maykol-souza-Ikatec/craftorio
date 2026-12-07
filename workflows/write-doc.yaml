@@ -506,7 +506,9 @@ steps:
     prompt: |
       The plan {% if inputs.docs_repo %}{{ inputs.docs_repo }}/{% endif %}{{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md was accepted and merged into {{ inputs.docs_branch or inputs.base_branch }}{% if inputs.docs_repo %} of the project's documents repository{% endif %}.
       Read its `## Order of work` and file one issue per step, in order, in the project's
-      repository: the title "{{ inputs.title or inputs.item }}: <the step's short name>", a body
+      repository: the title "{{ inputs.title or inputs.item }}: <the step's short name>", the short
+      name word for word as plan.md writes it (not its translation: the record finds the step's Progress
+      row by it), a body
       with the step's text, the files the plan lists for it, the part of the Proof that shows it
       and a link to the plan ({{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md{% if inputs.docs_repo %}, in the project's documents repository{% endif %}); add the plan's issue (its
       front matter's `issue`) as the parent or in a "Part of" line when it has one. Skip a step

@@ -17,8 +17,11 @@ How the SDLC post-flow records a run in its work item's documents without a mode
   invalid`), then makes one docs commit (a docs commit runs no tests, #695). With `stage:` (in review
   | passed | failed) it records the Test stage instead: test.md's status and the run's summary.
   `sdlc-record` merges `local` only: a project that works with PRs starts it once its PR merged
-  (#341: `merged_commit` is the PR's merge commit) and its record stays a local commit until the
-  owner pushes it.
+  (#341: `merged_commit` is the PR's merge commit); #358 in Remote mode (`pr_url` set, documents in the
+  product repository) its `push_docs` pushes the local base after the record, whatever `docs_push` says:
+  first rebased on origin/<base> (the merged PR; a conflict pushes nothing), the content check, never
+  forced. In Local mode the record stays a local commit until the owner pushes it. An issue titled with
+  the pt-BR step's short name (plan.pt-BR.md) matches that row as well as the English one.
   Output `{ kind: 'record_docs', status: recorded | invalid, commit, files, problems, built, message }`.
   Used by `sdlc-record` (one step, then the merge the project works with) and `sdlc-test` (the full
   suite with coverage, the full E2E with `@visual` baselines, the ui_reviewer against the spec's

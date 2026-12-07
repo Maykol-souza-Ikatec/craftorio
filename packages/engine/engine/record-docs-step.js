@@ -8,7 +8,8 @@
 //   and `files` are repository-relative;
 //   - docs/work/<item>/plan.md (and plan.pt-BR.md): #342 the `## Progress` row of each of the run's issues
 //     (the issue in its Step cell or, #290, in a column headed `Issue`, else the row whose step the issue's
-//     title "<item>: <short name>" names, its `#n` then written in the Issue cell; an issue no row is goes in
+//     title "<item>: <short name>" names, #358 in plan.md or in plan.pt-BR.md (the same row by index), its
+//     `#n` then written in the Issue cell of both; an issue no row is goes in
 //     `notes`; a run with no issue: the first row not done) gets
 //     done / feito, the run and the merged commit (7 characters) or the PR; every row done → `status: built`;
 //     #313 a plan with no Progress row first gets the table (`| Step | Status | Run | Commit / PR | Issue |`,
@@ -152,8 +153,9 @@ function shortNames(title) {
 // the rows (indexes in progressRows) of the run's steps, #342 one per issue it implemented: the row naming
 // the issue in its Step cell or (#290) in the column headed `Issue`, else the row whose step the issue's
 // title names (`fill`: the rows whose Issue cell gets the number); `unmatched` the issues no row is. A run
-// with no issue marks the first row not done, as before.
-function runRows(rows, issues, column = -1) {
+// with no issue marks the first row not done, as before. #358 `rowsPt`: the translation's rows (plan.pt-BR.md),
+// the same steps by index: a title carrying the pt-BR step's short name picks that row too.
+function runRows(rows, issues, column = -1, rowsPt = []) {
   const list = (Array.isArray(issues) ? issues : [issues]).flatMap((x) => {
     const [n] = issueNumbers([x]);
     return n ? [{ n, title: x && typeof x === 'object' ? x.title : '' }] : [];
@@ -164,6 +166,8 @@ function runRows(rows, issues, column = -1) {
   }
   const picked = new Map(); // row → the number its Issue cell gets ('' when it names its issue already)
   const unmatched = [];
+  // the translation's Step cells count only when it has the same rows (markProgress marks both by index)
+  const translated = Array.isArray(rowsPt) && rowsPt.length === rows.length;
   for (const { n, title } of list) {
     const byNumber = rows.findIndex((r) => rowNamesIssue(r, new Set([n]), column));
     if (byNumber >= 0) {
@@ -172,7 +176,8 @@ function runRows(rows, issues, column = -1) {
     }
     // a row another issue claimed, or whose Issue cell names another issue, is not this one's
     const free = (r, k) => !picked.has(k) && !(column > 0 && /#\d+/.test(String(r.cells[column] ?? '')));
-    const byTitle = shortNames(title).map((short) => rows.findIndex((r, k) => free(r, k) && stepNamed(r.cells[0], short))).find((k) => k >= 0);
+    const named = (r, k, short) => stepNamed(r.cells[0], short) || (translated && stepNamed(rowsPt[k].cells[0], short));
+    const byTitle = shortNames(title).map((short) => rows.findIndex((r, k) => free(r, k) && named(r, k, short))).find((k) => k >= 0);
     if (byTitle === undefined) unmatched.push(n);
     else picked.set(byTitle, column > 0 ? `#${n}` : '');
   }
@@ -399,7 +404,7 @@ async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_
   const planPt = withProgressTable(original['plan.pt-BR.md'], 'pt', stepsPt.length === steps.length ? stepsPt : steps);
   // #342 the plan's Progress rows of the run's issues (the same rows, by order, in the translation)
   const progress = DocModel.progressRows(plan);
-  const marked = runRows(progress, issues, issueColumn(plan, progress));
+  const marked = runRows(progress, issues, issueColumn(plan, progress), planPt === null ? [] : DocModel.progressRows(planPt));
   if (!progress.length) notes.push(`${rel('plan.md')} has no Progress table`);
   else if (plan !== original['plan.md']) notes.push(`${rel('plan.md')} had no Progress table: added it (${progress.length} row(s))`);
   if (progress.length && marked.unmatched.length) notes.push(`no Progress row is the step of ${marked.unmatched.map((n) => `#${n}`).join(', ')}`);
