@@ -2373,6 +2373,12 @@ Then(/^the draft beside the interview holds (\d+) answered lines? and (\d+) open
 When('I open the new item {string} from its card', async ({ e2e }, title) => {
   const row = e2e.window.locator(`[data-testid="${CARD}"][data-item$="-${slugOf(title)}"]`);
   await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  // the list comes back on the tab last used: the cards sit on "Items", so return there when "Intents" was left open
+  const items = e2e.window.getByRole('main').getByRole('tab', { name: 'Items', exact: true });
+  if (!(await row.locator('button[data-action]').first().isVisible()) && (await items.count())) {
+    await items.click();
+    await expect(items).toHaveAttribute('aria-selected', 'true');
+  }
   await row.locator('button[data-action]').first().click();
   await expect(editor(e2e.window)).toBeVisible({ timeout: RUN_TIMEOUT });
 });
