@@ -324,7 +324,6 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-decisions { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
 .docs-decisions-head { display: flex; align-items: center; gap: 8px; }
 .docs-decisions-title { font-size: 13px; }
-.docs-decisions-help { margin: 0; }
 .docs-decision-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-left: 2px solid var(--yellow); border-radius: var(--radius); }
 .docs-decision-card[data-answered="true"] { border-left-color: var(--green); }
 .docs-decision-card[aria-current="true"] { border-color: var(--accent); border-left-color: var(--accent); }
