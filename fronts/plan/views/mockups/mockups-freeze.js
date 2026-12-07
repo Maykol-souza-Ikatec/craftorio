@@ -3,7 +3,7 @@
 // The Mockups editor's freeze and its issues drawer (#346, design frame Cg of craftorio-docs
 // assets/issues/mockups-redesign/), apart from mockup-editor.js (which wires it into its next step and its clicks).
 // - The next step after the review is "Congelar a vN" (N: the number of versions, the lock icon); it needs the
-//   project's UI kit (#345: api.readMockupKit not null, read by loadContext): without one it stays disabled and
+//   project's UI kit (#345: api.readMockupKit not null, ed.kit as mockups-kit-drawer.js read it): without one it stays disabled and
 //   says why (mockups.freeze_needs_kit), never freezing. The kit is a prerequisite to freeze, not to open or draw.
 // - A freeze (mockups:freeze, once per version: freezeOnce) offers the issues drawer, never forces it: the drawer
 //   (mockups-issues-drawer, drawn into #mockups-issues-host while open, the bottom sheet over the bar like the
@@ -30,15 +30,15 @@
    * @param {{ toMain: (msg: any) => any, errorLine: (msg?: string) => void, renderNextStep: () => void, renderSide: () => void, startRun: () => any }} hooks
    */
   function create(ed, q, hooks) {
-    // the kit (#345 gate), the project's repository and the Discovery card holding the screen, read with the screen
+    // the project's repository and the Discovery card holding the screen, read with the screen (the kit, #345's
+    // gate, is ed.kit as mockups-kit-drawer.js read it: the kit object, null without one)
     async function loadContext(/** @type {string} */ projectId, /** @type {any[]} */ cards, /** @type {string} */ slug) {
       ed.card = (Array.isArray(cards) ? cards : []).find((c) => window.MockupModel.attachedTo(c, slug)) || null;
       ed.attachedCard = !!ed.card;
       try {
-        const [kit, projects] = await Promise.all([api.readMockupKit?.(projectId), api.listProjects?.()]);
-        ed.kit = !!kit;
+        const projects = await api.listProjects?.();
         ed.repo = (Array.isArray(projects) ? projects : []).find((p) => p?.id === projectId)?.repo || '';
-      } catch { ed.kit = false; }
+      } catch { ed.repo = ''; }
     }
 
     // the current version frozen once (mockups:freeze): { commit, dir }, kept for the next steps
