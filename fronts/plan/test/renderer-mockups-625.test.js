@@ -62,10 +62,11 @@ const textOf = (html, testid, tag) => {
 
 // ---- the view ----------------------------------------------------------------------------------
 
-test('#625 the menu has a Mockups entry in Plan & Design between Discovery (115) and Write & Review (120)', () => {
+// #386 Plan & Design was folded into More; the order between Discovery and Write & Review stays
+test('#625 the menu has a Mockups entry in More between Discovery (115) and Write & Review (120)', () => {
   const entry = navEntries(loadApp().defs).find((e) => e.id === 'mockups');
   assert.ok(entry, 'no mockups menu entry');
-  assert.deepEqual([text(entry.label), entry.group, entry.order > 115 && entry.order < 120], ['Mockups', 'plan', true]);
+  assert.deepEqual([text(entry.label), entry.group, entry.order > 115 && entry.order < 120], ['Mockups', 'more', true]);
 });
 
 test('#625 a project without kit and screens shows the empty state with the kit estimate $1.50 to $4.00', async () => {

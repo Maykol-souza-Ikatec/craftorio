@@ -1,5 +1,5 @@
 // #351 Documents is a regular screen: on a fresh install (no settings, Developer mode off) the sidebar
-// lists Documents under Plan & Design, without a LAB badge; Inbox, Discovery and Errors stay lab screens
+// lists Documents under More (Plan & Design until #386), without a LAB badge; Inbox, Discovery and Errors stay lab screens
 // (#215), shown with the LAB badge only in Developer mode. The page is the real one
 // (test/renderer-app-harness.js loads index.html's scripts in a vm sandbox), booted by sidebar-nav-helpers.js.
 const test = require('node:test');
@@ -9,11 +9,12 @@ const { labBadged, navButtons, page, shownCount } = require('./sidebar-nav-helpe
 
 const STILL_LAB = ['inbox', 'discovery', 'errors'];
 
-test('#351 Documents registers a regular Plan & Design nav entry (no lab flag)', () => {
+// #386 Plan & Design was folded into More
+test('#351 Documents registers a regular More nav entry (no lab flag)', () => {
   const docs = navEntries(loadApp().defs).filter((e) => e.id === 'docs');
   assert.ok(docs.length > 0, 'Documents has a nav entry');
   for (const e of docs) {
-    assert.equal(e.group, 'plan', 'under Plan & Design');
+    assert.equal(e.group, 'more', 'under More');
     assert.notEqual(e.lab, true, 'Documents is not a lab screen');
   }
 });

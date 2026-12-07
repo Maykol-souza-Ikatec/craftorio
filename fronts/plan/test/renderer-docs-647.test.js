@@ -37,11 +37,12 @@ async function documents() {
 const allMarkup = (app) => [...app.elements.values(), ...app.created].map((e) => e.innerHTML || '')
   .concat(app.defs.get('docs')?.markup || '').join('\n');
 
-test('#647 the menu has a Documents entry in Plan & Design', () => {
+// #386 Plan & Design was folded into More
+test('#647 the menu has a Documents entry in More', () => {
   const app = loadApp();
   const entry = navEntries(app.defs).find((e) => e.id === 'docs');
   assert.ok(entry, 'no docs menu entry');
-  assert.equal(entry.group, 'plan');
+  assert.equal(entry.group, 'more');
   assert.equal(text(entry.label), 'Documents');
 });
 

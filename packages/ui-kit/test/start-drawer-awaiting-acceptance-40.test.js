@@ -117,13 +117,14 @@ test('#40 the drawer shows a hint naming the repository default that awaits acce
   assert.equal(text.includes(REPO_WF), true, `the hint (data-testid="${HINT}") names ${REPO_WF}: ${JSON.stringify(text)}`);
 });
 
-test('#40 the awaiting-acceptance hint points to Workflows › Definitions', async () => {
+// #386 renamed Workflows › Definitions to Workflows › Catalog
+test('#40 the awaiting-acceptance hint points to Workflows › Catalog', async () => {
   const app = await page();
   await open(app, { project: 'p5' });
   const html = pageMarkup(app);
   const at = html.indexOf(`data-testid="${HINT}"`);
   const around = at >= 0 ? html.slice(at, at + 2000) : hintText(app);
-  assert.match(around, /definitions/i, `the hint links or names Definitions: ${JSON.stringify(around.slice(0, 400))}`);
+  assert.match(around, /catalog/i, `the hint links or names the Catalog: ${JSON.stringify(around.slice(0, 400))}`);
 });
 
 test('#40 choosing another project in the drawer hides the hint of the project it opened on', async () => {

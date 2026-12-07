@@ -102,11 +102,13 @@ test('#40 project page: a default awaiting acceptance says it must be reviewed a
   assert.equal(H.visibleText(el.inner).includes(REPO_WF), true, H.visibleText(el.inner));
 });
 
-test('#40 project page: the awaiting-acceptance notice leads to Workflows › Definitions', { timeout: 30000 }, async () => {
+// #386 renamed Workflows › Definitions to Workflows › Catalog
+test('#40 project page: the awaiting-acceptance notice leads to Workflows › Catalog', { timeout: 30000 }, async () => {
   const app = await settingsTab(await projectPage());
   const el = notice(app);
   assert.equal(el === null, false, 'project-default-awaiting-acceptance is shown');
-  assert.match(el.outer, /definitions/i, el.outer);
+  assert.match(el.outer, /catalog/i, el.outer);
+  assert.doesNotMatch(el.outer, /definitions/i, el.outer);
 });
 
 test('#40 project page: an accepted default shows no awaiting-acceptance notice', { timeout: 30000 }, async () => {
