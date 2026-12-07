@@ -277,7 +277,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the decision "D1" is answered "Every run of the project"
     And the document's primary action reads "Record 2 decisions", disabled with the reason "1 decision has no answer yet"
     When I accept every recommendation
-    Then the decision "D1" is answered "The runs shown on the Runs screen"
+    Then the decision "D1" is answered "Every run of the project"
     And the decision "D2" is answered "A comma"
     And the document's primary action reads "Record 2 decisions"
     When I choose the option "Other" on the decision "D2"
