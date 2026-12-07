@@ -36,14 +36,15 @@ const ITEMS = [
 ];
 const PLAN_MD = '# Plan: Offline mode\n\n## Order of work\n\n1. Sync engine\n2. Conflict screen\n';
 const STATUS = { intent: 'accepted', spec: 'signed off', plan: 'accepted' };
-const readDoc = async (_p, item, d) => ({
+const readerOf = (planMd) => async (_p, item, d) => ({
   item, doc: d, status: item === DRAFT ? 'draft' : STATUS[d],
-  source: { file: `intents/${item}/${d}.md`, markdown: d === 'plan' ? PLAN_MD : `# ${d}\n\n## Problem\n\nText.\n` },
+  source: { file: `intents/${item}/${d}.md`, markdown: d === 'plan' ? planMd : `# ${d}\n\n## Problem\n\nText.\n` },
   translation: null,
 });
+const readDoc = readerOf(PLAN_MD);
 
-// the Documents screen of p1 in `lang`; window.BacklogPO.ask records into app.asks
-async function documents(lang = 'pt-BR') {
+// the Documents screen of p1 in `lang`; window.BacklogPO.ask records into app.asks; `over` replaces api methods
+async function documents(lang = 'pt-BR', over = {}) {
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
@@ -58,6 +59,7 @@ async function documents(lang = 'pt-BR') {
       getRoadmap: async () => ({ state: 'planned', stages: [] }),
       planSignoff: async () => null,
       startRun: async () => ({ runId: 'r9' }),
+      ...over,
     },
   });
   await app.boot();
@@ -251,16 +253,73 @@ test('#369 Create the issues on an accepted plan with no run uses the sign-off\'
   await app.click('#docs-editor', { dataset: { docsSignoffLang: 'en' } });
   await app.click('#docs-editor', { dataset: { docsSignoffStage: 'none' } });
   await app.settle(10);
+  const sent = await createIssues(app);
+  assert.notEqual(sent, '', 'Create the issues sent nothing');
+  assert.match(sent, /"en"|issues_language: en|\bEnglish\b/, `the language chosen (en) is not in the request: ${sent}`);
+  assert.match(sent, /"none"|stage: none|not? (put )?on the roadmap/i, `the stage chosen (none: off the roadmap) is not in the request: ${sent}`);
+  assert.match(sent, /Offline mode/, `the epic (new epic: Offline mode) is not in the request: ${sent}`);
+});
+
+// clicks the editor's primary action (Create the issues) and returns what it sent: the non-read api calls and the
+// Product Owner's requests, one per line ('' when nothing)
+async function createIssues(app) {
   const next = fragment(pageHtml(app), 'data-testid="docs-next-step"');
   assert.notEqual(next, '', 'no primary action in the editor');
   const dataset = {};
   for (const [k, v] of Object.entries(attrsOf(next))) if (k.startsWith('data-') && k !== 'data-testid') dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
   const before = app.apiCalls.length;
+  const asked = app.asks.length;
   await app.click('#docs-editor', { dataset });
   await app.settle(20);
-  const sent = app.apiCalls.slice(before).filter(([name]) => !READS.test(name)).map(([name, args]) => `${name} ${JSON.stringify(args)}`).concat(app.asks).join('\n');
-  assert.notEqual(sent, '', 'Create the issues sent nothing');
-  assert.match(sent, /"en"|issues_language: en|\bEnglish\b/, `the language chosen (en) is not in the request: ${sent}`);
-  assert.match(sent, /"none"|stage: none|not? (put )?on the roadmap/i, `the stage chosen (none: off the roadmap) is not in the request: ${sent}`);
-  assert.match(sent, /Offline mode/, `the epic (new epic: Offline mode) is not in the request: ${sent}`);
+  return app.apiCalls.slice(before).filter(([name]) => !READS.test(name)).map(([name, args]) => `${name} ${JSON.stringify(args)}`).concat(app.asks.slice(asked)).join('\n');
+}
+
+// a running roadmap: stage 1 runs (one item running, one planned), stage 2 is the next open stage
+const roadmapItem = (status, number) => ({ id: `i-${number}`, workflow: 'feature.yaml', number, issues: [{ number }], status, runId: status === 'planned' ? null : `run-${number}` });
+const RUNNING = { state: 'running', stages: [
+  { id: 's1', name: '', items: [roadmapItem('running', 1), roadmapItem('planned', 2)] },
+  { id: 's2', name: '', items: [roadmapItem('planned', 3)] },
+] };
+
+test('#369 Create the issues with no run and "next open stage" chosen asks for the next open stage of the Roadmap', async () => {
+  const app = await documents('pt-BR', { getRoadmap: async () => RUNNING });
+  await press(app, cardOf(app, PLANNED).primary);
+  await app.settle(20);
+  const signoff = fragment(pageHtml(app), 'data-testid="signoff-preview"');
+  assert.equal(signoff.includes('data-docs-signoff-stage="next"'), true, `no "next open stage" choice: ${text(signoff)}`);
+  await app.click('#docs-editor', { dataset: { docsSignoffStage: 'next' } });
+  await app.settle(10);
+  const sent = await createIssues(app);
+  assert.match(sent, /stage: next/, `the stage chosen (next) is not in the request: ${sent}`);
+  assert.match(sent, /next open stage/i, `the request does not say where on the Roadmap: ${sent}`);
+  assert.equal(/stage: new\b/.test(sent), false, `the request still asks for a new stage: ${sent}`);
+  assert.match(sent, /Sync engine/, `the plan's issues are not in the request: ${sent}`);
+});
+
+// review of #369: a plan whose every step already names an issue files none; the Product Owner never gets a request
+// to create an empty list of issues
+test('#369 an accepted plan whose steps all name an issue: Create the issues never asks to create an empty list', async () => {
+  const plan = '# Plan: Offline mode\n\n## Order of work\n\n1. Sync engine (#7)\n2. Conflict screen (#8)\n';
+  const app = await documents('en', { readDoc: readerOf(plan) });
+  await press(app, cardOf(app, PLANNED).primary);
+  await app.settle(20);
+  const next = fragment(pageHtml(app), 'data-testid="docs-next-step"');
+  if (next === '') return; // no Create the issues at all: nothing to send
+  const sent = await createIssues(app);
+  const asksForIssues = /Create the issues of the accepted plan/.test(sent);
+  const listed = (sent.match(/^\d+\. /gm) || []).length;
+  assert.equal(asksForIssues && listed === 0, false, `the request asks to create issues but lists none: ${sent}`);
+});
+
+// review of #369: Create the issues clicked before the sign-off's preview loaded (backlog and roadmap still pending)
+// still files the plan's issues, never the old request built from the spec
+test('#369 Create the issues before the sign-off loaded never falls back to the spec\'s request', async () => {
+  const pending = () => new Promise(() => {});
+  const app = await documents('en', { getBacklog: pending, getRoadmap: pending });
+  await press(app, cardOf(app, PLANNED).primary);
+  await app.settle(20);
+  const next = fragment(pageHtml(app), 'data-testid="docs-next-step"');
+  if (next === '') return; // the editor waits for the sign-off: nothing to click
+  const sent = await createIssues(app);
+  assert.equal(/signed-off spec/.test(sent), false, `the request falls back to the spec: ${sent}`);
 });
