@@ -5,8 +5,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   and ask for a change in the writer's chat, and each request becomes its own entry in the changes
   by request, with an unreviewed queue ("Mark reviewed", "Undo this change") and its count. The draft
   comes out already reviewed (#366: score and notes pinned to sections, no "Send to review"); once I
-  change it, "Review again" is offered beside the sign-off; "Accept intent" closes the intent. An accepted intent offers
-  "Write the spec", which ends with "Sign off spec"; then "Write the plan", whose sign-off previews
+  change it, "Review again" is offered beside the sign-off; "Go to the Spec" accepts the intent (#384: the accept named by
+  where it goes). An accepted intent offers "Write the spec", which ends with "Go to the Plan" (its sign-off); then "Write the plan", whose sign-off previews
   the issues and files them only when I accept it.
 
   # #319: "I start a new item" walks the New item composer on top of the list up to the draft's "Open and review"
@@ -20,8 +20,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #329: the review's score is its own element coloured by quality with its verdict in words (the simulated reviewer
   # scores 5.5 at its first review: weak, "Needs changes"; 7 at the second: acceptable, "Good · with caveats"); its one
   # note names no section, so it sits under "General", and the section list counts no open note in Problema; while a
-  # note is open the next step is to apply it, and once it is discarded the sign-off "Accept intent" is the next step
-  # bar's filled button (the sign-off panel is gone)
+  # note is open the sign-off waits, off with "1 open note", and "Apply 1 note" is a ghost beside it (#384); once it is
+  # discarded the sign-off "Go to the Spec" is the next step bar's filled button, on (the sign-off panel is gone)
   # #328: the drawer's close control is an × at the top right of its header row, its tooltip "Close (Esc)" (the
   # interface is in English here; "Fechar (Esc)" in pt-BR), and Esc closes it too (the #325 "Close the writer" button
   # at the bottom left is gone: "I close the writer's drawer" clicks the ×); a selected passage, in the English text
@@ -51,10 +51,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the review verdict is on the current text
     And the review shows 1 open note under "General"
     And a review note offers "Apply", "Edit" and "Discard"
-    And the document's primary action reads "Apply 1 note", with no "Send to review" or "Review again" beside it
+    And the document's primary action reads "Go to the Spec", disabled with the reason "1 open note", with "Apply 1 note" beside it and no "Review again"
     When I choose "Discard" on the review note
     Then the review shows no open note
-    And the document's primary action reads "Accept intent", with no "Send to review" or "Review again" beside it
+    And the document's primary action reads "Go to the Spec", with no "Send to review" or "Review again" beside it
     And the section list shows the sections "Problem, Proposed outcome, Affected users and systems, Constraints, Open questions", each with its review state
     And the section pane shows the section "Problem" with its previous and next section links
     And the writer's drawer is closed
@@ -102,17 +102,17 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the section "Problem" shows 0 changes left to review in the section list
     And the next step bar says 0 changes are left to review before the sign-off
     And the review verdict is marked "before your changes"
-    And the document's primary action reads "Accept intent", with "Review again" beside it
+    And the document's primary action reads "Go to the Spec", with "Review again" beside it
     When I choose "Review again" in the next step bar
     Then the review verdict reads "7" out of 10 and "Good · with caveats", coloured as "acceptable"
     And the review verdict is on the current text
     And the review shows 1 open note under "General"
     And the section "Problem" shows 0 open notes in the section list
-    And the document's primary action reads "Apply 1 note"
+    And the document's primary action reads "Go to the Spec", disabled with the reason "1 open note", with "Apply 1 note" beside it
     When I choose "Discard" on the review note
     Then the review shows no open note
-    And the document's primary action reads "Accept intent", with no "Review again" beside it
-    When I choose "Accept intent" at the approval gate
+    And the document's primary action reads "Go to the Spec", with no "Review again" beside it
+    When I choose "Go to the Spec" at the approval gate
     Then the document is shown as "Accepted"
 
   # #332 (frozen frames craftorio-docs assets/issues/editor-redesign/C6.dc.html, C6b.dc.html): a new path, the
@@ -218,20 +218,20 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I click the document's primary action
     Then the writer drafts the spec with the section "Requirements"
     And the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
-    And the document's primary action reads "Apply 1 note", with no "Send to review" or "Review again" beside it
+    And the document's primary action reads "Go to the Plan", disabled with the reason "1 open note", with "Apply 1 note" beside it and no "Review again"
     When I choose "Apply" on the review note
     Then the review shows no open note
     And the changes by request show the change "Simulated note on the draft."
     When I answer "Looks good" to the change under review
     Then the review verdict is marked "before your changes"
-    And the document's primary action reads "Sign off spec", with "Review again" beside it
+    And the document's primary action reads "Go to the Plan", with "Review again" beside it
     When I choose "Review again" in the next step bar
     Then the review verdict reads "7" out of 10 and "Good · with caveats", coloured as "acceptable"
     And the review verdict is on the current text
     And the review shows 1 open note under "General"
     When I choose "Discard" on the review note
-    Then the document's primary action reads "Sign off spec", with no "Send to review" or "Review again" beside it
-    When I choose "Sign off spec" at the approval gate
+    Then the document's primary action reads "Go to the Plan", with no "Send to review" or "Review again" beside it
+    When I choose "Go to the Plan" at the approval gate
     Then the document is shown as "Signed off"
     And the document offers neither "Create epic and phase issues" nor "Start the Build"
     And the document's primary action reads "Write the plan"
@@ -270,7 +270,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the document's primary action reads "Write the plan"
     When I click the document's primary action
     Then the writer drafts the plan with the section "Order of work"
-    And the document's primary action reads "Apply 1 note"
+    And the document's primary action reads "Accept the plan, create N issues and put them on the roadmap", disabled with the reason "1 open note", with "Apply 1 note" beside it
     When I choose "Apply" on the review note
     Then the review shows no open note
     And the changes by request show the change "Simulated note on the draft."
@@ -340,7 +340,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
     And the toolbar offers the tabs "One at a time", "Whole document" and "Compare versions"
     And the editor offers no language tabs
-    And the document's primary action reads "Apply 1 note", with no "Send to review" beside it
+    And the document's primary action reads "Go to the Plan", disabled with the reason "1 open note", with "Apply 1 note" beside it and no "Send to review"
     When I open the writer's drawer
     Then the writer panel offers "Apply now", "Queue" and "Attach image"
     And the editor looks like the baseline "671-editor.png"
@@ -362,7 +362,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the review shows 1 open note under "General"
     And a review note offers "Apply", "Edit" and "Discard"
     And the section "Requirements" shows 0 open notes in the section list
-    And the document's primary action reads "Apply 1 note"
+    And the document's primary action reads "Go to the Plan", disabled with the reason "1 open note", with "Apply 1 note" beside it
     And the editor looks like the baseline "329-review.png"
     When I choose "Edit" on the review note
     Then the writer's drawer is open with the review note's text
@@ -422,7 +422,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the section pane shows the section "Open questions" with its previous and next section links
     When I open the section "Constraints" with the previous section link
     Then the section pane shows the section "Constraints" with its previous and next section links
-    And the document's primary action reads "Accept intent"
+    And the document's primary action reads "Go to the Spec"
     When I click the document's primary action and confirm
     Then the document is shown as "Accepted"
     And the document's primary action reads "Write the spec"
@@ -453,8 +453,14 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # Budget (#374): none raised; the card step rewritten in place, the decision rows and the recording states added, the
   # option-chosen and decision-answered steps (no longer walked) removed; the record button, the next-step status and the
   # next decision control merged into the existing primary-action, click and open-section steps
-  @issue-327 @issue-374
-  Scenario: A draft's open decisions are answered one card at a time, the recommendation accepted as the next step, recorded in part and then the rest in one writer pass
+  # #384: the decisions' actions live in their card: its footer has ONE filled step, on the right, "Next: D2" (off with
+  # "Choose an option" until the shown decision is answered: an option's click answers it) and "Record N decisions" on
+  # the last open one; no "Accept the recommendation". The next step bar keeps the document's next step, "Go to the
+  # Spec" for an intent, off while decisions are open ("2 decisions have no answer yet", then "Record the decisions
+  # first"). Budget (#384): none raised; "the decision card's step" merged into the primary-action and click steps,
+  # "I answer the decision ... with its recommendation" into the open-section step
+  @issue-327 @issue-374 @issue-384
+  Scenario: A draft's open decisions are answered one card at a time, the card's one filled step leading on, recorded in part and then the rest in one writer pass, the document's next step waiting for them
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with a draft intent and its open decisions
     When I open "Documents" in the sidebar
@@ -464,23 +470,26 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I open the section "Open questions" from the section list
     Then the section list shows the decisions "D1, D2" as "to decide", and no decided group
     And the section pane shows only the decision card "D1", its options by their short labels "The runs shown on the Runs screen, Every run of the project, The runs of the last 30 days", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
-    And the document's primary action reads "Accept the recommendation", its status "D1 · or choose another option above"
-    When I open the decision "D2" with the next decision control
+    And the decision card's step reads "Next: D2", disabled with the reason "Choose an option"
+    And the document's primary action reads "Go to the Spec", disabled with the reason "2 decisions have no answer yet"
+    When I open the decision "D2" from the section list
     Then the section pane shows only the decision card "D2", its options by their short labels "A comma, A semicolon", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
+    And the decision card's step reads "Next: D1", disabled with the reason "Choose an option"
     When I open the decision "D1" from the section list
     Then the section pane shows only the decision card "D1", its options by their short labels "The runs shown on the Runs screen, Every run of the project, The runs of the last 30 days", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
-    When I click the document's primary action
+    When I answer the decision "D1" with its recommendation
     Then the section pane shows only the decision card "D2", its options by their short labels "A comma, A semicolon", each with its full text on demand, the recommended one marked "Recommended", and "Other" for a free text
+    And the decision card's step reads "Record 1 decision"
     And the document's record button reads "Record 1 decision"
-    And the document's primary action reads "Accept the recommendation", its status "D2 · or choose another option above"
+    And the document's primary action reads "Go to the Spec", disabled with the reason "Record the decisions first"
     And the section list shows the decision "D2" as "to decide", and the decided group "Decided · 1", collapsed
     When I click the document's record button
     Then the decisions' record reads "Recording… · usually takes ~1 min" while the writer works, then "1 decision recorded in a single pass"
     And the writer gets the 1 answer in one request, the decision "D1" answered "The runs shown on the Runs screen"
     And the section list shows the decision "D2" as "to decide", and the decided group "Decided · 1", collapsed
     When I accept every recommendation
-    Then the document's primary action reads "Record 1 decision"
-    When I click the document's primary action
+    Then the decision card's step reads "Record 1 decision"
+    When I click the decision card's step
     Then the writer gets the 1 answer in one request, the decision "D2" answered "A comma"
     And the section list shows no decision to decide, and the decided group "Decided · 2", collapsed
 
@@ -540,7 +549,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the changes by request show the change "Name the risk of a large file"
     When I close the writer's drawer
     And I answer "Looks good" to the change under review
-    Then the document's primary action reads "Apply 1 note", with "Review again" beside it
+    Then the document's primary action reads "Accept the plan, create 1 issue and put it on the roadmap", disabled with the reason "1 open note", with "Apply 1 note" and "Review again" beside it
     When I choose "Discard" on the review note
     And I choose "Don't put on the roadmap now" at the sign-off
     And I choose "Accept the plan and create N issues" at the approval gate
