@@ -2,7 +2,7 @@
 // #319 Documents screen (views/docs/docs.js): the New item composer on top of the list (frozen mockup
 // documentos-proposta@2026-12-06), in three moments drawn into #docs-new-item (data-moment):
 // - idea: "What is the idea?" with one large box, three example chips that fill it, the title suggested from the idea
-//   (editable) with its dated folder under it (<folder>/<today>-<slug>/, DocModel.localDay/itemName), where to start
+//   (#363 a few words summing it up, suggest(); editable) with its dated folder under it (<folder>/<today>-<slug>/, DocModel.localDay/itemName), where to start
 //   (Intent recommended, Spec, Plan) with one line about the chosen one, "+ Reference screen" (a later phase, disabled)
 //   and "Several writers" (write-doc's Arena mode, #648: writers "3", 2 to 5 once on), the estimate (time and cost) of the chosen
 //   start and the button that names what it does, disabled without an idea;
@@ -34,10 +34,25 @@
   const model = () => window.DocModel;
   const word = (doc) => t(`docs.start_${doc}`);
 
-  // the title suggested from the idea: its first clause, eight words at most, capitalised
+  // #363 the title suggested from the idea sums it up: its first clause without the "I want to…" / "Quero…" opening,
+  // six words at most, cut at a word boundary and never ending in a preposition, an article or a conjunction
+  // (English and Portuguese, the languages the owner writes ideas in), capitalised
+  const TITLE_WORDS = 6;
+  const OPENING = /^(?:(?:eu|n[oó]s|i|we)\s+)?(?:quero|queria|queremos|gostaria\s+de|gostar[ií]amos\s+de|preciso|precisamos|vamos|want\s+to|would\s+like\s+to|need\s+to)\s+|^(?:i'd|we'd)\s+like\s+to\s+|^let'?s\s+/i;
+  const LEADING = new Set('de que that to'.split(' '));
+  const DANGLING = new Set(('a à ao aos as às até cada com como da das de do dos e em entre essa esse esta este isso meu meus minha minhas na nas no nos '
+    + 'nossa nosso num numa o onde os ou para pela pelas pelo pelos por pra pro que se sem seu seus sobre sua suas um uma '
+    + 'about all an and as at but by each every for from how if in into its my of on onto or our over so some than that the '
+    + 'their these this those to when where which with your').split(' '));
+  const key = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   function suggest(idea) {
-    const first = String(idea || '').trim().split(/[.,;:!?\n]/)[0].trim().split(/\s+/).slice(0, 8).join(' ');
-    return first ? first[0].toUpperCase() + first.slice(1) : '';
+    const clause = String(idea || '').trim().split(/[.,;:!?\n]/)[0].trim();
+    let words = clause.replace(OPENING, '').split(/\s+/).filter(Boolean);
+    while (words.length > 1 && LEADING.has(key(words[0]))) words.shift();
+    words = words.slice(0, TITLE_WORDS);
+    while (words.length > 1 && DANGLING.has(key(words.at(-1)))) words.pop();
+    const title = (words.length ? words : clause.split(/\s+/).slice(0, TITLE_WORDS)).join(' ');
+    return title ? title[0].toUpperCase() + title.slice(1) : '';
   }
   const title = () => (c.titleEdited ? c.title : suggest(c.idea)).trim();
   const folder = () => `${String(hooks.folder() || 'docs/work').replace(/\/+$/, '')}/${model().localDay()}-${model().itemName(title())}/`;

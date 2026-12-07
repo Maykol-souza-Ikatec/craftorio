@@ -8,7 +8,8 @@
 // (`write-doc/<item>-<doc>-<runId>`, merged into the local base at the accept, merge: local); without
 // a worktree (a simulated run, a folder without git) and without a run, the project's folder. The
 // list adds the items of the write-doc runs in progress (their worktree's documents, with `runId`), and
-// (#12) the state of the issues their `issue:` names, from the project's synced Backlog.
+// (#12) the state of the issues their `issue:` names, from the project's synced Backlog; (#363) a run's
+// item without a title of its own (no document written yet) carries the run's `title` input, never the slug.
 // The run's own steps are written here too, from its events, whether the screen is open or not: at
 // its first step the document's skeleton (a new item) and the run's base commit
 // (<runDir>/docs-base.json); at the end of `draft` the writer's draft, only when the run created the
@@ -110,7 +111,7 @@ module.exports = (ctx) => {
   // the write-doc runs of the project in progress, with the item and the document each writes
   const docRuns = (projectId) => [...(ctx.active?.values?.() || [])]
     .filter((r) => isDocRun(r) && r.projectId === projectId && r.inputs?.item)
-    .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', dir: runFolderOf(r), folder: runDocsFolder(r), state: runState(r) }));
+    .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', title: String(r.inputs.title || '').trim(), dir: runFolderOf(r), folder: runDocsFolder(r), state: runState(r) }));
 
   function listWithRuns(projectId) {
     const loc = location(projectId);
@@ -120,7 +121,7 @@ module.exports = (ctx) => {
       const there = run.dir ? docs.listItems(run.dir, { folder: run.folder }).find((it) => it.item === run.item) : null;
       const date = DocModel.itemDate(run.item);
       const it = there || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
-      items.set(run.item, { ...it, runId: run.runId, runDoc: run.doc, ...run.state });
+      items.set(run.item, { ...it, ...(!it.title && run.title ? { title: run.title } : {}), runId: run.runId, runDoc: run.doc, ...run.state });
     }
     const synced = syncedBacklog(projectId);
     const listed = docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), synced);
