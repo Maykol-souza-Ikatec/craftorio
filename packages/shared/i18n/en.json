@@ -7672,6 +7672,7 @@
   "run_list.group_file": "File",
   "run_list.group_fix": "Fix",
   "run_list.group_gates": "Gates",
+  "run_list.group_interview": "Interview",
   "run_list.group_issues": "Issues",
   "run_list.group_kit": "Kit",
   "run_list.group_land": "Land",
