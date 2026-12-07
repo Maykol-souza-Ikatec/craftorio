@@ -234,7 +234,9 @@ test('#671 the writer panel shows the writer, the selection, the placeholder, Ap
   const html = allMarkup(app);
   const all = everything(app);
   assert.equal(has(html, 'doc-writer-panel'), true, 'no doc-writer-panel');
-  assert.equal(text(fragment(html, 'doc-writer-panel')).includes('Writer'), true, 'the panel has no Writer heading');
+  // #328 frame C3: the drawer's header row (drawn into docs-writer-head) reads "Ask the writer" (pt-BR "Pedir ao writer")
+  assert.equal(has(fragment(html, 'doc-writer-panel'), 'docs-writer-head'), true, 'the panel has no header row');
+  assert.equal(/class="docs-writer-title">Ask the writer</.test(html), true, 'the panel has no "Ask the writer" heading');
   assert.equal(text(html).includes('Selected:'), true, 'no "Selected:"');
   assert.equal(all.includes('Say what to change in the selection, or paste a screenshot…'), true, 'no placeholder');
   assert.equal(text(fragment(html, 'doc-apply-now')), 'Apply now');
