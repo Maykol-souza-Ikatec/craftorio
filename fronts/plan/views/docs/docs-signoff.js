@@ -22,7 +22,7 @@
 // saying "will be created" / "will not be created: <why>" with the repository (preview's heading, languages, repo
 // and rows' status; repoName(url) → "owner/name"); between the accept and the done state, "Creating the issues…" with
 // its progress and each row's state (creating({ issues, language, created })); the accept sends the execution mode
-// the plan recommends (executionMode({ source, translation }) → 'together' for one PR for all, else 'each').
+// the plan recommends (executionMode({ source, translation }) → 'together' by default, 'each' when it asks for separate PRs).
 // Review of #376: a plan with nothing to create never shows the creating state; the poll stopping without the issues
 // draws the page again; cancel(o) after a failed accept gives the preview back; replaces(o) says when the sign-off takes
 // the document's place (the gate, the creating state, the done state of the open run; not the record's on reopen);
@@ -40,11 +40,13 @@
   const ORDER = ['## Order of work', '## Ordem do trabalho'];
   const DEFAULT_LABELS = ['enhancement']; // the label write-doc's file_issues applies (workflows/write-doc.yaml)
   const LANGS = [['pt-BR', 'docs.signoff_lang_pt'], ['en', 'docs.signoff_lang_en']]; // #376 Português first (C5b)
-  // #376 a plan's sentence that recommends one PR for all its steps (its English source or its pt-BR translation): it
-  // names one PR, says it is for all of it, and neither splits it nor turns it down
+  // #376 a plan's sentence about PRs (its English source or its pt-BR translation): one PR for all of it (ONE_PR and
+  // FOR_ALL), a split into separate PRs (a PR named with SPLIT), or the one PR for all turned down (REJECT)
   const ONE_PR = /\b(?:one|a single)\s+(?:PR|pull request)\b|\bn?um\s+(?:PR\s+só|só\s+PR|único\s+PR|PR)\b/i;
   const FOR_ALL = /\b(?:for all|for everything|all (?:the )?steps|everything|the whole plan|todos|tudo|o plano inteiro)\b/i;
-  const SPLIT_OR_NOT = /\b(?:per|each|por|cada|rejected|not|instead of|alternative|avoid|rejeitad\w*|em vez de|alternativa|evitar)\b|(?:^|[^\p{L}])não(?![\p{L}])/iu;
+  const ANY_PR = /\b(?:PRs?|pull requests?)\b/i;
+  const SPLIT = /\b(?:per|each|separate|por|cada|separad\w*)\b/i;
+  const REJECT = /\b(?:rejected|not|instead of|alternative|avoid|rejeitad\w*|em vez de|alternativa|evitar)\b|(?:^|[^\p{L}])não(?![\p{L}])/iu;
   const POLL_MS = 1500;
   const POLL_MAX = 400; // 10 minutes: the merge and the filer's turn after the accept
 
@@ -214,11 +216,18 @@
     return /^pt/i.test(String(uiLang || '')) ? 'pt-BR' : 'en';
   }
 
-  // #376 'together' when the plan recommends one PR for all its steps, else 'each' (one execution per issue), read
-  // sentence by sentence (a sentence ends at ".", ";" or a line break)
-  const recommendsOne = (sentence) => ONE_PR.test(sentence) && FOR_ALL.test(sentence) && !SPLIT_OR_NOT.test(sentence);
+  // #376 'together' by default (#331: one roadmap item, one run, one PR) and when the plan recommends one PR for all;
+  // 'each' (one execution per issue) only when it splits the work into separate PRs or turns the one PR down. Read
+  // sentence by sentence (a sentence ends at ".", ";" or a line break); a recommendation wins over a split elsewhere.
+  const forAll = (s) => ONE_PR.test(s) && FOR_ALL.test(s);
+  const recommendsOne = (s) => forAll(s) && !SPLIT.test(s) && !REJECT.test(s);
+  const asksEach = (s) => (ANY_PR.test(s) && SPLIT.test(s)) || (forAll(s) && REJECT.test(s));
   /** @param {{ source?: string, translation?: string }} [plan] */
-  const executionMode = ({ source, translation } = {}) => ([source, translation].some((md) => String(md ?? '').split(/[.;\n]/).some(recommendsOne)) ? 'together' : 'each');
+  function executionMode({ source, translation } = {}) {
+    const sentences = [source, translation].flatMap((md) => String(md ?? '').split(/[.;\n]/));
+    if (sentences.some(recommendsOne)) return 'together';
+    return sentences.some(asksEach) ? 'each' : 'together';
+  }
 
   // ---- page part ---------------------------------------------------------------------------------
 

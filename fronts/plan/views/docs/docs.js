@@ -70,7 +70,6 @@
   const projectRepo = () => (state.projects || []).find((p) => p.id === docs.projectId)?.repo || null; // #376 the sign-off's rows
   const listError = (msg) => { $('#docs-list-error').textContent = msg || ''; };
   const editorError = (msg) => { const p = $('#docs-editor-error'); if (p) p.textContent = msg || ''; };
-
   // #671 the header's project, also before the app's start has listed the projects
   const currentProjectId = async () => (await (window.CurrentProject?.resolve?.() ?? window.CurrentProject?.get?.())) || null;
 
@@ -711,7 +710,8 @@
     const g = o?.gate;
     if (!g || o.answering || o.requesting) return;
     if (choice === 'revise' && g.edit) { setDrawer(true); return; } // #366 the edit gate has no revise: Back to editing opens the writer
-    o.answering = true; if (choice === 'accept' && drawerOpen()) setDrawer(false); // (review of #376) the accept closes the writer's drawer: "Creating the issues…" in view
+    o.answering = true;
+    if (choice === 'accept' && drawerOpen()) setDrawer(false); // (review of #376) any accept closes the writer's drawer (a plan's: "Creating the issues…" in view)
     decisions.render(); renderGate(); // #322 its answers off, with the reason, while this one is on its way
     const yesNo = yesNoGate(g);
     try {
