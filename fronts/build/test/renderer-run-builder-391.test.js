@@ -10,6 +10,7 @@ const vm = require('vm');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const runSrc = read('fronts/build/views/run/run.js');
+const eventsSrc = read('fronts/build/views/run/run-events.js');
 const builderSrc = read('fronts/build/views/workflows/builder.js');
 const workflowsSrc = read('fronts/build/views/workflows/workflows.js');
 const en = JSON.parse(read('packages/shared/i18n/en.json'));
@@ -37,9 +38,9 @@ test('#407 the Run screen has one tablist, every tab names its panel, the panels
 test('#407 events are grouped by family and summarised in one line', () => {
   const ctx = {};
   vm.runInNewContext([
-    extract('eventFamily', /const eventFamily = \(type\) => \{[\s\S]*?\n\};/, runSrc),
-    extract('EVENT_SUMMARY_KEYS', /const EVENT_SUMMARY_KEYS = [^\n]+/, runSrc),
-    extract('eventSummary', /function eventSummary\(rest\) \{[\s\S]*?\n\}/, runSrc),
+    extract('eventFamily', /const eventFamily = \(type\) => \{[\s\S]*?\n\};/, eventsSrc),
+    extract('EVENT_SUMMARY_KEYS', /const EVENT_SUMMARY_KEYS = [^\n]+/, eventsSrc),
+    extract('eventSummary', /function eventSummary\(rest\) \{[\s\S]*?\n\}/, eventsSrc),
     'this.eventFamily = eventFamily; this.eventSummary = eventSummary;',
   ].join('\n'), ctx);
   assert.equal(ctx.eventFamily('step.transition'), 'step');
