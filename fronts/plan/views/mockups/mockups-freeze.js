@@ -21,8 +21,8 @@
 (() => {
   const icon = (/** @type {string} */ name) => window.Icons.icon(name);
   const sha7 = (/** @type {any} */ c) => String(c || '').slice(0, 7);
-  // 'https://github.com/o/r(.git)' or 'git@github.com:o/r.git' → 'o/r'
-  const repoPath = (/** @type {string} */ url) => String(url || '').replace(/^[a-z]+:\/\/[^/]+\/|^[^@\s]+@[^:\s]+:/i, '').replace(/\.git$/, '');
+  // a Discovery column's title (discovery.js columnTitle's rule): its translation, else the id as is
+  const columnTitle = (/** @type {string} */ id) => { const key = `discovery.column_${id}`, text = t(key); return text === key ? id : text; };
 
   /**
    * @param {any} ed the editor's state object (mockup-editor.js `ed`)
@@ -61,10 +61,11 @@
       } catch (e) { hooks.errorLine(errMsg(e)); }
     }
 
-    // the drawer shares the bottom with the designer drawer and the versions strip: it closes them
+    // the drawer shares the bottom with the designer drawer and the versions strip: it closes them, and the
+    // document picker (redrawn by renderNextStep)
     function openIssues() {
       if (!ed.frozen) return;
-      Object.assign(ed, { issuesOpen: true, chatOpen: false, panel: ed.panel === 'versions' ? null : ed.panel });
+      Object.assign(ed, { issuesOpen: true, chatOpen: false, pick: null, panel: ed.panel === 'versions' ? null : ed.panel });
       hooks.renderSide();
       hooks.renderNextStep();
     }
@@ -150,8 +151,11 @@
     }
 
     function drawerHtml() {
-      const repo = repoPath(ed.repo);
-      const card = ed.card ? t('mockups.issues_card', { title: ed.card.title || ed.card.id, column: ed.card.column || '' }) : t('mockups.issues_no_card');
+      // 'https://github.com/o/r(.git)' or 'git@github.com:o/r.git' → 'o/r' (the platform adapters' parser)
+      const repo = ed.repo ? window.Platforms?.parseRepoUrl?.(ed.repo)?.path || ed.repo : '';
+      const card = ed.card
+        ? [t('mockups.issues_card', { title: ed.card.title || ed.card.id }), ed.card.column ? columnTitle(ed.card.column) : '', t('mockups.issues_card_attached')].filter(Boolean).join(' · ')
+        : t('mockups.issues_no_card');
       const skipBtn = ed.issuesSkipped ? '' : `<button type="button" class="btn sm" data-testid="mockups-freeze-skip" data-mockups-freeze-skip>${icon('lock')}<span>${esc(t('mockups.freeze_skip'))}</span></button>`;
       // the head is a section of its own: the rows follow it in the drawer, one article each
       return `<section class="mockups-drawer mockups-issues-drawer" data-testid="mockups-issues-drawer" aria-label="${esc(t('mockups.issues_drawer'))}">
@@ -191,6 +195,5 @@
 
   window.MockupsFreeze = {
     create,
-    repoPath,
   };
 })();

@@ -892,7 +892,7 @@
   // One document open in the editor, and a write-doc run followed from its events so far (the
   // screenshot seed's review state, scripts/screenshot/views/docs.js; a run resumed elsewhere). #346 `section`: a title RegExp.
   window.DocsActions = {
-    openDoc: async (item, doc, { section = null } = {}) => { showView('docs'); await openDoc(item, doc, null); const at = section && docs.open ? sectionsOf(docs.open).find((s) => section.test(s.title)) : null; if (at) chooseSection(at.id); },
+    openDoc: async (item, doc, { section = null, projectId = null } = {}) => { showView('docs'); await openDoc(item, doc, null, { projectId }); const at = section && docs.open ? sectionsOf(docs.open).find((s) => section.test(s.title)) : null; if (at) chooseSection(at.id); },
     // #328 pastRuns: the past write-doc runs' events (the usual duration of each moment), as run.load reads them
     follow: async (runId, events = [], { pastRuns = null } = {}) => {
       if (!docs.open) return;

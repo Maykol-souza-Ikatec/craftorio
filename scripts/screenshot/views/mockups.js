@@ -112,7 +112,8 @@ function seedDocuments({ appDir, args, mockups, project, projects, ws }) {
   const spec = links.listDocuments(dir).find((d) => d.item.endsWith('write-doc') && d.doc === 'spec');
   if (!spec) return;
   fs.appendFileSync(path.join(dir, spec.file), '\n## Screens and mockups\n\n### Orders dashboard\nThe open, shipped and late orders (R1).\n\n### Customer detail\nOne customer and their orders (R1, R2).\n');
-  execFileSync('git', ['-C', dir, 'commit', '-qam', 'Screens of the spec'], { stdio: 'ignore' });
+  // HOME is an empty folder here (scripts/screenshot.js): the identity goes with the command
+  execFileSync('git', ['-C', dir, '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', 'commit', '-qam', 'Screens of the spec']);
   if (args.mode !== 'editor-linked') return;
   const link = links.cleanLink({ item: spec.item, doc: 'spec', screen: 'Orders dashboard', reqs: ['R1'], commit: 'seed-v1', version: 1 }, links.listDocuments(dir));
   mockups.setLink(ws.root, project.id, EDITOR_SLUG, link);

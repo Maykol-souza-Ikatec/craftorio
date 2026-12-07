@@ -31,7 +31,7 @@
     kit: '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><path d="M11.5 9v5"/><path d="M9 11.5h5"/>',
     link: '<path d="M6.5 9.5 9.5 6.5"/><path d="M7 4.5 8.5 3a2.5 2.5 0 0 1 3.5 3.5L10.5 8"/><path d="M9 11.5 7.5 13A2.5 2.5 0 0 1 4 9.5L5.5 8"/>',
     lock: '<rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/>',
-    more:'<path d="M3.5 8h.01"/><path d="M8 8h.01"/><path d="M12.5 8h.01"/>',
+    more: '<path d="M3.5 8h.01"/><path d="M8 8h.01"/><path d="M12.5 8h.01"/>',
     paperclip: '<path d="m13 7.5-5.3 5.3a3 3 0 0 1-4.2-4.2L9 3.1a2 2 0 0 1 2.8 2.8l-5.4 5.4a1 1 0 0 1-1.4-1.4L10 4.9"/>',
     pencil: '<path d="M10.5 2.5 13.5 5.5 5.5 13.5H2.5v-3z"/><path d="m9 4 3 3"/>',
     phone: '<rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7.25 12.5h1.5"/>',

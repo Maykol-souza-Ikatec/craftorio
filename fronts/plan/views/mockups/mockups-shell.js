@@ -170,7 +170,7 @@
   /**
    * @param {any} ed the editor's state object (mockup-editor.js `ed`)
    * @param {(sel: string) => HTMLElement | null} q the editor root's querySelector
-   * @param {{ openAttach: (commit?: string) => void, prepareIssues: () => void, deleteScreen: () => void, errorLine: (msg?: string) => void, linker: any }} hooks
+   * @param {{ openAttach: (commit?: string) => void, prepareIssues: () => void, closeIssues?: () => void, deleteScreen: () => void, errorLine: (msg?: string) => void, linker: any }} hooks
    */
   function create(ed, q, hooks) {
     const refit = () => { if (ed.zoom === 'fit') window.MockupsToolbar.apply(ed, q); };
@@ -196,14 +196,22 @@
       refit();
     }
     // the bottom drawers never share the bottom (frames Cd/Ce/Cj: openChat closes Versions and Kit, they close the chat)
+    // #346 the issues drawer and the document picker are exclusive with them (frames Cg/Ch): opening the chat, the
+    // versions or the kit closes both
+    function closeDrawers() {
+      if (ed.issuesOpen) hooks.closeIssues?.();
+      if (ed.pick) hooks.linker.close();
+    }
     const togglePanel = (/** @type {string} */ panel) => {
       ed.panel = ed.panel === panel ? null : panel;
       if (ed.panel) ed.chatOpen = false;
+      if (ed.panel) closeDrawers();
       renderSide();
     };
     const chatShown = (/** @type {boolean} */ open) => {
       ed.chatOpen = open;
       if (open) ed.panel = null;
+      if (open) closeDrawers();
     };
     function openChat() {
       chatShown(true);

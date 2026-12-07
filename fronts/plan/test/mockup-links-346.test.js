@@ -15,9 +15,12 @@ const SPEC = [
   '# Orders',
   '',
   '## Requirements',
-  '- R1 list the orders',
-  '- R2 filter by region',
-  '- R3 export',
+  '',
+  '**R1. List.** List the orders.',
+  '',
+  '**R2. Filter.** Filter by region (as R9 of the billing spec does).',
+  '',
+  '**R3. Export.** Export them.',
   '',
   '## Screens and mockups',
   '',
@@ -49,8 +52,9 @@ test('#346 specScreens reads the pt-BR section "Telas e mockups" and returns [] 
   assert.deepEqual(links.specScreens('# Nothing\n### Orphan'), []);
 });
 
-test('#346 requirementIds lists every id once, in order', () => {
+test('#346 requirementIds lists the requirements the spec defines (its labels), once, in order, not other mentions', () => {
   assert.deepEqual(links.requirementIds(SPEC), ['R1', 'R2', 'R3']);
+  assert.deepEqual(links.requirementIds('---\nitem: R7\n---\nSee R4.'), []);
 });
 
 test('#346 listDocuments lists each item\'s intent and spec, a spec with its screens and ids', (t) => {
@@ -60,13 +64,21 @@ test('#346 listDocuments lists each item\'s intent and spec, a spec with its scr
   const original = docs.listItems;
   docs.listItems = () => [{ item: 'orders', title: 'Orders', docs: [
     { doc: 'intent', status: 'accepted', file: 'docs/intent.md' },
-    { doc: 'spec', status: 'accepted', file: 'docs/spec.md' },
+    { doc: 'spec', status: 'signed off', file: 'docs/spec.md' },
     { doc: 'plan', status: 'draft', file: 'docs/plan.md' },
+  ] }, { item: 'billing', title: 'Billing', docs: [
+    { doc: 'spec', status: 'signed-off', file: 'docs/spec.md' },
+  ] }, { item: 'draft', title: 'Draft', docs: [
+    { doc: 'spec', status: 'draft', file: 'docs/spec.md' },
   ] }];
   t.after(() => { docs.listItems = original; });
   const rows = links.listDocuments(repo, {});
-  assert.deepEqual(rows.map((r) => [r.doc, r.kind, r.title, r.accepted, r.screens.length, r.reqs.join(',')]),
-    [['intent', 'Intent', 'Orders', true, 0, ''], ['spec', 'Spec', 'Orders', true, 2, 'R1,R2,R3']]);
+  // a spec past its gate is "signed off" (either spelling, DocModel.isAcceptedStatus); an intent's is "accepted"
+  assert.deepEqual(rows.map((r) => [r.item, r.doc, r.kind, r.title, r.accepted, r.screens.length, r.reqs.join(',')]),
+    [['orders', 'intent', 'Intent', 'Orders', true, 0, ''], ['orders', 'spec', 'Spec', 'Orders', true, 2, 'R1,R2,R3'],
+      ['billing', 'spec', 'Spec', 'Billing', true, 2, 'R1,R2,R3'], ['draft', 'spec', 'Spec', 'Draft', false, 2, 'R1,R2,R3']]);
+  assert.equal(links.cleanLink({ item: 'orders', doc: 'spec', screen: 'Orders dashboard' }, rows).review, true);
+  assert.equal(links.cleanLink({ item: 'draft', doc: 'spec', screen: 'Orders dashboard' }, rows).review, false);
 });
 
 const DOCS = [

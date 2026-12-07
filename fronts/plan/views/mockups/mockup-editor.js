@@ -894,8 +894,8 @@
     ed.close = typeof close === 'function' ? close : null;
     ed.frame = window.MockupModel.DEFAULT_FRAME;
     freezer = window.MockupsFreeze.create(ed, q, { toMain, errorLine, renderNextStep, renderSide: () => shell.renderSide(), startRun });
-    linker = window.MockupsLink.create(ed, q, { toMain, errorLine, renderNextStep });
-    shell = window.MockupsShell.create(ed, q, { openAttach, prepareIssues: freezer.openIssues, deleteScreen, errorLine, linker });
+    linker = window.MockupsLink.create(ed, q, { toMain, errorLine, renderNextStep, renderSide: () => shell.renderSide() });
+    shell = window.MockupsShell.create(ed, q, { openAttach, prepareIssues: freezer.openIssues, closeIssues: freezer.closeIssues, deleteScreen, errorLine, linker });
     kit = window.MockupsKitDrawer.create(ed, q, { redraw: () => { renderMoment(); renderHead(); }, promote: (mid, name) => { openNameDialog('promote'); ed.promoteMid = mid; q('#mockup-name-input').value = name || ''; }, errorLine, money });
     el.innerHTML = window.MockupsShell.markup(ed);
     el.addEventListener('click', onClick);

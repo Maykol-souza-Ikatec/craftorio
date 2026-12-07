@@ -2,17 +2,20 @@
 // craftorio-docs assets/issues/mockups-redesign/): the documents the picker lists and the link a screen keeps.
 // - specScreens(markdown) → [{ name, reqs }]: the screens of a spec's "Screens and mockups" section (pt-BR "Telas e
 //   mockups"), one per `### <name>` heading, each with the requirement ids (R1, R2…) its block names;
-// - requirementIds(markdown) → ['R1', …]: every requirement id the spec names, in order (the picker's chips);
+// - requirementIds(markdown) → ['R1', …]: the requirements the spec defines (its labelled paragraphs, DocModel.sections),
+//   in order (the picker's chips; a screen's own ids still come from mentions inside its block);
 // - listDocuments(repo, { folder }) → [{ item, doc: 'intent' | 'spec', kind, title, status, accepted, file,
 //   screens, reqs }]: every work item's intent and spec (docs.js listItems), a spec with its screens and ids;
 // - cleanLink(link, documents) → the link a screen keeps ({ item, doc, kind, title, file, screen, newScreen, reqs,
-//   commit, version, review, linkedAt }); `review: true` when the spec is already accepted: the link goes in as
+//   commit, version, review, linkedAt }); `review: true` when the spec is already past its gate (signed off,
+//   DocModel.isAcceptedStatus): the link goes in as
 //   a change to review and the accepted spec's file is never written (the spec side of the link is #334's).
 // Service: packages/engine/fronts/plan/channels/mockups.js (mockups:documents, mockups:link).
 // @ts-check
 
 const fs = require('fs');
 const path = require('path');
+const DocModel = require('@craftorio/shared/doc-model');
 const docs = require('./docs');
 
 const SCREENS = /^##\s+(screens and mockups|telas e mockups)\s*$/i;
@@ -44,8 +47,11 @@ function specScreens(markdown) {
   return screens.map((s) => ({ ...s, reqs: uniq(s.reqs) }));
 }
 
-/** @param {string} [markdown] */
-const requirementIds = (markdown) => uniq(String(markdown || '').match(REQ) || []);
+// the requirements the spec itself defines: its labelled paragraphs (DocModel.sections, "**R1. …**"), not every mention
+/** @param {string} [markdown] @returns {string[]} */
+const requirementIds = (markdown) => uniq(DocModel.sections(String(markdown || ''))
+  .map((/** @type {{ label: string | null }} */ s) => String(s.label || '').toUpperCase())
+  .filter((l) => /^R\d+$/.test(l)));
 
 /**
  * @param {string} repo
@@ -66,7 +72,7 @@ function listDocuments(repo, { folder } = {}) {
         kind: KINDS[d.doc],
         title: it.title || it.item,
         status: d.status,
-        accepted: d.status === 'accepted',
+        accepted: DocModel.isAcceptedStatus(d.doc, d.status),
         file: d.file,
         screens: d.doc === 'spec' ? specScreens(text) : [],
         reqs: d.doc === 'spec' ? requirementIds(text) : [],

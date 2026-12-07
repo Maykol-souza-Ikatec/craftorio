@@ -14,7 +14,8 @@
 //   to open the document at that section, 'mockups:open-document'), then "Mudar o vínculo…" and "Desvincular"
 //   (Undo in its toast); the header's link pill (mockups-link-pill) says where it is. A version newer than the
 //   linked one marks the link outdated ("a ficha ainda mostra a vN"), in the menu's line and the pill.
-// window.MockupsLink.create(ed, q, { toMain, errorLine, renderNextStep }) → { close, menuFirst, menuLink, onClick,
+// The picker is exclusive with the issues drawer, the designer drawer and the versions strip (open closes them).
+// window.MockupsLink.create(ed, q, { toMain, errorLine, renderNextStep, renderSide }) → { close, menuFirst, menuLink, onClick,
 // open, picks, render, step }: ed is the editor's state (pick, screens, slug, versions), q its root's querySelector.
 // Test ids: mockups-document-picker, mockups-document-option, mockups-document-screen, mockups-requirement-chip,
 // mockups-link-close, mockups-linked-to, mockups-link-pill.
@@ -25,7 +26,7 @@
   /**
    * @param {any} ed the editor's state object (mockup-editor.js `ed`)
    * @param {(sel: string) => any} q the editor root's querySelector
-   * @param {{ toMain: (msg: any) => any, errorLine: (msg?: string) => void, renderNextStep: () => void }} hooks
+   * @param {{ toMain: (msg: any) => any, errorLine: (msg?: string) => void, renderNextStep: () => void, renderSide?: () => void }} hooks
    */
   function create(ed, q, hooks) {
     const item = () => ed.screens.find((/** @type {any} */ s) => s.slug === ed.slug) || null;
@@ -42,12 +43,16 @@
       const old = outdatedAt(l);
       return [base, old ? t('mockups.link_outdated', { n: old }) : '', l.review ? t('mockups.link_review') : ''].filter(Boolean).join(' · ');
     }
-    const status = (/** @type {string} */ s) => (['draft', 'accepted'].includes(s) ? t(`mockups.link_status_${s}`) : s || '');
+    // a document's stage in the Documents screen's words (docs-list.js statusLabel: draft, accepted, signed off)
+    const status = (/** @type {string} */ s) => (s ? String(window.DocsList?.statusLabel?.(s) || s).toLowerCase() : '');
 
     // ---- the picker ---------------------------------------------------------------------------------
     async function open(/** @type {boolean} */ change) {
       const current = change ? link() : null;
+      // exclusive with the issues drawer, the designer drawer and the versions strip (frame Ch)
+      Object.assign(ed, { issuesOpen: false, chatOpen: false, panel: ed.panel === 'versions' ? null : ed.panel });
       ed.pick = { change: !!current, docs: null, doc: -1, screen: null, reqs: [] };
+      hooks.renderSide?.();
       render();
       hooks.renderNextStep();
       try {
@@ -58,7 +63,7 @@
           chooseDoc(ed.pick.docs.findIndex((/** @type {any} */ d) => d.item === current.item && d.doc === current.doc));
           if (current.screen) Object.assign(ed.pick, { screen: current.newScreen ? NEW : current.screen, reqs: [...(current.reqs || [])] });
         }
-      } catch (e) { hooks.errorLine(errMsg(e)); ed.pick.docs = []; }
+      } catch (e) { hooks.errorLine(errMsg(e)); if (ed.pick) ed.pick.docs = []; }
       render();
       hooks.renderNextStep();
     }
@@ -193,11 +198,29 @@
         </section>`;
     }
 
+    // the picker's control that had the focus before a redraw (its data-mockups-link-* attribute and value), so a
+    // keyboard user stays on it from the document to the screen to the chips
+    const FOCUS_KEYS = ['mockupsLinkDoc', 'mockupsLinkScreen', 'mockupsLinkReq', 'mockupsLinkClose'];
+    function focusedKey(/** @type {any} */ host) {
+      const at = window.document?.activeElement;
+      if (!at || !host.contains?.(at)) return null;
+      const key = FOCUS_KEYS.find((k) => at.dataset?.[k] !== undefined);
+      return key ? { key, value: at.dataset[key] } : null;
+    }
+    function refocus(/** @type {any} */ host, /** @type {{ key: string, value: string } | null} */ was) {
+      if (!was) return;
+      const attr = `data-${was.key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+      const back = [...(host.querySelectorAll?.(`[${attr}]`) || [])].find((/** @type {any} */ n) => n.dataset[was.key] === was.value);
+      back?.focus?.({ preventScroll: true });
+    }
+
     function render() {
       const host = q('#mockups-link-host');
       if (host) {
+        const was = focusedKey(host);
         host.innerHTML = ed.pick ? pickerHtml() : '';
         host.classList?.toggle?.('hidden', !ed.pick);
+        if (ed.pick) refocus(host, was);
       }
       const pill = q('#mockups-link-pill');
       if (!pill) return;
