@@ -191,7 +191,8 @@
       const lang = g.Language?.issuesLanguage?.(settings || {});
       return lang === 'pt-BR' ? 'pt-BR' : 'en';
     };
-    const isPlanGate = (o) => o?.doc === 'plan' && o.gate && !o.gate.edit && !g.DocsPrimary.yesNoGate(o.gate);
+    // #366 the edit gate signs off too (it opens after the review)
+    const isPlanGate = (o) => o?.doc === 'plan' && !!o.gate && !g.DocsPrimary.yesNoGate(o.gate);
     // #369 an accepted plan with no run on it whose issues are still to create (opened from its card): its sign-off
     // in front, the issues, epic and stage it would file (the editor's primary action creates them)
     function toCreate(o) {

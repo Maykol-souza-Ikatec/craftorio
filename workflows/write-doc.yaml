@@ -1,9 +1,9 @@
 # =============================================================================
 # Workflow: Write doc (#647, craftorio-docs intents/2026-10-31-write-doc/spec.md R5, R6, R10)
 # -----------------------------------------------------------------------------
-#   scope ──► evidence ──► draft ──► edit (you + the writer) ──► review ──► approval (you)
-#                                      ▲                                     │ revise   │ accept a plan
-#                                      └─────────────────────────────────────┘          ▼
+#   scope ──► evidence ──► draft ──► review ──► edit (you + the writer, with the notes) ──► accept (you)
+#                                      ▲                   │ review again                │ accept a plan
+#                                      └───────────────────┘                             ▼
 #                                                                                   file_issues
 #
 # One run per stage document of a work item (docs/work/<item>/intent.md, spec.md or plan.md, with
@@ -16,18 +16,20 @@
 # 2. evidence: the project's screenshot command captures them (never blocks: a simulated run or
 #              a failed capture is in the step's message).
 # 3. draft:    the writer writes the first draft and its translation.
-# 4. edit:     a human_edit gate. Each request of the Documents screen (a selection, its text and
-#              pasted images) is a writer turn that answers with the replaced lines; the service
-#              swaps them in both files and makes one commit per request. Only the person ends it
-#              with Send to review. #327 the chosen options of the open decisions (the option cards,
-#              "Record N decisions") are ONE request: its `decisions_prompt` lists every decision.
-# 5. review:   the reviewer anchors its notes to the sections (`anchor`), scored on the skill's rubric.
-# 6. approval: the person accepts (Accept intent / Sign off spec / Accept plan on the Documents screen) or sends
-#              the document back to the edit.
+# 4. review:   #366 right after the draft (the owner's decision: the draft comes out already reviewed), the
+#              reviewer anchors its notes to the sections (`anchor`), scored on the skill's rubric.
+# 5. edit:     a human_edit gate, opened with the verdict and the notes. Each request of the Documents screen
+#              (a selection, its text and pasted images, a note's Apply) is a writer turn that answers with
+#              the replaced lines; the service swaps them in both files and makes one commit per request.
+#              #327 the chosen options of the open decisions (the option cards, "Record N decisions") are
+#              ONE request: its `decisions_prompt` lists every decision. Only the person ends it: Review
+#              again (the reviewer once more, back here) or the sign-off (Accept intent / Sign off spec /
+#              Accept plan on the Documents screen: the front matter, then the local merge).
+# 6. approval: kept for the runs started before #366 (their edit gate went to the review, then here).
 # 7. file_issues (#651, spec R16, a plan only): once the accepted plan is merged, the issue filer
 #              files one issue per step of its Order of work (gh / glab, input git_platform); the
 #              Build workflows take those issues, the `issues` output hands them to a chain. #331 the
-#              plan's sign-off chose their language (the approval's feedback), their epic and roadmap
+#              plan's sign-off chose their language (the accept's feedback, #366 the edit gate's), their epic and roadmap
 #              stage: the service places them (packages/engine/fronts/plan/channels/plan-signoff.js).
 # The writer keeps one persistent session across the whole run (the requests build on each other)
 # and goes fresh from its handoff note after 55m idle.
@@ -52,7 +54,7 @@ kind: Workflow
 metadata:
   name: write-doc
   version: 0.2.0
-  description: A writer drafts the intent, the spec or the plan of a work item, you edit it with the writer by selection, a reviewer anchors notes to its sections and you sign it off.
+  description: A writer drafts the intent, the spec or the plan of a work item and a reviewer anchors notes to its sections at once; you edit it with the writer by selection, with the notes, and sign it off.
   tags: [writing, review, documents, sdlc]
   category: plan
 
@@ -310,10 +312,10 @@ agents:
 groups:
   - name: Draft
     steps: [scope, evidence, compete, draft]
-  - name: Edit
-    steps: [edit]
   - name: Review
-    steps: [review, approval, merge_blocked]
+    steps: [review]
+  - name: Edit
+    steps: [edit, approval, merge_blocked]
   - name: Issues
     steps: [file_issues]
 
@@ -394,42 +396,8 @@ steps:
         translation_text: { type: string }
         reply:            { type: string }
 
-  # Each request of the Documents screen is a writer turn of this gate (requestEdit): the selection
-  # payload (file, anchor, lines, passage, context, version) and the person's text. The answer's
-  # lines replace the selected section in the source and in its translation, one commit per request.
-  - id: edit
-    type: human_edit
-    agent: writer
-    message: |
-      Edit the {{ inputs.document }} of `{{ inputs.item }}` with the writer: select a passage, ask
-      for a change, undo what you do not want. Send it to review when it reads right.
-    # #327 "Record N decisions": the chosen option of each open decision, every one in this ONE request
-    # (requestEdit's opts.decisions, rendered after the request's text)
-    decisions_prompt: |
-      Record these chosen options of the document's open decisions, all of them in this one answer:
-      {% for d in decisions %}
-      - {{ d.id }}. {{ d.question }}: {{ d.choice }}{% if d.other %} (the owner's own answer, not one of the listed options){% endif %}
-      {% endfor %}
-      For each decision, replace its Recommended and Alternatives lines with one `**Chosen:**` line holding
-      the chosen option (`**Escolhido:**` in the translation), keep its label and question, and change
-      nothing else in the section.
-    output_schema:
-      type: object
-      required: [source_text, translation_text, reply]
-      properties:
-        source_text:      { type: string }
-        translation_text: { type: string }
-        reply:            { type: string }
-    choices:
-      - { id: send_to_review, label: "Send to review", label_key: docs.send_to_review, help: "The reviewer reads the changes you have not reviewed yet and anchors its notes to the sections.", help_key: engine.write_doc_edit_send_to_review_help }
-      - { id: stop, label: "Stop without review", label_key: engine.write_doc_edit_stop, help: "Ends the run; its commits stay on the run's branch write-doc/<item>-<document>-<run>, not merged.", help_key: engine.write_doc_edit_stop_help }
-    transitions:
-      - when: "choice == 'send_to_review'"
-        goto: review
-      - when: "choice == 'stop'"
-        goto: end
-        status: cancelled
-
+  # #366 right after the draft (and again on the edit gate's Review again): the editor opens on the
+  # reviewed draft, the verdict and the notes pinned to the sections
   - id: review
     agent: reviewer
     prompt: |
@@ -453,9 +421,62 @@ steps:
               anchor:   { type: string }
               severity: { type: string, enum: [major, minor] }
               text:     { type: string }
+    transitions:
+      - when: "true"
+        goto: edit
 
-  # The SDLC gate: Accept intent / Sign off spec / Accept plan on the Documents screen change the front
-  # matter and commit (the service, docs:accept), then answer accept here.
+  # Each request of the Documents screen is a writer turn of this gate (requestEdit): the selection
+  # payload (file, anchor, lines, passage, context, version) and the person's text. The answer's
+  # lines replace the selected section in the source and in its translation, one commit per request.
+  # #366 the SDLC gate too: Accept intent / Sign off spec / Accept plan on the Documents screen change the
+  # front matter and commit (the service, docs:accept), then answer accept here; Review again runs the
+  # reviewer on the current text and comes back. The message reads in the interface language.
+  - id: edit
+    type: human_edit
+    agent: writer
+    message: |
+      {% filter translated('engine.write_doc_edit_message', { document: inputs.document, item: inputs.item, score: steps.review.output.score if steps.review.output else '', summary: steps.review.output.summary if steps.review.output else '' }) %}The reviewer scored the {{ inputs.document }} of `{{ inputs.item }}` {{ steps.review.output.score if steps.review.output else '' }}/10: {{ steps.review.output.summary if steps.review.output else '' }} Edit it with the writer (select a passage, ask for a change, apply a note, undo what you do not want), review it again after your changes, then sign it off.{% endfilter %}
+    # #327 "Record N decisions": the chosen option of each open decision, every one in this ONE request
+    # (requestEdit's opts.decisions, rendered after the request's text)
+    decisions_prompt: |
+      Record these chosen options of the document's open decisions, all of them in this one answer:
+      {% for d in decisions %}
+      - {{ d.id }}. {{ d.question }}: {{ d.choice }}{% if d.other %} (the owner's own answer, not one of the listed options){% endif %}
+      {% endfor %}
+      For each decision, replace its Recommended and Alternatives lines with one `**Chosen:**` line holding
+      the chosen option (`**Escolhido:**` in the translation), keep its label and question, and change
+      nothing else in the section.
+    output_schema:
+      type: object
+      required: [source_text, translation_text, reply]
+      properties:
+        source_text:      { type: string }
+        translation_text: { type: string }
+        reply:            { type: string }
+    choices:
+      # #165: the label_key template picks the document's key (its base, engine.write_doc_approval_accept, is the intent's)
+      - { id: accept, label: "{% if inputs.document == 'spec' %}Sign off spec{% elif inputs.document == 'plan' %}Accept plan{% else %}Accept intent{% endif %}", label_key: "engine.write_doc_approval_accept{{ '_spec' if inputs.document == 'spec' else ('_plan' if inputs.document == 'plan' else '') }}", help: "Changes the front matter and merges the run's branch into the local base branch.", help_key: engine.write_doc_edit_accept_help }
+      - { id: review_again, label: "Review again", label_key: docs.review_again, help: "The reviewer reads the current text and anchors new notes to the sections.", help_key: engine.write_doc_edit_review_again_help }
+      - { id: stop, label: "Stop without accepting", label_key: engine.write_doc_approval_stop, help: "Ends the run; its commits stay on the run's branch, not merged.", help_key: engine.write_doc_approval_stop_help }
+    transitions:
+      # #651: an accepted plan goes on to file its steps as issues
+      - when: "choice == 'accept' and inputs.document == 'plan'"
+        merge: local
+        goto: file_issues
+        on_error: merge_blocked
+      - when: "choice == 'accept'"
+        merge: local
+        goto: end
+        on_error: merge_blocked
+      - when: "choice == 'review_again'"
+        goto: review
+      - when: "choice == 'stop'"
+        goto: end
+        status: cancelled
+
+  # Before #366 the SDLC gate after the review (the edit gate's accept is it now); kept for the runs that
+  # reach it: Accept intent / Sign off spec / Accept plan on the Documents screen change the front matter
+  # and commit (the service, docs:accept), then answer accept here.
   - id: approval
     type: human_approval
     message: |
@@ -521,7 +542,7 @@ steps:
       the plan's Progress already marks done or that already names its issue, and list it in your
       `summary`. Label each issue `enhancement`, the label the sign-off showed the owner
       (fronts/plan/views/docs/docs-signoff.js); create no label: without it in the repository, file the issue unlabelled.
-      {% if steps.approval.output and steps.approval.output.feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ steps.approval.output.feedback }}): `en` English, `pt-BR` Brazilian Portuguese: with `pt-BR`, each title's short name comes from plan.pt-BR.md's step of the same number (plan.md's only when the translation has no such step), never translated by you. For these issues this choice wins over the [Language] line.
+      {% set signoff_feedback = (steps.edit.output.feedback if steps.edit.output else '') or (steps.approval.output.feedback if steps.approval.output else '') %}{% if signoff_feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ signoff_feedback }}): `en` English, `pt-BR` Brazilian Portuguese: with `pt-BR`, each title's short name comes from plan.pt-BR.md's step of the same number (plan.md's only when the translation has no such step), never translated by you. For these issues this choice wins over the [Language] line.
       {% endif %}The Documents screen puts the issues you create under the plan's epic and on the Roadmap stage the owner chose (#331): do neither yourself.
       Answer with `filed` (each issue created: action, number, url, title) and `summary` (one
       sentence for the owner).

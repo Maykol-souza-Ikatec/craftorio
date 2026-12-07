@@ -23,8 +23,9 @@
 
   // #329 the approval gate (an intent, a spec, a plan: no sign-off panel over the document, frames C5a / C5b): the
   // accept is the next step bar's only filled button; Back to editing and Stop are secondary, the gate's message and
-  // the front matter the accept writes (`from` → `to`, the file's own keys) in a collapsed "Details"
-  function gateAnswers({ from, to, message, wait }) {
+  // the front matter the accept writes (`from` → `to`, the file's own keys) in a collapsed "Details"; #366 `revise:
+  // false` at the edit gate (no "Back to editing": the person is editing already)
+  function gateAnswers({ from, to, message, wait, revise = true }) {
     const today = new Date().toISOString().slice(0, 10);
     const fm = `status: ${esc(from || 'draft')} → <span class="docs-fm-new">${esc(to || '')}</span> · approver: ${t('docs.your_git_name')} · date: ${today}`; // i18n-ignore
     return `
@@ -33,7 +34,7 @@
         ${message ? `<p class="muted small docs-gate-message" title="${esc(message)}">${esc(message)}</p>` : ''}
         <code class="docs-signoff-fm-line" data-testid="doc-signoff-frontmatter">${fm}</code>
       </details>
-      <button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>
+      ${revise ? `<button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>` : ''}
       <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>`; // i18n-ignore
   }
 
@@ -51,14 +52,14 @@
     spec: () => t('docs.write_the_plan'),
   };
   // #263 the one primary action ({ action, label, gate, disabled, why }, null: none), #325 the next step bar's
-  // only filled button (docs-next-step): a gate answer carries data-docs-gate (Send to review at a run's edit
-  // gate, the accept at its approval gate), every one data-docs-primary="<action>"; a disabled one says why in
+  // only filled button (docs-next-step): a gate answer carries data-docs-gate (#366 the sign-off at a run's edit
+  // gate and at its approval gate), every one data-docs-primary="<action>"; a disabled one says why in
   // its title (and in the bar's status line, nextStepBar)
-  // #327 `secondary` ({ gate, label, disabled, why }): a ghost button before it (Send to review beside "Record N
-  // decisions" at the edit gate)
+  // #327 `secondary` ({ gate, label, testid, disabled, why }): a ghost button before it (#366 "Review again" beside
+  // the sign-off or "Record N decisions" at the edit gate, once the text changed after the review)
   function secondaryButton(s) {
     if (!s) return '';
-    return `<button type="button" class="btn ghost docs-secondary" data-testid="docs-send-to-review" data-docs-gate="${esc(s.gate)}"${s.disabled ? off(s.why || '') : ''}>${esc(s.label)}</button>`; // i18n-ignore
+    return `<button type="button" class="btn ghost docs-secondary" data-testid="${esc(s.testid || 'docs-secondary')}" data-docs-gate="${esc(s.gate)}"${s.disabled ? off(s.why || '') : ''}>${esc(s.label)}</button>`; // i18n-ignore
   }
   function primaryButton(primary) {
     if (!primary) return '';

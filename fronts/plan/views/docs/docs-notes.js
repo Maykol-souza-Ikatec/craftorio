@@ -10,7 +10,7 @@
 // edit gate, the rest handed back (listed again, or kept for this document's next opening, restore(o)): a note is
 // never lost nor sent to another document. A queued note is no longer open (DocsReview.open).
 // ctx: docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer,
-// sendFromView, answerGate, yesNoGate, editorError. Uses app.js globals ($, t, showToast). Browser: window.DocsNotes.
+// sendFromView, answerGate, yesNoGate, editorError, stale(o) (#366 the text changed since the verdict). Uses app.js globals ($, t, showToast). Browser: window.DocsNotes.
 (function (root) {
   'use strict';
 
@@ -38,7 +38,7 @@
       if (!o || !box) return;
       const open = openNotes(o);
       if (band) {
-        const verdict = root.DocsReview.verdictHtml({ score: o.score, open: open.length });
+        const verdict = root.DocsReview.verdictHtml({ score: o.score, open: open.length, stale: !!ctx.stale?.(o) }); // #366
         band.classList.toggle('hidden', !verdict);
         band.innerHTML = verdict;
       }

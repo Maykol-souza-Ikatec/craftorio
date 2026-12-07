@@ -1,15 +1,16 @@
 /* global api */
 // Documents screen (#263, views/docs/docs.js): the editor's one highlighted primary action, by the open
-// document's state: Send to review at a write-doc run's edit gate; #325 the gate's accept at its approval gate
+// document's state: #366 the sign-off at a write-doc run's edit gate (it opens after the review), "Review again"
+// beside it once the text changed since (signoffGate, reviewAgain); #325 the gate's accept at its approval gate
 // (the next step bar's, data-docs-gate="accept"); none at its merge gate (Retry, yesNoGate); while the writer works, the accept drawn disabled
 // with its reason; a draft or proposed document no run is writing is accepted (Accept intent / Sign off
 // spec / Accept plan, after a confirmation: docs:accept without a runId writes the front matter and
 // commits, nothing is pushed); an accepted one offers the next stage (Write the spec / Write the plan /
 // Create the issues, or opens that document when it exists); the last stage has none. #327 a document with open
 // decisions (at the edit gate, or with no run) offers "Record N decisions" (docs-decisions.js). #329 open review notes
-// at a run's gate offer "Apply N notes" before the accept (or beside Send to review). #362 (frame C1) the writer's
-// changes left to review come first at the edit gate: Looks good / Review the next change, Send to review disabled
-// with the reason until none is left. State only: the
+// at a run's gate offer "Apply N notes" before the accept (#366 Review again beside it). #362 (frame C1) the writer's
+// changes left to review come first at the edit gate: Looks good / Review the next change, Review again (#366, the
+// Send to review of #362) and the sign-off waiting with the reason until none is left. State only: the
 // toolbar's markup is DocsPanels.toolbar's, the clicks docs.js's. Uses app.js globals (t, errMsg,
 // confirmDialog), DocsList and DocsPanels. Browser: window.DocsPrimary.
 (() => {
@@ -33,18 +34,34 @@
   }
 
   // a gate without choices answers true or false (merge_blocked); a gate restored without its
-  // choices is the SDLC one only at the `approval` step
+  // choices is the SDLC one only at the `approval` step (#366 or the `edit` one, it signs off too)
   function yesNoGate(g) {
-    return Array.isArray(g.choices) ? !g.choices.length : g.step_id !== 'approval';
+    return Array.isArray(g.choices) ? !g.choices.length : !['approval', 'edit'].includes(g.step_id);
   }
 
-  // #327 "Record N decisions" (N: every open decision of the document) while its cards are shown or answered, at the run's
-  // edit gate (Send to review then a secondary button beside it) or with no run writing it (a draft: the click starts
-  // its writer); off with the reason while an answer is missing (DocsDecisions.recordState) or the writer works
-  // #362 frame C1: Send to review waits, disabled and saying why, while the writer's changes are left to review
-  const sendWaits = (left) => (left ? t('docs.send_waits_changes', { count: left }) : '');
-  const sendSecondary = (busy, wait, left) => ({ gate: 'send_to_review', label: t('docs.send_to_review'), disabled: busy || left > 0, why: busy ? wait : sendWaits(left) });
+  // #366 the gate the sign-off answers: the approval gate, or the edit gate that offers accept (restored without
+  // its choices too; a run started before #366 has Send to review there instead)
+  const choiceIds = (g) => (g.choices || []).map((c) => (typeof c === 'string' ? c : c?.id));
+  const legacyEdit = (g) => !!g?.edit && choiceIds(g).includes('send_to_review') && !choiceIds(g).includes('accept');
+  function signoffGate(g) {
+    if (!g) return false;
+    return g.edit ? !legacyEdit(g) : !yesNoGate(g);
+  }
 
+  // #362 frame C1: the step after the writer's changes waits, disabled and saying why, while they are left to review
+  const changesWait = (left) => (left ? t('docs.send_waits_changes', { count: left }) : '');
+
+  // #366 the next step bar's "Review again" (secondary) at the edit gate once the text changed after the review
+  // (o.changedSinceReview, docs.js); a run started before #366: its edit gate's Send to review under that name;
+  // #362 off with the reason while the writer's changes are left to review (`left`)
+  const reviewAgain = (o, busy, wait, left = 0) => {
+    if (!o.gate?.edit || !(o.changedSinceReview || legacyEdit(o.gate))) return null;
+    return { gate: legacyEdit(o.gate) ? 'send_to_review' : 'review_again', label: t('docs.review_again'), testid: 'docs-review-again', disabled: busy || left > 0, why: busy ? wait : changesWait(left) };
+  };
+
+  // #327 "Record N decisions" (N: every open decision of the document) while its cards are shown or answered, at the run's
+  // edit gate (#366 "Review again" then a secondary button beside it, once the text changed after the review) or with no run writing it (a draft: the click starts
+  // its writer); off with the reason while an answer is missing (DocsDecisions.recordState) or the writer works
   function recordAction(o, it, busy, wait, left) {
     const D = window.DocsDecisions;
     const decisions = D ? D.parse(o.data?.source?.markdown) : [];
@@ -56,34 +73,37 @@
     const st = D.recordState(decisions, answers);
     const working = !!o.pendingDecisions && !o.requesting;
     const why = busy ? wait : working ? t('docs.the_writer_is_working') : st.why ? t(st.why, D.whyParams(decisions, answers)) : '';
-    const secondary = o.gate?.edit ? sendSecondary(busy, wait, left) : null;
+    const secondary = reviewAgain(o, busy, wait, left); // #366
     return { action: 'record_decisions', label: t('docs.decisions_record', { count: decisions.length }), disabled: busy || working || st.disabled, why, secondary };
   }
 
   // #329 "Apply N notes" while the review's notes are open (a queued one is no longer open), at a run's gate: each
-  // note goes to the writer (at the approval gate, back to editing first); `secondary` Send to review at the edit gate
+  // note goes to the writer (at the approval gate, back to editing first); `secondary` #366 Review again at the edit
+  // gate once the text changed after the review
   function notesAction(o, busy, wait, left) {
     const open = window.DocsReview.open(o.notes).length;
     if (!open || !o.gate) return null;
     const why = busy ? wait : !o.runId ? t('docs.the_writer_is_not_waiting') : '';
-    const secondary = o.gate.edit ? sendSecondary(busy, wait, left) : null;
+    const secondary = reviewAgain(o, busy, wait, left);
     return { action: 'apply_notes', label: t('docs.apply_notes', { count: open }), disabled: !!why, why, secondary };
   }
 
   // the edit gate's step: #362 the review of the changes left (Looks good on the shown change, else "Review the next
-  // change") with Send to review beside it, off with the reason; else Send to review (#696 off while a request's commit
-  // is pending)
-  function editAction(busy, wait, left, next) {
+  // change") with Review again beside it, off with the reason; #366 else the sign-off (#329 once no review note is
+  // open), "Review again" beside it once the text changed (off with the reason while changes are left and none is
+  // shown); a run started before #366: its Send to review; #696 off while a request's commit is pending
+  function editAction(o, busy, wait, left, next) {
     if (left && next) {
       const step = next.commit ? { action: 'looks_good', label: t('docs.change_looks_good') } : { action: 'next_change', label: t('docs.review_next_change') };
-      return { ...step, disabled: busy, why: wait, secondary: sendSecondary(busy, wait, left) };
+      return { ...step, disabled: busy, why: wait, secondary: reviewAgain(o, busy, wait, left) };
     }
-    return { action: 'send_to_review', label: t('docs.send_to_review'), gate: 'send_to_review', disabled: busy || left > 0, why: busy ? wait : sendWaits(left) };
+    if (signoffGate(o.gate)) return { action: 'accept', label: o.signoffAccept || acceptLabel(o.doc), gate: 'accept', disabled: busy || left > 0, why: busy ? wait : changesWait(left), secondary: reviewAgain(o, busy, wait, left) };
+    return { ...reviewAgain(o, busy, wait, left), action: 'send_to_review' };
   }
 
   // { action, label, disabled, why } (null: none); `items` docs:list's rows (the next document may exist)
   // #362 `review` ({ left, next }: DocsChanges' remaining() and next()): while changes are left at the edit gate, the
-  // filled step is their review (Looks good on the shown change, else "Review the next change"), Send to review beside
+  // filled step is their review (Looks good on the shown change, else "Review the next change"), Review again beside
   // it disabled with the reason
   function primaryAction(o, items, review = {}) {
     if (o.doc === 'maintain' || (o.gate && !o.gate.edit && yesNoGate(o.gate)) || atLastStage(o, items)) return null;
@@ -98,7 +118,12 @@
     const record = recordAction(o, it, busy, wait, left);
     if (record) return record;
     if (notes) return notes;
-    if (o.gate?.edit) return editAction(busy, wait, left, review.next);
+    if (o.gate?.edit) return editAction(o, busy, wait, left, review.next);
+    return noGateAction(o, it, busy, wait);
+  }
+
+  // the primary action with no gate open: a run writes it, the document's own accept, or the next stage
+  function noGateAction(o, it, busy, wait) {
     // a run writes this document (opened here without it too): no accept under it; once accepted at its
     // gate, the next stage's label until the run ends (its merge)
     if (o.starting || o.runId || DocsList.runOf(it, o.doc)) return { action: 'wait', label: isAccepted(o) ? nextLabel(o.doc) : acceptLabel(o.doc), disabled: true, why: t('docs.the_writer_is_working') };
@@ -110,7 +135,7 @@
     return { action: `write_${next}`, label: nextLabel(o.doc), disabled: busy, why: wait };
   }
 
-  // a click on a gate answer (data-docs-gate, the edit gate's Send to review too) or on the primary action
+  // a click on a gate answer (data-docs-gate, the edit gate's Review again too) or on the primary action
   // (data-docs-primary): the handler docs.js gives { answer(choice), accept(), write(doc), open(doc), issues(), record() }
   function click(el, on) {
     if (el.dataset.docsGate) return on.answer(el.dataset.docsGate);
@@ -163,6 +188,7 @@
     click,
     forgetRun,
     primaryAction,
+    signoffGate,
     yesNoGate,
   };
 })();

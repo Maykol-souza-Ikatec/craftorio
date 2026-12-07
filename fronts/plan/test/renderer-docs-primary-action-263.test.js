@@ -195,12 +195,13 @@ test('#263 an accept without a run pushes nothing', async () => {
 });
 
 // ---- a run on the document ----------------------------------------------------------------------
-test('#263 at the run\'s edit gate the primary button is an enabled "Send to review"', async () => {
+// #366 the draft comes out reviewed: the edit gate's primary is the sign-off.
+test('#263 at the run\'s edit gate the primary button is an enabled "Accept intent"', async () => {
   const app = await editorApp({ statuses: { intent: 'draft' } });
   await open(app, 'intent', [EDIT_GATE]);
   const list = primaries(app);
   assert.equal(list.length, 1, `primary buttons: ${list.length}`);
-  assert.equal(list[0].label, 'Send to review');
+  assert.equal(list[0].label, 'Accept intent');
   assert.equal(list[0].disabled, false);
 });
 

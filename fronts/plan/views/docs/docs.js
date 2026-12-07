@@ -10,8 +10,7 @@
 // images too), and each request is a writer turn of the run's human_edit gate (run:request-edit)
 // whose answer the service swaps into the source and its translation, one commit per request
 // (docs:apply-request). The changes by request list those commits with their unreviewed queue (Mark
-// reviewed, Undo this change); Send to review ends the edit; the approval gate's Accept intent / Sign
-// off spec changes the front matter and commits (docs:accept) before it answers the gate. A signed-off
+// reviewed, Undo this change); #366 the edit gate opens after the review (verdict "before your changes" once the text changed, Review again beside the sign-off), whose Accept intent / Sign off spec commits the front matter (docs:accept) before it answers the gate. A signed-off
 // spec offers Create epic and phase issues (its list row too: the Backlog's Product Owner proposes them
 // with their mockup coverage, #670) and Start the Build (the Roadmap): nothing is filed or started
 // before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
@@ -20,7 +19,7 @@
 // SDLC stage chain (#319: one centred column, the New item composer on top, docs-new-item.js (DocsNewItem), and the
 // items as cards with their five-stage track, state badge, actions (docs-card-actions.js) and filters, DocModel.itemState); the
 // editor has the item's six SDLC steps, the contents with each requirement, the toolbar (Edit / Diff /
-// Preview, EN / PT, Versions, Send to review) and the writer panel (Apply now or Queue, Attach image)
+// Preview, EN / PT, Versions) and the writer panel (Apply now or Queue, Attach image)
 // (living-doc, mock-2); each change by request is a versioned card whose detail holds Undo this change
 // and Mark reviewed (mock-3); the review shows its score, its rubric checks and the anchored notes with
 // Apply / Edit / Dismiss (mock-4); the approval gate is the sign-off panel (mock-5). Several writers is
@@ -339,7 +338,7 @@
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c) }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
-  const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError }); // #329
+  const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError, stale: (o) => DocsChanges.changedSince(liveChanges(o), o.reviewedChanges) }); // #329; #366 stale: changed since the verdict
   const run = DocsRun.create({ docs, render: () => renderGate() }); // #328 the run's moments
   const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, syncMode: () => syncMode(), applyQueue: () => applyQueue(), refreshChat: () => docs.chat?.refresh?.() }); // #328
 
@@ -452,7 +451,7 @@
       'Answer source_text with the lines that replace these lines, translation_text with the same lines in Português (Brasil), reply with one sentence.',
     ].join('\n');
     o.messages = [...o.messages, { role: 'user', text, ts: new Date().toISOString() }];
-    // the gate waits for this request's commit: Send to review and the approval are off until then
+    // the gate waits for this request's commit: Review again and the sign-off are off until then
     o.requesting = true;
     renderGate();
     try {
@@ -650,14 +649,15 @@
     const g = o.gate;
     o.signoffAccept = signoff.acceptLabel(o); // #331 a plan's accept names its issues and the roadmap stage
     o.signoffFiled = signoff.filed(o); // #331 its issues filed at sign-off: the last stage, no "Create the issues"
+    o.changedSinceReview = DocsChanges.changedSince(liveChanges(o), o.reviewedChanges); // #366 Review again (DocsPrimary)
     let html = '';
     let inBar = ''; // #329 C5a: Back to editing, Stop and the details sit in the one next step bar
     let note = ''; // #325 the next step bar's status line when the step is not off
     const moment = renderBand(o); // #328 the run's moment in the band under the header; its plain hint for the bar ('' when none)
     // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)
     const wait = o.requesting || o.answering ? ` disabled title="${esc(t('docs.primary_wait_request'))}"` : '';
-    if (g?.edit) {
-      html = ''; // #325: Send to review is the next step bar's
+    if (g?.edit && !DocsPrimary.signoffGate(g)) {
+      html = ''; // a run started before #366: Send to review is the next step bar's (#325)
     } else if (g && DocsPrimary.yesNoGate(g)) {
       // merge_blocked: the local merge failed, a yes/no gate (try again, stop as failed); #322 the bar says why they are off
       if (wait) note = t('docs.primary_wait_request');
@@ -667,9 +667,10 @@
         <button type="button" class="btn ghost" data-testid="doc-gate-stop" data-docs-gate="no"${wait}>${t('docs.stop_as_failed')}</button>`;
     } else if (g) {
       // #329 no sign-off panel over the document: the accept is the bar's, Back to editing / Stop secondary (a plan's
-      // issues preview, #331, is signoff.html above the bar)
+      // issues preview, #331, is signoff.html above the bar); #366 the edit gate too (it opens after the review, Review
+      // again is the bar's), without Back to editing
       if (wait) note = t('docs.primary_wait_request');
-      inBar = DocsPanels.gateAnswers({ from: o.data?.status, to: acceptedStatus(o.doc), message: g.message, wait });
+      inBar = DocsPanels.gateAnswers({ from: o.data?.status, to: acceptedStatus(o.doc), message: g.message, wait, revise: !g.edit });
     } else if (o.doc === 'maintain') {
       html = ''; // #650 the Monitor and the Night watch write it, no writer run
     } else if (DocsPrimary.atLastStage(o, docs.items)) {
@@ -790,6 +791,15 @@
   const LIST_EVENTS = ['step.started', 'step.finished', 'approval.requested', 'approval.resolved'];
   const movesListedRun = (ev) => (LIST_EVENTS.includes(ev.type) || DocsRun.RUN_ENDED.includes(ev.type))
     && docs.items.some((it) => it.runId === ev.run_id);
+  // the reviewer's verdict: its notes, checks and score; #366 on the text as it is now (DocsChanges.reviewedAt)
+  function showReview(o, out) {
+    const list = (v) => (Array.isArray(v) ? v : []);
+    Object.assign(o, { notes: list(out.notes), checks: list(out.checks), score: out.score, reviewedChanges: DocsChanges.reviewedAt(liveChanges(o), o.unreviewed) });
+    renderNotes();
+    renderSections();
+    if (o.gate) renderGate();
+  }
+
   async function onRunEvent(ev) {
     const o = docs.open;
     if (!ev) return;
@@ -813,11 +823,7 @@
       docs.chat?.setMessages(o.messages);
       await reload();
     } else if (ev.step_id === 'review' && ev.output) {
-      o.notes = Array.isArray(ev.output.notes) ? ev.output.notes : [];
-      o.checks = Array.isArray(ev.output.checks) ? ev.output.checks : [];
-      o.score = ev.output.score;
-      renderNotes();
-      renderSections();
+      showReview(o, ev.output);
     }
   }
 

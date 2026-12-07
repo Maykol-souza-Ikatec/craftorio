@@ -261,7 +261,7 @@ test('#319 the button names what it does and the estimate (time and cost) follow
   await type(app, 'docs-new-idea', IDEA);
   const intentEstimate = liveText(app, 'docs-new-estimate');
   assert.match(intentEstimate, /min/, 'the estimate has no time');
-  assert.match(intentEstimate, /US\$\s*0,30/, 'the estimate has no cost');
+  assert.match(intentEstimate, /US\$\s*0,50/, 'the estimate has no cost'); // #366 the draft plus its review
   await choose(app, 'spec');
   assert.match(liveText(app, 'docs-new-start'), /^Escrever a spec$/i);
   assert.notEqual(liveText(app, 'docs-new-estimate'), intentEstimate);

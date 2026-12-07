@@ -20,6 +20,8 @@
   const SEVERAL_WRITERS = '3';
   // a first draft's time (minutes) and cost (US$) per start (spec.md, Points of attention › Cost)
   const ESTIMATES = { intent: [2, 3, 0.3, 1], spec: [4, 6, 1, 3], plan: [3, 5, 0.5, 2] };
+  // #366 the reviewer runs right after the draft (the draft comes out reviewed): its time and cost join the estimate
+  const REVIEW_ESTIMATE = [1, 2, 0.2, 0.5];
   const CHIPS = [1, 2, 3];
   // the composer's state: the idea and title typed, the start chosen, #364 another (Create another), busy while the
   // run starts with the run's first events kept in early (the editor replays them), pinned the last item started
@@ -54,7 +56,7 @@
   const folder = () => `${String(hooks.folder() || 'docs/work').replace(/\/+$/, '')}/${model().localDay()}-${model().itemName(title())}/`;
   const cost = (usd) => window.I18n?.formatCost ? window.I18n.formatCost(usd) : `$${usd.toFixed(2)}`;
   function estimate(doc) {
-    const [min, max, low, high] = ESTIMATES[doc] || ESTIMATES.intent;
+    const [min, max, low, high] = (ESTIMATES[doc] || ESTIMATES.intent).map((n, i) => n + REVIEW_ESTIMATE[i]);
     return t('docs.new_estimate', { time: t('docs.new_minutes', { min, max }), cost: `${cost(low)}–${cost(high)}` });
   }
   const writersLabel = () => t(c.writers ? 'docs.new_writers_on' : 'docs.new_writers_off');

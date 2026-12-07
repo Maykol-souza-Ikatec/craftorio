@@ -276,7 +276,7 @@ test('#326 the section list says how many changes each section still has; a chos
   assert.deepEqual([count(p.requirements), count(p.design), count(p['open-questions'])], [2, 0, 0]);
 });
 
-test('#326 the next-step bar says how many changes remain before Send to review', async () => {
+test('#326 the next-step bar says how many changes remain before the sign-off', async () => {
   const app = await withChanges();
   assert.notEqual(remaining(app), '', 'no docs-changes-remaining in the next-step bar');
   assert.equal(count(remaining(app)), 2, `remaining "${remaining(app)}"`);

@@ -86,8 +86,9 @@
   // "N open notes" (the verdict's chip, the notes' head, the section list's badge)
   const openText = (n) => t('docs.notes_open', { count: n });
 
-  // the verdict: '' without a score; `open` the open notes' count
-  function verdictHtml({ score, open = 0 }) {
+  // the verdict: '' without a score; `open` the open notes' count; #366 `stale`: the text changed after the review,
+  // the verdict says "before your changes" (docs-review-stale)
+  function verdictHtml({ score, open = 0, stale = false }) {
     const q = quality(score);
     if (!q) return '';
     const ring = 2 * Math.PI * 18;
@@ -99,6 +100,7 @@
         <div class="docs-verdict-text">
           <span class="docs-verdict-score">${t('docs.review_score', { score: shown })}</span>
           <span class="docs-verdict-words">${t(VERDICT[q])}</span>
+          ${stale ? `<span class="docs-pill editing" data-testid="docs-review-stale">${t('docs.review_before_changes')}</span>` : ''}
         </div>
         <span class="docs-verdict-chip${open ? '' : ' none'}" data-testid="docs-review-open">${open ? esc(openText(open)) : t('docs.notes_open_none')}</span>
       </div>`; // i18n-ignore

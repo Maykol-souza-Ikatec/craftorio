@@ -206,7 +206,7 @@ test('#671 the section list shows the stage and file kicker and the headings; th
 });
 
 // #362 the view tabs follow frame C1: One at a time, Whole document, and the git view behind Compare versions
-test('#671 the toolbar has the One at a time, Whole document and Compare versions tabs, EN and PT, and Send to review at the edit gate', async () => {
+test('#671 the toolbar has the One at a time, Whole document and Compare versions tabs, EN and PT, and the sign-off at the edit gate', async () => {
   const app = await editorApp();
   await openSpec(app, [EDIT_GATE]);
   const html = allMarkup(app);
@@ -217,7 +217,7 @@ test('#671 the toolbar has the One at a time, Whole document and Compare version
   assert.equal(text(fragment(html, 'doc-lang-en')), 'EN');
   assert.equal(text(fragment(html, 'doc-lang-pt')), 'PT');
   assert.equal(text(fragment(html, 'doc-versions')), 'Compare versions', 'no Compare versions tab');
-  assert.equal(text(fragment(html, 'docs-next-step')), 'Send to review'); // #325 the next step bar's
+  assert.equal(text(fragment(html, 'docs-next-step')), 'Sign off spec'); // #325 the next step bar's (#366 the sign-off)
 });
 
 test('#671 the reader page anchors each requirement and shows its stage and file kicker', async () => {

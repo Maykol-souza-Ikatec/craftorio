@@ -33,9 +33,8 @@ what to do (create it on the platform, add it to the workspace, pick it in Setti
 | evidence | the screenshot command | Captures those screens (never blocks) |
 | compete | up to 5 writers **in parallel** (`writers` 2-5 only) | **Arena mode** ("Several writers", #648): each writer drafts the document on its own; at least one must answer |
 | draft | writer | Writes the first draft and its translation (`document.md` in the run folder); in Arena mode it merges the best of the drafts into one |
-| edit | you + the writer | Each request of the Documents screen (a selection, its text, pasted images) is a writer turn; one commit per request. **Send to review** ends it |
-| review | reviewer | Notes anchored to the sections, scored on the document skill's rubric |
-| approval | you | Accept intent / Sign off spec / Accept plan, or send it back to the edit |
+| review | reviewer | Runs right after the draft (#366): notes anchored to the sections, scored on the document skill's rubric |
+| edit | you + the writer | You read the draft with the score and the notes; each request of the Documents screen (a selection, its text, pasted images) is a writer turn, one commit per request. **Review again** runs the reviewer on the changed text; **Accept intent** / **Sign off spec** / **Accept plan** ends it |
 
 Outputs (pipelines, chains): `document` (the draft's text) and `issue` (the issue the run was
 started from, when there is one). #648: the former Writer & Reviewer (`writer-reviewer.yaml`) and

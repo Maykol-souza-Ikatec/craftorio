@@ -14,7 +14,8 @@
 // text), the counter keeping its position (answer(commit) records o.answered), Enter = Looks good (keydown(e)) with
 // its hint, the actions under the two sides, and next() → the bar's step while changes are left ({ commit } | { section }).
 // ctx: { docs, liveChanges(o), shownMarkdown(o), sectionAt(o, list), renderChip, setDrawer, accept(commit) }. Uses app.js globals ($,
-// esc, t). Browser: window.DocsChanges; Node: module.exports (items, kindOf, pending, toReview).
+// esc, t). #366 reviewedAt / changedSince: the commits the reviewer read, and whether the text changed after its verdict.
+// Browser: window.DocsChanges; Node: module.exports (changedSince, items, kindOf, pending, reviewedAt, toReview).
 (function (root) {
   'use strict';
 
@@ -37,6 +38,17 @@
   // the review, the section list, the Diff tab's cards and the sign-off all count with
   /** @param {Array<{ commit: string, subject?: string, undone?: boolean }>} changes @param {string[]} unreviewed */
   const toReview = (changes, unreviewed) => (changes || []).filter((c) => !c.undone && (unreviewed || []).includes(c.commit) && kindOf(c) !== 'option');
+
+  // #366 the commits the reviewer read: at its verdict, the live ones the person has reviewed too (one still to review
+  // when the verdict arrives, e.g. a run followed again after a request, counts as made after it)
+  /** @param {Array<{ commit: string, subject?: string, undone?: boolean }>} changes @param {string[]} unreviewed */
+  function reviewedAt(changes, unreviewed) {
+    const pending = toReview(changes, unreviewed).map((c) => c.commit);
+    return (changes || []).filter((c) => !c.undone && !pending.includes(c.commit)).map((c) => c.commit);
+  }
+  // #366 the text changed after the review: a live change the reviewer has not read (an undone one does not count)
+  /** @param {Array<{ commit: string, undone?: boolean }>} changes @param {string[] | null | undefined} reviewed */
+  const changedSince = (changes, reviewed) => !!reviewed && (changes || []).some((c) => !c.undone && !reviewed.includes(c.commit));
 
   // a section's text without its heading line, as paragraphs (blank lines between them)
   /** @param {string} text */
@@ -102,9 +114,11 @@
 
   if (typeof module === 'object' && module.exports) {
     module.exports = {
+      changedSince,
       items,
       kindOf,
       pending,
+      reviewedAt,
       toReview,
     };
     return;
@@ -143,7 +157,7 @@
       return out;
     }
 
-    // the changes still to review before Send to review (toReview): read or not, with a section item or not (a removed
+    // the changes still to review before the sign-off (toReview): read or not, with a section item or not (a removed
     // section, a `#` title or the front matter alone still counts: never a guessed "nothing left")
     function remaining() {
       const o = docs.open;
@@ -272,10 +286,12 @@
   }
 
   g.DocsChanges = {
+    changedSince,
     create,
     items,
     kindOf,
     pending,
+    reviewedAt,
     toReview,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
