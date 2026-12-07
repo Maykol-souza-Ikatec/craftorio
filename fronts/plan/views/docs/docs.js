@@ -39,12 +39,11 @@
 // closed until its button or a selected passage (the English or, #321, the pt-BR text) opens it; #322 every
 // disabled control has a title saying what it waits for. #326 the writer's changes reviewed one at a time in the section pane (docs-changes.js, DocsChanges).
 // #327 the open decisions as option cards in the section pane, every answer recorded in one writer pass (docs-decisions.js, DocsDecisions).
-// #331 a plan's sign-off previews its issues, epic and roadmap stage, then shows them created (docs-signoff.js, DocsSignoff).
+// #331 a plan's sign-off previews its issues, epic and roadmap stage, then shows them created (docs-signoff.js, DocsSignoff). #369 a card only opens its document (docs-card-actions.js); the next step is in front here.
 // #329 the review's score as a verdict coloured by quality above the document, its open notes listed apart and pinned to
 // their sections (counted in the section list, "General" for an old review's), Apply / Edit / Discard each and "Apply N
 // notes" as the bar's next step while any is open (docs-review.js, DocsReview); an intent's or a spec's approval gate
 // has no sign-off panel over the document any more (DocsPanels.gateAnswers).
-// #369 a card only opens its document (docs-card-actions.js); the next step (an accepted plan's sign-off) is in front here.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, openModal, closeModal, showToast, showView, confirmDialog), markdownHtml (artifact-render.js),
 // DocModel (packages/shared/doc-model.js), CurrentProject and AgentChat.
@@ -109,7 +108,7 @@
   }
 
   // #670: the Product Owner proposes the epic and one issue per phase of a signed-off spec, each
-  // screen task with its mockup, and checks that every mockup in scope has an issue (the Backlog's drawer)
+  // screen task with its mockup, and checks that every mockup in scope has an issue (the Backlog's drawer);
   // #369 `request`: an accepted plan's sign-off with no run (its issues, language, epic and stage, docs-signoff.js)
   async function proposeIssues(item, request = null) {
     // the drawer plans for the Backlog's project: this item's, before the Backlog has loaded it
@@ -118,13 +117,8 @@
     await window.BacklogPO?.ask(request || `Create the epic and one issue per phase from the signed-off spec ${itemFolder(docs.items.find((i) => i.item === item), item, docs.open?.item === item ? docs.open.data?.source?.file : null)}spec.md: every screen task names and embeds its mockup.`);
   }
 
-  // the editor's Create the issues: an accepted plan with no run files its sign-off's request ('' asks nothing),
-  // any other document the spec's request
-  function fileIssues(o) {
-    const request = signoff.request(o);
-    if (request === '') return undefined;
-    return proposeIssues(o.item, request);
-  }
+  // the editor's Create the issues: an accepted plan with no run files its sign-off's request ('' asks nothing), any other document the spec's
+  function fileIssues(o) { const request = signoff.request(o); return request === '' ? undefined : proposeIssues(o.item, request); }
 
   function renderList() {
     const project = (state.projects || []).find((p) => p.id === docs.projectId) || null; // #12 the issue links' page
