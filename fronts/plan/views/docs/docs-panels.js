@@ -57,9 +57,12 @@
   // its title (and in the bar's status line, nextStepBar)
   // #327 `secondary` ({ gate, label, testid, disabled, why }): a ghost button before it (#366 "Review again" beside
   // the sign-off or "Record N decisions" at the edit gate, once the text changed after the review)
+  // (demo 2026-12-07) a list of them in order; one with `action` (the ghost "Apply N notes") carries data-docs-primary
   function secondaryButton(s) {
+    if (Array.isArray(s)) return s.map(secondaryButton).join('');
     if (!s) return '';
-    return `<button type="button" class="btn ghost docs-secondary" data-testid="${esc(s.testid || 'docs-secondary')}" data-docs-gate="${esc(s.gate)}"${s.disabled ? off(s.why || '') : ''}>${esc(s.label)}</button>`; // i18n-ignore
+    const data = s.action ? `data-docs-primary="${esc(s.action)}"` : `data-docs-gate="${esc(s.gate)}"`;
+    return `<button type="button" class="btn ghost docs-secondary" data-testid="${esc(s.testid || 'docs-secondary')}" ${data}${s.disabled ? off(s.why || '') : ''}>${esc(s.label)}</button>`; // i18n-ignore
   }
   function primaryButton(primary) {
     if (!primary) return '';

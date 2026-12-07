@@ -2634,6 +2634,8 @@
   "docs.an_item_with_this_name_exists": "The item {item} already exists: open it from the list.",
   "docs.apply": "Apply",
   "docs.apply_notes": { "one": "Apply {count} note", "other": "Apply {count} notes" },
+  "docs.decision_choose_option": "Choose an option",
+  "docs.decision_write_answer": "Write your answer",
   "docs.apply_now": "Apply now",
   "docs.apply_now_wait_review": "The reviewer is reading: queue the request, it is sent after the review.",
   "docs.apply_queued": "Apply the queue",

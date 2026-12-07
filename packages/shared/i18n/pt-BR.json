@@ -2634,6 +2634,8 @@
   "docs.an_item_with_this_name_exists": "O item {item} já existe: abra-o pela lista.",
   "docs.apply": "Aplicar",
   "docs.apply_notes": { "one": "Aplicar {count} nota", "other": "Aplicar {count} notas" },
+  "docs.decision_choose_option": "Escolha uma opção",
+  "docs.decision_write_answer": "Escreva a sua resposta",
   "docs.apply_now": "Aplicar agora",
   "docs.apply_now_wait_review": "O revisor está lendo: ponha o pedido na fila, ele vai depois da revisão.",
   "docs.apply_queued": "Aplicar a fila",

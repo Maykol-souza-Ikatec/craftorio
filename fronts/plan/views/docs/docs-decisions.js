@@ -3,7 +3,7 @@
 // recorded in ONE writer pass (design C2, on the sections layout of #325 and the change review of #326).
 // Pure part (Node and page): parse(markdown) → the OPEN decisions ({ id, question, section, line, options: [{ text,
 // recommended }] }), each `**D<n>. question**` row (DocModel.isDecisionRow's rule) under an "Open questions" /
-// "Decisões em aberto" / "Perguntas em aberto" `##` section (DocsSections.split's id and lines), outside fenced code;
+// "Decisões em aberto" / "Perguntas em aberto" / "Questões em aberto" `##` section (DocsSections.split's id and lines), outside fenced code;
 // its options as written (the **Recommended:** / **Recomendado:** answer, then each alternative), one with a
 // **Chosen:** / **Escolhido:** line left out. answers: { [id]: { option: n } | { other: text } }. nextOpen(list,
 // answers, after) → the next decision without a valid answer (the focus after an answer); acceptAll → every decision
@@ -37,7 +37,7 @@
 
   const FENCE = /^\s*(```|~~~)/; // DocModel's FENCE
   const DECISION = /^\*\*(D\d+)\.\s*(.*?)\*\*(.*)$/; // DocModel's isDecisionRow (`**D<n>.`), with its question
-  const OPEN_SECTION = /^(open-questions|decisoes-em-aberto|perguntas-em-aberto)(-\d+)?$/; // DocsSections.split's ids
+  const OPEN_SECTION = /^(open-questions|open-decisions|(decisoes|perguntas|questoes)-em-aberto)(-\d+)?$/; // DocsSections.split's ids (demo 2026-12-07: the writer's pt-BR "Questões em aberto" too)
   const RECOMMENDED = /\*\*(Recommended|Recomendado):\*\*\s*(.*)$/; // DocModel's RECOMMENDED
   const CHOSEN = /\*\*(Chosen|Escolhido):\*\*/; // DocModel's CHOSEN (isChosenLine)
   const ALTERNATIVE = /^\s*-\s*(Alternative|Alternativa):\s*(.+)$/;
@@ -328,22 +328,29 @@
   // #374 frame C2: ONE card, the focused decision's (no focus or an unknown one: the first without an answer, else the
   // first), "next" to the following one (the first after the last), the record button and, once recorded, how many
   // went in the writer's single pass. record: { count, disabled, why, recording }; recorded: n decisions just recorded
-  // the card's footer (owner, 2026-12-07): the decisions' one filled step, on the right. The shown decision answered (an
-  // option, or "Other" with its text) and another one of the section open: "Next: D3" (that one); not answered with
-  // a recommended option: "Accept the recommendation" (data-docs-decision-accept); else the record button. A ghost
-  // "Next" to the following decision on the left when the filled step is not one
+  // the card's footer (owner, 2026-12-07): ONE filled step, on the right. Another decision of the section still open:
+  // "Next: D3" (that one), off with a hint ("Choose an option", "Write your answer" while "Other" has no text) until the
+  // shown decision has a valid answer; on the last open one the record button "Record N decisions" (N answered; off with
+  // the hint while none is). The record button beside it, secondary, once an answer is kept and it is not the filled one. No
+  // "Accept the recommendation" here (an option's click answers; "Accept all recommendations" stays at the top)
   /** @param {Decision[]} decisions @param {Answers} answers @param {Decision} shown @param {any} record */
   function footHtml(decisions, answers, shown, record) {
     const answered = valid(shown, answers);
-    const open = answered ? nextOpen(decisions, answers, shown.id) : null;
-    const button = (/** @type {string} */ id, /** @type {string} */ kind) => `<button type="button" class="btn sm ${kind} docs-decision-next" data-testid="docs-decision-next" data-docs-decision-next="${esc(id)}">${esc(t('docs.decision_next', { id }))}</button>`; // i18n-ignore
-    if (open) return `<span class="spacer"></span>${recordHtml(record)}${button(open, 'primary')}`; // i18n-ignore
+    const a = answers?.[shown.id];
+    const hint = answered ? '' : a && !Number.isInteger(a.option) && typeof a.other === 'string' ? t('docs.decision_write_answer') : t('docs.decision_choose_option');
     const i = decisions.indexOf(shown);
-    const following = decisions.length > 1 ? decisions[(i + 1) % decisions.length] : null;
-    const left = `${following ? button(following.id, 'ghost') : ''}<span class="spacer"></span>`; // i18n-ignore
-    if (answered || !shown.options.some((o) => o.recommended)) return `${left}${recordHtml(record, 'primary')}`;
-    const accept = `<button type="button" class="btn sm primary docs-decision-accept" data-testid="docs-decision-accept-recommendation" data-docs-decision-accept="${esc(shown.id)}">${esc(t('docs.decisions_accept_recommendation'))}</button>`; // i18n-ignore
-    return `${left}${recordHtml(record)}${accept}`;
+    const order = [...decisions.slice(i + 1), ...decisions.slice(0, Math.max(i, 0))];
+    const open = order.find((d) => !valid(d, answers))?.id || null;
+    const off = hint ? ` disabled title="${esc(hint)}"` : ''; // i18n-ignore
+    if (open) {
+      const next = `<button type="button" class="btn sm primary docs-decision-next" data-testid="docs-decision-next" data-docs-decision-next="${esc(open)}"${off}>${esc(t('docs.decision_next', { id: open }))}</button>`; // i18n-ignore
+      return `<span class="spacer"></span>${recordHtml(record)}${next}`; // i18n-ignore
+    }
+    // the last open decision: the record button, filled (a partial set once one answer is kept)
+    if (answered || record?.recording || Number(record?.count) > 0) return `<span class="spacer"></span>${recordHtml(record, 'primary')}`; // i18n-ignore
+    // nothing answered yet: the record button it leads to, off with the hint
+    const count = 1;
+    return `<span class="spacer"></span><button type="button" class="btn sm primary docs-decisions-record" data-testid="docs-decisions-record" data-docs-decisions-record${off}>${esc(t('docs.decisions_record', { count }))}</button>`; // i18n-ignore
   }
 
   /** @param {{ decisions: Decision[], answers: Answers, focus: string | null, record?: any, recorded?: number }} args */
@@ -397,7 +404,9 @@
       const pt = new Map(parse(o.data.translation.markdown).map((d) => [d.id, d]));
       return list.map((d) => {
         const tr = pt.get(d.id);
-        return tr && tr.options.length === d.options.length ? { ...d, question: tr.question, options: tr.options } : d;
+        if (!tr) return d;
+        // the translated question always; its options only when it has as many (else the source's)
+        return tr.options.length === d.options.length ? { ...d, question: tr.question || d.question, options: tr.options } : { ...d, question: tr.question || d.question };
       });
     }
 

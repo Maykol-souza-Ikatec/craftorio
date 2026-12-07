@@ -91,12 +91,22 @@
   // #329 "Apply N notes" while the review's notes are open (a queued one is no longer open), at a run's gate: each
   // note goes to the writer (at the approval gate, back to editing first); `secondary` #366 Review again at the edit
   // gate once the text changed after the review
-  function notesAction(o, busy, wait, left) {
+  // demo 2026-12-07 (owner: ONE blue button): "Apply N notes" is a ghost button beside the document's next step, which
+  // waits, off with "N open notes" (the writer's changes and the decisions keep their reasons first)
+  function notesAction(o, busy, wait) {
     const open = window.DocsReview.open(o.notes).length;
     if (!open || !o.gate) return null;
     const why = busy ? wait : !o.runId ? t('docs.the_writer_is_not_waiting') : '';
-    const secondary = reviewAgain(o, busy, wait, left);
-    return { action: 'apply_notes', label: t('docs.apply_notes', { count: open }), disabled: !!why, why, secondary };
+    return { open, ghost: { action: 'apply_notes', label: t('docs.apply_notes', { count: open }), testid: 'docs-apply-notes', disabled: !!why, why } };
+  }
+
+  // the bar's step with the open notes: "Apply N notes" as a ghost before its own secondary, the step itself off with
+  // "N open notes" when it is the document's next step and nothing else holds it
+  function withNotes(base, notes) {
+    if (!notes || !base) return base;
+    const secondary = [notes.ghost, ...[].concat(base.secondary || [])];
+    const holds = !base.disabled && ['accept', 'accept_without_run'].includes(base.action);
+    return holds ? { ...base, secondary, disabled: true, why: t('docs.notes_open', { count: notes.open }) } : { ...base, secondary };
   }
 
   // the edit gate's step: #362 the review of the changes left (Looks good on the shown change, else "Review the next
@@ -123,13 +133,12 @@
     const busy = !!o.requesting || !!o.answering;
     const wait = t('docs.primary_wait_request');
     const left = o.gate?.edit ? Number(review.left || 0) : 0;
-    const notes = notesAction(o, busy, wait, left);
+    const notes = notesAction(o, busy, wait);
     // #325 the approval gate's accept is the next step bar's (the sign-off panel keeps its own answers); #331 a plan's
-    // names its issues and the roadmap stage (o.signoffAccept, docs-signoff.js); #329 once no review note is open
-    if (o.gate && !o.gate.edit) return notes || { action: 'accept', label: o.signoffAccept || goLabel(o.doc), help: goHelp(o.doc), gate: 'accept', disabled: busy, why: wait };
+    // names its issues and the roadmap stage (o.signoffAccept, docs-signoff.js); #329 off while a review note is open
+    if (o.gate && !o.gate.edit) return withNotes({ action: 'accept', label: o.signoffAccept || goLabel(o.doc), help: goHelp(o.doc), gate: 'accept', disabled: busy, why: wait }, notes);
     const it = items.find((i) => i.item === o.item);
-    if (notes) return notes;
-    if (o.gate?.edit) return waitDecisions(o, editAction(o, busy, wait, left, review.next));
+    if (o.gate?.edit) return withNotes(waitDecisions(o, editAction(o, busy, wait, left, review.next)), notes);
     return waitDecisions(o, noGateAction(o, it, busy, wait));
   }
 

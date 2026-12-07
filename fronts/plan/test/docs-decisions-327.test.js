@@ -151,6 +151,9 @@ test('#327 parse: a translated document ("Decisões em aberto", **Recomendado:**
     ['D1', 'decisoes-em-aberto', [['sim', true]]],
   ]);
   for (const md of ['', undefined, '# T\n\n## Design\n\nNo decision here.\n']) assert.deepEqual(plain(parse(md)), [], JSON.stringify(md));
+  // demo 2026-12-07: the writer's pt-BR "Questões em aberto" heading too
+  const q = parse('# Intenção\n\n## Questões em aberto\n\n**D1. Onde fica o resumo?**\n**Recomendado:** no Despesas.\n');
+  assert.deepEqual(q.map((d) => [d.id, d.question, d.options.map(optionText)]), [['D1', 'Onde fica o resumo?', ['no Despesas']]]);
 });
 
 test('#327 parse: the sections with open decisions are the ones the section list marks', () => {
