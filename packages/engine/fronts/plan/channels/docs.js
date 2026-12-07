@@ -189,11 +189,12 @@ module.exports = (ctx) => {
     docs.applyDraft(dir, { item: r.inputs.item, doc: r.inputs.document || 'intent', source: output.source_text, translation: output.translation_text || null, folder: runDocsFolder(r) });
   }
 
-  // #366 the reviewer's verdict kept with the commits it read (the document's changes when it finished): the editor
-  // shows it when the document is opened later and tells the changes made after it (docs:changes' `review`)
+  // #366 the reviewer's verdict kept with the commits it read (the document's live changes when it finished, one undone
+  // before is not in its text): the editor shows it when the document is opened later and tells the changes made
+  // after it (docs:changes' `review`)
   function writeReview(r, ev) {
     const dir = runFolderOf(r);
-    const reviewed = docs.listChanges(dir, { base: savedBase(r.runId)?.base || null, item: r.inputs.item, doc: r.inputs.document || 'intent', folder: runDocsFolder(r) }).map((c) => c.commit);
+    const reviewed = docs.listChanges(dir, { base: savedBase(r.runId)?.base || null, item: r.inputs.item, doc: r.inputs.document || 'intent', folder: runDocsFolder(r) }).filter((c) => !c.undone).map((c) => c.commit);
     fs.mkdirSync(runDir(r.runId), { recursive: true });
     fs.writeFileSync(path.join(runDir(r.runId), REVIEW_FILE), JSON.stringify({ visit: ev.visit ?? null, output: ev.output, reviewed }, null, 2));
   }

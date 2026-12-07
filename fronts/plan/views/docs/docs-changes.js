@@ -47,9 +47,10 @@
     const pending = toReview(changes, unreviewed).map((c) => c.commit);
     return (changes || []).filter((c) => !c.undone && !pending.includes(c.commit)).map((c) => c.commit);
   }
-  // #366 the text changed after the review: a live change the reviewer has not read (an undone one does not count)
+  // #366 the text changed after the review: a live change the reviewer has not read, or an undone one it read (undoing
+  // a change made after the review brings back the text it read: no change)
   /** @param {Array<{ commit: string, undone?: boolean }>} changes @param {string[] | null | undefined} reviewed */
-  const changedSince = (changes, reviewed) => !!reviewed && (changes || []).some((c) => !c.undone && !reviewed.includes(c.commit));
+  const changedSince = (changes, reviewed) => !!reviewed && (changes || []).some((c) => !!c.undone === reviewed.includes(c.commit));
   // #366 docs:changes' recorded verdict ({ visit, output, reviewed }, channels/docs.js): `show` it when its visit is not
   // the one on screen (a document opened after the review; never twice, so dismissed notes stay dismissed); `reviewed`
   // the commits the reviewer read, which replace reviewedAt's guess (null: not recorded)
