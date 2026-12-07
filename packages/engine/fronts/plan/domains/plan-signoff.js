@@ -84,7 +84,10 @@ function latestPlaced({ runsDir, runDir, projectId, items }) {
   try { names = fs.readdirSync(runsDir).sort().reverse(); } catch { return out; }
   for (const name of names) {
     if (out.size === wanted.size) break;
-    const file = path.join(runDir(name), FILE);
+    // a folder runDir refuses (no events.jsonl: a Product Owner turn's folder, a half-written run) has no record
+    let dir;
+    try { dir = runDir(name); } catch { continue; }
+    const file = path.join(dir, FILE);
     if (!fs.existsSync(file)) continue;
     let record = null;
     try { record = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
