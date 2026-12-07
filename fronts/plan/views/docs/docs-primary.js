@@ -20,9 +20,12 @@
   // the last stage: an accepted plan whose item has its issue already (or is done), a signed-off spec of a done item without a plan
   function atLastStage(o, items) {
     if (o.gate || o.runId || o.starting || !isAccepted(o)) return false;
+    // #331 a plan whose issues were filed at its sign-off (its done state, o.signoffFiled, docs-signoff.js filed) or
+    // whose item knows its issues (docs:list): never "Create the issues" again (duplicates)
+    if (o.doc === 'plan' && o.signoffFiled) return true;
     const it = items.find((i) => i.item === o.item);
     if (!it) return false;
-    if (o.doc === 'plan') return !!DocsList.issueOf(it) || DocsList.isDone(it);
+    if (o.doc === 'plan') return !!DocsList.issueOf(it) || DocsList.isDone(it) || (Array.isArray(it.issues) && it.issues.length > 0);
     return o.doc === 'spec' && !it.docs.some((d) => d.doc === 'plan') && DocsList.isDone(it);
   }
 

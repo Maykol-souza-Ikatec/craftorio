@@ -11,8 +11,10 @@
 // (docs:plan-signoff, polled until write-doc's file_issues filed them, the run ended or 10 minutes passed). Kept by
 // item and run; an accepted plan with no run on it shows its latest sign-off's done state (read from the engine).
 // Pure part (Node and page): suggestEpic({ item, epics }), preview({ issues, language, epic, stage, roadmap }),
-// done({ created, epic, stage }), steps({ source, translation, title }) (fronts/plan/test/docs-signoff-331.test.js).
-// Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), feedback(o, choice), click(el) }; ctx: { docs, render, error, showView }.
+// done({ created, epic, stage }), steps({ source, translation, title }), stepName(step): a step's short name, as the
+// issue's title carries it (fronts/plan/test/docs-signoff-331.test.js).
+// Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), feedback(o, choice), click(el), filed(o) }; ctx: { docs,
+// render, error, showView, refresh? } (refresh: the list read again once the issues were filed).
 // The engine side: packages/engine/fronts/plan/channels/plan-signoff.js (docs:signoff-choose, docs:plan-signoff,
 // docs:place-issues). Uses app.js globals (esc, t), DocModel and RoadmapModel. Browser: window.DocsSignoff.
 (function (root) {
@@ -40,6 +42,17 @@
     return out;
   }
 
+  // a step's short name, the issue title's part after "<item's title>: " (the rule write-doc's file_issues follows,
+  // workflows/write-doc.yaml): its bold lead (`**CSV builder** (R2). Create …` → `CSV builder`), else its text up to
+  // the first colon, dash, parenthesis or sentence end; Markdown marks dropped (emphasis, code, a link's text kept)
+  function stepName(step) {
+    const text = String(step ?? '').trim();
+    const bold = /^(\*\*|__)(.+?)\1/.exec(text);
+    const lead = bold ? bold[2] : text.split(/:\s|\s[—–-]\s|\s\(|\.\s/)[0];
+    const plain = lead.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|[*`]/g, '').replace(/\s+/g, ' ');
+    return plain.replace(/[.:;,]+$/, '').trim() || text;
+  }
+
   // the steps the plan's Progress marks done (their numbers and names): the filer skips them
   function doneSteps(source) {
     const M = g.DocModel;
@@ -57,10 +70,10 @@
     const pt = orderSteps(translation);
     if (!en.length) return [{ titles: { en: title, 'pt-BR': title }, labels: DEFAULT_LABELS }];
     const done = doneSteps(source);
-    const named = (s) => (title ? `${title}: ${s}` : s); // i18n-ignore
+    const named = (s) => (title ? `${title}: ${stepName(s)}` : stepName(s)); // i18n-ignore
     return en.map((s, k) => {
       const ref = /#\d+\b/.exec(s);
-      const finished = done.some((d) => d.n === k + 1 || (d.name && d.name === s.toLowerCase()));
+      const finished = done.some((d) => d.n === k + 1 || (d.name && [s.toLowerCase(), stepName(s).toLowerCase()].includes(d.name)));
       let skip = null;
       if (ref) skip = t('docs.signoff_already', { ref: ref[0] });
       else if (finished) skip = t('docs.signoff_step_done');
@@ -245,8 +258,10 @@
         if (s !== mine) return;
         try { mine.record = await api.planSignoff(docs.projectId, mine.item, mine.runId); } catch { /* read again */ }
         if (s !== mine) return;
-        if (mine.record?.result) ctx.render();
-        else if (mine.record?.live !== false) poll(tries + 1);
+        if (mine.record?.result) {
+          ctx.render();
+          ctx.refresh?.(); // the list reads the filed issues (docs:list), the card stops offering to create them
+        } else if (mine.record?.live !== false) poll(tries + 1);
       }, POLL_MS);
     }
 
@@ -271,7 +286,10 @@
       if (!['put-on-roadmap', 'retry'].includes(id) || !mine?.runId || mine.busy) return undefined;
       mine.busy = true;
       ctx.render();
-      try { mine.record = await api.placePlanOnRoadmap(docs.projectId, mine.runId); } catch (e) { ctx.error(errMsg(e)); }
+      try {
+        mine.record = await api.placePlanOnRoadmap(docs.projectId, mine.runId);
+        ctx.refresh?.(); // the card's Roadmap place
+      } catch (e) { ctx.error(errMsg(e)); }
       mine.busy = false;
       return ctx.render();
     }
@@ -289,11 +307,15 @@
       return true;
     }
 
+    // #331 the open plan's issues were filed at its sign-off (its done state): the editor offers no "Create the issues"
+    const filed = (o) => !!(o?.doc === 'plan' && s?.item === o.item && s.record?.result?.created?.length);
+
     return {
       acceptLabel: (o) => current(o)?.acceptLabel || null,
       choose,
       click,
       feedback,
+      filed,
       html,
     };
   }
@@ -302,6 +324,7 @@
     create,
     done,
     preview,
+    stepName,
     steps,
     suggestEpic,
   };

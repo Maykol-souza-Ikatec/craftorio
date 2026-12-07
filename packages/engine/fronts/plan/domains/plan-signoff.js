@@ -13,6 +13,16 @@
 // - the epic created and a sub-issue link or the roadmap failing: the error carries `epic` (a retry places them
 //   without a second epic).
 // Used by packages/engine/fronts/plan/channels/plan-signoff.js (file_issues' end, docs:place-issues).
+// The record (<runDir>/plan-signoff.json, written by that channel) read back:
+// - latestPlaced({ runsDir, runDir, projectId, items }) → Map item → its latest record with a result (run ids start
+//   with their time, newest first; `runId` added), for the asked items of the project only;
+// - withSignoffIssues(items, placed, { onRoadmap?, stateOf? }): docs:list's rows (channels/docs.js) with the issues
+//   filed at their plan's sign-off as `issues` ([{ number, state, url? }], the synced Backlog's state else open) and
+//   `roadmap` (onRoadmap(number) of one of them, else whether the record placed them on a stage), for a row whose
+//   epic gave none (a new epic is not in the synced Backlog yet): the card and the editor then know them and never
+//   offer to create them again (DocModel.itemState, docs-primary.js atLastStage).
+const fs = require('fs');
+const path = require('path');
 const epics = require('@craftorio/engine/domains/backlog/epics');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
@@ -61,8 +71,47 @@ async function placePlanIssues({ roadmapDir, projectId, platform, repo, issues =
   }
 }
 
+const FILE = 'plan-signoff.json';
+
+/** @param {{ runsDir: string, runDir: (runId: string) => string, projectId: string, items: string[] }} args */
+function latestPlaced({ runsDir, runDir, projectId, items }) {
+  const wanted = new Set(items || []);
+  /** @type {Map<string, any>} */
+  const out = new Map();
+  if (!wanted.size) return out;
+  let names = [];
+  try { names = fs.readdirSync(runsDir).sort().reverse(); } catch { return out; }
+  for (const name of names) {
+    if (out.size === wanted.size) break;
+    const file = path.join(runDir(name), FILE);
+    if (!fs.existsSync(file)) continue;
+    let record = null;
+    try { record = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+    if (record?.projectId !== projectId || !wanted.has(record.item) || !record.result || out.has(record.item)) continue;
+    out.set(record.item, { ...record, runId: record.runId || name });
+  }
+  return out;
+}
+
+/**
+ * @param {any[]} items @param {Map<string, any>} placed
+ * @param {{ onRoadmap?: ((n: number) => boolean) | null, stateOf?: ((n: number) => string | null) | null }} [opts]
+ */
+function withSignoffIssues(items, placed, { onRoadmap = null, stateOf = null } = {}) {
+  return items.map((it) => {
+    const record = placed.get(it.item);
+    const created = (record?.result?.created || []).filter((i) => i && Number(i.number));
+    if (!created.length || (Array.isArray(it.issues) && it.issues.length)) return it;
+    const issues = created.map((i) => ({ number: Number(i.number), state: (stateOf && stateOf(Number(i.number))) || 'open', ...(i.url ? { url: i.url } : {}) }));
+    const roadmap = typeof onRoadmap === 'function' ? issues.some((i) => onRoadmap(i.number)) : !!record.result.stage;
+    return { ...it, issues, roadmap };
+  });
+}
+
 module.exports = {
+  latestPlaced,
   placeOnRoadmap,
   placePlanIssues,
   STAGES,
+  withSignoffIssues,
 };

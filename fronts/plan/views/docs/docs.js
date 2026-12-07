@@ -323,7 +323,7 @@
     pendingBySection: (o) => review.pendingBySection(o), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
-  const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v) }); // #331 a plan's issues
+  const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
 
   // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
@@ -693,6 +693,7 @@
     const status = o.data?.status;
     const g = o.gate;
     o.signoffAccept = signoff.acceptLabel(o); // #331 a plan's accept names its issues and the roadmap stage
+    o.signoffFiled = signoff.filed(o); // #331 its issues filed at sign-off: the last stage, no "Create the issues"
     let html = '';
     let note = ''; // #325 the next step bar's status line when the step is not off
     // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)

@@ -23,7 +23,8 @@
 // docs:list and docs:intents are empty, never the product's own docs/work, and writes are refused).
 // #319 docs:list also carries what the Documents card reads (DocModel.itemState): the intent's summary, a live
 // write-doc run's state and its reviewer's score and notes, and docs.withDelivery's issues, Roadmap place, open PR and
-// release. Limits (left out, never guessed): a build run, a merged PR waiting for a release, a stopped write-doc run,
+// release; #331 an accepted plan's issues filed at its sign-off when its epic gave none (domains/plan-signoff.js
+// withSignoffIssues). Limits (left out, never guessed): a build run, a merged PR waiting for a release, a stopped write-doc run,
 // the spec's mockups.
 
 const fs = require('fs');
@@ -31,6 +32,7 @@ const os = require('os');
 const path = require('path');
 const docs = require('../domains/docs');
 const runFiles = require('../domains/run-files');
+const signoff = require('../domains/plan-signoff');
 const DocModel = require('@craftorio/shared/doc-model');
 const { docsLocation } = require('@craftorio/engine/domains/project/docs-location');
 const releases = require('@craftorio/engine/domains/releases/releases');
@@ -122,7 +124,19 @@ module.exports = (ctx) => {
     }
     const synced = syncedBacklog(projectId);
     const listed = docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), synced);
-    return docs.withDelivery(listed, { backlog: synced, onRoadmap: roadmapCheck(projectId), releases: shippedReleases(projectId) });
+    const onRoadmap = roadmapCheck(projectId);
+    return withSignedOff(projectId, docs.withDelivery(listed, { backlog: synced, onRoadmap, releases: shippedReleases(projectId) }), synced, onRoadmap);
+  }
+
+  // #331 an accepted plan whose epic gave no issues: the ones its sign-off filed (<runDir>/plan-signoff.json,
+  // channels/plan-signoff.js), so its card and editor never offer to create them again
+  function withSignedOff(projectId, items, synced, onRoadmap) {
+    const asked = items.filter((it) => !(Array.isArray(it.issues) && it.issues.length) && (it.docs || []).some((d) => d.doc === 'plan' && DocModel.isAcceptedStatus('plan', d.status)));
+    if (!asked.length || !ctx.ws?.runs) return items;
+    const placed = signoff.latestPlaced({ runsDir: ctx.ws.runs, runDir, projectId, items: asked.map((it) => it.item) });
+    if (!placed.size) return items;
+    const known = new Map((Array.isArray(synced?.issues) ? synced.issues : []).map((i) => [Number(i?.number), String(i?.state || '').toLowerCase() || null]));
+    return signoff.withSignoffIssues(items, placed, { onRoadmap, stateOf: (n) => known.get(n) || null });
   }
 
   // #319 whether an issue number is on the project's Roadmap, null without a workspace Backlog folder

@@ -137,6 +137,38 @@ test('#319 filterCounts: the mockup\'s list counts Todos 16, Precisa de você 9,
   assert.deepEqual(plain(DocModel.filterCounts(items)), { all: 16, you: 9, running: 4, done: 1, stopped: 1 });
 });
 
+// #331 the plan sign-off filed the issues and put them on the Roadmap (docs:list gives them from its record): the
+// card says so and never offers to create the issues again (the rehearsal's duplicate trap)
+test('#331 itemState: an accepted plan whose issues are on the Roadmap is plan-on-roadmap, no create-issues', () => {
+  const it = { item: '2026-12-06-exportar-para-csv', title: 'Exportar para CSV', docs: planAccepted('2026-12-06-exportar-para-csv'), issues: [{ number: 19 }, { number: 20 }, { number: 21 }], roadmap: true };
+  const s = plain(DocModel.itemState(it));
+  assert.equal(s.state, 'plan-on-roadmap');
+  assert.equal(statuses(s), track('dddwt'));
+  assert.equal(s.stages.plan.key, 'issues');
+  assert.equal(s.stages.plan.sub, '3');
+  assert.equal(s.stages.build.key, 'on_roadmap');
+  assert.deepEqual(s.actions, ['open-roadmap', 'view-issues']);
+  assert.equal(s.waitsForOwner, false);
+});
+
+test('#331 itemState: an accepted plan offers create-issues only while it has none', () => {
+  const docs = planAccepted('2026-12-06-exportar-para-csv');
+  const none = plain(DocModel.itemState({ item: '2026-12-06-exportar-para-csv', docs }));
+  assert.equal(none.state, 'plan-ready');
+  assert.deepEqual(none.actions, ['create-issues']);
+  for (const roadmap of [true, false, undefined]) {
+    const s = plain(DocModel.itemState({ item: '2026-12-06-exportar-para-csv', docs, issues: [{ number: 19 }], ...(roadmap === undefined ? {} : { roadmap }) }));
+    assert.equal(s.actions.includes('create-issues'), false, `roadmap ${roadmap}: ${s.state} offers create-issues`);
+  }
+});
+
+test('#331 the new state has its words in both catalogs (badge, detail, sub-line, action)', () => {
+  for (const lang of ['en', 'pt-BR']) {
+    const catalog = require(`../i18n/${lang}.json`);
+    for (const key of ['docs.badge_plan_on_roadmap', 'docs.detail_plan_on_roadmap', 'docs.sub_on_roadmap', 'docs.action_open_roadmap']) assert.ok(catalog[key], `${lang}: ${key}`);
+  }
+});
+
 test('#319 filterCounts: no items, every count 0', () => {
   assert.equal(typeof DocModel.filterCounts, 'function', 'DocModel.filterCounts is not exported');
   assert.deepEqual(plain(DocModel.filterCounts([])), { all: 0, you: 0, running: 0, done: 0, stopped: 0 });

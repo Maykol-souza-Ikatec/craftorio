@@ -3,7 +3,7 @@
 // (VIEW_OF), a run's on the run screen. docs.js (the Documents screen) calls DocsCardActions.run with its own
 // steps (startDoc, proposeIssues, openDoc). Uses app.js's showView and DocsList (docs-list.js).
 (() => {
-  const VIEW_OF = { merge: 'pulls', 'view-pr': 'pulls', roadmap: 'roadmap', 'view-issues': 'backlog', 'create-release': 'releases' };
+  const VIEW_OF = { merge: 'pulls', 'view-pr': 'pulls', roadmap: 'roadmap', 'open-roadmap': 'roadmap', 'view-issues': 'backlog', 'create-release': 'releases' };
   const GATE_OF = { accept: 'accept', signoff: 'accept', back: 'revise', 'back-to-edit': 'revise', 'send-review': 'send_to_review' };
   const RUN_ACTIONS = ['open-run', 'answer', 'retry', 'view-error'];
 

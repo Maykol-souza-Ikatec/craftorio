@@ -291,6 +291,23 @@ test('#263 an accepted plan whose item has its issue is at the last stage: no pr
   assert.equal(editorMarkup(app).includes('data-testid="doc-last-stage"'), true, 'no last-stage message');
 });
 
+// #331 the duplicate trap: the sign-off filed the plan's issues (docs:list gives them, or the sign-off's done state)
+test('#331 an accepted plan whose issues were filed at its sign-off offers no "Create the issues"', async () => {
+  const app = await editorApp({ statuses: { intent: 'accepted', spec: 'signed off', plan: 'accepted' }, item: { issues: [{ number: 19 }, { number: 20 }, { number: 21 }], roadmap: true } });
+  await open(app, 'plan');
+  assert.equal(primaries(app).length, 0, `primary buttons: ${primaries(app).map((p) => p.label).join(', ')}`);
+  assert.equal(editorMarkup(app).includes('data-testid="doc-last-stage"'), true, 'no last-stage message');
+});
+
+test('#331 an accepted plan with the sign-off\'s done state (the list not read again yet) offers no "Create the issues"', async () => {
+  const record = { projectId: 'p1', item: ITEM, runId: 'r1', result: { created: [{ number: 19, title: 'T: CSV builder', url: 'u' }], epic: { number: 22, title: 'T', url: 'e' }, stage: { id: 's2', number: 2 } } };
+  const app = await editorApp({ statuses: { intent: 'accepted', spec: 'signed off', plan: 'accepted' }, api: { planSignoff: async () => record } });
+  await open(app, 'plan');
+  await app.settle(10);
+  assert.equal(editorMarkup(app).includes('data-testid="signoff-done"'), true, 'the sign-off\'s done state is shown');
+  assert.equal(primaries(app).length, 0, `primary buttons: ${primaries(app).map((p) => p.label).join(', ')}`);
+});
+
 // the list row carries the document's run (runId, runDoc) until the run ends; once it ends the service's
 // docs:list no longer names it, and the primary must not stay on "the writer is working"
 for (const [name, statuses, ev, label] of [

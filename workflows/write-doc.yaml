@@ -508,16 +508,20 @@ steps:
     prompt: |
       The plan {% if inputs.docs_repo %}{{ inputs.docs_repo }}/{% endif %}{{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md was accepted and merged into {{ inputs.docs_branch or inputs.base_branch }}{% if inputs.docs_repo %} of the project's documents repository{% endif %}.
       Read its `## Order of work` and file one issue per step, in order, in the project's
-      repository: the title "{{ inputs.title or inputs.item }}: <the step's short name>", the short
-      name word for word as plan.md writes it (not its translation: the record finds the step's Progress
-      row by it), a body
+      repository: the title "{{ inputs.title or inputs.item }}: <the step's short name>", exactly the
+      title the sign-off previewed to the owner (fronts/plan/views/docs/docs-signoff.js stepName): the
+      short name is the step's bold lead when it starts with one (`**CSV builder** (R2). Create …` gives
+      `CSV builder`), else its text up to the first colon, dash, parenthesis or sentence end, without
+      Markdown marks (no `**`, backticks or links), word for word otherwise; taken from plan.md, or from
+      the same step of plan.pt-BR.md when the issues are written in Brazilian Portuguese (below; the record
+      finds the step's Progress row by either name), a body
       with the step's text, the files the plan lists for it, the part of the Proof that shows it
       and a link to the plan ({{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md{% if inputs.docs_repo %}, in the project's documents repository{% endif %}); add the plan's issue (its
       front matter's `issue`) as the parent or in a "Part of" line when it has one. Skip a step
       the plan's Progress already marks done or that already names its issue, and list it in your
       `summary`. Label each issue `enhancement`, the label the sign-off showed the owner
       (fronts/plan/views/docs/docs-signoff.js); create no label: without it in the repository, file the issue unlabelled.
-      {% if steps.approval.output and steps.approval.output.feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ steps.approval.output.feedback }}): `en` English, `pt-BR` Brazilian Portuguese (the plan's translation gives the steps' Portuguese names). For these issues this choice wins over the [Language] line.
+      {% if steps.approval.output and steps.approval.output.feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ steps.approval.output.feedback }}): `en` English, `pt-BR` Brazilian Portuguese: with `pt-BR`, each title's short name comes from plan.pt-BR.md's step of the same number (plan.md's only when the translation has no such step), never translated by you. For these issues this choice wins over the [Language] line.
       {% endif %}The Documents screen puts the issues you create under the plan's epic and on the Roadmap stage the owner chose (#331): do neither yourself.
       Answer with `filed` (each issue created: action, number, url, title) and `summary` (one
       sentence for the owner).

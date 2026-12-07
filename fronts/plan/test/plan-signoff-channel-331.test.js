@@ -33,14 +33,14 @@ function service(t) {
   const active = new Map();
   const channels = load()({ ws, events, active });
   const call = (name, args) => channels.find((c) => c.channel === name).fn(args);
-  const start = (runId) => {
-    active.set(runId, { runId, projectId: PROJECT, mock: true, wf: { metadata: { name: 'write-doc' } }, inputs: { item: ITEM, title: 'Monthly summary' } });
+  const start = (runId, item = ITEM) => {
+    active.set(runId, { runId, projectId: PROJECT, mock: true, wf: { metadata: { name: 'write-doc' } }, inputs: { item, title: 'Monthly summary' } });
   };
   const finish = (runId, ev) => events.emit('run:event', { type: 'step.finished', step_id: 'file_issues', run_id: runId, ...ev });
   const record = (runId) => call('docs:plan-signoff', { projectId: PROJECT, item: ITEM, runId });
   const epicsMade = (runId) => { try { return fs.readdirSync(path.join(ws.runs, runId)).filter((f) => /-epic-/.test(f)).length; } catch { return 0; } };
   const roadmap = () => roadmaps.readRoadmap(ws.backlog, PROJECT);
-  return { ws, active, call, start, finish, record, epicsMade, roadmap };
+  return { ws, events, active, call, start, finish, record, epicsMade, roadmap };
 }
 
 const numbersOf = (stage) => stage.items.flatMap((x) => itemIssues(x).map((i) => i.number)).sort((a, b) => a - b);
@@ -146,6 +146,62 @@ test('#331 channel: without a run, the item\'s latest placed sign-off, skipping 
   const latest = await s.call('docs:plan-signoff', { projectId: PROJECT, item: ITEM, runId: null });
   assert.equal(latest.runId, OLDER);
   assert.deepEqual(latest.result.created.map((c) => c.number), [10, 11, 12]);
+});
+
+// ---- the duplicate trap (rehearsal 2026-12-06): once the sign-off filed the issues, docs:list knows them ----------
+
+const DATED = '2026-12-06-exportar-para-csv';
+const PLAN_MD = ['---', `item: ${DATED}`, 'stage: plan', 'status: accepted', 'translation: plan.pt-BR.md', '---', '',
+  '# Plan: Exportar para CSV', '', '## Order of work', '', '1. **CSV builder** (R2). Create `src/csv.js`.', '2. Export button', '3. Docs and version', ''].join('\n');
+
+// the project `proj` whose documents (docs/work) hold the item's accepted plan, and the Documents channel on the same service
+function withPlan(s) {
+  const repo = path.join(path.dirname(s.ws.runs), 'repo');
+  fs.mkdirSync(path.join(repo, 'docs', 'work', DATED), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs', 'work', DATED, 'plan.md'), PLAN_MD);
+  fs.mkdirSync(s.ws.projects, { recursive: true });
+  fs.writeFileSync(path.join(s.ws.projects, `${PROJECT}.json`), JSON.stringify({ id: PROJECT, name: 'Proj', folder: repo }));
+  const docsChannels = require('@craftorio/engine/fronts/plan/channels/docs')({ ws: s.ws, events: s.events, active: s.active });
+  return () => docsChannels.find((c) => c.channel === 'docs:list').fn({ projectId: PROJECT }).find((it) => it.item === DATED);
+}
+
+test('#331 channel: once the sign-off filed the issues, docs:list gives them and the card offers no "Create the issues"', async (t) => {
+  const DocModel = require('@craftorio/shared/doc-model');
+  const s = service(t);
+  const row = withPlan(s);
+  const before = DocModel.itemState(row());
+  assert.equal(before.state, 'plan-ready');
+  assert.deepEqual(before.actions, ['create-issues']);
+
+  s.start(RUN, DATED);
+  await s.call('docs:signoff-choose', { runId: RUN, choices: CHOICES });
+  s.finish(RUN, { output: { filed: FILED } });
+  await s.record(RUN);
+  s.active.delete(RUN); // the run ended after file_issues
+
+  const after = row();
+  assert.deepEqual(after.issues.map((i) => i.number), [10, 11, 12]);
+  assert.equal(after.roadmap, true);
+  const state = DocModel.itemState(after);
+  assert.equal(state.state, 'plan-on-roadmap');
+  assert.equal(state.actions.includes('create-issues'), false);
+  assert.equal(state.stages.plan.sub, '3');
+});
+
+test('#331 channel: issues left out of the roadmap at sign-off: the card offers Put on the Roadmap, not "Create the issues"', async (t) => {
+  const DocModel = require('@craftorio/shared/doc-model');
+  const s = service(t);
+  const row = withPlan(s);
+  s.start(RUN, DATED);
+  await s.call('docs:signoff-choose', { runId: RUN, choices: { ...CHOICES, stage: 'none' } });
+  s.finish(RUN, { output: { filed: FILED } });
+  await s.record(RUN);
+  s.active.delete(RUN);
+  const after = row();
+  assert.equal(after.roadmap, false);
+  const state = DocModel.itemState(after);
+  assert.equal(state.state, 'plan-accepted');
+  assert.deepEqual(state.actions, ['roadmap', 'view-issues']);
 });
 
 test('#331 channel: without a run, no sign-off of the item answers null', async (t) => {

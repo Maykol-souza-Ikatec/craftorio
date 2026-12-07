@@ -4,7 +4,7 @@
 // (pr) and its release (release, nextRelease). Read by the Documents cards (fronts/plan/views/docs/docs-list.js).
 // - itemState(item) → { state, stages, waitsForOwner, filter, actions }:
 //   state: intent-writing | spec-writing | plan-writing | draft-ready | in-review | awaiting-accept | sent-back |
-//   spec-signoff | intent-accepted | spec-signed-off | plan-ready | plan-accepted | building | run-gate | pr-waiting |
+//   spec-signoff | intent-accepted | spec-signed-off | plan-ready | plan-accepted | plan-on-roadmap | building | run-gate | pr-waiting |
 //   failed | on-main | shipped | stopped | built (in test) | done; null when the data cannot tell (never guessed: a build or a run
 //   whose status is not given, an item on the Roadmap with no build yet);
 //   stages: { intent, spec, plan, build, shipped }, each { status: done | running | waiting | failed | skipped |
@@ -108,7 +108,9 @@
       const issues = Array.isArray(it.issues) ? it.issues : [];
       const planned = stage('done', 'issues', issues.length);
       if (issues.length && it.roadmap === false) return result('plan-accepted', track(it, 3, stage('waiting', 'off_roadmap'), { plan: planned }), 'you', ['roadmap', 'view-issues']);
-      if (issues.length || refOf(it)) return null; // on the Roadmap (or not said) with no build: not guessed
+      // #331 its issues on the Roadmap, no build known: said as it is (the Roadmap runs them), no filter guessed
+      if (issues.length && it.roadmap === true) return result('plan-on-roadmap', track(it, 3, stage('waiting', 'on_roadmap'), { plan: planned }), null, ['open-roadmap', 'view-issues']);
+      if (issues.length || refOf(it)) return null; // the Roadmap place not said, no build: not guessed
       return result('plan-ready', track(it, 3, stage('waiting', 'no_issues')), 'you', ['create-issues']);
     }
     const draft = (at) => result('draft-ready', track(it, at, stage('waiting', 'draft_ready')), 'you', ['edit']);

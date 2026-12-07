@@ -52,15 +52,7 @@ module.exports = (ctx) => {
 
   // the item's latest placed record (run ids start with their time): the done state outlives the session; a newer
   // record with no result (chosen, never filed) is skipped, the screen shows nothing for it
-  function latestOf(projectId, item) {
-    let names = [];
-    try { names = fs.readdirSync(ctx.ws.runs).sort().reverse(); } catch { return null; }
-    for (const name of names) {
-      const record = fs.existsSync(fileOf(name)) ? read(name) : null;
-      if (record?.projectId === projectId && record.item === item && record.result) return { ...record, runId: record.runId || name };
-    }
-    return null;
-  }
+  const latestOf = (projectId, item) => signoff.latestPlaced({ runsDir: ctx.ws.runs, runDir, projectId, items: [item] }).get(item) || null;
 
   // the highest issue number the project knows (Backlog, Roadmap): simulated numbers come after it
   function highestNumber(projectId) {

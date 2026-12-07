@@ -89,6 +89,48 @@ test('#331 steps: a step the plan\'s Progress marks done files no issue and leav
   assert.equal(v.acceptLabel, 'Accept the plan, create 2 issues and put them on the roadmap');
 });
 
+// the rehearsal's plan (craftorio-demo, Exportar para CSV): steps with a bold name, requirements and Markdown
+const CSV_PLAN = [
+  '# Plan: Exportar para CSV', '', '## Order of work', '',
+  '1. **CSV builder** (R2, R3, R4). Create `src/csv.js` with the rows and the header.',
+  '2. **Export button**: add it to the list screen, `src/list.js`.',
+  '3. Docs and version — README and the [changelog](CHANGELOG.md).', '',
+].join('\n');
+const CSV_PLAN_PT = [
+  '# Plano: Exportar para CSV', '', '## Ordem do trabalho', '',
+  '1. **Gerador de CSV** (R2, R3, R4). Criar `src/csv.js` com as linhas e o cabeçalho.',
+  '2. **Botão Exportar**: na tela da lista, `src/list.js`.',
+  '3. Documentação e versão — README e o [changelog](CHANGELOG.md).', '',
+].join('\n');
+
+test('#331 steps: the preview titles are exactly the created ones, "<title>: <step name>", Markdown stripped', () => {
+  const { steps, preview } = load();
+  const out = steps({ source: CSV_PLAN, translation: CSV_PLAN_PT, title: 'Exportar para CSV' });
+  assert.deepEqual(Array.from(out, (s) => s.titles.en), ['Exportar para CSV: CSV builder', 'Exportar para CSV: Export button', 'Exportar para CSV: Docs and version']);
+  assert.deepEqual(Array.from(out, (s) => s.titles['pt-BR']), ['Exportar para CSV: Gerador de CSV', 'Exportar para CSV: Botão Exportar', 'Exportar para CSV: Documentação e versão']);
+  const v = preview({ issues: out, language: 'pt-BR', epic: { isNew: true, title: 'Exportar para CSV' }, stage: 'new', roadmap: { state: 'planned', stages: [] } });
+  assert.deepEqual(Array.from(v.rows, (r) => r.title), ['Exportar para CSV: Gerador de CSV', 'Exportar para CSV: Botão Exportar', 'Exportar para CSV: Documentação e versão']);
+  for (const r of v.rows) assert.doesNotMatch(r.title, /[*`[\]]/, `raw Markdown in "${r.title}"`);
+});
+
+test('#331 stepName: the bold lead, else the text up to a colon, dash, parenthesis or sentence end', () => {
+  const { stepName } = load();
+  assert.equal(stepName('**CSV builder** (R2, R3, R4). Create `src/csv.js` …'), 'CSV builder');
+  assert.equal(stepName('Show the goals: a screen'), 'Show the goals');
+  assert.equal(stepName('Summary calculations'), 'Summary calculations');
+  assert.equal(stepName('Wire `export_csv` (R1)'), 'Wire export_csv');
+  assert.equal(stepName('Write the docs. Then bump the version'), 'Write the docs');
+});
+
+test('#331 the filer titles the issues as the preview does, from the chosen language\'s plan (write-doc.yaml)', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'workflows', 'write-doc.yaml'), 'utf8');
+  const prompt = yaml.slice(yaml.indexOf('- id: file_issues'), yaml.indexOf('output_schema:', yaml.indexOf('- id: file_issues')));
+  assert.doesNotMatch(prompt, /not its translation/, 'the filer is no longer told to keep plan.md\'s English name');
+  assert.match(prompt, /plan\.pt-BR\.md/, 'the Portuguese titles come from the translation');
+  assert.match(prompt, /bold lead/, 'the short name follows the preview\'s rule');
+  assert.match(prompt, /stepName/, 'it names the preview\'s rule');
+});
+
 const STEPS = [
   { titles: { en: 'Prepare the sample data', 'pt-BR': 'Preparar os dados de exemplo' }, labels: ['enhancement'], skip: 'already done' },
   { titles: { en: 'Summary calculations', 'pt-BR': 'Contas do resumo' }, labels: ['enhancement'] },

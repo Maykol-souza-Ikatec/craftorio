@@ -113,7 +113,7 @@
     if (['awaiting-accept', 'spec-signoff'].includes(s.state) && it.review?.score !== undefined) extra = part('docs.badge_score', { score: number(it.review.score) });
     if (s.state === 'sent-back' && it.review?.notes) extra = part('docs.badge_notes', { count: it.review.notes });
     if (s.state === 'spec-writing' && s.stages.intent.status === 'skipped') extra = part('docs.badge_started_at_spec');
-    if (s.state === 'plan-accepted') extra = part('docs.badge_issues', { count: (it.issues || []).length });
+    if (['plan-accepted', 'plan-on-roadmap'].includes(s.state)) extra = part('docs.badge_issues', { count: (it.issues || []).length });
     if (s.state === 'pr-waiting' && ['success', 'failure', 'pending'].includes(it.pr?.ci)) extra = part(`docs.badge_ci_${it.pr.ci}`);
     if (s.state === 'failed' && it.build?.error) extra = ` · ${esc(it.build.error)}`; // i18n-ignore
     const words = `${t(`docs.badge_${stateKey(s.state)}`, { number: it.pr?.number ?? '', version: it.release?.version ?? '' })}${extra}`;
@@ -130,7 +130,7 @@
     if (s.state === 'spec-writing' && s.stages.intent.status === 'skipped') return t('docs.detail_spec_skipped_intent');
     if (s.state === 'awaiting-accept' && it.review?.notes) return t('docs.detail_review_notes', { count: it.review.notes });
     if (s.state === 'spec-signoff' && it.mockups > 0) return `${t(key)} · ${t('docs.detail_mockups', { count: it.mockups })}`; // i18n-ignore
-    if (s.state === 'plan-accepted') return t(key, { issues: (it.issues || []).map((i) => `#${i.number}`).join(', ') }); // i18n-ignore
+    if (['plan-accepted', 'plan-on-roadmap'].includes(s.state)) return t(key, { issues: (it.issues || []).map((i) => `#${i.number}`).join(', ') }); // i18n-ignore
     if (s.state === 'building' && it.build?.steps) return t('docs.detail_building_steps', { done: it.build.steps.done, total: it.build.steps.total });
     if (s.state === 'run-gate' && it.build?.gate?.question) return t('docs.detail_run_gate_question', { question: esc(it.build.gate.question) });
     if (s.state === 'failed' && it.build?.error) return t('docs.detail_failed_error', { error: esc(it.build.error) });
