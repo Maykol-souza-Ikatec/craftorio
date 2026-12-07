@@ -222,7 +222,8 @@ Then('the writer drafts the {word} with the section {string}', async ({ e2e }, s
   await expect(editor(page)).toHaveAttribute('data-stage', stage);
   // #325 the section pane shows one section (the first): choose the named one in the section list when it is another
   const entry = sectionItem(page, section);
-  if (await entry.count() && (await entry.first().getAttribute('aria-current')) !== 'true') {
+  await expect(entry.first()).toBeVisible({ timeout: RUN_TIMEOUT });
+  if ((await entry.first().getAttribute('aria-current')) !== 'true') {
     await entry.first().click();
     await expect(entry.first()).toHaveAttribute('aria-current', 'true');
   }
@@ -1691,7 +1692,8 @@ Then('the writer gets the {int} answers in one request, the decision {string} an
   const user = chat(page).locator('[data-testid="agent-chat-message"][data-role="user"]');
   const agent = chat(page).locator('[data-testid="agent-chat-message"][data-role="agent"]');
   await expect(user, 'one request for every answer').toHaveCount(before.user + 1, { timeout: RUN_TIMEOUT });
-  const request = user.last();
+  // the request's text only: the message's header (author and time) runs into it in the element's text ("PMD1")
+  const request = user.last().locator('.sup-wmsg > div:not(.sup-wmsg-meta)');
   for (let i = 1; i <= n; i++) await expect(request).toContainText(new RegExp(`\\bD${i}\\b`));
   await expect(request).toContainText(new RegExp(`\\b${escapeRe(label)}\\b[\\s\\S]*${escapeRe(answer)}`, 'i'));
   await expect(agent, 'the writer answered in one pass').toHaveCount(before.agent + 1, { timeout: RUN_TIMEOUT });
