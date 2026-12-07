@@ -186,7 +186,7 @@ async function init() {
   $('nav.sidebar').addEventListener('click', (e) => {
     const b = e.target.closest('.nav-item');
     if (!b) return;
-    // a Workflows entry opens its tab (#254: Definitions, Runs, Builder, Pipelines)
+    // a Workflows entry opens its tab (#386: Workflows the Catalog, Runs the runs)
     if (b.dataset.view === 'workflows') state.workflowsTab = b.dataset.tab || 'runs';
     // the Run item opens the run shown in the top bar in the remembered view
     if (b.dataset.view === 'run' && state.runs.has(state.runId)) { selectRun(state.runId); return; }
@@ -332,11 +332,14 @@ function showView(view) {
   paintNav();
   reportNotifyContext();
 }
-// The open screen's menu entry (a screen without one names it in `menu`); a Workflows entry is its tab's.
+// The open screen's menu entry (a screen without one names it in `menu`); a Workflows entry is its tab's,
+// #386: the Workflows entry (tab `definitions`) stands for the tabs without an entry (Pipelines, Builder).
+const NAV_TAB_OF = { builder: 'definitions', pipelines: 'definitions' };
 function paintNav() {
   const lit = viewRegistry.get(state.view)?.menu || state.view;
+  const tab = NAV_TAB_OF[state.workflowsTab] || state.workflowsTab;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active',
-    b.dataset.view === lit && (!b.dataset.tab || b.dataset.tab === state.workflowsTab)));
+    b.dataset.view === lit && (!b.dataset.tab || b.dataset.tab === tab)));
 }
 
 // ---------------------------------------------------------------------------

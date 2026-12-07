@@ -1,5 +1,6 @@
 /* global api, state */
-// The top bar's 24/7 chip (#188): one number, the last 24 h occupancy ("24/7 · 87%": time with at
+// The top bar's 24/7 chip (#188): one number, the last 24 h occupancy ("Night watch 24/7: 87%", #386:
+// labelled, "…: off" before any run, its aria-label starting with the same words: time with at
 // least one real run active, packages/engine/domains/run/occupancy.js), green from 90 %, amber from 60 %, red below; a dot
 // that pulses while a run is active (grey when none is); a one-line tooltip; a click opens Analytics'
 // 24/7 tab. No chart or breakdown here. Settings › General can hide it (settings.showOccupancyChip).
@@ -9,13 +10,17 @@
   const t = (...a) => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];
   const REFRESH_MS = 60e3;
 
-  /** { text, level: green | amber | red, dot: pulse | grey, tooltip } of the last 24 h figures. */
+  // #386 the chip's labelled text, "Night watch 24/7: 87%" (its label is drawn by index.html's .occ-label)
+  const labelled = (value) => t('occupancy_chip.label', { value });
+
+  /** { text (labelled), value, level: green | amber | red, dot: pulse | grey, tooltip } of the last 24 h figures. */
   function chipModel({ occupancy, activeHours, idleNowMinutes, running }) {
     const pct = Math.round((Number(occupancy) || 0) * 100);
     const level = pct >= 90 ? 'green' : pct >= 60 ? 'amber' : 'red';
     const hours = Math.round((Number(activeHours) || 0) * 10) / 10;
     const idle = running ? 'a run is active now' : `idle now ${fmtIdle(idleNowMinutes)}`;
-    return { text: `24/7 · ${pct}%`, level, dot: running ? 'pulse' : 'grey', tooltip: t('occupancy_chip.last_24_h_hours_h_active', { hours, idle }) };
+    const value = `${pct}%`;
+    return { text: labelled(value), value, level, dot: running ? 'pulse' : 'grey', tooltip: t('occupancy_chip.last_24_h_hours_h_active', { hours, idle }) };
   }
   function fmtIdle(minutes) {
     const m = Math.max(0, Math.round(Number(minutes) || 0));
@@ -39,8 +44,9 @@
     if (!chip.dataset.loaded) {
       chip.classList.remove('hidden');
       chip.setAttribute('aria-busy', 'true');
-      chip.querySelector('.occ-text').textContent = '24/7 · …';
+      chip.querySelector('.occ-text').textContent = '…';
       chip.title = t('occupancy_chip.reading_the_last_24_h');
+      chip.setAttribute('aria-label', `${labelled('…')}, ${chip.title}`);
     }
     try {
       const o = await api.getOccupancy({ summary: true });
@@ -49,16 +55,17 @@
       if (o.empty) {
         chip.classList.remove('hidden');
         chip.dataset.level = 'none';
-        chip.querySelector('.occ-text').textContent = '24/7 · —';
+        // #386 "Night watch 24/7: off" until a run is measured
+        chip.querySelector('.occ-text').textContent = t('occupancy_chip.off');
         chip.querySelector('.occ-dot').dataset.dot = 'grey';
         chip.title = t('occupancy_chip.no_runs_yet_start_one_to');
-        chip.setAttribute('aria-label', t('occupancy_chip.n24_7_meter_no_runs_yet'));
+        chip.setAttribute('aria-label', t('occupancy_chip.text_tooltip_open_the_24_7', { text: labelled(t('occupancy_chip.off')), tooltip: t('occupancy_chip.n24_7_meter_no_runs_yet') }));
         return;
       }
       const m = chipModel(o);
       chip.classList.remove('hidden');
       chip.dataset.level = m.level;
-      chip.querySelector('.occ-text').textContent = m.text;
+      chip.querySelector('.occ-text').textContent = m.value;
       chip.querySelector('.occ-dot').dataset.dot = m.dot;
       chip.title = m.tooltip;
       chip.setAttribute('aria-label', t('occupancy_chip.text_tooltip_open_the_24_7', { text: m.text, tooltip: m.tooltip }));

@@ -498,7 +498,14 @@
     render();
   };
 
-  // "Send to builder" from Workflows > Definitions.
+  // #386 "New workflow" in Workflows > Catalog: the Builder's tab, started over (the Builder's own New)
+  window.newInBuilder = async () => {
+    showWorkflowsTab('builder');
+    wire();
+    await startNew();
+  };
+
+  // "Send to builder" from Workflows > Catalog.
   // opts.projectId (#485): a repository workflow of that project, read-only
   window.openInBuilder = async (file, opts = {}) => {
     showWorkflowsTab('builder');

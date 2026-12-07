@@ -1,13 +1,15 @@
 // The view registry: a screen in `apps/desktop/renderer/views/<view>/` registers itself, so adding one only
 // adds files (its folder; `npm run docs` lists its <script>/<link> lines in index.html).
 // load: early (registerView exists before app.js and the views)
-//   registerView({ id, nav: { label, icon, order, title, group, tab, lab }, section, menu, markup, modals, mount, show })
+//   registerView({ id, nav: { label, icon, order, title, group, tab, lab, pinned }, section, menu, markup, modals, mount, show })
+// `pinned: true` (#386): the entry sits in the part pinned at the sidebar's bottom (`.sidebar-pinned`:
+// Settings), visible without scrolling the menu.
 // `lab: true` (#215): a screen not finished yet, in the menu only in Developer mode, with a LAB badge.
 // `markup` is the screen's whole `<section id="view-<id>" class="view hidden">`, added to the content
 // container; `modals` its own dialogs, added to the body; `nav` an entry of the sidebar's menu
 // (`.sidebar-menu`, #411), placed before the first entry with a higher `data-order`, else at the menu's end,
 // or a list of entries (the Workflows tabs: each opens the screen on its `tab`). An entry's `group`
-// (#254, nav-groups.js: plan, code, workflows, ai) puts it under that group's title, which folds.
+// (#254, #386, nav-groups.js: work, automation, more) puts it under that group's title, which folds.
 // `section`: the screen is drawn in another screen's section (the Roadmap, in the Backlog's);
 // `menu`: the entry lit on a screen that has none (a project's page lights Settings).
 // `panel` (#255): the markup of a screen that is a tab of another one (Analytics, in Home), instead
@@ -146,8 +148,9 @@ function registerView(def) {
     }
   }
   for (const entry of [].concat(nav || [])) {
-    const menu = document.querySelector('nav.sidebar .sidebar-menu'); // #411 the sidebar's scrolling part
-    const group = entry.group && window.NavGroups.GROUPS.find((g) => g.id === entry.group);
+    // #411 the sidebar's scrolling part; #386 a pinned entry (Settings) goes to the part pinned at its bottom
+    const menu = (entry.pinned && document.querySelector('nav.sidebar .sidebar-pinned')) || document.querySelector('nav.sidebar .sidebar-menu');
+    const group = !entry.pinned && entry.group && window.NavGroups.GROUPS.find((g) => g.id === entry.group);
     const box = group ? navGroupBox(menu, group) : menu;
     const btn = document.createElement('button');
     btn.className = 'nav-item';

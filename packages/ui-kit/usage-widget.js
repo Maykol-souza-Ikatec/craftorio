@@ -1,5 +1,6 @@
 /* global api */
-// The top bar's usage widget and its popover: tokens, cost and budgets per CLI (loadUsage, and
+// The top bar's usage widget and its popover (#386: labelled "Spent today: $x · Month: <usage>",
+// renderSpentToday): tokens, cost and budgets per CLI (loadUsage, and
 // loadUsageThrottled while a run streams results), this orchestrator's or the whole machine's
 // (setUsageScope). Also the helpers the Usage and Workflows screens and the run list share: fmtTok,
 // fmtUsd, costInTokens / fmtTokCost / ioTok / fmtCostOf (#143), parseAmount, meterHtml, the budget status and runsTableHtml. initUsageWidget() wires it
@@ -128,6 +129,7 @@ function renderUsageWidget() {
     $('#usage-widget-text').textContent = state.usageError ? t('usage_widget.usage_unavailable') : '—';
     $('#usage-widget-dot').className = 'u-dot';
     $('#usage-widget-scope').classList.add('hidden');
+    renderSpentToday(null);
     return;
   }
   const m = u.totals?.month || {};
@@ -140,6 +142,17 @@ function renderUsageWidget() {
   const params = { month: monthLabel(u.month), total: fmtNum(m.tokens?.total), costUsd: fmtUsd(m.costUsd, m.costApprox), status: STATUS_TEXT[worst] };
   btn.title = [machine ? t('usage_widget.machine_usage_in_month', params) : t('usage_widget.orchestrator_usage_in_month', params), m.costApprox ? t('run_list.cost_approx_tip') : ''].filter(Boolean).join('\n');
   renderSpending(u.spending);
+  renderSpentToday(u.spending?.day);
+}
+
+// #386 the widget's labelled figures, "Spent today: $0.00" (I18n.formatCost, "≈" when estimated) then
+// "Month: <the month's usage>", and an aria-label that says the same
+function renderSpentToday(day) {
+  const btn = $('#usage-widget');
+  const spent = $('#usage-widget-spent');
+  const amount = day || state.usage ? `${day?.estimated ? '≈ ' : ''}${I18n.formatCost(day?.spentUsd)}` : '—';
+  if (spent) spent.textContent = amount;
+  btn.setAttribute('aria-label', t('usage_widget.aria_label', { amount, month: $('#usage-widget-text').textContent }));
 }
 
 // #206: today's (or tonight's, under the Night watch) spending against the budget, "$38 / $60 today":

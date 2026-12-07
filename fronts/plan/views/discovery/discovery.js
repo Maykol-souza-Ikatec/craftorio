@@ -1368,7 +1368,7 @@
     id: 'discovery',
     nav: {
       // lab (#215): in the menu only in Developer mode
-      label: 'Discovery', order: 115, group: 'plan', lab: true, title: 'Shape accepted ideas until they are ready: Triage, Shape, Define, Ready',
+      label: 'Discovery', order: 115, group: 'more', lab: true, title: 'Shape accepted ideas until they are ready: Triage, Shape, Define, Ready',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1" /><rect x="10" y="4" width="5" height="10" rx="1" /><rect x="17" y="4" width="4" height="13" rx="1" /></svg>',
     },
     markup: () => `

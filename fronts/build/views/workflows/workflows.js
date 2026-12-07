@@ -1,6 +1,7 @@
 /* global api */
-// Workflows screen and its tabs (state.workflowsTab; #254: each is an entry of the menu's Workflows
-// group and a tab of the screen): Definitions (#289: the workflows in four groups by intent, data-testid
+// Workflows screen and its tabs (state.workflowsTab; #386: the menu has two entries, Workflows under
+// Automation opens the Catalog, Runs under Work opens Runs; the Builder opens from the Catalog's "New
+// workflow", data-testid workflow-new): Catalog, tab id `definitions` (#289: the workflows in four groups by intent, data-testid
 // workflow-group: Code & Build first, one card per issue type (wfTypeRows, typeCard: type chip, workflow, what
 // it proves, steps, mode, Default / Adjusted badge) with the filters All / Adjusted / Not installed and an
 // "Import a workflow" card; Ship & Maintain below it (WF_SHIP: release, security, test-backfill, sync-fork);
@@ -610,12 +611,11 @@ function showWorkflowDefinition(file) {
 
 registerView({
   id: 'workflows',
-  // #254: one menu entry per tab, under the menu's Workflows group
+  // #386: two menu entries, Workflows (the Catalog tab; Pipelines and Builder are its other tabs, the
+  // Builder opened by "New workflow") under Automation and Runs under Work; app.js paintNav lights them
   nav: [
-    { label: 'Definitions', order: 60, group: 'workflows', tab: 'definitions', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></svg>' },
-    { label: 'Runs', order: 61, group: 'workflows', tab: 'runs', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m10 8.5 5.5 3.5-5.5 3.5z" /></svg>' },
-    { label: 'Builder', order: 62, group: 'workflows', tab: 'builder', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="12" r="2.5" /><circle cx="6" cy="18" r="2.5" /><path d="M8.5 6H12a3 3 0 0 1 3 3v.5M8.5 18H12a3 3 0 0 0 3-3v-.5" /></svg>' },
-    { label: 'Pipelines', order: 63, group: 'workflows', tab: 'pipelines', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="5" height="6" rx="1.5" /><rect x="16" y="9" width="5" height="6" rx="1.5" /><path d="M8 12h8" /><path d="m13 9.5 2.5 2.5-2.5 2.5" /></svg>' },
+    { label: 'Workflows', order: 60, group: 'automation', tab: 'definitions', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></svg>' },
+    { label: 'Runs', order: 46, group: 'work', tab: 'runs', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m10 8.5 5.5 3.5-5.5 3.5z" /></svg>' },
   ],
   markup: () => `
       <section id="view-workflows" class="view hidden">
@@ -657,6 +657,8 @@ registerView({
             <button type="button" id="btn-wf-import-url" class="btn ghost sm" data-testid="workflow-import-url-go">${t('workflows.import_url_go')}</button>
             <button type="button" id="btn-wf-import" class="btn sm" data-testid="workflow-import" title="${t('workflows.import_file_tip')}">${t('workflows.import_file')}</button>
             <input type="file" id="wf-import-file" class="hidden" accept=".yaml,.yml" data-testid="workflow-import-file" aria-label="${t('workflows.import_file')}" />
+            <!-- #386: the Builder left the menu; a new workflow starts here -->
+            <button type="button" id="btn-wf-new" class="btn primary sm" data-testid="workflow-new">${t('workflows.new_workflow')}</button>
           </div>
           <!-- #474: workflows, skills and seeds are code -->
           <p class="small warn-text" role="note" data-testid="workflows-code-notice">${t('workflows.code_notice')}</p>
@@ -748,6 +750,8 @@ registerView({
     window.renderSupervisorFab?.();
     document.querySelectorAll('[data-wtab]').forEach((b) => (b.onclick = () => showWorkflowsTab(b.dataset.wtab)));
     $('#wf-search').oninput = (e) => { wfDefs.query = e.target.value; renderWorkflowDefinitions(); };
+    // #386: the Builder's own "New" (builder.js), opened on its tab
+    $('#btn-wf-new').onclick = () => window.newInBuilder?.();
     // #488: Import (file, drop, URL, ?import=<url>) and its dialog
     wireWorkflowImport();
   },

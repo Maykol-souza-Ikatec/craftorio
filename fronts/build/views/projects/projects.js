@@ -145,7 +145,7 @@ window.ProjectsView = {
 
 registerView({
   id: 'projects',
-  nav: { label: 'Projects', order: 38, group: 'build', title: 'Your projects: each one\'s runs, conflict map, architecture and refactors', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>' },
+  nav: { label: 'Projects', order: 38, group: 'work', title: 'Your projects: each one\'s runs, conflict map, architecture and refactors', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>' },
   markup: () => `
       <section id="view-projects" class="view hidden" data-testid="projects-screen">
         <div class="page-head">

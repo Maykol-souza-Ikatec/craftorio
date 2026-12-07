@@ -1600,7 +1600,7 @@
 
   registerView({
     id: 'backlog',
-    nav: { label: 'Backlog', order: 40, group: 'build', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 1.5 1.5L8 5" /><path d="m4 12 1.5 1.5L8 11" /><path d="m4 18 1.5 1.5L8 17" /><path d="M11 6h9M11 12h9M11 18h9" /></svg>' },
+    nav: { label: 'Backlog', order: 40, group: 'work', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 1.5 1.5L8 5" /><path d="m4 12 1.5 1.5L8 11" /><path d="m4 18 1.5 1.5L8 17" /><path d="M11 6h9M11 12h9M11 18h9" /></svg>' },
     markup: () => `
       <section id="view-backlog" class="view hidden">
         <div class="page-head">
@@ -1738,7 +1738,7 @@
   // #254: the Roadmap, a screen of its own in the menu, drawn in the Backlog's section by this file
   registerView({
     id: 'roadmap',
-    nav: { label: 'Roadmap', order: 45, group: 'build', title: 'Ordered stages of runs: each stage starts when the previous one has finished and merged', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" /><path d="M5 4h12l-2.5 4 2.5 4H5" /></svg>' },
+    nav: { label: 'Roadmap', order: 45, group: 'work', title: 'Ordered stages of runs: each stage starts when the previous one has finished and merged', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4" /><path d="M5 4h12l-2.5 4 2.5 4H5" /></svg>' },
     section: 'backlog',
     show: () => openScreen(true),
   });

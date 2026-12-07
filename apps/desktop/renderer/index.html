@@ -77,14 +77,19 @@
     </label>
     <!-- #412: the 24/7 chip and the usage take the run KPIs' place; a run's status, cost, Stop and Pause live on its Run screen -->
     <div class="actions">
-      <!-- the 24/7 chip (#188, occupancy-chip.js): the last 24 h occupancy; a click opens Analytics › 24/7 -->
+      <!-- the 24/7 chip (#188, occupancy-chip.js): the last 24 h occupancy; a click opens Analytics › 24/7; #386 its label names it -->
       <button id="occupancy-chip" class="btn ghost occupancy-chip hidden" type="button" data-testid="occupancy-chip" data-level="none">
         <span class="occ-dot" data-dot="grey" aria-hidden="true"></span>
-        <span class="occ-text mono">24/7 · —</span>
+        <span class="occ-label" data-i18n="occupancy_chip.name">Night watch 24/7:</span>
+        <span class="occ-text mono">—</span>
       </button>
       <div class="usage-wrap">
         <button id="usage-widget" class="btn ghost usage-widget" type="button" title="Usage this month" data-i18n-title="shell.usage_month" aria-haspopup="dialog" aria-expanded="false" aria-busy="true" data-testid="usage-widget">
           <span id="usage-widget-dot" class="u-dot"></span>
+          <!-- #386 labelled figures: today's spending, then the month's usage -->
+          <span class="u-label" data-i18n="usage_widget.spent_today_label">Spent today:</span>
+          <span id="usage-widget-spent" class="mono" data-testid="usage-widget-spent">—</span>
+          <span class="u-label u-month-label" data-i18n="usage_widget.month_label">Month:</span>
           <span id="usage-widget-text" class="mono">—</span>
           <span id="usage-widget-scope" class="u-scope hidden" data-i18n="shell.usage_machine_short">machine</span>
           <span id="usage-widget-today" class="u-today mono hidden"></span>
@@ -153,6 +158,8 @@
         </button>
         <div id="nav-runs" class="nav-runs hidden" aria-label="Runs in progress" data-i18n-aria-label="shell.runs_in_progress"></div>
       </div>
+      <!-- #386 pinned at the very bottom, out of the scrolling menu: Settings (view-registry.js, nav.pinned) -->
+      <div class="sidebar-pinned" data-testid="sidebar-pinned"></div>
     </nav>
 
     <main class="content">
