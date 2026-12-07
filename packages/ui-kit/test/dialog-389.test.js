@@ -106,10 +106,30 @@ test('the confirm stacks over a dialog and gives the focus back to it; the Setup
   p.D.open(p.$('#form-modal'));
   assert.equal(hidden(p.$('#setup-modal')), false, 'the Setup is never closed by another dialog');
   p.$('#f-ok').focus();
+  p.$('#c-no').onclick = () => p.D.close(p.$('#confirm-modal')); // as app.js's confirmDialog answers No
   p.D.open(p.$('#confirm-modal'));
   assert.equal(hidden(p.$('#form-modal')), false, 'the dialog below stays open');
   p.key('Escape');
   assert.equal(hidden(p.$('#confirm-modal')), true);
   assert.equal(hidden(p.$('#form-modal')), false, 'one Esc closes only the dialog on top');
   assert.equal(p.active().id, 'f-ok', 'the focus is back in the dialog below');
+});
+
+test('Esc goes through the cancel button and respects its veto (a guarded Cancel keeps the dialog open)', () => {
+  const p = page();
+  p.$('#f-cancel').onclick = () => { /* busy: the guard returns without closing */ };
+  p.D.open(p.$('#form-modal'));
+  p.key('Escape');
+  assert.equal(hidden(p.$('#form-modal')), false, 'the dialog stays open while its Cancel refuses');
+  assert.equal(p.D.isOpen(p.$('#form-modal')), true);
+});
+
+test('a non-modal panel (aria-modal="false") is only shown: nothing else closes and Tab is not held', () => {
+  const p = page();
+  p.D.open(p.$('#info-modal'));
+  p.$('#form-modal').setAttribute('aria-modal', 'false');
+  p.D.open(p.$('#form-modal'));
+  assert.equal(hidden(p.$('#form-modal')), false);
+  assert.equal(hidden(p.$('#info-modal')), false, 'the dialog below stays open');
+  assert.equal(p.D.isOpen(p.$('#form-modal')), false, 'the panel is not on the dialog stack');
 });

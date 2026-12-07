@@ -1585,17 +1585,12 @@
       if (arch) { if (arch.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); await archive([keyAt(arch, 'archive')]); return; }
       if (back) { await restore(keyAt(back, 'restore')); return; }
       if (e.target.closest('.bl-menu, a, [data-approve-outside]')) return;
-      const row = e.target.closest('[data-act="toggle"]');
-      if (row) toggleRow(row);
-    };
-    function toggleRow(row) { // a row opens and closes; #389: its title is a button, the keyboard stays on it after the redraw
-      const n = RoadmapModel.issueKeyOf(row.closest('.bl-issue').dataset.key);
+      const row = e.target.closest('[data-act="toggle"]'), n = RoadmapModel.issueKeyOf(row?.closest('.bl-issue').dataset.key);
+      if (!row) return;
       if (bl.expanded.has(n)) bl.expanded.delete(n); else bl.expanded.add(n);
-      render();
-      if (!row.matches('button')) return;
-      const again = [...document.querySelectorAll('#bl-list .bl-issue')].find((x) => RoadmapModel.issueKeyOf(x.dataset.key) === n);
-      again?.querySelector('button.bl-title')?.focus();
-    }
+      render(); // #389: the row's title is a button; the keyboard stays on it after the redraw
+      [...document.querySelectorAll('#bl-list .bl-issue')].find((x) => RoadmapModel.issueKeyOf(x.dataset.key) === n)?.querySelector('button.bl-title')?.focus();
+    };
     $b('#assign-workflow').onchange = renderAssignInputs;
     $b('#assign-mock').onchange = updateAssignNote;
     $b('#assign-grouping').onchange = updateAssignNote;
