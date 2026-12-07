@@ -2248,6 +2248,7 @@ const INTERVIEW_ACTIONS = {
   'go back to the previous question': 'docs-interview-back',
   'skip the question': 'docs-interview-skip',
   'tell the writer to write now': 'docs-interview-done',
+  'answer more questions': 'docs-interview-more',
 };
 // the actions outside the interview's box: the next step bar's filled button, the ready draft's link
 const INTERVIEW_PAGE_ACTIONS = {
@@ -2295,8 +2296,17 @@ When('I adjust the interview\'s understanding with {string}', async ({ e2e }, te
   await box.getByTestId('docs-interview-correction-send').click();
 });
 
-When(/^I (confirm the understanding|choose the recommended option|answer and continue|go back to the previous question|skip the question|tell the writer to write now|open the draft to review) in the interview$/, async ({ e2e }, action) => {
+// 'write my own answer "X"': "Other"'s text opened (a click on "Other" when the text is not shown yet) and filled,
+// replacing what it held
+When(/^I (?:(confirm the understanding|choose the recommended option|answer and continue|go back to the previous question|skip the question|tell the writer to write now|answer more questions|open the draft to review)|write my own answer "([^"]*)") in the interview$/, async ({ e2e }, action, own) => {
   const box = interview(e2e.window);
+  if (typeof own === 'string' && !action) {
+    const input = box.getByTestId('docs-interview-other-text');
+    if (!(await input.isVisible())) await box.getByTestId('docs-interview-other').click();
+    await expect(input).toBeVisible({ timeout: TURN_TIMEOUT });
+    await input.fill(own);
+    return;
+  }
   const target = action === 'choose the recommended option'
     ? box.getByTestId('docs-interview-option').and(box.locator('[data-recommended="true"]'))
     : INTERVIEW_PAGE_ACTIONS[action] ? e2e.window.getByTestId(INTERVIEW_PAGE_ACTIONS[action]) : box.getByTestId(INTERVIEW_ACTIONS[action]);
@@ -2308,8 +2318,10 @@ When(/^I (confirm the understanding|choose the recommended option|answer and con
 // one question per card: "Question N of ~T", its text (the same one when I come back to it), at least two options with
 // one recommended, "Other", back (waiting on the first question), skip and "Done, go ahead and write"; ", its answer
 // kept" / ", its answer chosen": the recommended option chosen (before, or just now: the question stays until
-// "Answer and continue")
-Then(/^the interview asks the question (\d+) of about (\d+), with its options, the recommended one marked, and a free answer(, its answer (?:kept|chosen))?$/, async ({ e2e }, num, total, kept) => {
+// "Answer and continue"); ', my own answer "X" kept': a question shown again after an "Other" answer, its text still
+// holding that answer and no option chosen
+Then(/^the interview asks the question (\d+) of about (\d+), with its options, the recommended one marked, and a free answer(?:, its answer (kept|chosen)|, my own answer "([^"]*)" kept)?$/, async ({ e2e }, num, total, which, own) => {
+  const kept = !!which;
   const box = interview(e2e.window);
   const n = Number(num);
   await expect(box.getByTestId('docs-interview-progress')).toContainText(new RegExp(`\\b${n}\\b\\D+~?\\s*${total}\\b`), { timeout: TURN_TIMEOUT });
@@ -2332,6 +2344,11 @@ Then(/^the interview asks the question (\d+) of about (\d+), with its options, t
   else await expect(back).toBeEnabled();
   await expect(box.getByTestId('docs-interview-skip')).toBeEnabled();
   await expect(box.getByTestId('docs-interview-done')).toBeEnabled();
+  if (typeof own === 'string') {
+    const input = box.getByTestId('docs-interview-other-text');
+    await expect(input).toBeVisible({ timeout: TURN_TIMEOUT });
+    await expect(input).toHaveValue(own);
+  }
 });
 
 // the draft forming beside the interview: an answered question is a line of the text, a skipped one an open decision
@@ -2350,25 +2367,6 @@ Then(/^the draft beside the interview holds (\d+) answered lines? and (\d+) open
     await expect(lines('answered').filter({ hasText: e2e.interviewReading }), `the edited answer replaced "${e2e.interviewReading}"`).toHaveCount(0);
   }
   e2e.interviewReading = reading;
-});
-
-// "Other": its text opened (a click on "Other" when the text is not shown yet) and filled, replacing what it held
-When('I write my own answer {string} in the interview', async ({ e2e }, text) => {
-  const box = interview(e2e.window);
-  const input = box.getByTestId('docs-interview-other-text');
-  if (!(await input.isVisible())) await box.getByTestId('docs-interview-other').click();
-  await expect(input).toBeVisible({ timeout: TURN_TIMEOUT });
-  await input.fill(text);
-});
-
-// a question shown again after an "Other" answer: its text still holds that answer, no option chosen
-Then('the interview keeps my own answer {string}', async ({ e2e }, text) => {
-  const box = interview(e2e.window);
-  const input = box.getByTestId('docs-interview-other-text');
-  await expect(input).toBeVisible({ timeout: TURN_TIMEOUT });
-  await expect(input).toHaveValue(text);
-  const marked = box.getByTestId('docs-interview-option').and(box.locator('[data-recommended="true"]'));
-  expect(await isOn(marked), 'the own answer, not the recommended option').toBe(false);
 });
 
 // back to a new item from its card in the list (its folder starts with today's date): the card's one action

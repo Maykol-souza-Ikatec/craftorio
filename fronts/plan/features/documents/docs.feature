@@ -679,11 +679,17 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # back on the question it was on. An "Other" answer shows again in its text when its question comes back, and editing
   # it replaces its line in the draft. The writing ends on frame C7c's "Draft ready" card ("Answer more questions",
   # "Open the draft and review").
-  # Budget (#333): scenarios 20 → 21 (this new path: no scenario walks an interview) and step definitions 116 → 126:
+  # Review round 2: the state is kept when I leave and come back from the new item's card: the correction sent comes
+  # back as the rewritten understanding, the writing comes back as the "Draft ready" card (never stuck writing), and
+  # "Answer more questions" reopens the first unanswered question (the skipped 2nd), its new answer kept across a visit
+  # to the list, "Done, go ahead and write" ending on the "Draft ready" card again. Not here: a failed request (the
+  # simulated writer has no switch to fail it; the unit contract covers resume after a failure).
+  # Budget (#333): scenarios 20 → 21 (this new path: no scenario walks an interview) and step definitions 116 → 124
+  # (126 in round 1, lowered to 124 in round 2: "write my own answer" merged into the interview's controls, "my own
+  # answer kept" into the question card; "answer more questions" is one more control of the same definition):
   # the way to start chosen in the composer, the understanding card (restated / rewritten), the correction, the
   # interview's controls (confirm, the recommended option, answer and continue, back, skip, write now, open the draft:
-  # one definition), the question card and the draft beside it (+6); review round 1 (+4): the "Other" text written,
-  # the "Other" answer kept, the new item reopened from its card (no existing step opens a dated new item) and the
+  # one definition), the question card and the draft beside it (+6); review round 1 (+2 left of +4): the new item reopened from its card (no existing step opens a dated new item) and the
   # "Draft ready" card (frame C7c); the composer's preselected interview, "with no interview" and "at least N decision
   # cards" are merged into the existing composer, editor-opens and decision-card definitions
   @issue-333
@@ -695,6 +701,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I start the new item from the composer
     Then the interview restates my idea and asks whether it understood it right, with no question yet
     When I adjust the interview's understanding with "Only the runs of the selected project, for the finance team"
+    And I open "Documents" in the sidebar
+    And I open the new item "Export runs as CSV" from its card
     Then the interview rewrites its whole understanding and asks whether it understood it right, with no question yet
     When I confirm the understanding in the interview
     Then the interview asks the question 1 of about 6, with its options, the recommended one marked, and a free answer
@@ -724,10 +732,20 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the interview asks the question 4 of about 6, with its options, the recommended one marked, and a free answer
     And the draft beside the interview holds 2 answered lines and 1 open decision, one of them reading "Only the last 30 days"
     When I go back to the previous question in the interview
-    Then the interview keeps my own answer "Only the last 30 days"
+    Then the interview asks the question 3 of about 6, with its options, the recommended one marked, and a free answer, my own answer "Only the last 30 days" kept
     When I write my own answer "The filter shown on the screen" in the interview
     And I answer and continue in the interview
     Then the draft beside the interview holds 2 answered lines and 1 open decision, one of them reading "The filter shown on the screen"
+    When I tell the writer to write now in the interview
+    And I open "Documents" in the sidebar
+    And I open the new item "Export runs as CSV" from its card
+    Then the interview says the draft is ready for my reading, offering to answer more questions or to open the draft
+    When I answer more questions in the interview
+    Then the interview asks the question 2 of about 6, with its options, the recommended one marked, and a free answer
+    When I choose the recommended option in the interview
+    And I open "Documents" in the sidebar
+    And I open the new item "Export runs as CSV" from its card
+    Then the interview asks the question 2 of about 6, with its options, the recommended one marked, and a free answer, its answer chosen
     When I tell the writer to write now in the interview
     Then the interview says the draft is ready for my reading, offering to answer more questions or to open the draft
     When I open the draft to review in the interview
