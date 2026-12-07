@@ -482,7 +482,7 @@ test('#333 interview: an alternative on the one-line form opening with a bold ph
   const d = parse(DOC);
   assert.equal(d.length, 1);
   assert.deepEqual(d[0].options.map((o) => o.title ?? null), ['Dollars', 'Raw value', 'Ask']);
-  assert.deepEqual(d[0].options.map((o) => o.text), ['Dollars with two decimals, as the usage screen does.', 'Raw value as the provider reports it', 'Ask every time the file is exported']);
+  assert.deepEqual(d[0].options.map((o) => o.text), ['Dollars with two decimals, as the usage screen does', 'Raw value as the provider reports it', 'Ask every time the file is exported']);
   assert.deepEqual(d[0].options.map(label), ['Dollars', 'Raw value', 'Ask']);
 });
 
