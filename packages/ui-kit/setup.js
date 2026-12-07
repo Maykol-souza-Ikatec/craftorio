@@ -370,8 +370,7 @@
   function go(delta) {
     setup.step = Math.max(0, Math.min(STEPS.length - 1, setup.step + delta));
     render();
-    // the wizard opened over the Setup keeps the focus, so Enter never reaches Finish under it
-    if (STEPS[setup.step].id === 'first-project' && !(state.projects || []).length && delta > 0 && newProject()) return;
+    // #389: the First project step shows its empty state and New project button: the wizard opens only on a click
     $s('#btn-setup-next').focus({ preventScroll: true });
   }
 
@@ -416,6 +415,8 @@
     // even after another setting was saved (workspace.js writeSettings leaves an unknown setupDone out)
     if (state.settings.setupDone === false) api.setSettings({ setupDone: false }).catch(() => {});
     document.body.classList.add('setup-open');
+    // #389: one overlay at a time: the Notifications panel, a drawer or a modal close under the Setup
+    window.Dialog?.closeOthers?.(document.getElementById('setup-modal'));
     document.getElementById('setup-modal').classList.remove('hidden');
     render();
     $s('#btn-setup-next').focus({ preventScroll: true });

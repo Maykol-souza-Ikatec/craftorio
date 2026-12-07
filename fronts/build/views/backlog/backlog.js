@@ -1652,7 +1652,7 @@
         <button id="btn-bl-po" class="po-fab" type="button" title="${t('backlog.ask_the_product_owner_which_issues')}" aria-label="${t('backlog.product_owner')}"></button>
       </section>`,
     modals: () => `
-  <div id="push-modal" class="modal hidden">
+  <div id="push-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="push-title">
     <div class="modal-card">
       <h3 id="push-title">${t('backlog.push_the_local_merges')}</h3>
       <p id="push-message" class="muted small"></p>
@@ -1694,7 +1694,7 @@
       </div>
     </div>
   </div>
-  <div id="assign-modal" class="modal hidden" data-testid="assign-modal">
+  <div id="assign-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="assign-title" data-testid="assign-modal">
     <form id="assign-form" class="modal-card">
       <h3 id="assign-title">${t('backlog.assign_a_workflow')}</h3>
       <div class="assign-body">

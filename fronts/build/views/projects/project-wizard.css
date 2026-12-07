@@ -32,6 +32,10 @@
 .wizard-source:hover:not([disabled]) { border-color: var(--muted); }
 .wizard-source.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .wizard-source:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+/* #389: the sources are a radio group: the fieldset draws nothing, the card shows its radio's focus */
+fieldset.wizard-sources { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
+.wizard-source { position: relative; }
+.wizard-source:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: 2px; }
 .wizard-source[disabled] { cursor: default; opacity: .6; }
 .wizard-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; background: var(--panel-2); color: var(--accent); }
 .wizard-card-title { font-size: 14px; display: flex; align-items: center; gap: 6px; }

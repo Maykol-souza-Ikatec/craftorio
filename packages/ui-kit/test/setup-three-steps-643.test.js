@@ -111,15 +111,20 @@ test('#643 harness: window.ProjectWizard.open() is seen as the wizard shown on i
   assert.equal(wizardShown(app), true);
 });
 
-test('#643 the Setup\'s last step opens the onboarding wizard, not the old New project dialog', async () => {
+// #389: the last step shows its empty state; the wizard opens only from its New project button
+test('#643 the Setup\'s last step opens the onboarding wizard on New project, not the old New project dialog', async () => {
   const app = page({ projects: [] });
   await app.boot();
   assert.equal(setupOpen(app), true, 'a new workspace opens the Setup');
   app.el('#project-modal-title').textContent = '';
-  for (let i = 0; i < 4 && !wizardShown(app); i++) {
-    await pressNext(app);
-    await app.settle(10);
-  }
+  await toVersioning(app);
+  await pressNext(app); // Version control -> First project
+  await app.settle(10);
+  assert.equal(app.el('#setup-modal #setup-title').textContent, 'Add your first project');
+  assert.equal(wizardShown(app), false, '#389: the wizard does not open by itself');
+  assert.match(String(app.el('#setup-modal #setup-body').innerHTML), /setup-empty/, 'the empty state shows');
+  await app.click('#setup-modal [data-testid="setup-new-project"]');
+  await app.settle(10);
   assert.equal(wizardShown(app), true, 'the wizard (#project-wizard) is shown on its start step');
   assert.equal(app.el('#project-modal-title').textContent, '', 'the old New project dialog was not opened');
 });

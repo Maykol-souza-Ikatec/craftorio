@@ -280,7 +280,7 @@ registerView({
         <p class="muted small usage-note">${t('usage.costs_reported_by_the_clis_are')} ${t('usage.what_the_total_counts')}</p>
       </section>`,
   modals: () => `
-  <div id="budget-modal" class="modal hidden">
+  <div id="budget-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
     <form id="budget-form" class="modal-card">
       <h3 id="budget-modal-title">${t('usage.edit_budget')}</h3>
       <div class="field">

@@ -880,9 +880,9 @@
         </div>
       </section>`,
     modals: () => `
-  <div id="inbox-discard-modal" class="modal hidden">
+  <div id="inbox-discard-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="inbox-discard-title">
     <form id="inbox-discard-form" class="modal-card">
-      <h3>${t('inbox.discard_card')}</h3>
+      <h3 id="inbox-discard-title">${t('inbox.discard_card')}</h3>
       <p id="inbox-discard-what" class="muted small"></p>
       <div class="field">
         <label for="inbox-discard-reason">${t('inbox.reason')} <span class="req">*</span></label>
@@ -896,9 +896,9 @@
       </div>
     </form>
   </div>
-  <div id="inbox-merge-modal" class="modal hidden">
+  <div id="inbox-merge-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="inbox-merge-title">
     <form id="inbox-merge-form" class="modal-card">
-      <h3>${t('inbox.merge_into')}</h3>
+      <h3 id="inbox-merge-title">${t('inbox.merge_into')}</h3>
       <p id="inbox-merge-what" class="muted small"></p>
       <div class="field">
         <label for="inbox-merge-target">${t('inbox.card')}</label>

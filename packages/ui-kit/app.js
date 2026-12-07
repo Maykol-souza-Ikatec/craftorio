@@ -203,11 +203,10 @@ async function init() {
     if (document.querySelector('.modal:not(.hidden), #sup-drawer.open, #usage-pop:not(.hidden)')) e.preventDefault();
     if (!$('#usage-pop').classList.contains('hidden')) return closeUsagePopover();
     if ($('#sup-drawer').classList.contains('open')) return closeSupervisor();
-    if (!$('#budget-modal').classList.contains('hidden')) return closeModal('#budget-modal');
+    // #389: a modal opened with openModal (Budget, New skill, New agent…) is closed by dialog.js's Esc
+    if (window.Dialog?.isOpen($('#budget-modal'))) return undefined;
     // the Setup (#319): Esc is its Skip, which asks first (once: not while that question shows)
     if (window.Setup?.isOpen()) return $('#confirm-modal').classList.contains('hidden') ? window.Setup.skip() : undefined;
-    if (!$('#skill-modal').classList.contains('hidden')) return closeModal('#skill-modal');
-    if (!$('#agent-modal').classList.contains('hidden')) return closeModal('#agent-modal');
     if (!$('#wb-skills-modal').classList.contains('hidden')) return $('#btn-wb-skills-cancel').click();
     if (!$('#wb-agents-modal').classList.contains('hidden')) return $('#btn-wb-agents-cancel').click();
     if (!$('#wb-trust-modal').classList.contains('hidden')) return $('#btn-wb-trust-cancel').click();
@@ -456,8 +455,9 @@ function labHiddenReason(view) {
   return t('settings.execution.developer_lab_hidden', { screen: name && name !== key ? name : view });
 }
 
-function openModal(sel) { $(sel).classList.remove('hidden'); }
-function closeModal(sel) { $(sel).classList.add('hidden'); }
+// #389: the shared dialog (dialog.js): one overlay at a time, the focus moved in, held and given back, Esc closes
+function openModal(sel, opts) { window.Dialog ? window.Dialog.open($(sel), opts) : $(sel).classList.remove('hidden'); }
+function closeModal(sel) { window.Dialog ? window.Dialog.close($(sel)) : $(sel).classList.add('hidden'); }
 
 // `tone: 'primary'`: an accent yes button for an action that destroys nothing (red stays for deletes and stops); `command`: shown
 // as code under the message. The default look is restored on close: other dialogs fill this modal themselves (project-remove.js)

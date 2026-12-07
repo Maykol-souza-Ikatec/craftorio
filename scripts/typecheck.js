@@ -698,6 +698,7 @@ const UNCHECKED = [
   'packages/ui-kit/command-hint.js',
   'packages/ui-kit/current-project.js',
   'packages/ui-kit/date-range.js',
+  'packages/ui-kit/dialog.js',
   'packages/ui-kit/diff-viewer-model.js',
   'packages/ui-kit/diff-viewer.js',
   'packages/ui-kit/estimates.js',

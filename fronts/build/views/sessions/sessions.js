@@ -592,9 +592,9 @@
         </section>
       </section>`,
     modals: () => `
-  <div id="sx-modal" class="modal hidden">
+  <div id="sx-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sx-modal-title">
     <form id="sx-form" class="modal-card wide">
-      <h3>${t('sessions.new_session')}</h3>
+      <h3 id="sx-modal-title">${t('sessions.new_session')}</h3>
       <div class="field">
         <label>${t('sessions.provider')}</label>
         <div id="sx-providers" class="sx-providers" role="radiogroup" aria-label="${t('sessions.provider')}"></div>

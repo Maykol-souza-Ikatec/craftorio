@@ -483,7 +483,7 @@
         <div id="agents-list" class="card-grid agents-grid"></div>
       </section>`,
     modals: () => `
-  <div id="agent-modal" class="modal hidden">
+  <div id="agent-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="agent-modal-title">
     <form id="agent-form" class="modal-card agent-editor">
       <aside class="ag-preview">
         <div id="ag-robot" class="ag-robot" data-testid="agent-editor-robot"></div>

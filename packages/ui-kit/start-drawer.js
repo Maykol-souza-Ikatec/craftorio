@@ -60,6 +60,9 @@ async function openDrawer({ category = null, workflow = null, project = null, in
   }
   // (#254: with no project given, the app's, chosen in the header)
   renderProjectOptions(project || window.CurrentProject.get() || state.settings.lastProject);
+  // #389: one overlay at a time (an open modal, the wizard, the Supervisor close first); the focus returns on close
+  if (!$('#drawer').classList.contains('open')) drawerOpener = document.activeElement || null;
+  window.Dialog?.closeOthers?.($('#drawer'));
   $('#drawer').classList.add('open');
   $('#drawer').setAttribute('aria-hidden', 'false');
   $('#drawer-backdrop').classList.remove('hidden');
@@ -109,11 +112,20 @@ function setStartDisabled(disabled) {
   $('#btn-start-another').disabled = off;
 }
 
+// #389: what had the focus before the drawer opened, given it back on close (when still on the page and shown)
+let drawerOpener = null;
+
 function closeDrawer() {
+  const wasOpen = $('#drawer').classList.contains('open');
   $('#start-info').textContent = '';
   $('#drawer').classList.remove('open');
   $('#drawer').setAttribute('aria-hidden', 'true');
   $('#drawer-backdrop').classList.add('hidden');
+  const back = drawerOpener;
+  drawerOpener = null;
+  // only when the focus is still in the drawer: a dialog opened over it keeps its own
+  const inside = $('#drawer').contains?.(document.activeElement);
+  if (wasOpen && inside && back && back.isConnected !== false && !back.closest?.('#drawer')) back.focus?.({ preventScroll: true });
 }
 
 function renderDrawerCategories() {

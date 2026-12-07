@@ -142,8 +142,8 @@ window.ProjectWorkflows = (() => {
         ${by.get(k).map((r) => `<button type="button" class="pj-wf-add-option" data-testid="pj-wf-add-option" data-workflow-id="${esc(r.name)}">
             <span class="mono text-cut">${esc(r.name)}</span>${r.description ? `<span class="muted small pj-wf-card-desc">${esc(r.description)}</span>` : ''}</button>`).join('')}
       </div>`).join('');
-    return `<div class="modal pj-wf-add-modal" id="pj-wf-add-modal">
-        <div class="modal-card pj-wf-add-card" id="pj-wf-add-dialog" role="dialog" aria-modal="true" aria-labelledby="pj-wf-add-title" data-testid="pj-wf-add-dialog">
+    return `<div class="modal pj-wf-add-modal" id="pj-wf-add-modal" role="dialog" aria-modal="true" aria-labelledby="pj-wf-add-title">
+        <div class="modal-card pj-wf-add-card" id="pj-wf-add-dialog" data-testid="pj-wf-add-dialog">
           <h3 id="pj-wf-add-title" class="text-cut">${esc(t('projects.workflows_add_title', { name: p.name || p.id }))}</h3>
           <input type="search" id="pj-wf-add-search" data-testid="pj-wf-add-search" value="${esc(adding.query)}" placeholder="${esc(t('projects.workflows_add_search'))}" aria-label="${esc(t('projects.workflows_add_search'))}" />
           <div class="pj-wf-add-list">${groups || `<p class="muted small">${t('projects.workflows_add_none')}</p>`}</div>

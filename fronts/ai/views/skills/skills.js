@@ -83,7 +83,7 @@ registerView({
         <div id="skills-list" class="card-grid"></div>
       </section>`,
   modals: () => `
-  <div id="skill-modal" class="modal hidden">
+  <div id="skill-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="skill-modal-title">
     <form id="skill-form" class="modal-card wide">
       <h3 id="skill-modal-title">${t('skills.new_skill')}</h3>
       <div class="field" id="sk-name-field">
