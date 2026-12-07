@@ -478,7 +478,12 @@
         render(o);
         return true;
       }
-      if (!iv) return false;
+      return iv ? after(o, iv, ev) : false;
+    }
+
+    // the events after the interview's gate: the extra questions' edit gate, the draft's writing and the run's end
+    /** @param {any} o @param {any} iv @param {any} ev */
+    function after(o, iv, ev) {
       if (ev.type === 'approval.resolved' && ev.approval_id === iv.gate?.approval_id) { iv.gate = null; return true; }
       if (ev.type === 'approval.requested' && ev.step_id === 'edit' && iv.more) sendMore(o, ev);
       if (ev.type === 'step.started' && ['draft', 'compete'].includes(ev.step_id) && iv.s) { if (iv.s.phase !== 'writing') iv.s = finish(iv.s); render(o); }

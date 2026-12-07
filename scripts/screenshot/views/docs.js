@@ -15,8 +15,9 @@
 // selected, the writer's drawer open in Queue mode; queue: the same with the queue open; moment-draft, moment-applying,
 // moment-reviewing (with the drawer and its queue, as C4c), moment-merging: a followed run in that moment, past runs
 // giving each moment's usual duration (DocsActions.follow's pastRuns).
-// #333 (frames C7b, C7c) interview-understanding: offline-mode's intent in its interview, the understanding card;
-// interview-question: confirmed, one question answered and one skipped, the draft forming beside it.
+// #333 interview-understanding (frame C7b): offline-mode's intent in its interview, the understanding card;
+// interview-question (frame C7b): confirmed, one question answered and one skipped, the draft forming beside it;
+// interview-ready (frame C7c): the draft written, "Rascunho pronto" with the answers kept.
 
 const fs = require('fs');
 const path = require('path');
@@ -123,8 +124,9 @@ async function followMoment(mode, js) {
 }
 
 // #333 (frames C7b, C7c) offline-mode's intent in its interview: the simulated writer's understanding and questions
-// (mock-interview.js) and its gate; interview-question: confirmed, question 1 answered with the recommended option and
-// question 2 skipped (the draft beside it: an answer, an open decision, the questions still to come)
+// (mock-interview.js) and its gate; interview-question: confirmed, question 1 answered with the recommended option
+// ("Responder e seguir") and question 2 skipped (the draft beside it: an answer, an open decision, the questions still
+// to come); interview-ready: then the draft step replayed as written
 async function interviewAt(mode, { click, js, pause }) {
   const { mockInterview } = require('../../../packages/engine/engine/mock-interview');
   const idea = 'Let the finance team export the runs as a CSV file, to read them in a spreadsheet.';
@@ -136,10 +138,19 @@ async function interviewAt(mode, { click, js, pause }) {
       { type: 'approval.requested', approval_id: 'i1', step_id: 'interview_answers', choices: [{ id: 'write' }, { id: 'adjust' }] },
     ]);`);
   await pause(500);
-  if (mode === 'interview-question') {
+  if (mode === 'interview-question' || mode === 'interview-ready') {
     await click('[data-testid="docs-interview-confirm"]');
     await click('[data-testid="docs-interview-option"][data-recommended="true"]');
+    await click('[data-testid="docs-next-step"]');
     await click('[data-testid="docs-interview-skip"]');
+  }
+  if (mode === 'interview-ready') { // frame C7c: the draft written after "Pronto, pode escrever" (the gate's answer replayed)
+    const at = (s) => new Date(Date.now() - s * 1000).toISOString();
+    await js(`await window.DocsActions.follow('demo-write-doc-run', [
+      { type: 'approval.resolved', approval_id: 'i1', choice: 'write' },
+      { type: 'step.started', step_id: 'draft', ts: '${at(110)}' },
+      { type: 'step.finished', step_id: 'draft', ts: '${at(2)}', output: {} },
+    ]);`);
   }
   await pause(500);
 }
@@ -158,7 +169,7 @@ async function open({ args, click, js, pause }) {
     await pause(300);
     return;
   }
-  if (mode === 'interview-understanding' || mode === 'interview-question') { await interviewAt(mode, { click, js, pause }); return; }
+  if (['interview-understanding', 'interview-question', 'interview-ready'].includes(mode)) { await interviewAt(mode, { click, js, pause }); return; }
   if (mode === 'decisions') { // #327: offline-mode's intent at its Open questions, the decision cards
     await js('await window.DocsActions.openDoc(\'offline-mode\', \'intent\');');
     await pause(500);
@@ -192,7 +203,7 @@ async function open({ args, click, js, pause }) {
 
 module.exports = {
   demoDocs, // #346 the Mockups editor's document picker lists the same items (views/mockups.js)
-  modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off', 'decisions', 'writer', 'queue', 'moment-draft', 'moment-applying', 'moment-reviewing', 'moment-merging', 'interview-understanding', 'interview-question'],
+  modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off', 'decisions', 'writer', 'queue', 'moment-draft', 'moment-applying', 'moment-reviewing', 'moment-merging', 'interview-understanding', 'interview-question', 'interview-ready'],
   open,
   seed,
 };

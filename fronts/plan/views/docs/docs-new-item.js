@@ -29,8 +29,8 @@
   // the composer's state: the idea and title typed, the start chosen, #364 another (Create another), busy while the
   // run starts with the run's first events kept in early (the editor replays them), pinned the last item started
   // #333 how the interview or writing directly (an intent), ideas the idea each item was started from
-  const HOW = window.DocsInterview?.HOW || ['interview', 'direct'];
-  const c = { idea: '', title: '', titleEdited: false, start: 'intent', how: window.DocsInterview?.howDefault || 'interview', writers: false, writerCount: SEVERAL_WRITERS, another: false, busy: false, error: '', early: [], pinned: null, ideas: {} };
+  const HOW = window.DocsInterview.HOW;
+  const c = { idea: '', title: '', titleEdited: false, start: 'intent', how: window.DocsInterview.howDefault, writers: false, writerCount: SEVERAL_WRITERS, another: false, busy: false, error: '', early: [], pinned: null, ideas: {} };
   let hooks = { start: async () => null, changed: async () => {}, open: async () => {}, folder: () => 'docs/work', items: () => [] };
 
   const root = () => $('#docs-new-item');
