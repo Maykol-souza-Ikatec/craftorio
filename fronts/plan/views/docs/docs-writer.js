@@ -120,8 +120,10 @@
     const open = opts.open !== false;
     const items = list.map((/** @type {Request & { error?: string }} */ q) => {
       const id = esc(q.id);
+      // while it is edited, the row keeps the request's text for screen readers (and for a lookup by its text)
       const body = opts.editing === q.id
-        ? `<input type="text" class="docs-queue-input" data-docs-queue-input="${id}" value="${esc(q.text)}" aria-label="${esc(t('docs.queue_edit'))}">` // i18n-ignore
+        ? `<span class="sr-only">${esc(q.text)}</span>` + // i18n-ignore
+          `<input type="text" class="docs-queue-input" data-docs-queue-input="${id}" value="${esc(q.text)}" aria-label="${esc(t('docs.queue_edit'))}">` // i18n-ignore
         : `<span class="docs-queue-text" title="${esc(q.text)}">${esc(q.text)}</span>`; // i18n-ignore
       return `<li class="docs-queue-item" data-testid="docs-queue-item" data-docs-queue-id="${id}">` + // i18n-ignore
         '<div class="docs-queue-where">' + // i18n-ignore (C3b: the section, the passage on up to two lines, then the request)
