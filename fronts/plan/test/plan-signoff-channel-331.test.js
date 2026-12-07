@@ -171,7 +171,8 @@ test('#331 channel: once the sign-off filed the issues, docs:list gives them and
   const row = withPlan(s);
   const before = DocModel.itemState(row());
   assert.equal(before.state, 'plan-ready');
-  assert.deepEqual(before.actions, ['create-issues']);
+  // #369 the card opens the plan: creating the issues runs inside it (its sign-off), never from the list
+  assert.deepEqual(before.actions, ['open-plan']);
 
   s.start(RUN, DATED);
   await s.call('docs:signoff-choose', { runId: RUN, choices: CHOICES });
