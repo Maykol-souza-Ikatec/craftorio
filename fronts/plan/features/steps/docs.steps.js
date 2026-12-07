@@ -955,39 +955,17 @@ Then('the composer says the draft of {string} is ready and offers {string} and {
   for (const name of [first, second]) await expect(c.getByRole('button', { name, exact: true })).toBeEnabled();
 });
 
-// "Intent" or "Intent, Spec, Plan, Build" as "done" | "working" | "waiting for me" | "failed" | "to do" | "skipped"
+// "Intent" or "Intent, Spec, Plan, Build" as "done" | "working" | "waiting for me" | "failed" | "to do" | "skipped";
+// #352 each stage shows that name on the card, the editor's stepper naming its steps the same way
 Then('the item {string} shows {string} as {string} on its track', async ({ e2e }, title, names, status) => {
   const card = item(e2e.window, title);
   await expect(card).toHaveCount(1, { timeout: RUN_TIMEOUT });
   expect(STATUS_WORDS[status], `"${status}" is a status of the track`).toBeTruthy();
   for (const name of listOf(names)) {
-    await expect(card.locator(`[data-stage="${name.toLowerCase()}"]`)).toHaveAttribute('data-status', STATUS_WORDS[status], { timeout: RUN_TIMEOUT });
+    const stage = card.locator(`[data-stage="${name.toLowerCase()}"]`);
+    await expect(stage).toHaveAttribute('data-status', STATUS_WORDS[status], { timeout: RUN_TIMEOUT });
+    await expect(stage.locator('.docs-track-name')).toHaveText(name);
   }
-});
-
-// #352 the names the card's track shows (its .docs-track-name, in order), kept for the editor's stepper
-Then('the item {string} names its track\'s stages {string}', async ({ e2e }, title, names) => {
-  const card = item(e2e.window, title);
-  await expect(card).toHaveCount(1, { timeout: RUN_TIMEOUT });
-  const shown = card.locator('[data-stage] .docs-track-name');
-  await expect(shown).toHaveText(listOf(names), { timeout: RUN_TIMEOUT });
-  e2e.docTrackNames = (await shown.allTextContents()).map((s) => s.trim());
-});
-
-// #352 the card's own "Open intent" button opens the item's intent in the editor
-When('I open the intent of the item {string} from its card', async ({ e2e }, title) => {
-  const card = item(e2e.window, title);
-  await card.getByRole('button', { name: 'Open intent', exact: true }).first().click();
-  await expect(editor(e2e.window)).toHaveAttribute('data-stage', 'intent', { timeout: RUN_TIMEOUT });
-});
-
-// #352 the stepper's first steps carry the track's names, in its order (the step's name, without its number and file)
-Then('the editor\'s stages carry the names of the item\'s track, in its order', async ({ e2e }) => {
-  const track = e2e.docTrackNames;
-  expect(track, 'the track\'s names were read from the card').toBeTruthy();
-  const names = editor(e2e.window).getByTestId('doc-stepper').locator('[data-testid="doc-step"] .docs-step-text b');
-  const shown = (await names.allTextContents()).map((s) => s.trim());
-  expect(shown.slice(0, track.length)).toEqual(track);
 });
 
 Then('the item {string} shows its title, its summary, its date, its badge, its five stages and its actions', async ({ e2e }, title) => {

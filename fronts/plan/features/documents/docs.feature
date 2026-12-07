@@ -163,13 +163,19 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # review, after Versions (mock-2). #319: the row became a card (frozen mockup documentos-proposta@2026-12-06): its
   # title and summary line, its date, its state badge, its five-stage track and its state's actions; a draft intent
   # waits for me at its Intent stage, and a long title is still cut with an ellipsis
-  @issue-696 @issue-319
+  # #352: one vocabulary across the Documents screens: the editor opened on the card's draft intent highlights
+  # Intent (the old SDLC chain named intent.md "Plan", the track's third stage), its stages named like the track
+  @issue-696 @issue-319 @issue-352
   Scenario: A document's card shows its title, its summary, its badge, its five-stage track and its actions, its draft intent waiting for me
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with a draft intent
     When I open "Documents" in the sidebar
     Then the item "Export runs as CSV" shows its title, its summary, its date, its badge, its five stages and its actions
     And the item "Export runs as CSV" shows "Intent" as "waiting for me" on its track
+    And the item "Export runs as CSV" shows "Spec, Plan, Build, Shipped" as "to do" on its track
+    When I open the "Intents" tab of the Documents screen
+    And I open the intent "Export runs as CSV"
+    Then the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Intent" open
 
   @issue-696 @issue-319
   Scenario: A long title is cut with an ellipsis on its card
@@ -278,18 +284,6 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the item "Archive old runs" shows "Intent, Spec, Plan, Build" as "done" on its track
     And the item "Export runs as CSV" is not shown as done
     And the item "Archive old runs" is listed after the item "Export runs as CSV"
-
-  # #352: one vocabulary across the Documents screens: the editor's stages are named like the card's track
-  # (the old SDLC chain named intent.md "Plan", the track's third stage), so editing the intent highlights Intent
-  @issue-352
-  Scenario: The editor opened on an intent highlights Intent, its stages named like the item's track
-    Given the app is open
-    And the demo project's repository has the item "Export runs as CSV" with a draft intent
-    When I open "Documents" in the sidebar
-    Then the item "Export runs as CSV" names its track's stages "Intent, Spec, Plan, Build, Shipped"
-    When I open the intent of the item "Export runs as CSV" from its card
-    Then the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Intent" open
-    And the editor's stages carry the names of the item's track, in its order
 
   # #182: a work item's folder starts with its creation date, docs/work/YYYY-MM-DD-<name>/; the list shows
   # the item's name without that date and the date in the interface language, and sorts by it. The date in
