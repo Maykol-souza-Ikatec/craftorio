@@ -336,6 +336,8 @@
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
   const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError }); // #329
+  const run = DocsRun.create({ docs, render: () => renderGate() }); // #328 the run's moments
+  const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, syncMode: () => syncMode(), applyQueue: () => applyQueue(), refreshChat: () => docs.chat?.refresh?.() }); // #328
 
   // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
@@ -616,6 +618,7 @@
     let html = '';
     let inBar = ''; // #329 C5a: Back to editing, Stop and the details sit in the one next step bar
     let note = ''; // #325 the next step bar's status line when the step is not off
+    const moment = run.html(o); // #328 the run's moment, its elapsed time and usual duration ('' when none is known)
     // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)
     const wait = o.requesting || o.answering ? ` disabled title="${esc(t('docs.primary_wait_request'))}"` : '';
     if (g?.edit) {
@@ -641,13 +644,12 @@
         <button type="button" class="btn" data-docs-next="backlog">${t('docs.create_epic_and_phase_issues')}</button>
         <button type="button" class="btn" data-docs-next="roadmap">${t('docs.start_the_build')}</button>`;
     } else if (o.starting || o.runId) {
-      note = t('docs.the_writer_is_working'); // #325 the bar's status line says it
+      note = moment ? '' : t('docs.the_writer_is_working'); // #325 the bar's status line says it; #328 the run's moment when known
     } else if (status !== acceptedStatus(o.doc)) {
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
-    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining(), inBar)}`; // i18n-ignore
+    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining(), inBar, moment)}`; // i18n-ignore
     renderToolbar();
-    renderQueue();
     renderChip();
     docs.chat?.refresh?.();
   }
@@ -699,10 +701,7 @@
     const mode = el('[data-docs-mode]');
     if (mode) { o.mode = mode.dataset.docsMode === 'queue' ? 'queue' : 'now'; syncMode(); docs.chat?.refresh?.(); return true; }
     if (el('[data-docs-attach]')) { $('#docs-attach-file')?.click(); return true; }
-    if (el('[data-docs-queue-apply]')) { applyQueue(); return true; }
-    const qr = el('[data-docs-queue-remove]');
-    if (qr) { o.queue = o.queue.filter((_, i) => i !== Number(qr.dataset.docsQueueRemove)); renderQueue(); return true; }
-    return false;
+    return writer.click(el, o); // #328 the drawer's ×, the queue, the selection's Apply now / Queue
   }
 
   function onEditorClick(e) {
@@ -757,6 +756,7 @@
     if (!o || !ev) return;
     if (o.starting && !o.runId) { docs.early.push(ev); return; }
     if (ev.run_id !== o.runId) return;
+    run.push(o, ev); run.sync(); // #328 the run's moment, from its events
     if (ev.type === 'step.finished' && ev.step_id === 'draft') {
       // the service wrote the draft into the run's worktree (channels/docs.js): read it again
       if (ev.output?.reply) o.messages = [...o.messages, { role: 'agent', text: ev.output.reply }];
@@ -806,7 +806,7 @@
       emptyHtml: () => `<p class="muted small">${t('docs.the_writer_answers_here')}</p>`,
     });
     const compose = docs.chat.slot?.('compose');
-    if (compose) compose.innerHTML = '<div id="docs-chip" class="docs-chip-box"></div><div id="docs-queue" class="docs-queue"></div>'; // i18n-ignore
+    if (compose) compose.innerHTML = '<div id="docs-chip" class="docs-chip-box"></div><div id="docs-selection-box"></div><div id="docs-queue" class="docs-queue"></div>'; // i18n-ignore
     const actions = docs.chat.slot?.('actions');
     if (actions) {
       actions.innerHTML = `
@@ -905,13 +905,15 @@
         const doc = $('#docs-reader').contentDocument;
         doc?.addEventListener('mouseup', () => setTimeout(onReaderSelect, 0));
         doc?.addEventListener('keyup', () => onReaderSelect());
+        doc?.addEventListener('keydown', (e) => writer.keydown(e)); // #328 Esc closes the drawer
       });
+      document.addEventListener('keydown', (e) => { if (docs.open && !$('#docs-editor-area')?.classList.contains('hidden')) writer.keydown(e); });
       api.onEvent?.((ev) => { onRunEvent(ev); });
     },
     // the menu's Documents entry goes back to the list (with its Items/Intents tabs) from an open document
     fromMenu() {
       if (!docs.open) return;
-      docs.open = null;
+      docs.open = null; run.stop();
       $('#docs-editor-area').classList.add('hidden');
       $('#docs-list-area').classList.remove('hidden');
     },

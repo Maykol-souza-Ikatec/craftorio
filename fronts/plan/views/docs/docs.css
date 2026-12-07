@@ -205,6 +205,31 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-writer-drawer .docs-chat { min-height: 200px; }
 /* #326 Send waiting for a request is not filled: the next step bar's button stays the screen's only filled one */
 .docs-writer-drawer .agent-chat-send:disabled { background: var(--panel-2); border-color: var(--border); color: var(--muted); opacity: 1; }
+/* #328 frame C3: the header row "Ask the writer" · the selection · Queue · ×, the × at its top right */
+.docs-writer-head-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.docs-writer-title { margin: 0; font-size: 13px; flex-shrink: 0; }
+.docs-writer-sel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; overflow: hidden; white-space: nowrap; }
+.docs-writer-sel-section { flex-shrink: 0; color: var(--accent); }
+.docs-writer-sel-passage { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.docs-writer-close { flex-shrink: 0; min-width: 24px; min-height: 24px; margin-left: auto; background: none; border: 0; border-radius: 6px; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.docs-writer-close:hover { color: var(--text); background: var(--panel-2); }
+.docs-writer-close:focus-visible, .docs-queue-toggle:focus-visible { outline: var(--focus-ring); }
+/* #328 frame C3b: each queued request with its section and its passage, edit / remove */
+.docs-writer-queue { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.docs-queue-why { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-queue-list .docs-queue-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+.docs-queue-item:first-child { border-top: 0; }
+.docs-queue-where { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; }
+.docs-queue-passage { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.docs-queue-input { grid-column: 1; min-width: 0; font-size: 12px; }
+.docs-queue-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
+.docs-selection-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.docs-selection-actions [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* #328 frames C4a-f: the run's moment in the bar's status line, its elapsed time and the usual duration */
+.docs-run-moment { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; color: var(--text); }
+.docs-run-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.docs-run-elapsed { color: var(--muted); }
+.docs-run-usual { color: var(--muted); }
 
 .docs-kicker { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .docs-section-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -223,7 +248,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-primary { font-weight: 600; padding-left: 14px; padding-right: 14px; min-height: 24px; white-space: nowrap; }
 .docs-primary:disabled { cursor: not-allowed; }
 
-.docs-chip-box:empty, .docs-queue:empty { display: none; }
+.docs-chip-box:empty, .docs-queue:empty, #docs-selection-box:empty { display: none; }
 .docs-chip { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--accent); border-radius: var(--radius); min-width: 0; }
 .docs-chip-label { flex-shrink: 0; }
 .docs-chip-text { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -232,7 +257,8 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-queue { display: flex; flex-direction: column; gap: 4px; }
 .docs-queue-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .docs-queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.docs-queue-list li { display: flex; align-items: center; gap: 6px; }
+.docs-queue-compact { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.docs-queue-compact li, .docs-queue-list li { display: flex; align-items: center; gap: 6px; }
 .docs-queue-text { flex: 1; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .docs-chat { min-height: 260px; }
 .docs-writer { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }

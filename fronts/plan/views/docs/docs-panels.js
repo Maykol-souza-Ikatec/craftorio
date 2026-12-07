@@ -73,12 +73,14 @@
   const remainingText = (n) => t(n === 1 ? 'docs.changes_remaining_one' : 'docs.changes_remaining', { count: n });
   // #329 `secondaries`: the gate's secondary answers (gateAnswers: details, Back to editing, Stop) in the same bar,
   // before the one filled next step (frame C5a)
-  function nextStepBar(primary, note = '', remaining = 0, secondaries = '') {
-    const status = primary?.disabled ? primary.why || '' : note;
+  // #328 `moment`: the run's moment (DocsRun.momentHtml), in the status line instead of "The writer is working"
+  function nextStepBar(primary, note = '', remaining = 0, secondaries = '', moment = '') {
+    let status = primary?.disabled ? primary.why || '' : note;
+    if (moment && status === t('docs.the_writer_is_working')) status = '';
     const left = remaining > 0 ? remainingText(remaining) : '';
     return `
       <div id="docs-next-step-bar" class="docs-next-step-bar" data-testid="docs-next-step-bar">
-        <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${esc(status)}</p>
+        <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${moment}${status ? `<span>${esc(status)}</span>` : ''}</p>
         ${left ? `<span id="docs-changes-remaining" class="badge warn docs-changes-remaining" data-testid="docs-changes-remaining">${esc(left)}</span>` : ''}
         ${secondaries}
         ${primaryButton(primary)}
@@ -164,7 +166,7 @@
         </div>
         <section id="docs-writer-drawer" class="docs-writer-drawer" data-testid="docs-writer-drawer" aria-label="${t('docs.writer')}" hidden>
           <div class="docs-writer" data-testid="doc-writer-panel">
-            <div class="docs-section-head"><h3>${t('docs.writer')}</h3></div>
+            <div id="docs-writer-head" class="docs-writer-head" data-testid="docs-writer-head"></div>
             <div id="docs-chat" class="docs-chat"></div>
           </div>
         </section>

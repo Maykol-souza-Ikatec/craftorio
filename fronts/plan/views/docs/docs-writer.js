@@ -85,10 +85,7 @@
   const api = { add, close, closesOn, edit, modes, remove, requestFor, sendState, toggleQueue };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
-  /** @param {string} key */
-  const t = (key, /** @type {any} */ params) => g.t(key, params);
-  /** @param {any} s */
-  const esc = (s) => g.esc(s);
+  // esc and t: app.js's page globals (lexical, not window properties), as docs-changes.js uses them
 
   // the queue toggle (C3: "Fila · N"); aria-expanded tells whether the queue is open
   /** @param {number} count @param {boolean} open */
@@ -109,6 +106,11 @@
       `<button type="button" class="icon-btn docs-writer-close" data-testid="docs-writer-close" data-docs-writer-close title="${tip}" aria-label="${tip}">×</button>` + // i18n-ignore
       '</div>';
   }
+
+  // the collapsed queue: one line per request, its text and the error of a send that failed
+  /** @param {Array<Request & { error?: string }>} list */
+  const compact = (list) => list.map((q) => `<li><span class="docs-queue-text" title="${esc(q.text)}">${esc(q.text)}</span>` + // i18n-ignore
+    (q.error ? `<span class="error small docs-queue-error" title="${esc(q.error)}">${esc(q.error)}</span>` : '') + '</li>').join(''); // i18n-ignore
 
   // the queue (C3b): its header (the count, the toggle, the apply control) always shown, the requests listed while it
   // is open, each with its section and its passage, edit / remove, and the error of a send that failed
@@ -139,7 +141,8 @@
       (list.length && !send.ok ? `<span class="muted small docs-queue-why">${esc(t(send.why))}</span>` : '') + // i18n-ignore
       (list.length ? `<button type="button" class="btn sm ghost docs-queue-apply" data-docs-queue-apply${why}>${esc(t('docs.apply_queued'))}</button>` : '') + // i18n-ignore
       '</div>' + // i18n-ignore
-      (!open ? '' : list.length ? `<ol class="docs-queue-list">${items}</ol>` : `<p class="muted small">${esc(t('docs.queue_empty'))}</p>`) + // i18n-ignore
+      (!list.length ? (open ? `<p class="muted small">${esc(t('docs.queue_empty'))}</p>` : '') // i18n-ignore
+        : open ? `<ol class="docs-queue-list">${items}</ol>` : `<ol class="docs-queue-compact">${compact(list)}</ol>`) + // i18n-ignore
       '</div>';
   }
 
@@ -227,7 +230,8 @@
       return `<button type="button" class="${cls}" data-docs-selection-action="${id}"${off}>${esc(t(key))}</button>`; // i18n-ignore
     };
     return '<div class="docs-selection-actions" data-testid="docs-selection-actions" role="toolbar">' + // i18n-ignore
-      btn('now', 'docs.apply_now', m.now, 'btn sm ghost') + btn('queue', 'docs.queue', m.queue, 'btn sm ghost') + '</div>'; // i18n-ignore
+      btn('now', 'docs.apply_now', m.now, 'btn sm ghost') + btn('queue', 'docs.queue', m.queue, 'btn sm ghost') + // i18n-ignore
+      (m.now?.disabled ? `<span class="muted small">${esc(t(m.now.why))}</span>` : '') + '</div>'; // i18n-ignore (#322 the reason visible too)
   }
 
   g.DocsWriter = { ...api, create, headerHtml, queueHtml, selectionActionsHtml };

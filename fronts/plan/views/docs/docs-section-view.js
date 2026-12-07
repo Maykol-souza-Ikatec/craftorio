@@ -101,7 +101,7 @@
       ctx.renderReview?.();
     }
 
-    // the writer's drawer at the bottom; its button says what it does next
+    // the writer's drawer at the bottom; its button opens it (#328 the × of the drawer's header closes it)
     const drawerOpen = () => $('#docs-writer-drawer')?.hidden === false;
     function setDrawer(open) {
       const d = $('#docs-writer-drawer');
@@ -111,7 +111,7 @@
       const b = $('#docs-writer-toggle');
       if (b) {
         b.setAttribute('aria-expanded', String(open));
-        b.textContent = open ? t('docs.writer_close') : t('docs.writer_open');
+        b.textContent = t('docs.writer_open');
       }
       if (open) docs.chat?.refresh?.();
     }

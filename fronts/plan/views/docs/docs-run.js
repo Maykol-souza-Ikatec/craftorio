@@ -112,12 +112,13 @@
   /** @param {{ moment: { id: string, elapsedMs: number } | null, usualMs?: number | null }} args */
   function momentHtml({ moment, usualMs }) {
     if (!moment) return '';
-    const label = g.t(`docs.run_moment_${moment.id.replace(/-/g, '_')}`);
+    // esc and t: app.js's page globals (lexical, not window properties), as docs-changes.js uses them
+    const label = t(`docs.run_moment_${moment.id.replace(/-/g, '_')}`);
     const known = typeof usualMs === 'number' && Number.isFinite(usualMs);
-    return `<span class="docs-run-moment" data-testid="docs-run-moment" data-moment="${g.esc(moment.id)}" role="status">` + // i18n-ignore
-      `<span class="docs-run-dot" aria-hidden="true"></span><span class="docs-run-label">${g.esc(label)}</span>` + // i18n-ignore
-      `<span class="docs-run-elapsed mono" data-testid="docs-run-elapsed">${g.esc(duration(moment.elapsedMs))}</span>` + // i18n-ignore
-      (known ? `<span class="docs-run-usual" data-testid="docs-run-usual">· ${g.esc(g.t('docs.run_usual', { duration: duration(/** @type {number} */ (usualMs)) }))}</span>` : '') + // i18n-ignore
+    return `<span class="docs-run-moment" data-testid="docs-run-moment" data-moment="${esc(moment.id)}">` + // i18n-ignore
+      `<span class="docs-run-dot" aria-hidden="true"></span><span class="docs-run-label">${esc(label)}</span>` + // i18n-ignore
+      `<span class="docs-run-elapsed mono" data-testid="docs-run-elapsed">${esc(duration(moment.elapsedMs))}</span>` + // i18n-ignore
+      (known ? `<span class="docs-run-usual" data-testid="docs-run-usual">· ${esc(t('docs.run_usual', { duration: duration(/** @type {number} */ (usualMs)) }))}</span>` : '') + // i18n-ignore
       '</span>';
   }
 
@@ -159,7 +160,6 @@
     // the run's events so far (a run reopened) and the past runs of the project (write-doc, newest first)
     /** @param {any} o */
     async function load(o) {
-      const api = g.api;
       if (o.runId) {
         const recorded = (await api.runEvents?.(o.runId).catch(() => [])) || [];
         const seen = new Set(recorded.map((/** @type {any} */ e) => e.seq).filter((/** @type {any} */ s) => s != null));
