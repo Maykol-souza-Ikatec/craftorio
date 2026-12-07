@@ -172,7 +172,7 @@ test('#671 the editor stepper shows the six SDLC steps in order with the open do
   const html = allMarkup(app);
   assert.equal(has(html, 'doc-stepper'), true, 'no doc-stepper');
   const steps = fragments(fragment(html, 'doc-stepper'), 'doc-step');
-  const expected = [['Plan', 'intent.md'], ['Design', 'spec.md'], ['Build', 'plan.md'], ['Test', 'test.md'], ['Deploy', 'deploy.md'], ['Maintain', 'maintain.md']];
+  const expected = [['Intent', 'intent.md'], ['Spec', 'spec.md'], ['Plan', 'plan.md'], ['Build', 'test.md'], ['Shipped', 'deploy.md'], ['Maintain', 'maintain.md']];
   assert.equal(steps.length, 6, 'not six steps');
   expected.forEach(([name, file], i) => {
     const st = text(steps[i]);
@@ -180,7 +180,7 @@ test('#671 the editor stepper shows the six SDLC steps in order with the open do
   });
   assert.deepEqual(steps.map((s) => /^<[^>]*aria-current="step"/.test(s)), [false, true, false, false, false, false]);
   // #261 the status left the step (the steps keep one size): the head's doc-status shows it
-  assert.equal(text(steps[1]).includes('Draft'), false, 'the Design step still holds the status');
+  assert.equal(text(steps[1]).includes('Draft'), false, 'the Spec step still holds the status');
   assert.equal(text(fragment(html, 'doc-status')).includes('Draft'), true, 'the head has no Draft badge');
 });
 
@@ -199,7 +199,7 @@ test('#671 the section list shows the stage and file kicker and the headings; th
   await openSpec(app);
   const html = allMarkup(app);
   const list = text(String(app.el('#docs-section-items').innerHTML || ''));
-  for (const s of ['Design · spec.md', 'Requirements']) {
+  for (const s of ['Spec · spec.md', 'Requirements']) {
     assert.equal(list.includes(s), true, `the section list has no "${s}": ${list}`);
   }
   assert.equal(text(fragment(html, 'doc-source')), 'Markdown source');
@@ -225,7 +225,7 @@ test('#671 the reader page anchors each requirement and shows its stage and file
   const page = srcdocs(app);
   assert.equal(page.includes('id="spec-r1"'), true, 'R1 has no id="spec-r1"');
   assert.equal(text(page).includes('#spec-r1'), true, 'no visible #spec-r1 label');
-  assert.match(text(page), /DESIGN · SPEC\.MD/i);
+  assert.match(text(page), /SPEC · SPEC\.MD/i);
 });
 
 test('#671 the writer panel shows the writer, the selection, the placeholder, Apply now or Queue and Attach image', async () => {

@@ -71,8 +71,8 @@ test('#261 a done step stays clickable, the arrows stay and only the current ste
   const html = await editorOn(LONG);
   const steps = stepsOf(html);
   assert.deepEqual(steps.map((s) => attr(s.tag, 'aria-current') || ''), ['', 'step', '', '', '', '']);
-  assert.equal(steps[1].text.includes('Design') && steps[1].text.includes('spec.md'), true, `current step: ${steps[1].text}`);
-  assert.equal(steps[0].inner.includes('data-docs-step-open="intent"'), true, `the Plan step: ${steps[0].inner}`);
+  assert.equal(steps[1].text.includes('Spec') && steps[1].text.includes('spec.md'), true, `current step: ${steps[1].text}`);
+  assert.equal(steps[0].inner.includes('data-docs-step-open="intent"'), true, `the Intent step: ${steps[0].inner}`);
   assert.equal((html.match(/class="docs-step-arrow"/g) || []).length, 5);
 });
 

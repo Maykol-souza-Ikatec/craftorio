@@ -15,13 +15,15 @@
 // globals (esc, t), DocsPanels.openLabel, DocModel.ACCEPTED and DocModel.issueRef, and window.Platforms
 // (parseRepoUrl, projectPlatform, findPlatform) for the issue links. Browser: window.DocsList.
 (() => {
-  // #671 the SDLC steps of an item (living-doc.jpg), each with its document; Plan and Design are written here
+  // #671 the SDLC steps of an item (living-doc.jpg), each with its document; the intent and the spec are written here.
+  // #352 one vocabulary across the Documents screens: each step is named like the list card's track (TRACK,
+  // docs.stage_*), so editing intent.md highlights Intent; the shipping step is deploy.md, Maintain comes after it
   const SDLC = [
-    { name: () => t('docs.step_plan'), doc: 'intent', file: 'intent.md' },
-    { name: () => t('docs.step_design'), doc: 'spec', file: 'spec.md' },
-    { name: () => t('docs.step_build'), doc: 'plan', file: 'plan.md' },
-    { name: () => t('docs.step_test'), doc: null, file: 'test.md' },
-    { name: () => t('docs.step_deploy'), doc: null, file: 'deploy.md' },
+    { name: () => t('docs.stage_intent'), doc: 'intent', file: 'intent.md' },
+    { name: () => t('docs.stage_spec'), doc: 'spec', file: 'spec.md' },
+    { name: () => t('docs.stage_plan'), doc: 'plan', file: 'plan.md' },
+    { name: () => t('docs.stage_build'), doc: null, file: 'test.md' },
+    { name: () => t('docs.stage_shipped'), doc: null, file: 'deploy.md' },
     // #650 maintain.md: the Monitor's and the Night watch's incidents, read here (no writer, no gate)
     { name: () => t('docs.step_maintain'), doc: 'maintain', file: 'maintain.md' },
   ];

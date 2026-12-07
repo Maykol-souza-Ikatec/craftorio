@@ -134,7 +134,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I open "Documents" in the sidebar
     And I choose "Write the spec" on the item "Export runs as CSV"
     Then the writer drafts the spec with the section "Requirements"
-    And the document's stages are "Plan, Design, Build, Test, Deploy, Maintain" with "Design" open
+    And the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Spec" open
     And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
     And the toolbar offers the tabs "Edit", "Diff" and "Preview"
     And the toolbar switches the language between "EN" and "PT"
@@ -278,6 +278,18 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the item "Archive old runs" shows "Intent, Spec, Plan, Build" as "done" on its track
     And the item "Export runs as CSV" is not shown as done
     And the item "Archive old runs" is listed after the item "Export runs as CSV"
+
+  # #352: one vocabulary across the Documents screens: the editor's stages are named like the card's track
+  # (the old SDLC chain named intent.md "Plan", the track's third stage), so editing the intent highlights Intent
+  @issue-352
+  Scenario: The editor opened on an intent highlights Intent, its stages named like the item's track
+    Given the app is open
+    And the demo project's repository has the item "Export runs as CSV" with a draft intent
+    When I open "Documents" in the sidebar
+    Then the item "Export runs as CSV" names its track's stages "Intent, Spec, Plan, Build, Shipped"
+    When I open the intent of the item "Export runs as CSV" from its card
+    Then the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Intent" open
+    And the editor's stages carry the names of the item's track, in its order
 
   # #182: a work item's folder starts with its creation date, docs/work/YYYY-MM-DD-<name>/; the list shows
   # the item's name without that date and the date in the interface language, and sorts by it. The date in
