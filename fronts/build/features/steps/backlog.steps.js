@@ -30,6 +30,15 @@ When('I choose {string} on the Backlog', async ({ e2e }, label) => {
   await button.click();
 });
 
+// #403: New issue opens its own drawer; "Use another workflow…" (folded in "How the issue is created") opens the Start
+// panel on the issue workflow as New issue did before
+When('I choose another workflow in the New issue drawer', async ({ e2e }) => {
+  const drawer = e2e.window.getByTestId('new-issue-drawer');
+  await expect(drawer).toBeVisible({ timeout: 30000 });
+  await drawer.getByTestId('new-issue-how-toggle').click();
+  await drawer.getByTestId('new-issue-other-workflow').click();
+});
+
 // #254: the Roadmap is its own screen (Code & Build › Roadmap), no longer a Backlog tab
 When('I open the Roadmap', async ({ e2e }) => {
   await e2e.window.getByRole('navigation').getByRole('button', { name: /^Roadmap(\s+\d+)?$/ }).click();

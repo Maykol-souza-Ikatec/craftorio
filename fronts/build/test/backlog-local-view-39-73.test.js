@@ -109,31 +109,57 @@ for (const lang of LANGS) {
     assert.equal(said.includes(lang === 'en' ? 'Product Owner proposal…' : 'Proposta do Product Owner…'), false, said);
   });
 
-  const proposal = lang === 'en' ? 'Product Owner proposal…' : 'Proposta do Product Owner…';
+  test(`#404 ${lang}: a Backlog row shows the issue's title once, its state as text, and "Updated" once as a column header`, async () => {
+    const page = await screen('backlog', lang, { repo: REPO });
+    const list = shownText(page, '#bl-list');
+    assert.equal(list.split('Exportar a lista').length - 1, 1, list);
+    assert.equal(page.$('#bl-list [data-testid="backlog-issue-state"]').textContent.trim(), text(lang, 'backlog.state_open'));
+    assert.equal(list.split(text(lang, 'backlog.updated')).length - 1, 1, list);
+  });
+
+  // #405: the proposal is the header's "Ask the Product Owner for a proposal" button (roadmap-ask-po)
+  const ask = (page) => page.$('#bl-list [data-testid="roadmap-ask-po"]');
   const stages = { state: 'planned', stages: [{ id: 's1', title: 'Etapa 1', items: [{ id: 'i1', workflow: 'issue.yaml', number: 1, status: 'planned' }] }] };
-  test(`#39 ${lang}: a local roadmap with a stage keeps the Product Owner proposal box`, async () => {
+  test(`#39 ${lang}: an empty local roadmap has no Product Owner proposal button`, async () => {
+    const page = await screen('roadmap', lang, { data: localData({ issues: [] }) });
+    assert.equal(ask(page), null);
+  });
+
+  test(`#39 #405 ${lang}: a local roadmap with a stage keeps the Product Owner proposal button`, async () => {
     const page = await screen('roadmap', lang, { data: localData({ roadmap: stages }) });
-    assert.equal(shownText(page, '#bl-list').includes(proposal), true);
+    assert.equal(ask(page).textContent, text(lang, 'backlog_roadmap.ask_po_proposal'));
   });
 
-  test(`#39 ${lang}: an empty roadmap of a project with a repository keeps the Product Owner proposal box (guard)`, async () => {
+  test(`#39 #405 ${lang}: an empty roadmap of a project with a repository keeps the Product Owner proposal button (guard)`, async () => {
     const page = await screen('roadmap', lang, { repo: REPO });
-    assert.equal(shownText(page, '#bl-list').includes(proposal), true);
+    assert.notEqual(ask(page), null);
   });
 
-  test(`#39 ${lang}: New issue… on a project with no repository opens the Start drawer with no platform field`, async () => {
+  // #403: New issue opens its own drawer; "Use another workflow…" still opens the Start drawer as before
+  async function otherWorkflow(page) {
+    page.$('#btn-bl-new-issue').click();
+    await settle(30);
+    assert.equal(page.$('#ni-drawer').classList.contains('open'), true, 'the New issue drawer is open');
+    assert.equal(page.$('#drawer').classList.contains('open'), false, 'not the Start drawer');
+    page.$('#btn-ni-other').click();
+    await settle(30);
+  }
+
+  test(`#39 #403 ${lang}: New issue on a project with no repository says local backlog; another workflow has no platform field`, async () => {
     const page = await screen('backlog', lang);
     page.$('#btn-bl-new-issue').click();
     await settle(30);
+    assert.match(page.$('#ni-where').textContent, new RegExp(text(lang, 'backlog_new_issue.local_backlog')));
+    page.$('#btn-ni-cancel').click();
+    await otherWorkflow(page);
     assert.equal(page.$('#drawer').classList.contains('open'), true, 'the Start drawer is open');
     assert.equal(page.$('#wf-select').value, 'issue.yaml');
     assert.equal(shown(page, '#drawer [data-wi-input="git_platform"]', '#drawer'), false, 'no platform field');
   });
 
-  test(`#39 ${lang}: New issue… on a project with a repository keeps its platform field (guard)`, async () => {
+  test(`#39 #403 ${lang}: New issue on a project with a repository keeps its platform field in another workflow (guard)`, async () => {
     const page = await screen('backlog', lang, { repo: REPO });
-    page.$('#btn-bl-new-issue').click();
-    await settle(30);
+    await otherWorkflow(page);
     assert.equal(page.$('#drawer [data-wi-input="git_platform"]') === null, false);
     assert.equal(page.$('#drawer [data-wi-input="git_platform"]').value, 'gh');
   });

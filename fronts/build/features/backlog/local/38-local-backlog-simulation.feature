@@ -47,6 +47,7 @@ Feature: In simulation, a project with no repository gets its first issue in its
     When I open "Backlog" in the sidebar
     And I choose the project "garden-log" in the header
     And I choose "New issue…" on the Backlog
+    And I choose another workflow in the New issue drawer
     Then the Start panel opens on the workflow "issue"
     When I start the issue run in simulation with the request "Let gardeners print their planting log from the log screen"
     Then the issue run waits for my review of its draft
@@ -68,6 +69,7 @@ Feature: In simulation, a project with no repository gets its first issue in its
     When I open "Backlog" in the sidebar
     And I choose the project "garden-log" in the header
     And I choose "New issue…" on the Backlog
+    And I choose another workflow in the New issue drawer
     Then the Start panel opens on the workflow "issue"
     When I start the issue run in simulation with the request "Let gardeners print their planting log from the log screen"
     Then the issue run waits for my review of its draft

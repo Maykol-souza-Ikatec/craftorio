@@ -33,6 +33,7 @@ Feature: The local backlog of a project with no repository shows no part of a pl
     When I open "Backlog" in the sidebar
     And I choose the project "garden-log" in the header
     And I choose "New issue…" on the Backlog
+    And I choose another workflow in the New issue drawer
     Then the Start panel opens on the workflow "issue"
     When I start the issue run in simulation with the request "Let gardeners export their planting log as a CSV file"
     Then the run is running

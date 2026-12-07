@@ -56,6 +56,7 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
     And the Backlog does not offer "Sync"
     And the Backlog offers "New issue…", enabled
     When I choose "New issue…" on the Backlog
+    And I choose another workflow in the New issue drawer
     Then the Start panel opens on the workflow "issue"
     When I write the request "Fix the crash when the harvest list is empty" in the Start panel
     Then the issue type picker offers "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert", with "fix" selected

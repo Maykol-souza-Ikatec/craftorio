@@ -53,4 +53,5 @@ Feature: Start workflow on a project opens the Start panel on the project's defa
     When I open "Backlog" in the sidebar
     And I choose the project "shop-api" in the header
     And I choose "New issue…" on the Backlog
+    And I choose another workflow in the New issue drawer
     Then the Start panel opens on the workflow "issue"

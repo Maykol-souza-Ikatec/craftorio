@@ -62,7 +62,7 @@
         </fieldset>
         <div class="field"><label class="check"><input type="checkbox" id="ni-breaking" data-testid="new-issue-breaking" /> <span>${esc(t('issue_types.breaking'))}</span></label></div>
         <details class="bl-ni-how" data-testid="new-issue-how">
-          <summary class="small">${esc(t('backlog_new_issue.how'))}</summary>
+          <summary class="small" data-testid="new-issue-how-toggle">${esc(t('backlog_new_issue.how'))}</summary>
           <p class="small muted">${esc(t('backlog.describe_a_problem_or_an_idea'))}</p>
           <p class="small"><span class="muted">${esc(t('backlog_new_issue.workflow'))}</span> <span class="mono">${WORKFLOW}</span></p>
           <button class="link-btn small" type="button" id="btn-ni-other" data-testid="new-issue-other-workflow">${esc(t('backlog_new_issue.other_workflow'))}</button>

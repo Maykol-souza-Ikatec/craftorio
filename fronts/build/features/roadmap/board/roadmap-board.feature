@@ -36,8 +36,8 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
     And the roadmap's state pill reads "Paused by a failure"
     And the roadmap header's controls are "Resume", "Stop" and the ⋮ menu, in that order
     And the roadmap header offers no "Simulated" checkbox outside its ⋮ menu
-    And the roadmap header's numbers are "Left", "Forecast", "Spent" and "Stages", in equal columns, each with its value
-    And the "Left" number of the roadmap header says "in 4 stages"
+    And the roadmap header's numbers are "Planned", "Done", "Forecast" and "Spent", in equal columns, each with its value
+    And the "Planned" number of the roadmap header says "in 4 stages"
     And the "Spent" number of the roadmap header says "so far"
     And the roadmap's view band holds the date filter, the Planned and All switch and "Group by epic" on its left, and the item count on its right
     And every status on the roadmap reads as a capitalised label, not its id

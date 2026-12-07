@@ -125,7 +125,7 @@ test('#35 #39 the Backlog and the Roadmap of a project with no repository read a
   assert.equal(portuguese('backlog.new_issue', ['New issue']), 'Nova issue…');
   portuguese('backlog.local_backlog_description', ['Local backlog', 'workspace issues']);
   assert.equal(portuguese('backlog_roadmap.no_roadmap_yet', ['No roadmap yet']), 'Nenhum roadmap ainda');
-  assert.equal(portuguese('backlog_roadmap.product_owner_proposal'), 'Proposta do Product Owner…');
+  assert.equal(portuguese('backlog_roadmap.ask_po_proposal', ['Product Owner']), 'Pedir uma proposta ao Product Owner'); // #405
   // the old "no repository" notice of the Backlog and the Roadmap is gone from the catalog (the Pull requests'
   // empty state keeps its own "não tem repositório remoto")
   const notice = Object.entries(pt).filter(([k, v]) => /^backlog/.test(k) && String(text(v)).includes('não tem repositório'));
