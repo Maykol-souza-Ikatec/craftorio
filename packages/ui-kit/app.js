@@ -207,9 +207,7 @@ async function init() {
     if (window.Dialog?.isOpen($('#budget-modal'))) return undefined;
     // the Setup (#319): Esc is its Skip, which asks first (once: not while that question shows)
     if (window.Setup?.isOpen()) return $('#confirm-modal').classList.contains('hidden') ? window.Setup.skip() : undefined;
-    if (!$('#wb-skills-modal').classList.contains('hidden')) return $('#btn-wb-skills-cancel').click();
-    if (!$('#wb-agents-modal').classList.contains('hidden')) return $('#btn-wb-agents-cancel').click();
-    if (!$('#wb-trust-modal').classList.contains('hidden')) return $('#btn-wb-trust-cancel').click();
+    // the builder's modals (wb-*) answer Esc with their [data-dialog-cancel] button, in dialog.js
     if (!$('#drawer').classList.contains('open')) return;
     closeDrawer();
   });

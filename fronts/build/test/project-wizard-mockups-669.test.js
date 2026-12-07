@@ -270,11 +270,13 @@ test('#669 #632 step 1: Create new project is enabled (no "soon") with its icon 
   assert.equal(H.findAll(card.inner, (e) => e.name === 'li').length, 3, 'its three bullets');
 });
 
-test('#669 step 1: Import is the selected card when the wizard opens (aria-pressed="true"), Create is not', { timeout: 20000 }, async () => {
+// #389: the cards are a radio group (each card the label of its radio), none picked when the wizard opens
+const picked = (markup, id) => /<input[^>]*type="radio"[^>]*\bchecked\b/.test(byTestId(markup, id)?.inner || '');
+test('#669 #389 step 1: no source card is picked when the wizard opens, and Next waits for one', { timeout: 20000 }, async () => {
   const app = await opened();
   const markup = wizardMarkup(app);
-  assert.equal(byTestId(markup, 'wizard-source-import')?.attrs['aria-pressed'], 'true');
-  assert.equal(byTestId(markup, 'wizard-source-new')?.attrs['aria-pressed'] === 'true', false);
+  for (const id of ['wizard-source-new', 'wizard-source-import', 'wizard-source-folder']) assert.equal(picked(markup, id), false, id);
+  assert.equal(byTestId(markup, 'wizard-next')?.attrs.disabled !== undefined, true, 'Next is off');
 });
 
 // the folder became the third card (the owner's decision); the line under the cards keeps the git URL link
@@ -288,7 +290,7 @@ test('#669 step 1: "Only have the address?" under the cards with "Import from an
   assert.equal(byTestId(other.outer, 'wizard-source-folder'), null, 'the folder is no longer a link of this line');
   const folder = byTestId(markup, 'wizard-source-folder');
   assert.equal(folder === null, false, 'data-testid="wizard-source-folder"');
-  assert.equal(folder.name, 'button');
+  assert.equal(folder.name, 'label', '#389: the label of its radio');
   assert.equal(textOf(folder).includes('Use a local repository'), true, textOf(folder));
   assert.equal(textOf(folder).includes('A folder on this computer: a git repository or plain files.'), true, textOf(folder));
   assert.equal(byTestId(folder.outer, 'wizard-card-icon') === null, false, 'its icon');
@@ -306,8 +308,8 @@ test('#669 step 1: "Import from any git URL" goes to step 2 with the repository 
 test('#669 step 1: the "Use a local repository" card is selected by its click, and Next opens the local folder pick (api.pickFolder)', { timeout: 20000 }, async () => {
   const app = await opened();
   await press(app, 'wizard-source-folder');
-  assert.equal(byTestId(wizardMarkup(app), 'wizard-source-folder')?.attrs['aria-pressed'], 'true');
-  assert.equal(byTestId(wizardMarkup(app), 'wizard-source-import')?.attrs['aria-pressed'], 'false');
+  assert.equal(picked(wizardMarkup(app), 'wizard-source-folder'), true);
+  assert.equal(picked(wizardMarkup(app), 'wizard-source-import'), false);
   assert.equal(app.callsTo('pickFolder').length, 0, 'the pick waits for Next');
   await press(app, 'wizard-next');
   assert.equal(app.callsTo('pickFolder').length, 1);

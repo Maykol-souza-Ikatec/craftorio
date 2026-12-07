@@ -117,12 +117,12 @@
     const fixed = a.system || a.workflow;
     const paint = cardPaint(a);
     return `
-      <div class="card clickable agent-card${selected ? ' selected' : ''}" data-id="${esc(a.id)}" data-testid="agent-card" tabindex="0">
+      <div class="card clickable agent-card${selected ? ' selected' : ''}" data-id="${esc(a.id)}" data-testid="agent-card">
         <div class="agent-card-body">
           <span class="agent-avatar" data-testid="agent-card-robot"${paint ? ` data-color="${esc(paint)}"` : ''} aria-hidden="true">${Robots.svg(variantOf(a), 'idle', { bubble: false, plaque: '', ...(paint ? { color: paint } : {}) })}</span>
           <div class="agent-card-text">
             <div class="card-head">
-              <b class="card-title">${esc(a.name)}</b>
+              <button type="button" class="link-btn card-title">${esc(a.name)}</button>
               ${a.system ? `<span class="badge">${t('agents.system')}</span>` : ''}${a.workflow ? `<span class="badge" title="${t('agents.defined_in_the_name_workflow_read', { name: esc(a.workflow.name) })}">${t('agents.workflow')}</span>` : ''}${selected ? `<span class="badge">${t('agents.selected')}</span>` : ''}
             </div>
             ${a.workflow ? `<p class="muted agent-facts mono">${esc(modelLine(a))} · ${esc(a.session)}</p>

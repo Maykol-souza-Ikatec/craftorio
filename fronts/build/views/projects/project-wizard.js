@@ -167,21 +167,14 @@
 
   function startStep() {
     // the folder card is an import too (its file:// URL): cur.fromFolder tells the two cards apart
-    // #389: none is picked when the wizard opens (source null): Next waits for a choice
+    // #389: a radio group (arrow keys, one choice), each card the label of its radio; none picked when the wizard opens
     const source = !cur.model.source ? null : cur.model.source === 'new' ? 'new' : cur.fromFolder ? 'folder' : 'import';
-    // #389: a radio group (arrow keys, one choice), each card the label of its radio
     const radio = (id, icon) => `<label class="card wizard-source${source === id ? ' selected' : ''}" data-act="source-${id}" data-testid="wizard-source-${id}">
-          <input type="radio" class="sr-only" name="wizard-source" value="${id}" data-act="source-${id}"${source === id ? ' checked' : ''}>
-          ${sourceCard(id, icon, '')}
-        </label>`;
+          <input type="radio" class="sr-only" name="wizard-source" value="${id}" data-act="source-${id}"${source === id ? ' checked' : ''}>${sourceCard(id, icon, '')}</label>`;
     return `<h2 id="project-wizard-title">${esc(t('onboarding.start_title'))}</h2>
       <p class="muted">${esc(t('onboarding.start_line'))}</p>
-      <fieldset class="wizard-sources" data-testid="wizard-sources">
-        <legend class="sr-only">${esc(t('onboarding.start_title'))}</legend>
-        ${radio('new', ICON.plus)}
-        ${radio('import', ICON.download)}
-        ${radio('folder', ICON.folder)}
-      </fieldset>
+      <fieldset class="wizard-sources" data-testid="wizard-sources"><legend class="sr-only">${esc(t('onboarding.start_title'))}</legend>
+        ${radio('new', ICON.plus)}${radio('import', ICON.download)}${radio('folder', ICON.folder)}</fieldset>
       <p class="wizard-other muted" data-testid="wizard-other-sources">${esc(t('onboarding.other_sources'))}
         <button type="button" class="link-btn" data-act="source-git-url" data-testid="wizard-source-git-url">${esc(t('onboarding.source_git_url'))}</button></p>`;
   }
@@ -727,9 +720,7 @@
     toRepository({ repository: url, name: cur.model.name || slashed.split('/').filter(Boolean).pop() || '' });
   }
 
-  // #389: the picked source's radio keeps the focus across the redraw (the arrow keys go on from it)
-  const focusSource = (id) => root?.querySelector?.(`input[name="wizard-source"][value="${id}"]`)?.focus?.({ preventScroll: true });
-
+  const focusSource = (id) => root?.querySelector?.(`input[name="wizard-source"][value="${id}"]`)?.focus?.({ preventScroll: true }); // #389: kept across the redraw
   // #632: the Create card and the chips of the create step's questions; true when it was one of them
   function onCreateClick(act, e) {
     if (act === 'source-new') { cur.model = { ...cur.model, source: 'new' }; cur.fromFolder = false; render(); focusSource('new'); return true; }
@@ -869,8 +860,7 @@
   function onInput(e) {
     const id = e.target?.id || e.target?.dataset?.testid;
     if (!cur) return;
-    // #389: a source picked with the arrow keys (its radio's change) is a pick of its card
-    if (e.target?.name === 'wizard-source') { if (e.type === 'change' && e.target.checked !== false) onClick(e); return; }
+    if (e.target?.name === 'wizard-source') { if (e.type === 'change' && e.target.checked !== false) onClick(e); return; } // #389: a radio picked with the arrows
     if (id === 'wizard-review-idea') { cur.idea = String(e.target.value || ''); return; }
     if (e.target?.dataset?.testid === 'wizard-kind-select') { pickKind(String(e.target.value || '')); render(); root.querySelector('[data-testid="wizard-kind-select"]')?.focus?.(); return; } // #735; #781: "Detected" goes at once
     // #630: the owner's pick of a suggested workflow's variant (kept across renders)
@@ -945,10 +935,9 @@
       root.addEventListener('focusout', (e) => { if (cur?.stale && /** @type {HTMLElement | null} */ (e.target)?.id === 'wizard-review-idea') { cur.stale = false; render(); } });
       document.body.appendChild(root);
     }
-    // #389: one overlay at a time: the Start drawer and another open modal close first (the Setup stays under it)
-    window.Dialog?.closeOthers?.(null, { keep: '#setup-modal' });
+    window.Dialog?.closeOthers?.(null, { keep: '#setup-modal' }); // #389: one overlay at a time (the Setup stays under it)
     if (opener?.closest?.('#drawer, #sup-drawer, #notification-center')) opener = document.activeElement || null; // the focus the drawer gave back
-    // #389: no source is picked when the wizard opens (mock-1 had Import); #632: the create step's choices start at mock-3's
+    // #389: no source picked when the wizard opens; #632: the create step's choices start at mock-3's
     cur = { model: { ...M.initialState() }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: { where: 'project' }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
     root.hidden = false;
     render();

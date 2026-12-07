@@ -1201,6 +1201,9 @@ body.resizing-dock .term-body { pointer-events: none; }
 .agent-avatar { flex: none; width: 84px; height: 84px; border-radius: 12px; background: var(--panel-2); display: grid; place-items: center; }
 .agent-avatar svg { width: 92px; height: 92px; margin: -4px; overflow: visible; }
 .agent-card-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+/* #389: the agent's name is the card's button (Tab reaches the cards in order), drawn as the title */
+.agent-card .card-title.link-btn { color: var(--text); text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-card .card-title.link-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .agent-skills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .agent-skill { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: rgba(124,156,255,.1); border: 1px solid rgba(124,156,255,.3); color: var(--text); }
 .agent-skill.missing { background: none; border-style: dashed; border-color: var(--yellow); color: var(--yellow); }

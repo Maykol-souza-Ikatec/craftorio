@@ -919,7 +919,7 @@
           <span class="bl-state ${st}" title="${st === 'open' ? t('backlog.open') : st === 'archived' ? t('backlog.archived') : t('backlog.closed')}"></span>
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
-            <div class="bl-title">${esc(i.title)}</div>
+            <button type="button" class="bl-title" data-act="toggle" aria-expanded="${open}">${esc(i.title)}</button>
             <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
@@ -1589,7 +1589,7 @@
       if (!row) return;
       const n = RoadmapModel.issueKeyOf(row.closest('.bl-issue').dataset.key);
       if (bl.expanded.has(n)) bl.expanded.delete(n); else bl.expanded.add(n);
-      render();
+      render(); if (row.matches('button')) [...document.querySelectorAll('#backlog-list .bl-issue')].find((x) => RoadmapModel.issueKeyOf(x.dataset.key) === n)?.querySelector('button.bl-title')?.focus(); // #389: the keyboard stays on the title
     };
     $b('#assign-workflow').onchange = renderAssignInputs;
     $b('#assign-mock').onchange = updateAssignNote;
