@@ -782,6 +782,7 @@
     } else if (ev.type === 'approval.requested') {
       o.gate = ev;
       if (!ev.edit) setDrawer(false); // #325 the sign-off's answers and the next step lead, the chat waits
+      else writer.showQueue(o); // #328 the requests queued meanwhile, ready to apply
       renderGate();
       renderHead();
       // the review notes applied at the approval gate: sent now that the writer waits again

@@ -224,7 +224,16 @@
       }
       if (closesOn(e) && ctx.drawerOpen() && !document.querySelector('.modal:not(.hidden)')) closeDrawer(o);
     }
-    return { click, closeDrawer, keydown, render, sendOf };
+    // the run back at the edit gate with requests queued (the sign-off closed the drawer): the queue shown open, its
+    // Apply ready, the drawer remembering it was closed
+    /** @param {any} o */
+    function showQueue(o) {
+      if (!o?.queue?.length || o.drawer?.panel === 'queue') return;
+      o.drawer = { panel: 'queue', back: ctx.drawerOpen() ? 'chat' : 'closed' };
+      ctx.setDrawer(true);
+      render();
+    }
+    return { click, closeDrawer, keydown, render, sendOf, showQueue };
   }
 
   // the chip over a selected passage: "Apply now" or "Queue"
