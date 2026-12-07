@@ -11,17 +11,12 @@
 //   - updateAndPush: when the push is rejected (origin/<base> moved), `git pull --rebase origin
 //     <base>` where <base> is checked out (a temporary worktree when it is checked out nowhere),
 //     then the push. A conflict aborts the rebase: <base> is left exactly as it was, nothing is lost;
-//   - updateBase: that update alone, nothing pushed (#358: sdlc-record's push_docs in Remote mode).
+//     that update is packages/engine/engine/base-update.js updateBase (#358, sdlc-record's push_docs uses it too).
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const { defaultBase, updateBase } = require('../../engine/base-update');
 const {
   compareWithOrigin,
-  FETCH_TIMEOUT_MS,
   git,
-  identityArgs,
-  listWorktrees,
   localOrigin,
   repoRoot,
 } = require('../../engine/worktree');
@@ -43,13 +38,6 @@ const originUrl = async (repo) => {
   const args = ['remote', 'get-url', 'origin'];
   return (await tryGit(args, repo)) || (await tryGit(args, repo));
 };
-
-// The repository's default branch: origin/HEAD, else the branch checked out, else main.
-async function defaultBase(repo) {
-  const head = await tryGit(['symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD'], repo);
-  if (head) return head.replace(/^origin\//, '');
-  return (await tryGit(['symbolic-ref', '--short', '-q', 'HEAD'], repo)) || 'main';
-}
 
 /** The issues a commit message closes: "Closes #12", "Fixes #3, #4" (closing keywords only). */
 const closedIssues = (message) => referencedIssues({ body: message });
@@ -158,53 +146,6 @@ async function pushBase({ repo, base = null }) {
 }
 
 /**
- * Brings the local <base> up to date with origin/<base> (`git pull --rebase`), nothing pushed (#358: sdlc-record's
- * push_docs in Remote mode, before its content check and push). Runs where <base> is checked out (refused when
- * that checkout has uncommitted changes to tracked files), or in a temporary worktree when it is checked out
- * nowhere. A conflict aborts the rebase: <base> keeps every local commit, and the conflicting files are returned;
- * any other error (no remote, no network, no credentials) is thrown.
- * @param {{ repo: string, base?: string|null }} opts
- * @returns {Promise<{ root: string, base: string, conflict?: boolean, files?: string[], checkout?: string|null, error?: string }>}
- */
-async function updateBase({ repo, base = null }) {
-  const root = await repoRoot(repo);
-  if (!root) throw new Error(`${repo || '(no folder)'} is not a git repository.`);
-  base = base || await defaultBase(root);
-  if (!(await refExists(root, `refs/heads/${base}`))) throw new Error(`The local branch ${base} does not exist.`);
-  const checkout = (await listWorktrees(root)).find((w) => w.branch === base);
-  if (checkout && await tryGit(['status', '--porcelain', '--untracked-files=no'], checkout.dir)) {
-    throw new Error(`${checkout.dir} has uncommitted changes on ${base}; commit or stash them, then update again.`);
-  }
-  let dir = checkout?.dir;
-  let temp = null;
-  if (!dir) {
-    temp = fs.mkdtempSync(path.join(os.tmpdir(), 'craftorio-push-'));
-    await git(['worktree', 'add', temp, base], root);
-    dir = temp;
-  }
-  try {
-    try {
-      await git([...(await identityArgs(root)), 'pull', '--rebase', '--no-autostash', 'origin', base], dir, { timeout: FETCH_TIMEOUT_MS, auth: true });
-    } catch (e) {
-      const files = ((await tryGit(['diff', '--name-only', '--diff-filter=U'], dir)) || '').split('\n').filter(Boolean);
-      await tryGit(['rebase', '--abort'], dir); // back to the local commits as they were
-      if (!files.length) throw e; // not a conflict (network, auth): the caller shows the error
-      return {
-        root, base, conflict: true, files, checkout: checkout?.dir || null,
-        error: `The local ${base} conflicts with origin/${base} in ${files.join(', ')}. The update was undone: the local ${base} still has every local commit.`,
-      };
-    }
-  } finally {
-    if (temp) {
-      await tryGit(['worktree', 'remove', '--force', temp], root);
-      fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
-      await tryGit(['worktree', 'prune'], root);
-    }
-  }
-  return { root, base };
-}
-
-/**
  * Brings the local <base> up to date with origin/<base> (updateBase) and pushes it (pushBase).
  * @returns {Promise<{ pushed: boolean, conflict?: boolean, files?: string[], checkout?: string, error?: string, commits?, issues?, status }>}
  */
@@ -253,5 +194,4 @@ module.exports = {
   parseClosingLog,
   pushBase,
   updateAndPush,
-  updateBase,
 };

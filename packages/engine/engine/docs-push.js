@@ -18,7 +18,7 @@
 //   'rejected', a refusal of the remote ([remote rejected], a hook) → 'rejected' with the remote's words; any
 //   other error (no remote, no network, no credentials) → 'failed'; else 'pushed'. The commit always stays in
 //   the local base.
-//   #358 `update`: the local base first updated on origin/<base> (local-push.js updateBase, a rebase of its own
+//   #358 `update`: the local base first updated on origin/<base> (base-update.js updateBase, a rebase of its own
 //   commits, never forced; a conflict → 'rejected', the base as it was).
 // - pushTarget({ recorded, inputs, worktree, localMerge, simulated }) → { repo, base, files, remote? } | { skip }: the
 //   repository a push_docs step pushes (#303: sdlc-test's stage record, the documents checkout's docs_branch;
@@ -29,7 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const { BASELINE } = require('./redact-baseline');
 const { git } = require('./worktree');
-const { updateBase } = require('../domains/local/local-push'); // #358
+const { updateBase } = require('./base-update'); // #358
 
 const PUSH_TIMEOUT_MS = 120e3;
 const RULES = [

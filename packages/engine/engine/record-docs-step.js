@@ -374,6 +374,24 @@ async function writeAndCommit(repoDir, { folder, rel, next, original, images = [
   return { files, commit: await git(['rev-parse', 'HEAD'], repoDir) };
 }
 
+// recordDocs' plans: #313 a plan written without a Progress table gets one (its order of work, else the run's
+// issues), the translation the same rows (its own step texts when it has as many steps); #342 the Progress rows
+// of the run's issues (the same rows, by order, in the translation; #358 its step names match titles too).
+// `notes` gets what the record says about the table.
+function planProgress(original, issues, rel, notes) {
+  const steps = progressSteps(original['plan.md'], issues);
+  const stepsPt = orderSteps(original['plan.pt-BR.md']);
+  const plan = withProgressTable(original['plan.md'], 'en', steps);
+  const planPt = withProgressTable(original['plan.pt-BR.md'], 'pt', stepsPt.length === steps.length ? stepsPt : steps);
+  const progress = DocModel.progressRows(plan);
+  const marked = runRows(progress, issues, issueColumn(plan, progress), planPt === null ? [] : DocModel.progressRows(planPt));
+  if (!progress.length) notes.push(`${rel('plan.md')} has no Progress table`);
+  else if (plan !== original['plan.md']) notes.push(`${rel('plan.md')} had no Progress table: added it (${progress.length} row(s))`);
+  if (progress.length && marked.unmatched.length) notes.push(`no Progress row is the step of ${marked.unmatched.map((n) => `#${n}`).join(', ')}`);
+  else if (progress.length && !marked.rows.length) notes.push('every Progress row is done already');
+  return { plan, planPt, marked };
+}
+
 async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_url: prUrl, issues, evidence, runDir, branch, date, folder: docsFolder, docsRepo } = {}) {
   const where = String(docsFolder || DOCS_FOLDER).replace(/\\/g, '/').replace(/\/+$/, '');
   const name = workItemFolder(repoDir, item, where); // #182 an issue filed before the rename names the old id
@@ -396,19 +414,7 @@ async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_
     notes.push(`${rel('test.md')} created from the skeleton`);
   }
 
-  // #313 a plan written without a Progress table gets one (its order of work, else the run's issues), the
-  // translation the same rows (its own step texts when it has as many steps)
-  const steps = progressSteps(original['plan.md'], issues);
-  const stepsPt = orderSteps(original['plan.pt-BR.md']);
-  const plan = withProgressTable(original['plan.md'], 'en', steps);
-  const planPt = withProgressTable(original['plan.pt-BR.md'], 'pt', stepsPt.length === steps.length ? stepsPt : steps);
-  // #342 the plan's Progress rows of the run's issues (the same rows, by order, in the translation)
-  const progress = DocModel.progressRows(plan);
-  const marked = runRows(progress, issues, issueColumn(plan, progress), planPt === null ? [] : DocModel.progressRows(planPt));
-  if (!progress.length) notes.push(`${rel('plan.md')} has no Progress table`);
-  else if (plan !== original['plan.md']) notes.push(`${rel('plan.md')} had no Progress table: added it (${progress.length} row(s))`);
-  if (progress.length && marked.unmatched.length) notes.push(`no Progress row is the step of ${marked.unmatched.map((n) => `#${n}`).join(', ')}`);
-  else if (progress.length && !marked.rows.length) notes.push('every Progress row is done already');
+  const { plan, planPt, marked } = planProgress(original, issues, rel, notes);
   const ref = [mergedCommit ? String(mergedCommit).slice(0, 7) : '', prUrl || ''].filter(Boolean).join(', ') || '—';
   const next = {
     'plan.md': markProgress(plan, marked, { run: runId, ref }, WORDS.en),
