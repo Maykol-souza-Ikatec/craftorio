@@ -89,15 +89,17 @@
   }
 
   // the edit gate's step: #362 the review of the changes left (Looks good on the shown change, else "Review the next
-  // change") with Review again beside it, off with the reason; #366 else the sign-off (#329 once no review note is
-  // open), "Review again" beside it once the text changed (off with the reason while changes are left and none is
-  // shown); a run started before #366: its Send to review; #696 off while a request's commit is pending
+  // change") with the step after it waiting beside it, off with the reason (Review again once the text changed since
+  // the review, else the sign-off); #366 else the sign-off (#329 once no review note is open), "Review again" beside
+  // it once the text changed (off with the reason while changes are left and none is shown); a run started before
+  // #366: its Send to review; #696 off while a request's commit is pending
   function editAction(o, busy, wait, left, next) {
+    const signoff = signoffGate(o.gate) ? { action: 'accept', label: o.signoffAccept || acceptLabel(o.doc), gate: 'accept', disabled: busy || left > 0, why: busy ? wait : changesWait(left) } : null;
     if (left && next) {
       const step = next.commit ? { action: 'looks_good', label: t('docs.change_looks_good') } : { action: 'next_change', label: t('docs.review_next_change') };
-      return { ...step, disabled: busy, why: wait, secondary: reviewAgain(o, busy, wait, left) };
+      return { ...step, disabled: busy, why: wait, secondary: reviewAgain(o, busy, wait, left) || signoff };
     }
-    if (signoffGate(o.gate)) return { action: 'accept', label: o.signoffAccept || acceptLabel(o.doc), gate: 'accept', disabled: busy || left > 0, why: busy ? wait : changesWait(left), secondary: reviewAgain(o, busy, wait, left) };
+    if (signoff) return { ...signoff, secondary: reviewAgain(o, busy, wait, left) };
     return { ...reviewAgain(o, busy, wait, left), action: 'send_to_review' };
   }
 

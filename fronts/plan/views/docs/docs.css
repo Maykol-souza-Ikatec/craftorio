@@ -188,6 +188,10 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-writer-drawer { max-height: 50vh; overflow-y: auto; flex-shrink: 0; }
 .docs-writer-drawer[hidden] { display: none; }
 .docs-writer-drawer .docs-chat { min-height: 200px; }
+/* #366 with #362 and #331: at the edit gate (after the review, its verdict on top) the drawer is lower while a change
+   is under review (C1: its answers in view) or a plan's issues are shown, and the plan's issues wait while it is open */
+.docs-editor:has(.docs-change-review, .docs-plan-signoff) .docs-writer-drawer { max-height: 30vh; }
+.docs-editor:has(.docs-writer-drawer:not([hidden])) .docs-plan-signoff { display: none; }
 /* #326 Send waiting for a request is not filled: the next step bar's button stays the screen's only filled one */
 .docs-writer-drawer .agent-chat-send:disabled { background: var(--panel-2); border-color: var(--border); color: var(--muted); opacity: 1; }
 /* #328 frame C3: the header row "Ask the writer" · the selection · Queue · ×, the × at its top right */

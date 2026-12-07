@@ -197,18 +197,21 @@ test('#362 en: the section badge says "2 changes to review", then "1 change to r
 });
 
 // ---- one next step -------------------------------------------------------------------------------------------
-test('#362 Send to review waits, disabled and saying why, until no change is left to review', async () => {
+// #366 rebased on #362: "Send to review" is gone (the review runs after the draft); the steps after the changes,
+// "Review again" and the sign-off ("Sign off spec" here), wait the same way: disabled and saying why while changes are
+// left (or not drawn, the change's review being the one filled step); the sign-off the enabled filled step once none is
+test('#362 the step after the changes waits, disabled and saying why, until no change is left to review', async () => {
   const app = await withChanges();
-  const send = () => sendButtons(app, 'Send to review');
-  assert.notEqual(send().length, 0, 'no Send to review in the next step bar');
-  for (const b of send()) {
-    assert.equal(b.disabled, true, 'Send to review is enabled with 2 changes to review');
-    assert.notEqual(b.why, '', 'the disabled Send to review does not say why');
-  }
+  const after = () => [...sendButtons(app, 'Review again'), ...sendButtons(app, 'Sign off spec')];
+  const waiting = () => after().every((b) => b.disabled && b.why !== '');
+  assert.notEqual(after().length, 0, 'neither Review again nor Sign off spec in the next step bar');
+  assert.equal(waiting(), true, 'a step after the changes is enabled (or does not say why) with 2 changes to review');
+  assert.equal(after().some((b) => b.filled && !b.disabled), false, 'a step after the changes is the filled step with 2 changes to review');
   await press(app, 'docs-change-accept');
-  assert.equal(send().every((b) => b.disabled), true, 'Send to review is enabled with 1 change to review');
+  assert.equal(waiting(), true, 'a step after the changes is enabled with 1 change to review');
   await press(app, 'docs-change-accept');
-  assert.equal(send().some((b) => !b.disabled && b.filled), true, 'Send to review is not the enabled filled step once none is left');
+  assert.equal(sendButtons(app, 'Sign off spec').some((b) => !b.disabled && b.filled), true, 'the sign-off is not the enabled filled step once none is left');
+  assert.equal(sendButtons(app, 'Send to review').length, 0, 'Send to review is back (#366)');
 });
 
 // ---- the left column -----------------------------------------------------------------------------------------

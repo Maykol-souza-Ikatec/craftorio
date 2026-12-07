@@ -156,8 +156,12 @@ const EDIT_GATE = {
   choices: [{ id: 'review_again', label: 'Review again' }, { id: 'accept', label: 'Accept intent' }, { id: 'stop', label: 'Stop without accepting' }],
 };
 
-async function editorAtEditGate({ changed = false, lang = 'en', notes = [] } = {}) {
+// #362 `looked`: the person already answered "Looks good" to the change the reviewer did not read (docs:changes: none
+// unreviewed, its recorded review having read none of the changes), so none is left to review
+async function editorAtEditGate({ changed = false, lang = 'en', notes = [], looked = false } = {}) {
   const changes = changed ? [{ commit: 'c1', subject: 'Shorten the problem to one sentence' }] : [];
+  const recorded = looked ? { review: { visit: 1, output: reviewDone(notes).output, reviewed: [] } } : {};
+  const state = { unreviewed: looked ? [] : changes.map((c) => c.commit) };
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
@@ -165,7 +169,7 @@ async function editorAtEditGate({ changed = false, lang = 'en', notes = [] } = {
       getSettings: async () => ({ lastProject: 'p1' }),
       listDocItems: async () => [{ item: ITEM, stage: 'intent', docs: [{ doc: 'intent', file: `docs/work/${ITEM}/intent.md`, status: 'draft', translation: null }] }],
       readDoc: async (_p, item, doc) => ({ item, doc, status: 'draft', source: { file: `docs/work/${item}/${doc}.md`, markdown: '# Doc\n\n## Problem\n\nText.\n' }, translation: null }),
-      listDocChanges: async () => ({ changes, unreviewed: changes.map((c) => c.commit), base: 'abc123' }),
+      listDocChanges: async () => ({ changes, unreviewed: [...state.unreviewed], base: 'abc123', ...recorded }),
       acceptDoc: async () => ({}),
       resolveApproval: async () => ({}),
     },
@@ -181,6 +185,7 @@ async function editorAtEditGate({ changed = false, lang = 'en', notes = [] } = {
   await app.settle(20);
   return app;
 }
+
 
 const markup = (app) => ['#docs-toolbar-box', '#docs-gate', '#docs-editor-head', '#docs-verdict', '#docs-notes'].map((s) => String(app.el(s).innerHTML || '')).join('\n');
 // each element whose open tag carries `mark`: { label, attrs } (primitives only)
@@ -237,12 +242,24 @@ test('#366 the sign-off at the edit gate answers the edit gate with accept', asy
   assert.deepEqual(app.callsTo('resolveApproval').map((a) => [a[0], a[1]]), [['a3', 'accept']]);
 });
 
-test('#366 after a change since the review: the sign-off stays primary and "Review again" is the secondary', async () => {
+// #362 rebased: while the person has the writer's change left to review, its review is the one filled step and
+// "Review again" waits beside it, saying why; once it is answered, the sign-off is primary with Review again beside it
+test('#366 after a change since the review: its review first, "Review again" waiting beside it with the reason', async () => {
   const app = await editorAtEditGate({ changed: true });
+  assert.deepEqual(primaries(app).map((p) => p.label).filter((l) => ['Looks good', 'Review the next change'].includes(l)).length, 1);
+  const again = reviewAgain(app);
+  assert.deepEqual(again.map((b) => [b.label, b.attrs['data-testid']]), [['Review again', 'docs-review-again']]);
+  assert.equal('disabled' in again[0].attrs, true, 'Review again is enabled with a change left to review');
+  assert.equal(again[0].attrs.title, 'Review the change first');
+});
+
+test('#366 after a change since the review, once it is looked at: the sign-off stays primary and "Review again" is the secondary', async () => {
+  const app = await editorAtEditGate({ changed: true, looked: true });
   assert.deepEqual(primaries(app).map((p) => p.label), ['Accept intent']);
   const again = reviewAgain(app);
   assert.deepEqual(again.map((b) => [b.label, b.attrs['data-testid']]), [['Review again', 'docs-review-again']]);
   assert.equal('data-docs-primary' in again[0].attrs, false, 'Review again is not the primary');
+  assert.equal('disabled' in again[0].attrs, false, 'Review again is off with no change left');
 });
 
 test('#366 after a change since the review the verdict is marked as given before your changes', async () => {
