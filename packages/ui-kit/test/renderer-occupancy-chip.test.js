@@ -6,9 +6,12 @@ const path = require('path');
 
 const load = () => require(path.join(__dirname, '..', 'occupancy-chip.js'));
 
-test('chipModel: shows the last 24 h occupancy as "24/7 · 87%"', () => {
+// #386: the text is labelled, the figure alone is `value` (the page draws the label apart)
+test('chipModel: shows the last 24 h occupancy as "Night watch 24/7: 87%", the figure alone as value', () => {
   const { chipModel } = load();
-  assert.equal(chipModel({ occupancy: 0.87, activeHours: 20.9, idleNowMinutes: 12, running: false }).text, '24/7 · 87%');
+  const m = chipModel({ occupancy: 0.87, activeHours: 20.9, idleNowMinutes: 12, running: false });
+  assert.equal(m.text, 'Night watch 24/7: 87%');
+  assert.equal(m.value, '87%');
 });
 
 test('chipModel: green from 90 %, amber from 60 % to 89 %, red under 60 %', () => {

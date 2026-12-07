@@ -1,5 +1,5 @@
-// Releases (#260; redesigned in #270, its data releases:overview, ./releases-overview-stub.js) in the UI: a Releases screen (Code & Build › Releases, between Roadmap and
-// Sessions) lists the releases (version, date, issues, runs, cost, test results, notes) and the next
+// Releases (#260; redesigned in #270, its data releases:overview, ./releases-overview-stub.js) in the UI: a Releases screen (Work › Releases, after Roadmap and
+// Runs, #386) lists the releases (version, date, issues, runs, cost, test results, notes) and the next
 // release, whose notes are editable before Ship; the Roadmap shows a cut line ("Release here" with
 // its name) after a stage carrying `release: { name }`, and none without one.
 // The page is the real one (test/renderer-app-harness.js loads index.html's scripts in a vm sandbox;
@@ -25,13 +25,14 @@ const navGroups = () => {
 
 // ---- the menu ---------------------------------------------------------------------------------
 
-test('the menu has Releases in Code & Build, between Roadmap and Sessions (#260)', () => {
+// #386: Code & Build became Work (Sessions moved to More); Releases comes after Roadmap and Runs
+test('the menu has Releases in Work, after Roadmap and Runs (#260, #386)', () => {
   const { navLayout } = navGroups();
   const app = loadApp();
-  const code = navLayout(navEntries(app.defs)).find((b) => b.group === 'build');
-  assert.ok(code, 'a Code & Build group');
-  const labels = code.items.map((i) => text(i.label)).filter((l) => ['Roadmap', 'Releases', 'Sessions'].includes(l));
-  assert.deepEqual(labels, ['Roadmap', 'Releases', 'Sessions']);
+  const code = navLayout(navEntries(app.defs)).find((b) => b.group === 'work');
+  assert.ok(code, 'a Work group');
+  const labels = code.items.map((i) => text(i.label)).filter((l) => ['Roadmap', 'Runs', 'Releases'].includes(l));
+  assert.deepEqual(labels, ['Roadmap', 'Runs', 'Releases']);
   const entry = code.items.find((i) => text(i.label) === 'Releases');
   assert.equal(entry.id, 'releases', 'Releases opens the releases screen');
 });

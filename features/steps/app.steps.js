@@ -199,6 +199,18 @@ Then('the Workflows screen is on its {string} tab', async ({ e2e }, name) => {
   await expect(workflowsTabs(e2e.window).getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
 });
 
+// #386: Pipelines and Builder left the menu; they are tabs of the Workflows screen (opened from its entry)
+When('I open the {string} tab of the Workflows screen', async ({ e2e }, name) => {
+  const tab = workflowsTabs(e2e.window).getByRole('tab', { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+});
+
+// #386: "New workflow" in the Catalog opens the Builder
+When('I start a new workflow from the Catalog', async ({ e2e }) => {
+  await e2e.window.getByTestId('workflow-new').click();
+});
+
 // ---- the Pipelines tab's cards (#378: the bundled release-then-refactors pipeline) ---------------------
 // A pipeline card is data-testid="pipeline-card" with data-pipe="<file name>" (its display name is
 // not fixed); its description data-testid="pipeline-description"; each stage data-testid="pipeline-stage"

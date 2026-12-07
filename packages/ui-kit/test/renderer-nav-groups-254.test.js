@@ -1,8 +1,8 @@
-// #254 Menu by the flow: the sidebar in groups (Plan & Design, Code & Build, Workflows, AI) built from
-// the views' own `nav` entries, Home at the top, Night watch and Settings at the end; a group
-// collapses (remembered); Roadmap is a screen of its own (Code & Build › Roadmap); the Workflows tabs
-// are menu items. Projects lived inside Settings until #354 brought it back to the menu (Code & Build,
-// before Backlog: test/renderer-projects-354.test.js).
+// #254 Menu by the flow, regrouped by kind of work in #386: the sidebar in groups (Work, Automation,
+// More, More folded by default) built from the views' own `nav` entries, Home at the top, Settings at
+// the end; a group collapses (remembered); Roadmap is a screen of its own (Work › Roadmap); the
+// Workflows screen has two entries (Workflows, its Catalog, and Runs). Projects lived inside Settings
+// until #354 brought it back to the menu (test/renderer-projects-354.test.js).
 // The grouping rule is packages/ui-kit/nav-groups.js (pure, no DOM: window.NavGroups in the page,
 // module.exports in Node), required inside each test so this file loads before it exists. The views
 // are the real page (test/renderer-app-harness.js loads index.html's scripts in a vm sandbox).
@@ -24,40 +24,41 @@ function tokens(layout) {
     : block.items.map((i) => text(i.label))));
 }
 
-// #634: a fifth group, Monitor (Errors, Night watch), after AI
-test('NavGroups.GROUPS: plan, code, workflows, ai and monitor, in that order, with their titles', () => {
+// #386: three groups by kind of work, with short titles; More is folded by default
+test('NavGroups.GROUPS: work, automation and more, in that order, with their titles; only More is folded by default', () => {
   const { GROUPS } = navGroups();
-  assert.deepEqual(GROUPS.map((g) => g.id), ['plan', 'build', 'workflows', 'ai', 'monitor']);
-  assert.deepEqual(GROUPS.map((g) => g.title), ['Plan & Design', 'Code & Build', 'Workflows', 'AI', 'Monitor']);
+  assert.deepEqual(GROUPS.map((g) => g.id), ['work', 'automation', 'more']);
+  assert.deepEqual(GROUPS.map((g) => g.title), ['Work', 'Automation', 'More']);
+  assert.deepEqual(GROUPS.filter((g) => g.collapsed).map((g) => g.id), ['more']);
 });
 
 test('navLayout: the groups come in their fixed order whatever the views\' order, each with its title and its items by order; an empty group is left out', () => {
   const { navLayout } = navGroups();
   const layout = navLayout([
-    { id: 'usage', label: 'Usage', order: 90, group: 'ai' },
-    { id: 'backlog', label: 'Backlog', order: 40, group: 'build' },
-    { id: 'agents', label: 'Agents', order: 70, group: 'ai' },
-    { id: 'duo', label: 'Write & Review', order: 120, group: 'plan' },
+    { id: 'usage', label: 'Usage', order: 90, group: 'more' },
+    { id: 'backlog', label: 'Backlog', order: 40, group: 'work' },
+    { id: 'sessions', label: 'Sessions', order: 50, group: 'more' },
+    { id: 'projects', label: 'Projects', order: 38, group: 'work' },
   ]);
   const grouped = layout.filter((b) => b.group);
-  assert.deepEqual(grouped.map((b) => b.group), ['plan', 'build', 'ai']);
-  assert.deepEqual(grouped.map((b) => b.title), ['Plan & Design', 'Code & Build', 'AI']);
-  assert.deepEqual(grouped[2].items.map((i) => i.id), ['agents', 'usage']);
+  assert.deepEqual(grouped.map((b) => b.group), ['work', 'more']);
+  assert.deepEqual(grouped.map((b) => b.title), ['Work', 'More']);
+  assert.deepEqual(grouped[0].items.map((i) => i.id), ['projects', 'backlog']);
+  assert.deepEqual(grouped[1].items.map((i) => i.id), ['sessions', 'usage']);
 });
 
-// #634: Night watch moved into the Monitor group, after Errors
+// #386: Work (Runs is the Workflows screen's Runs tab), Automation (Workflows is its Catalog), More;
+// Settings stands alone (pinned at the sidebar's bottom by view-registry.js)
 // #648: Write & Review and AI Arena left the menu (write-doc's Documents screen, Arena mode in its draft)
-test('the menu built from the real views: Home, Plan & Design, Code & Build, Workflows (its tabs), AI, Monitor (Errors, Night watch), then Settings', () => {
+test('the menu built from the real views: Home, Work, Automation, More, then Settings', () => {
   const { navLayout } = navGroups();
   const app = loadApp();
   const entries = navEntries(app.defs);
   const expected = [
     'Home',
-    '[plan]', 'Documents',
-    '[build]', 'Projects', 'Backlog', 'Roadmap', 'Sessions',
-    '[workflows]', 'Definitions', 'Runs', 'Builder', 'Pipelines',
-    '[ai]', 'Agents', 'Skills', 'Usage',
-    '[monitor]', 'Errors', 'Night watch',
+    '[work]', 'Projects', 'Backlog', 'Roadmap', 'Runs',
+    '[automation]', 'Workflows', 'Agents', 'Skills', 'Night watch',
+    '[more]', 'Sessions', 'Usage', 'Documents',
     'Settings',
   ];
   // entries the issue does not place (e.g. Analytics) are left out of the comparison
@@ -80,29 +81,49 @@ test('no menu entry is left for the Dashboard (now Home), the Supervisor (now a 
   assert.ok(!home.group, 'Home is in no group');
 });
 
-test('the Workflows items open the Workflows screen on their tab: a view with several entries gives each its `tab`', () => {
+// #386: the Workflows screen has two entries (Workflows: the Catalog, Runs), no Builder nor Pipelines
+test('the Workflows screen has two menu entries, Workflows (its Catalog tab) under Automation and Runs under Work', () => {
   const app = loadApp();
-  const wf = navEntries(app.defs).filter((e) => e.group === 'workflows');
-  assert.ok(wf.every((e) => e.id === 'workflows'), 'every Workflows item opens the Workflows screen');
-  assert.deepEqual(wf.map((e) => e.tab).sort(), ['builder', 'definitions', 'pipelines', 'runs']);
+  const wf = navEntries(app.defs).filter((e) => e.id === 'workflows');
+  assert.deepEqual(wf.map((e) => [text(e.label), e.tab, e.group]).sort(), [
+    ['Runs', 'runs', 'work'],
+    ['Workflows', 'definitions', 'automation'],
+  ]);
+  const labels = navEntries(app.defs).map((e) => text(e.label));
+  for (const gone of ['Definitions', 'Builder', 'Pipelines']) {
+    assert.ok(!labels.includes(gone), `"${gone}" is still a menu entry`);
+  }
 });
 
 test('a group collapses and stays collapsed: the choice is kept in the given storage', () => {
   const storage = makeStorage();
   let ng = navGroups();
-  assert.equal(ng.isCollapsed('build', storage), false);
-  ng.setCollapsed('build', true, storage);
-  assert.equal(ng.isCollapsed('build', storage), true);
-  assert.equal(ng.isCollapsed('plan', storage), false);
+  assert.equal(ng.isCollapsed('work', storage), false);
+  ng.setCollapsed('work', true, storage);
+  assert.equal(ng.isCollapsed('work', storage), true);
+  assert.equal(ng.isCollapsed('automation', storage), false);
   assert.ok(storage.length > 0, 'nothing was stored');
   ng = navGroups(); // a new window
-  assert.equal(ng.isCollapsed('build', storage), true);
-  ng.setCollapsed('build', false, storage);
-  assert.equal(ng.isCollapsed('build', storage), false);
+  assert.equal(ng.isCollapsed('work', storage), true);
+  ng.setCollapsed('work', false, storage);
+  assert.equal(ng.isCollapsed('work', storage), false);
 });
 
-// #634: Monitor is the fifth
-test('the page\'s sidebar shows the five group titles', async () => {
+// #386: More is folded until the user opens it; opened, it stays open in a new window
+test('More is folded by default; once opened it stays open, and folds again when folded', () => {
+  const storage = makeStorage();
+  let ng = navGroups();
+  assert.equal(ng.isCollapsed('more', storage), true);
+  ng.setCollapsed('more', false, storage);
+  assert.equal(ng.isCollapsed('more', storage), false);
+  ng = navGroups(); // a new window
+  assert.equal(ng.isCollapsed('more', storage), false);
+  ng.setCollapsed('more', true, storage);
+  assert.equal(ng.isCollapsed('more', storage), true);
+});
+
+// #386: three groups
+test('the page\'s sidebar shows the three group titles', async () => {
   const app = loadApp();
   await app.boot();
   // what the sidebar holds: its own markup, and what was put into it or into an element of it (`nav…` selectors)
@@ -116,7 +137,7 @@ test('the page\'s sidebar shows the five group titles', async () => {
   };
   [...app.elements.entries()].filter(([sel]) => /sidebar|(^|[#.\s])nav/.test(sel)).forEach(([, el]) => walk(el));
   const dom = parts.map(text).join(' | ');
-  for (const title of ['Plan & Design', 'Code & Build', 'Workflows', 'AI', 'Monitor']) {
+  for (const title of ['Work', 'Automation', 'More']) {
     assert.ok(dom.includes(title), `the sidebar has no "${title}" group title`);
   }
 });
@@ -133,15 +154,15 @@ async function clickNav(app, dataset) {
   await app.settle();
 }
 
-test('Workflows › Definitions and Workflows › Pipelines in the menu open the Workflows screen on that tab', async () => {
+test('Workflows and Runs in the menu open the Workflows screen on the Catalog and Runs tabs', async () => {
   const app = loadApp();
   await app.boot();
   await clickNav(app, { view: 'workflows', tab: 'definitions' });
   assert.equal(app.state().view, 'workflows');
   assert.equal(app.state().workflowsTab, 'definitions');
-  await clickNav(app, { view: 'workflows', tab: 'pipelines' });
+  await clickNav(app, { view: 'workflows', tab: 'runs' });
   assert.equal(app.state().view, 'workflows');
-  assert.equal(app.state().workflowsTab, 'pipelines');
+  assert.equal(app.state().workflowsTab, 'runs');
 });
 
 test('the Backlog keeps its Board and Epics tabs; Roadmap is no longer one of its tabs', () => {
@@ -181,25 +202,33 @@ function navGroup(app, id) {
 
 test('a click on a group\'s title folds it (aria-expanded false, its items hidden), remembered; a second click unfolds it', () => {
   const app = loadApp();
-  const code = navGroup(app, 'build');
+  const code = navGroup(app, 'work');
   assert.equal(code.title.getAttribute('aria-expanded'), 'true');
   assert.equal(code.items.classList.contains('hidden'), false);
   code.title.onclick();
   assert.equal(code.title.getAttribute('aria-expanded'), 'false');
   assert.equal(code.items.classList.contains('hidden'), true);
   assert.equal(code.el.classList.contains('collapsed'), true);
-  assert.deepEqual(JSON.parse(app.sandbox.localStorage.getItem('craftorio.navCollapsed')), ['build']);
+  assert.deepEqual(JSON.parse(app.sandbox.localStorage.getItem('craftorio.navCollapsed')), ['work']);
   // the other groups stay open
-  assert.equal(navGroup(app, 'plan').items.classList.contains('hidden'), false);
+  assert.equal(navGroup(app, 'automation').items.classList.contains('hidden'), false);
   code.title.onclick();
   assert.equal(code.title.getAttribute('aria-expanded'), 'true');
   assert.equal(code.items.classList.contains('hidden'), false);
 });
 
 test('a group folded in a previous window is drawn folded', () => {
-  const app = loadApp({ storage: { 'craftorio.navCollapsed': JSON.stringify(['ai']) } });
-  const ai = navGroup(app, 'ai');
+  const app = loadApp({ storage: { 'craftorio.navCollapsed': JSON.stringify(['automation']) } });
+  const ai = navGroup(app, 'automation');
   assert.equal(ai.title.getAttribute('aria-expanded'), 'false');
   assert.equal(ai.items.classList.contains('hidden'), true);
-  assert.equal(navGroup(app, 'build').items.classList.contains('hidden'), false);
+  assert.equal(navGroup(app, 'work').items.classList.contains('hidden'), false);
+});
+
+// #386: a fresh window draws More folded
+test('More is drawn folded in a window with nothing stored', () => {
+  const app = loadApp();
+  const more = navGroup(app, 'more');
+  assert.equal(more.title.getAttribute('aria-expanded'), 'false');
+  assert.equal(more.items.classList.contains('hidden'), true);
 });

@@ -1,6 +1,6 @@
 // #411 Sidebar: the runs stay open and pinned at the bottom; only the menu scrolls. `nav.sidebar`
-// (apps/desktop/renderer/index.html) has two parts: the menu (`data-testid="sidebar-menu"`: Home, the groups,
-// Night watch, Settings, placed by view-registry.js), the only part that scrolls, and after it a footer
+// (apps/desktop/renderer/index.html) has two parts: the menu (`data-testid="sidebar-menu"`: Home and the groups,
+// placed by view-registry.js; #386 Settings sits in `sidebar-pinned`, after the footer), the only part that scrolls, and after it a footer
 // pinned at the bottom (`data-testid="sidebar-footer"`: Keeping awake, the Run item and the runs list,
 // always visible). The footer has a ceiling (about half the window); past it only the runs list scrolls.
 // The markup is read from index.html (a small tag reader, no DOM); the menu entries from the real page
@@ -122,8 +122,9 @@ test('#411 index.html: Keeping awake, the Run item and the runs list are in the 
 
 // ---- 2. the menu entries the page places -------------------------------------------------------
 
-// #634: Night watch moved into the Monitor group (mock-8), so the entries standing alone are Home and Settings
-test('#411 the page puts every menu entry (Home, the groups, Settings) in the menu part, not on the sidebar itself, in the same order', () => {
+// #386: Night watch is in the Automation group; Settings left the menu for the part pinned at the
+// sidebar's bottom (`data-testid="sidebar-pinned"`), so the entries standing alone in the menu are Home
+test('#411 the page puts every menu entry (Home, the groups) in the menu part, not on the sidebar itself, in the same order', () => {
   const app = loadApp();
   const nodes = [...app.elements.values(), ...app.created];
   const containerOf = (node) => nodes.find((n) => (n.appended || []).includes(node));
@@ -133,26 +134,37 @@ test('#411 the page puts every menu entry (Home, the groups, Settings) in the me
     assert.ok(btn, `no "${name}" menu entry was created`);
     return btn;
   };
-  const top = ['Home', 'Settings'].map(entry);
+  const home = entry('Home');
   const groups = app.created.filter((n) => n.classList.contains('nav-group'));
-  assert.ok(groups.length >= 5, `only ${groups.length} menu groups`);
-  const holders = [...new Set([...top, ...groups].map(containerOf))];
+  assert.equal(groups.length, 3, `${groups.length} menu groups`);
+  const holders = [...new Set([home, ...groups].map(containerOf))];
   assert.equal(holders.length, 1, 'the menu entries and groups are not all in one container');
   const holder = holders[0];
   assert.ok(holder, 'the menu entries were placed nowhere');
   assert.notEqual(String(holder.key), 'nav.sidebar', 'the menu entries are placed on nav.sidebar itself, not in its menu part');
-  // Night watch sits in the Monitor group's entries
+  // Night watch sits in the Automation group's entries
   const nightBox = containerOf(entry('Night watch'));
-  assert.equal(containerOf(nightBox)?.dataset?.group, 'monitor', 'Night watch is not in the Monitor group');
-  // the order is the entries' own (data-order): Home first, then the groups (Monitor last), Settings last
+  assert.equal(containerOf(nightBox)?.dataset?.group, 'automation', 'Night watch is not in the Automation group');
+  // the order is the entries' own (data-order): Home first, then the groups (More last)
   const order = (n) => Number(n.dataset.order);
-  const [home, settings] = top;
-  assert.ok(groups.every((g) => order(home) < order(g) && order(g) < order(settings)), 'Home, the groups, Settings: order changed');
-  const monitor = groups.find((g) => g.dataset.group === 'monitor');
-  assert.ok(monitor, 'no Monitor group');
-  assert.ok(groups.every((g) => g === monitor || order(g) < order(monitor)), 'Monitor is not the last group');
+  assert.ok(groups.every((g) => order(home) < order(g)), 'Home, then the groups: order changed');
+  const more = groups.find((g) => g.dataset.group === 'more');
+  assert.ok(more, 'no More group');
+  assert.ok(groups.every((g) => g === more || order(g) < order(more)), 'More is not the last group');
   const footerNames = ['sidebar-footer', ...selectorsFor('sidebar-footer')];
   assert.ok(!footerNames.some((n) => String(holder.key).includes(n)), 'the menu entries are placed in the footer');
+  // Settings is in the pinned part, out of the scrolling menu
+  const settingsHolder = containerOf(entry('Settings'));
+  assert.notEqual(settingsHolder, holder, 'Settings is still in the scrolling menu');
+  assert.ok(String(settingsHolder?.key).includes('sidebar-pinned'), `Settings is placed in ${settingsHolder?.key}`);
+});
+
+test('#386 index.html: the pinned part (Settings) is in the sidebar, outside the scrolling menu', () => {
+  const els = sidebarElements();
+  const pinned = els.find((e) => testidOf(e.attrs) === 'sidebar-pinned');
+  assert.ok(pinned, 'no data-testid="sidebar-pinned" inside nav.sidebar');
+  assert.ok(!pinned.ancestors.map(testidOf).includes('sidebar-menu'), 'the pinned part is inside the scrolling menu');
+  assert.ok(!scrolls(declsFor(cssRules(read('style.css')), selectorsFor('sidebar-pinned'))), 'the pinned part scrolls');
 });
 
 // ---- 3. the scroll rules (style.css) -----------------------------------------------------------

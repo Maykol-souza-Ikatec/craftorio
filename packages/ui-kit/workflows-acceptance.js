@@ -1,6 +1,6 @@
 // #794: the current project's repository workflows not accepted at its HEAD (a change to
 // .craftorio/workflows/*.yaml asks for acceptance per commit, #485), as an orange count on the
-// sidebar's Workflows › Definitions entry, on its folded group and on the screen's Definitions tab
+// sidebar's Workflows entry (#386: the Catalog, in the Automation group), on its folded group and on the screen's Catalog tab
 // (every .acceptance-count). Read again when the project changes (current-project.js refresh/set),
 // the window takes the focus (once per FOCUS_GAP: the read runs git in the service's process), a
 // live merge event or the Backlog's Sync / Push moves HEAD (app.js, backlog.js) and right after an
@@ -44,7 +44,8 @@
     if (mine !== seq) return;
     const names = (list || []).filter(awaitsAcceptance).map((w) => w.name).sort();
     ensure('nav.sidebar .nav-item[data-view="workflows"][data-tab="definitions"]', 'nav-workflows-acceptance');
-    ensure('nav.sidebar .nav-group[data-group="workflows"] .nav-group-title', 'nav-group-workflows-acceptance');
+    // #386: the Workflows entry sits in the Automation group
+    ensure('nav.sidebar .nav-group[data-group="automation"] .nav-group-title', 'nav-group-automation-acceptance');
     document.querySelectorAll('.acceptance-count').forEach((el) => {
       el.textContent = String(names.length);
       el.classList.toggle('hidden', !names.length);

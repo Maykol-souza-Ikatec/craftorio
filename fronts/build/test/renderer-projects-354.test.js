@@ -68,14 +68,15 @@ const headings = (app) => H.findAll(projectPage(app), (e) => /^h[1-3]$/.test(e.n
 
 // ---- the menu and Settings ----------------------------------------------------------------------
 
-test('#354 the menu has "Projects" in Code & Build, right before Backlog', () => {
+// #386: Code & Build became Work
+test('#354 the menu has "Projects" in Work, right before Backlog', () => {
   const app = loadApp();
   const entry = navEntries(app.defs).find((e) => text(e.label) === 'Projects');
   assert.ok(entry, 'no menu entry labelled "Projects"');
-  assert.deepEqual([entry.id, entry.group], ['projects', 'build']);
-  const code = navGroups().navLayout(navEntries(app.defs)).find((b) => b.group === 'build');
+  assert.deepEqual([entry.id, entry.group], ['projects', 'work']);
+  const code = navGroups().navLayout(navEntries(app.defs)).find((b) => b.group === 'work');
   const labels = code.items.map((i) => text(i.label));
-  assert.equal(labels.indexOf('Backlog') - labels.indexOf('Projects'), 1, `Code & Build: ${labels.join(', ')}`);
+  assert.equal(labels.indexOf('Backlog') - labels.indexOf('Projects'), 1, `Work: ${labels.join(', ')}`);
 });
 
 test('#354 Settings has no Projects page any more', () => {

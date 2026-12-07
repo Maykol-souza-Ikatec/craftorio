@@ -1,5 +1,5 @@
 // #794: the repository workflows waiting for an acceptance: the orange count in the sidebar, on the
-// collapsed Workflows group and on the Definitions tab, and the highlighted block on top of the
+// collapsed Automation group (#386: it holds the Workflows entry) and on the Catalog tab (id definitions), and the highlighted block on top of the
 // Definitions tab (fronts/build/views/workflows/workflows.js). Acceptance tests, written before the
 // code, through the whole page (test/agent-chat-page-harness.js, like
 // test/renderer-workflows-repository-485.test.js).
@@ -12,7 +12,7 @@
 //     .nav-item[data-view="workflows"][data-tab="definitions"], classes nav-badge and warn. Its text is
 //     the count, its title holds the count and names every waiting workflow. With none it is absent or
 //     has the class hidden.
-//   - Group: [data-testid="nav-group-workflows-acceptance"] inside the Workflows group's title: while
+//   - Group: [data-testid="nav-group-automation-acceptance"] inside the Automation group's title: while
 //     the group is collapsed it shows the same count and title (the expanded state is not asserted).
 //   - Tab: [data-testid="workflows-tab-acceptance"] inside the screen's [data-wtab="definitions"] tab.
 //   - Screen: [data-testid="workflows-awaiting-acceptance"] on top of #workflows-list, present only with
@@ -66,7 +66,7 @@ async function definitions(table, extra = {}) {
 }
 
 const SIDEBAR = '.nav-item[data-view="workflows"][data-tab="definitions"] [data-testid="nav-workflows-acceptance"]';
-const GROUP = '.nav-group[data-group="workflows"] .nav-group-title [data-testid="nav-group-workflows-acceptance"]';
+const GROUP = '.nav-group[data-group="automation"] .nav-group-title [data-testid="nav-group-automation-acceptance"]';
 const TAB = '[data-wtab="definitions"] [data-testid="workflows-tab-acceptance"]';
 const BLOCK = '#workflows-list [data-testid="workflows-awaiting-acceptance"]';
 
@@ -74,7 +74,7 @@ const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
 // the text an element shows; null when it is absent or hidden
 const shown = (el) => (el === null || el.classList.contains('hidden') ? null : norm(textOf(el)));
 const titleOf = (page, selector) => { const el = page.$(selector); return el === null ? '' : String(el.title); };
-const collapse = async (page) => { page.$('.nav-group[data-group="workflows"] .nav-group-title').click(); await settle(10); };
+const collapse = async (page) => { page.$('.nav-group[data-group="automation"] .nav-group-title').click(); await settle(10); };
 const allCards = (page, name) => page.document.querySelectorAll('#workflows-list [data-testid="repository-workflow"]').filter((c) => textOf(c).includes(name));
 const waitingCard = (page, name) => {
   const block = page.$(BLOCK);
@@ -213,13 +213,13 @@ test('#794 a slow reply of the previous project does not overwrite the current p
 
 // ---- the collapsed group -------------------------------------------------------------------------
 
-test('#794 a collapsed Workflows group shows the count', async () => {
+test('#794 a collapsed Automation group shows the count', async () => {
   const page = await open({ p1: [waiting('flow-alpha'), waiting('flow-beta')] });
   await collapse(page);
   assert.equal(shown(page.$(GROUP)), '2');
 });
 
-test('#794 a collapsed Workflows group\'s count has the same title', async () => {
+test('#794 a collapsed Automation group\'s count has the same title', async () => {
   const page = await open({ p1: [waiting('flow-alpha'), waiting('flow-beta')] });
   await collapse(page);
   const title = titleOf(page, GROUP);
@@ -228,7 +228,7 @@ test('#794 a collapsed Workflows group\'s count has the same title', async () =>
   assert.equal(title.includes('flow-beta'), true, title);
 });
 
-test('#794 a collapsed Workflows group shows no count when nothing waits', async () => {
+test('#794 a collapsed Automation group shows no count when nothing waits', async () => {
   const page = await open({ p1: NOT_COUNTED });
   await collapse(page);
   assert.equal(shown(page.$(GROUP)), null);
