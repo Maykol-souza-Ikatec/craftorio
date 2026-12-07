@@ -131,8 +131,9 @@
     ].join('\n');
   }
 
-  const api = { HOW, howDefault, nextStep, create, confirm, adjust, rewritten, answer, skip, back, finish, resume, draftLines, progress, feedback };
-  if (typeof module === 'object' && module.exports) { module.exports = api; return; }
+  // `pure`, not `api`: the page's controller calls app.js's global api (resolveApproval, runEvents)
+  const pure = { HOW, howDefault, nextStep, create, confirm, adjust, rewritten, answer, skip, back, finish, resume, draftLines, progress, feedback };
+  if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   // ---- the page -----------------------------------------------------------------------------------------------
   // esc and t: app.js's page globals (lexical, not window properties), as docs-writer.js uses them
@@ -286,7 +287,13 @@
       if (!iv.gate) { iv.pending = { choice, text }; return; }
       const gate = iv.gate;
       iv.gate = null;
-      try { await api.resolveApproval(gate.approval_id, choice, text, o.runId); } catch (e) { iv.gate = gate; ctx.error(e instanceof Error ? e.message : String(e)); }
+      try { await api.resolveApproval(gate.approval_id, choice, text, o.runId); } catch (e) {
+        // not sent: back to the card it was sent from (the understanding, or the first unanswered question)
+        iv.gate = gate;
+        if (iv.s) iv.s = choice === 'adjust' ? rewritten(iv.s, iv.s.understanding) : resume(iv.s);
+        render(o);
+        ctx.error(e instanceof Error ? e.message : String(e));
+      }
     }
 
     // a gate restored on reopening: the interview's last understanding and questions, from the run's events
@@ -372,15 +379,15 @@
       return undefined;
     }
 
-    // the next step bar while the interview asks ('' otherwise: docs.js draws its own)
-    /** @param {any} o */
-    function bar(o) {
+    // the next step bar while the interview asks (otherwise docs.js's own, `fallback`)
+    /** @param {any} o @param {string} fallback */
+    function bar(o, fallback) {
       const text = o?.interview ? hint(o.interview.s) : '';
-      return text ? g.DocsPanels.nextStepBar(null, text) : '';
+      return text ? g.DocsPanels.nextStepBar(null, text) : fallback;
     }
 
     return { bar, event, render };
   }
 
-  g.DocsInterview = { ...api, boxHtml, controller, draftHtml, hint };
+  g.DocsInterview = { ...pure, boxHtml, controller, draftHtml, hint };
 })(typeof window !== 'undefined' ? window : globalThis);

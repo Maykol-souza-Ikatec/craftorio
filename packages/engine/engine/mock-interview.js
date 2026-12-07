@@ -6,6 +6,7 @@
 // Open questions holding open decisions (**D<n>.**, **Recommended:**, - Alternatives:) the decision cards read.
 // Applied by providers.js mockAnswer.
 
+/** @type {Array<[string, string, string, string[]]>} id, question, why, option labels (the first recommended) */
 const QUESTIONS = [
   ['scope', 'Which runs go into the export?', 'The runs list already filters by project.', ['The selected project only', 'Every project']],
   ['format', 'Which columns does the file hold?', 'A run record has many fields; most are technical.', ['Title, status, cost and dates', 'Every field of the record']],

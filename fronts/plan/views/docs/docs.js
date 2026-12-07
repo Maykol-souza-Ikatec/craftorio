@@ -698,7 +698,7 @@
     let primary = DocsPrimary.primaryAction(o, docs.items, { left: review.remaining(), next: review.next() });
     if (readOnly) { primary = primary && { ...primary, disabled: true, why: readOnly, secondary: null }; html = ''; inBar = ''; note = readOnly; }
     renderSignoff(o);
-    box.innerHTML = interview.bar(o) || `<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(primary, note, review.remaining(), inBar, readOnly ? '' : moment)}`; // i18n-ignore; #333 the interview's bar while it asks
+    box.innerHTML = interview.bar(o, `<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(primary, note, review.remaining(), inBar, readOnly ? '' : moment)}`); // i18n-ignore; #333 the interview's bar while it asks
     language.lockToggle(o, $('#docs-writer-toggle'));
     renderToolbar();
     renderChip();
