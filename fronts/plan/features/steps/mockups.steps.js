@@ -91,18 +91,6 @@ Then('the Mockups screen estimates building the visual kit at {string} to {strin
   await expect(empty).toContainText(max);
 });
 
-Then('the Mockups screen offers {string} and {string}', async ({ e2e }, buildKit, newMockup) => {
-  const page = e2e.window;
-  const build = view(page).getByTestId('mockups-build-kit');
-  await expect(build).toBeVisible();
-  await expect(build).toHaveAccessibleName(buildKit);
-  await expect(build).toBeEnabled();
-  const create = view(page).getByTestId('mockups-new');
-  await expect(create).toBeVisible();
-  await expect(create).toHaveAccessibleName(newMockup);
-  await expect(create).toBeEnabled();
-});
-
 When('I create the mockup {string} from the prompt {string}', async ({ e2e }, title, prompt) => {
   const page = e2e.window;
   await expect(view(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
@@ -1092,6 +1080,8 @@ const EDITOR_PLACES = {
   'selection bar': async (win) => win.getByTestId('mockups-selection-bar'),
   'designer drawer': async (win) => win.getByTestId('mockups-designer-drawer'),
   'versions strip': async (win) => win.getByTestId('mockups-versions-strip'),
+  // #345 the Kit drawer the bottom bar's Kit opens (design frame Cj)
+  'Kit drawer': async (win) => win.getByTestId('mockups-kit-drawer'),
 };
 async function editorPlace(win, place) {
   expect(Boolean(EDITOR_PLACES[place]), `the mockup editor has a "${place}" (one of ${Object.keys(EDITOR_PLACES).join(', ')})`).toBe(true);
@@ -1437,4 +1427,153 @@ Then('the mockup editor shows the versions strip at the bottom with {string} and
   const b = await versionCard(older).boundingBox();
   expect(a && b, 'both versions are drawn').toBeTruthy();
   expect(Math.abs(a.y - b.y), 'the versions are side by side in a row').toBeLessThan(Math.max(a.height, b.height) / 2);
+});
+
+// ---- #345 the UI kit inside the screen: required to freeze, not to draw --------------------------------------
+// Design frames Ci (a project without a kit) and Cj (the Kit drawer), craftorio-docs
+// assets/issues/mockups-redesign/. The developer adds these data-testids:
+//   (Mockups screen) mockups-empty keeps the project without a kit: its one filled button (class primary) is the
+//                         next step "Build the project's UI kit" (mockups-build-kit, with an icon) after the kit's
+//                         estimate; a secondary button "Draw a draft without a kit" (with an icon, not filled; it
+//                         opens the New mockup dialog) with, next to it (its parent's text, title or
+//                         aria-describedby), "The draft cannot be frozen until the kit exists."
+//   mockups-kit-moments   on the Mockups screen while the kit builds: the building card, its title with the elapsed
+//                         time ("Building the project's UI kit · 0:05", ticking), the usual duration ("Usually takes
+//                         ~3 min") and the moments in order: Reading the code · Building the components · Checking
+//                         lint and axe
+//   (editor) a mockup of a project without a kit is a draft: the canvas' chip (mockups-version-chip) reads "Draft · no
+//                         kit"; the bottom bar's next step (mockups-next-step) is "Build the project's UI kit" with the
+//                         hint "Draft without a kit · build the UI kit before freezing"; Freeze is never offered
+//   mockups-kit-drawer    the bottom drawer the bottom bar's Kit opens (right above the bottom bar, the editor's
+//                         width): "UI kit in this mockup", "Click a component to see where it shows on the canvas"
+//   mockups-kit-used      in the drawer, one per kit component this mockup uses: a button (aria-pressed) with the
+//                         component's name and its count of uses in this mockup; choosing it outlines its uses on the
+//                         canvas (an outline or a box-shadow on each element, inside the canvas' iframe)
+//   mockups-kit-new       in the drawer, one row per component new in this mockup (an element whose data-kit the kit
+//                         does not hold): its name, its count and a "Promote to the kit" button with an icon
+//   mockups-health-details the health pill's details (opened by mockups-health-pill): the kit's lint, axe and
+//                         Storybook (mockup-components-source among them)
+// E2E HOOK THE DEVELOPER MUST ADD, read only when CRAFTORIO_SIMULATION_ONLY=1, in the simulated kit build (the
+// mockups:build-kit channel, packages/engine/fronts/plan/channels/mockups.js / domains/mockups.js):
+//   CRAFTORIO_E2E_KIT_DELAY_MS=<ms>  the simulated kit build walks its moments over that long before it writes the kit
+
+const kitDrawer = (win) => win.getByTestId('mockups-kit-drawer');
+const FILLED = 'button.primary, [role="button"].primary';
+const hasIcon = (control) => control.evaluate((el) => !!el.querySelector('svg, img, [data-icon], .icon, [class*="icon"]'));
+// an element's own words and the words next to it: its title, its accessible description, its parent's text
+const textAround = (control) => control.evaluate((el) => {
+  const described = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '');
+  return [el.title, el.getAttribute('aria-description') || '', ...described, el.parentElement?.textContent || ''].join(' ');
+});
+// an element drawn with an outline (or a ring as a box-shadow) inside the canvas' iframe
+const outlined = (el) => el.evaluate((node) => {
+  const s = getComputedStyle(node);
+  return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || (!!s.boxShadow && s.boxShadow !== 'none');
+});
+const kitAttr = (name) => `[data-kit="${String(name).replace(/["\\]/g, '\\$&')}"]`;
+
+Given('the app is open with a UI kit that takes {int} seconds to build', async ({ e2e }, seconds) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_KIT_DELAY_MS: String(seconds * 1000) } });
+});
+
+Then('the Mockups screen\'s next step is {string}, and {string} says the draft cannot be frozen until the kit exists', async ({ e2e }, label, draft) => {
+  const empty = view(e2e.window).getByTestId('mockups-empty');
+  await expect(empty).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const next = empty.getByTestId('mockups-build-kit');
+  await expect(next).toBeVisible();
+  await expect(next).toHaveAccessibleName(nameRe(label));
+  await expect(next).toBeEnabled();
+  expect(await hasIcon(next), `"${label}" has an icon`).toBe(true);
+  // the one filled button of the empty state
+  expect(await empty.evaluate((el, sel) => [...el.querySelectorAll(sel)].filter((b) => b.offsetParent !== null).map((b) => b.dataset.testid), FILLED), 'the next step is the one filled button').toEqual(['mockups-build-kit']);
+  const other = controlIn(empty, draft);
+  await expect(other, `the empty state offers "${draft}"`).toBeVisible();
+  await expect(other).toBeEnabled();
+  expect(await hasIcon(other), `"${draft}" has an icon`).toBe(true);
+  expect(await textAround(other), `"${draft}" says the draft cannot be frozen until the kit exists`).toMatch(/can(?:not|['’]t) be frozen until the (?:UI )?kit exists/i);
+});
+
+When('I choose {string} on the Mockups screen', async ({ e2e }, label) => {
+  await expect(view(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const control = controlIn(view(e2e.window), label);
+  await expect(control, `the Mockups screen offers "${label}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(control).toBeEnabled();
+  await control.click();
+});
+
+Then('the Mockups screen shows the kit\'s moments {string} with the elapsed time and the usual duration', async ({ e2e }, list) => {
+  const card = view(e2e.window).getByTestId('mockups-kit-moments');
+  await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const names = list.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const name of names) await expect(card).toContainText(looseText(name));
+  // in their order
+  const text = await card.innerText();
+  const at = names.map((name) => text.search(looseText(name)));
+  expect(at, `the moments read in the order ${names.join(' · ')}`).toEqual([...at].sort((a, b) => a - b));
+  // the usual duration, then the elapsed time apart from it, ticking
+  expect(text).toMatch(/usually takes\s*~?\s*\d+\s*(?:min|s)\b/i);
+  const elapsed = (t) => (t.replace(/usually takes[^.·\n]*/gi, '').match(/\b\d+:\d{2}\b|\b\d+\s*min(?:\s*\d+\s*s)?\b|\b\d+\s*s\b/) || [null])[0];
+  const first = elapsed(text);
+  expect(first, 'the building card shows how long the kit has been building').toBeTruthy();
+  await expect.poll(async () => elapsed(await card.innerText()), { timeout: 10000, message: 'the elapsed time ticks' }).not.toBe(first);
+});
+
+Then('the mockup editor\'s bottom bar says {string} and offers no {string}', async ({ e2e }, text, label) => {
+  const win = mockupWindow(e2e);
+  const bar = win.getByTestId('mockups-bottom-bar');
+  await expect(bar).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(bar).toContainText(looseText(text), { timeout: LOAD_TIMEOUT });
+  await expect(nextStep(win)).not.toHaveAccessibleName(nameRe(label));
+  await expect(win.getByRole('button', { name: nameRe(label) }).filter({ visible: true }), `the editor offers no "${label}"`).toHaveCount(0);
+});
+
+Given('the project has the mockup {string} with {int} {string} of the kit and a {string} not in the kit', async ({ e2e }, title, count, component, fresh) => {
+  const klass = component.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const buttons = Array.from({ length: count }, (_, i) => `<button class="${klass}" data-kit="${component}">Action ${i + 1}</button>`).join('');
+  const html = `<main class="page"><header class="page-head"><h1>${title}</h1>${buttons}</header><section class="promo-banner" data-kit="${fresh}"><p>${fresh}</p></section></main>`;
+  const { slug, commit } = mockups().createScreen(path.join(e2e.scratch, 'workspace'), e2e.project.id, { title, html, source: { kind: 'prompt' } });
+  expect(slug).toBeTruthy();
+  e2e.seededMockups = { ...(e2e.seededMockups || {}), [title]: { slug, commit } };
+});
+
+Then('the Kit drawer lists {string} used {int} times and {string} new in this mockup with {string}', async ({ e2e }, component, count, fresh, promote) => {
+  const win = mockupWindow(e2e);
+  const box = kitDrawer(win);
+  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expectBottomDrawer(win, box, 'Kit drawer');
+  const used = box.getByTestId('mockups-kit-used').filter({ hasText: component });
+  await expect(used).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  await expect(used).toContainText(new RegExp(`(^|\\D)${count}(\\D|$)`));
+  const added = box.getByTestId('mockups-kit-new').filter({ hasText: fresh });
+  await expect(added).toHaveCount(1);
+  const button = controlIn(added, promote);
+  await expect(button, `"${fresh}" offers "${promote}"`).toBeVisible();
+  await expect(button).toBeEnabled();
+  expect(await hasIcon(button), `"${promote}" has an icon`).toBe(true);
+  // the kit's component is not new, the new one is not counted among the kit's
+  await expect(box.getByTestId('mockups-kit-new').filter({ hasText: component })).toHaveCount(0);
+  await expect(box.getByTestId('mockups-kit-used').filter({ hasText: fresh })).toHaveCount(0);
+});
+
+Then('the mockup\'s canvas outlines the {int} uses of {string} and not {string}', async ({ e2e }, count, component, other) => {
+  const win = mockupWindow(e2e);
+  const chosen = kitDrawer(win).getByTestId('mockups-kit-used').filter({ hasText: component });
+  await expect(chosen.locator('xpath=self::*[@aria-pressed] | .//*[@aria-pressed]').first()).toHaveAttribute('aria-pressed', 'true', { timeout: LOAD_TIMEOUT });
+  const canvas = win.frameLocator('[data-testid="mockup-canvas"]');
+  const uses = canvas.locator(kitAttr(component));
+  await expect(uses).toHaveCount(count, { timeout: LOAD_TIMEOUT });
+  for (let i = 0; i < count; i += 1) {
+    await expect.poll(() => outlined(uses.nth(i)), { timeout: LOAD_TIMEOUT, message: `use ${i + 1} of "${component}" is outlined on the canvas` }).toBe(true);
+  }
+  const rest = canvas.locator(kitAttr(other)).first();
+  await expect(rest).toBeAttached();
+  expect(await outlined(rest), `"${other}" is not outlined`).toBe(false);
+});
+
+Then('the mockup editor\'s health pill details {string}', async ({ e2e }, list) => {
+  const details = mockupWindow(e2e).getByTestId('mockups-health-details');
+  await expect(details).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const word of list.split(',').map((s) => s.trim()).filter(Boolean)) {
+    await expect(details, `the health pill's details name "${word}"`).toContainText(new RegExp(`\\b${escapeRe(word)}\\b`, 'i'));
+  }
 });

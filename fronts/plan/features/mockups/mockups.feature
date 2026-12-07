@@ -1,26 +1,39 @@
 @screen-mockups
 Feature: Project mockups in Plan & Design
   Plan & Design > Mockups keeps a project's screen mockups in the workspace (never in the project's
-  repository). A project without mockups shows an empty state that offers to build the visual kit,
-  with its cost estimate, and to start a new mockup. A mockup made from a prompt by the designer
+  repository). A project without mockups shows an empty state whose next step builds the project's UI
+  kit, with its cost estimate, and that offers a draft without a kit: the kit is required to freeze a
+  mockup, not to draw one. A mockup made from a prompt by the designer
   (simulated here) shows as a card in the gallery. A mockup opens in its own editor window: its
   canvas shows the screen, and clicking an element of it selects that element for the designer's
   chat, shown as a chip in the chat's composer.
 
-  @issue-625
-  Scenario: A project without mockups shows the empty state with the kit's cost estimate
-    Given the app is open
+  # #345 the UI kit is required to freeze, not to draw (design frame Ci): the empty state's one filled next step
+  # builds the project's UI kit, a secondary "Draw a draft without a kit" says the draft cannot be frozen until
+  # the kit exists; while the kit builds, its moments with the elapsed time and the usual duration. The simulated
+  # kit build is slowed by the E2E hook CRAFTORIO_E2E_KIT_DELAY_MS (simulation only, see the steps file).
+  @issue-625 @issue-345
+  Scenario: A project without a UI kit shows the empty state whose next step builds the kit after its cost estimate, and the build's moments while it runs
+    Given the app is open with a UI kit that takes 20 seconds to build
     When I open "Mockups" in the sidebar
     Then the Mockups screen says the project has no mockups yet
     And the Mockups screen estimates building the visual kit at "$1.50" to "$4.00"
-    And the Mockups screen offers "Build the visual kit" and "New mockup"
+    And the Mockups screen's next step is "Build the project's UI kit", and "Draw a draft without a kit" says the draft cannot be frozen until the kit exists
+    When I choose "Build the project's UI kit" on the Mockups screen
+    Then the Mockups screen shows the kit's moments "Reading the code, Building the components, Checking lint and axe" with the elapsed time and the usual duration
 
-  @issue-625
-  Scenario: A mockup created from a prompt shows as a card in the gallery
+  # #345 a mockup drawn in a project without a kit is a draft (design frame Ci): the canvas' chip says so, and
+  # freezing never becomes the next step: the bottom bar's next step builds the kit and says why
+  @issue-625 @issue-345
+  Scenario: A mockup created from a prompt without a UI kit shows as a card in the gallery, and its editor marks it a draft that cannot be frozen before the kit
     Given the app is open
     When I open "Mockups" in the sidebar
     And I create the mockup "Orders dashboard" from the prompt "A table of the latest orders with an Export button"
     Then the Mockups gallery shows the mockup "Orders dashboard"
+    When I open the mockup "Orders dashboard" in its editor window
+    Then the mockup's canvas still shows v1 with the chip "Draft · no kit"
+    And the mockup editor's next step is "Build the project's UI kit"
+    And the mockup editor's bottom bar says "build the UI kit before freezing" and offers no "Freeze"
 
   # journey (#220): four originals in one walk of the editor window: the canvas and its selection chip (#625), the
   # live link waiting for the security review (#837), the Phone frame and a new variant (#835), then the review
@@ -29,10 +42,12 @@ Feature: Project mockups in Plan & Design
   # is the bottom bar's next step. #344: the designer is a drawer, closed by default; a clicked element shows the
   # floating selection bar, whose Ask the designer opens the drawer (with the cost of a turn and of the mockup so
   # far, no longer a header line); the drawer is closed again before the review (an open drawer's next step is
-  # sending to the designer, design frame Cd).
-  @issue-625 @issue-835 @issue-836 @issue-837 @issue-343 @issue-344
+  # sending to the designer, design frame Cd). #345: the project has its UI kit, so the review (then Freeze) is
+  # the next step and not "Build the project's UI kit".
+  @issue-625 @issue-835 @issue-836 @issue-837 @issue-343 @issue-344 @issue-345
   Scenario: The mockup editor puts a clicked element in the chat, waits for the security review to share, keeps a new variant and reviews the screen after its cost estimate
     Given the app is open
+    And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
     And the project has the mockup "Orders dashboard" with a button "Export"
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
@@ -130,10 +145,11 @@ Feature: Project mockups in Plan & Design
 
   # #220: not in the editor journey above: it already holds four originals, and this one leaves the editor for the
   # Start panel. #343: the bottom bar's one next step walks Review this screen, Freeze, then (a mockup attached to
-  # no Discovery card) Start a development run.
-  @issue-836 @issue-343
+  # no Discovery card) Start a development run. #345: freezing needs the project's UI kit.
+  @issue-836 @issue-343 @issue-345
   Scenario: Starting a development run from the editor opens the Start panel with the mockup's frozen version and starts no run
     Given the app is open
+    And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
     And the project has the mockup "Orders dashboard" with a button "Export"
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
@@ -148,10 +164,11 @@ Feature: Project mockups in Plan & Design
     And the run status shows "idle"
 
   # #343: the More menu lists its actions, Prepare issues disabled until a version is frozen; a mockup attached to
-  # a Discovery card ends its next steps on Prepare issues.
-  @issue-836 @issue-343
+  # a Discovery card ends its next steps on Prepare issues. #345: freezing needs the project's UI kit.
+  @issue-836 @issue-343 @issue-345
   Scenario: Preparing issues from a version opens the commit dialog with the selected region cropped and files nothing before confirming
     Given the app is open
+    And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
     And the project has the mockup "Orders dashboard" with a button "Export"
     And the mockup "Orders dashboard" is attached to the Discovery card "Export the orders", in Ready and 90% clear
     When I open "Mockups" in the sidebar
@@ -178,16 +195,26 @@ Feature: Project mockups in Plan & Design
     Then the Start panel opens on the workflow "mockups-export.yaml" with the mockup "Orders dashboard" and without "Settings page"
     And the run status shows "idle"
 
-  # #343: where the components come from is in the health pill's details
-  @issue-837 @issue-343
-  Scenario: A project without Storybook keeps the static kit and the editor says so
+  # #343: where the components come from is in the health pill's details. #345 the Kit drawer (design frame Cj):
+  # the kit's components this mockup uses with their counts, the components new in this mockup with "Promote to
+  # the kit"; choosing a component outlines its uses on the canvas; the kit's health (lint, axe, Storybook) is
+  # the health pill's details. A mockup's element names its component with data-kit (the canvas' inspector
+  # reads it); a data-kit the kit does not hold is new in this mockup.
+  @issue-837 @issue-343 @issue-345
+  Scenario: The editor's Kit drawer counts the kit's components the mockup uses, offers to promote the new ones, outlines a component's uses on the canvas, and the health pill says the static kit is used without Storybook
     Given the app is open
     And the project has no Storybook
-    And the project has the mockup "Orders dashboard" with a button "Export"
+    And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
+    And the project has the mockup "Orders dashboard" with 2 "Button/primary" of the kit and a "Promo banner" not in the kit
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
-    And I open the mockup editor's health pill
-    Then the mockup editor says the screen uses the static kit because the project has no Storybook
+    And I choose "Kit" in the mockup editor's "bottom bar"
+    Then the Kit drawer lists "Button/primary" used 2 times and "Promo banner" new in this mockup with "Promote to the kit"
+    When I choose "Button/primary" in the mockup editor's "Kit drawer"
+    Then the mockup's canvas outlines the 2 uses of "Button/primary" and not "Promo banner"
+    When I open the mockup editor's health pill
+    Then the mockup editor's health pill details "lint, axe, Storybook"
+    And the mockup editor says the screen uses the static kit because the project has no Storybook
 
   @issue-189
   Scenario: While the kit's components are being mapped the Mockups screen shows a loader, then the components without a reload
