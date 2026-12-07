@@ -199,6 +199,7 @@ const CHECKED = [
   'packages/engine/fronts/build/domains/runs-board-model.js',
   'packages/engine/fronts/plan/channels/plan-signoff.js',
   'packages/engine/fronts/plan/domains/kit-fonts.js',
+  'packages/engine/fronts/plan/domains/mockup-links.js',
   'packages/engine/fronts/plan/domains/plan-signoff.js',
   'packages/engine/fronts/plan/domains/run-files.js',
   'packages/engine/service/areas/oracle.js',

@@ -9,6 +9,7 @@
 //   commit, version, review, linkedAt }); `review: true` when the spec is already accepted: the link goes in as
 //   a change to review and the accepted spec's file is never written (the spec side of the link is #334's).
 // Service: packages/engine/fronts/plan/channels/mockups.js (mockups:documents, mockups:link).
+// @ts-check
 
 const fs = require('fs');
 const path = require('path');
@@ -18,12 +19,21 @@ const SCREENS = /^##\s+(screens and mockups|telas e mockups)\s*$/i;
 const REQ = /\bR\d+\b/g;
 const KINDS = { intent: 'Intent', spec: 'Spec' };
 
+/** @typedef {{ name: string, reqs: string[] }} SpecScreen */
+/**
+ * @typedef {{ item: string, doc: 'intent' | 'spec', kind: string, title: string, status: string,
+ *   accepted: boolean, file: string, screens: SpecScreen[], reqs: string[] }} LinkDocument
+ */
+
+/** @param {string[]} list */
 const uniq = (list) => [...new Set(list)];
 
+/** @param {string} [markdown] @returns {SpecScreen[]} */
 function specScreens(markdown) {
   const lines = String(markdown || '').split(/\r?\n/);
   const at = lines.findIndex((l) => SCREENS.test(l.trim()));
   if (at < 0) return [];
+  /** @type {SpecScreen[]} */
   const screens = [];
   for (const line of lines.slice(at + 1)) {
     if (/^##\s/.test(line)) break;
@@ -34,13 +44,20 @@ function specScreens(markdown) {
   return screens.map((s) => ({ ...s, reqs: uniq(s.reqs) }));
 }
 
+/** @param {string} [markdown] */
 const requirementIds = (markdown) => uniq(String(markdown || '').match(REQ) || []);
 
+/**
+ * @param {string} repo
+ * @param {{ folder?: string }} [opts]
+ * @returns {LinkDocument[]}
+ */
 function listDocuments(repo, { folder } = {}) {
+  /** @type {LinkDocument[]} */
   const rows = [];
   for (const it of docs.listItems(repo, { folder })) {
     for (const d of it.docs || []) {
-      if (!KINDS[d.doc]) continue;
+      if (d.doc !== 'intent' && d.doc !== 'spec') continue;
       let text = '';
       if (d.doc === 'spec') { try { text = fs.readFileSync(path.join(repo, d.file), 'utf8'); } catch { text = ''; } }
       rows.push({
@@ -59,11 +76,17 @@ function listDocuments(repo, { folder } = {}) {
   return rows;
 }
 
+/** @param {unknown} v @param {number} [max] */
 const str = (v, max = 200) => String(v ?? '').slice(0, max);
 
+/**
+ * @param {{ item?: string, doc?: string, screen?: string, newScreen?: boolean, reqs?: unknown[],
+ *   commit?: string, version?: number | string } | null | undefined} link
+ * @param {LinkDocument[]} [documents]
+ */
 function cleanLink(link, documents) {
-  const found = (documents || []).find((d) => d.item === link?.item && d.doc === link?.doc);
-  if (!found) throw new Error(`No document ${str(link?.doc)} in ${str(link?.item)}`);
+  const found = link && (documents || []).find((d) => d.item === link.item && d.doc === link.doc);
+  if (!link || !found) throw new Error(`No document ${str(link?.doc)} in ${str(link?.item)}`);
   const screen = found.doc === 'spec' ? str(link.screen) : '';
   if (found.doc === 'spec' && !screen) throw new Error('Pick a screen of the spec first');
   return {
