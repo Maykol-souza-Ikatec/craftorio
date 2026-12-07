@@ -16,7 +16,7 @@ const CHECK_FAILURES = ['failed', 'runner_failed'];
 const DEFAULT_WAIT_GRACE = '10m';
 
 const waitProbeMethods = {
-  // What pollStep does with the probe's (compared) state → { action: poll | rerun | output | agent, output }.
+  // What pollStep does with the probe's (compared) state → { action: poll | rerun | output | agent, output, finishKey }.
   // `output`: the agent's last output with wait.output / infra_output / no_trigger_output over it, validated.
   // #402: a result with a snapshot goes to the PR watcher (../pr-watcher.js watchPr), which keeps its own memory.
   async probeAction(step, st, r, state, { target = '' } = {}) {
@@ -25,7 +25,9 @@ const waitProbeMethods = {
     let action = 'agent';
     let output = null;
     // the agent's last output with the given fields over it (templates see `probe`: { state, detail })
+    let finishKey = null; // #402: the wait.* key the output came from, for the decision log
     const finishWith = (key) => {
+      finishKey = key;
       const scope = { ...this.ctx, output: st.output, probe: { state, detail: r.detail || state } };
       const out = { ...st.output, ...Object.fromEntries(Object.entries(w[key]).map(([k, v]) => [k, typeof v === 'string' ? render(v, scope) : v])) };
       const errs = validateSchema(out, step.output_schema);
@@ -47,7 +49,7 @@ const waitProbeMethods = {
     // #397: the failure handed over (or re-run: GitHub may still show it failed on the next poll) is the baseline;
     // the agent is called again only when the PR/MR changes
     if (!r.snapshot && ['agent', 'rerun'].includes(action) && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
-    return { action, output };
+    return { action, output, finishKey };
   },
 
   // pr_changes: news = the PR/MR differs from what the agent saw at the end of its last turn

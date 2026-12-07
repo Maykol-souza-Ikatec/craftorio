@@ -166,7 +166,8 @@ const methods = {
     const target = render(w.target, { ...this.ctx, output: st.output }).trim();
     const r = await this.probeOrError(step, stats, { probe: w.probe, target, quota: this.actionsQuota, snapshot: true }, 'the check could not run', target ? '' : `${w.probe}: no target yet (${w.target} is empty)`);
     const state = this.comparedWithLastTurn(w, st, r);
-    const { action, output } = await this.probeAction(step, st, r, state, { target }); // wait-probe.js, #402 ../pr-watcher.js
+    // finishKey (#402): the wait.* key the output came from, for the decision log
+    const { action, output, finishKey } = await this.probeAction(step, st, r, state, { target }); // wait-probe.js, #402 ../pr-watcher.js
     st.probePolls = (st.probePolls || 0) + 1;
     this.emitEvent('step.probe', {
       step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls, reason: r.reason || r.detail || state, ...(r.reason_key ? { reason_key: r.reason_key } : {}), ...(r.snapshot ? { wake: !!r.wake } : {}) });
@@ -175,7 +176,7 @@ const methods = {
     if (action === 'poll' || action === 'rerun') return this.pollAgain(step, st, stats);
     if (action === 'output') {
       stats.completed++;
-      this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[{ passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output'])]]);
+      this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[finishKey || { passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output'])]]);
       st.output = output;
       return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
     }
