@@ -17,6 +17,12 @@
 //   SDLC step, Intent first): for an item that skipped the intent and the spec (only plan.md written) the Intent and
 //   Spec steps carry class `skipped` (not `done`) and say so in words, "pulada" (docs.legend_skipped, as the
 //   documents list's track does); an item whose intent and spec were written keeps them `done`.
+// Review of #376:
+// - a failed accept (acceptDoc or resolveApproval rejecting after the sign-off's choices were sent) gives the preview
+//   back: `signoff-preview` again, never `signoff-creating`, and the error shown;
+// - an accepted plan with no run: #369's preview of the issues to create (opened from its card) replaces the document
+//   like the gate's (`#docs-editor-body` hidden); once its issues are filed, the done state read from the record
+//   (`signoff-done`, on reopen) keeps the accepted plan readable: `#docs-editor-body` shown.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
@@ -25,14 +31,25 @@ const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness')
 const PLANNED = '2026-12-06-resumo-do-mes'; // intent accepted, spec signed off, plan at its approval gate
 const DIRECT = '2026-12-06-direto-ao-plano'; // only plan.md: the intent and the spec were skipped
 const SIGNED = '2026-12-06-exportar-csv'; // a signed-off spec, no plan yet
+const TO_CREATE = '2026-12-06-modo-offline'; // #369 an accepted plan with no run and no issue yet (its card's sign-off)
+const FILED = '2026-12-06-arquivar-runs'; // an accepted plan whose sign-off filed its issues (the record's done state)
 const doc = (item, d, status) => ({ doc: d, file: `docs/work/${item}/${d}.md`, status, translation: null });
 const ITEMS = [
   { item: PLANNED, stage: 'plan', title: 'Resumo do mês', docs: [doc(PLANNED, 'intent', 'accepted'), doc(PLANNED, 'spec', 'signed off'), doc(PLANNED, 'plan', 'draft')] },
   { item: DIRECT, stage: 'plan', title: 'Direto ao plano', docs: [doc(DIRECT, 'plan', 'draft')] },
   { item: SIGNED, stage: 'design', title: 'Exportar CSV', docs: [doc(SIGNED, 'intent', 'accepted'), doc(SIGNED, 'spec', 'signed off')] },
+  { item: TO_CREATE, stage: 'plan', title: 'Modo offline', issues: [], docs: [doc(TO_CREATE, 'intent', 'accepted'), doc(TO_CREATE, 'spec', 'signed off'), doc(TO_CREATE, 'plan', 'accepted')] },
+  { item: FILED, stage: 'plan', title: 'Arquivar runs', issues: [{ number: 10 }, { number: 11 }], docs: [doc(FILED, 'intent', 'accepted'), doc(FILED, 'spec', 'signed off'), doc(FILED, 'plan', 'accepted')] },
 ];
 const PLAN_MD = '# Plan: Resumo do mês\n\n## Order of work\n\n1. Summary calculations\n2. Screen and menu entry\n3. Docs and version\n';
-const STATUS = { [PLANNED]: { intent: 'accepted', spec: 'signed off', plan: 'draft' }, [DIRECT]: { plan: 'draft' }, [SIGNED]: { intent: 'accepted', spec: 'signed off' } };
+const STATUS = {
+  [PLANNED]: { intent: 'accepted', spec: 'signed off', plan: 'draft' }, [DIRECT]: { plan: 'draft' }, [SIGNED]: { intent: 'accepted', spec: 'signed off' },
+  [TO_CREATE]: { intent: 'accepted', spec: 'signed off', plan: 'accepted' }, [FILED]: { intent: 'accepted', spec: 'signed off', plan: 'accepted' },
+};
+// the record of FILED's sign-off (docs:plan-signoff with no run): its issues created under epic #9, left off the roadmap
+const FILED_RECORD = { runId: 'r0', live: false, result: {
+  created: [{ number: 10, url: 'https://github.com/o/r/issues/10', title: 'Arquivar runs: Summary calculations' }, { number: 11, url: 'https://github.com/o/r/issues/11', title: 'Arquivar runs: Docs and version' }],
+  epic: { number: 9, title: 'Arquivar runs', url: 'https://github.com/o/r/issues/9' }, stage: null } };
 const readDoc = async (_p, item, d) => ({
   item, doc: d, status: STATUS[item]?.[d] || 'draft',
   source: { file: `docs/work/${item}/${d}.md`, markdown: d === 'plan' ? PLAN_MD : `# ${d}\n\n## Problem\n\nText.\n` },
@@ -155,6 +172,43 @@ test('#376 (en) a signed-off spec shows no "Create epic and phase issues" nor "S
   await open(app, SIGNED, 'spec');
   const words = text(String(app.el('#docs-gate').innerHTML || ''));
   for (const old of OLD_CARDS.en) assert.equal(words.includes(old), false, `the gate card still shows "${old}": ${words}`);
+});
+
+// ---- review of #376: a failed accept, an accepted plan with no run ------------------------------------------
+// clicks the next step bar's primary action (the accept at the plan's gate) as a user does
+async function pressPrimary(app) {
+  const next = fragment(pageHtml(app), 'data-testid="docs-next-step"');
+  assert.notEqual(next, '', 'no primary action in the editor');
+  const open = /^<[^>]*>/.exec(next)?.[0] || '';
+  const dataset = {};
+  for (const m of open.matchAll(/\sdata-([\w-]+)="([^"]*)"/g)) if (m[1] !== 'testid') dataset[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m[2];
+  await app.click('#docs-editor', { dataset });
+  await app.settle(20);
+}
+
+for (const failing of ['acceptDoc', 'resolveApproval']) {
+  test(`#376 a failed accept (${failing} rejects) gives the preview back, never "Criando as issues…"`, async () => {
+    const app = await documents('pt-BR', { [failing]: async () => { throw new Error('GitHub did not answer'); } });
+    await open(app, PLANNED, 'plan', [REVIEW, APPROVAL]);
+    await pressPrimary(app);
+    const html = pageHtml(app);
+    assert.equal(html.includes('data-testid="signoff-creating"'), false, `still creating after the failed accept: ${text(fragment(html, 'data-testid="signoff-creating"'))}`);
+    assert.notEqual(fragment(html, 'data-testid="signoff-preview"'), '', 'the preview did not come back after the failed accept');
+  });
+}
+
+test('#376 an accepted plan with no run (#369, opened to create its issues): its preview replaces the document too', async () => {
+  const app = await documents();
+  await open(app, TO_CREATE, 'plan');
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-preview"'), '', 'no preview of the issues to create');
+  assert.equal(isHidden(app.el('#docs-editor-body')), true, 'the document is still shown beside the preview');
+});
+
+test('#376 an accepted plan whose issues were filed: the done state read from the record keeps the plan readable', async () => {
+  const app = await documents('pt-BR', { planSignoff: async (_p, item) => (item === FILED ? FILED_RECORD : null) });
+  await open(app, FILED, 'plan');
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-done"'), '', 'no done state read from the record');
+  assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the accepted plan (#docs-editor-body) is hidden behind the done state');
 });
 
 // ---- 8. skipped documents in the stepper ------------------------------------------------------------------

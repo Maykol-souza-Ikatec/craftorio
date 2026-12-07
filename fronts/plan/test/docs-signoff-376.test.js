@@ -31,9 +31,14 @@
 //   settings.language.issues ('en' or 'pt-BR', not 'interface') wins; otherwise 'pt-BR' for a Portuguese interface
 //   (uiLang starting with "pt"), 'en' for any other.
 // executionMode({ source, translation }) → 'together' when the plan (its source or its pt-BR translation) recommends
-//   one PR for all its steps: EN "one PR" / "a single PR" / "one pull request" not followed by "per" / "each" / "for
-//   each"; PT "um PR só" / "um só PR" / "um único PR" / "um PR para todos|tudo"; otherwise 'each' (one execution per
-//   issue, #331's behaviour).
+//   one PR for ALL its steps, read sentence by sentence (a sentence ends at ".", ";" or a line break):
+//   - the sentence names one PR (EN "one PR" / "a single PR" / "one pull request" / "a single pull request"; PT "um PR"
+//     / "um PR só" / "um só PR" / "um único PR") AND says it is for all of it (EN "for all", "for everything", "all
+//     (the) steps", "everything", "the whole plan"; PT "todos", "tudo", "o plano inteiro");
+//   - and the sentence neither splits it (EN "per", "each"; PT "por", "cada") nor turns it down (EN "rejected", "not",
+//     "instead of", "alternative", "avoid"; PT "rejeitad…", "não", "em vez de", "alternativa", "evitar");
+//   otherwise 'each' (one execution per issue, #331's behaviour). (Review of #376: "Each step ships as one PR" or
+//   "Rejected: one PR for everything" are not a recommendation of one PR for all.)
 //
 // Page part (create(ctx), as docs-signoff-page-331.test.js drives it), in a pt-BR interface:
 //   (the testids follow the #376 E2E steps already in fronts/plan/features/steps/docs.steps.js: the heading a role
@@ -50,6 +55,15 @@
 //     rows' statuses ("criando…" first, "na vez" after), never '';
 //   - choose(o) sends choices { epic, stage, language, execution }: execution = executionMode of the plan's source and
 //     translation (o.data.source.markdown, o.data.translation?.markdown).
+//   Review of #376, the creating state's edges:
+//   - a plan with no issue to create (every step skipped, count 0): after choose(o) the page never shows the creating
+//     state ("signoff-creating", "Criando as issues…", "0 de 0");
+//   - the run ends without a result (the record read by the poll answers { live: false }): the page calls ctx.render()
+//     and leaves the creating state (html(o) no longer holds "signoff-creating");
+//   - (a failed accept after choose(o), acceptDoc or resolveApproval rejecting, gives the preview back: the whole page,
+//     renderer-docs-signoff-376.test.js).
+//   - #369 request(o) of an accepted plan with no run (opened from its card) carries the plan's execution mode as
+//     "execution: together" / "execution: each" (executionMode of its source and translation).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -230,10 +244,22 @@ const planWith = (line) => ['# Plan', '', '## Order of work', '', '1. Summary ca
 test('#376 executionMode: the plan recommends one PR for all → "together"', () => {
   const executionMode = fn(load('pt-BR'), 'executionMode');
   assert.equal(executionMode({ source: planWith('**Recommended:** one PR for all the steps.') }), 'together');
-  assert.equal(executionMode({ source: planWith('Deliver it as a single PR.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Deliver all the steps as a single PR.') }), 'together');
   assert.equal(executionMode({ source: planWith('Ship everything in one pull request.') }), 'together');
-  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('**Recomendado:** um PR só para os passos.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('**Recomendado:** um PR só para todos os passos.') }), 'together');
   assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Tudo num único PR.') }), 'together');
+});
+
+test('#376 executionMode: one PR that is not for all of it, or turned down → "each" (review of #376)', () => {
+  const executionMode = fn(load('pt-BR'), 'executionMode');
+  assert.equal(executionMode({ source: planWith('Each step ships as one PR.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Rejected: one PR for everything (too big to review).') }), 'each');
+  assert.equal(executionMode({ source: planWith('Alternative considered: a single PR for all the steps, too big.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Do not ship it as one PR for all the steps.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Deliver the CSV builder as a single PR.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Rejeitado: um PR só para tudo.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Cada passo vira um PR.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Não entregar tudo num único PR.') }), 'each');
 });
 
 test('#376 executionMode: one PR per step, or nothing said → "each"', () => {
@@ -262,8 +288,9 @@ function page(api, lang = 'pt-BR') {
     clearTimeout: () => {},
   });
   const docs = { projectId: PROJECT, items: [{ item: ITEM, title: 'Resumo do mês' }] };
-  const view = S.DocsSignoff.create({ docs, render: () => {}, error: () => {}, showView: () => {} });
-  return { view, timers };
+  const renders = { count: 0 };
+  const view = S.DocsSignoff.create({ docs, render: () => { renders.count += 1; }, error: () => {}, showView: () => {} });
+  return { view, timers, renders };
 }
 const flush = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); };
 const gate = (over = {}) => ({ doc: 'plan', item: ITEM, runId: 'r1', gate: { id: 'g1' }, data: { source: { markdown: PLAN } }, ...over });
@@ -325,4 +352,44 @@ test('#376 page: the accept sends the plan\'s execution mode with the choices', 
   assert.equal(chosen.length, 2);
   assert.equal(JSON.parse(chosen[0]).execution, 'together');
   assert.equal(JSON.parse(chosen[1]).execution, 'each');
+});
+
+// ---- review of #376: the creating state's edges, the #369 request ------------------------------------------
+
+const PLAN_ALL_DONE = ['# Plan', '', '## Order of work', '', '1. Summary calculations', '2. Docs and version', '',
+  '## Progress', '', '| Step | Status |', '|---|---|', '| 1. Summary calculations | done |', '| 2. Docs and version | done |', ''].join('\n');
+
+test('#376 page: a plan with no issue to create never shows "Criando as issues… 0 de 0" after the accept', async () => {
+  const o = gate({ data: { source: { markdown: PLAN_ALL_DONE } } });
+  const { p } = await shown(o);
+  await p.view.choose(o);
+  const html = String(p.view.html(o));
+  assert.equal(/data-testid="signoff-creating"/.test(html), false, `creating state with nothing to create: ${textOf(html)}`);
+  assert.equal(textOf(html).includes('0 de 0'), false, `creating text: ${textOf(html)}`);
+});
+
+test('#376 page: the run ends without a result (live: false): the page renders again and leaves the creating state', async () => {
+  const api = { ...API, planSignoff: async () => ({ live: false }) };
+  const { p } = await shown(gate(), api);
+  await p.view.choose(gate());
+  assert.match(String(p.view.html(gate())), /data-testid="signoff-creating"/, 'no creating state right after the accept');
+  const before = p.renders.count;
+  for (let i = 0; i < 3 && p.timers.length; i += 1) { await p.timers.shift()(); await flush(); }
+  assert.ok(p.renders.count > before, 'the page was not rendered again once the run ended without the issues');
+  assert.equal(/data-testid="signoff-creating"/.test(String(p.view.html(gate()))), false, 'still "Criando as issues…" after the run ended');
+});
+
+test('#369/#376 page: the request of an accepted plan with no run carries the plan\'s execution mode', async () => {
+  const accepted = (markdown) => ({ doc: 'plan', item: ITEM, runId: null, gate: null, data: { status: 'accepted', source: { file: `docs/work/${ITEM}/plan.md`, markdown } } });
+  const asked = async (markdown) => {
+    const p = page(API);
+    const o = accepted(markdown);
+    p.view.html(o);
+    await flush();
+    return String(p.view.request(o) || '');
+  };
+  const together = await asked(PLAN_ONE_PR);
+  assert.match(together, /execution: together/, `request: ${together}`);
+  const each = await asked(PLAN);
+  assert.match(each, /execution: each/, `request: ${each}`);
 });
