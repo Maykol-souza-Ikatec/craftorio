@@ -680,17 +680,9 @@
   // writes, the next steps (nothing starts before their own click) and its three answers
   function signoffHtml(o, g, wait) {
     return DocsPanels.signoff({
-      doc: o.doc,
-      file: docFile(o.doc),
-      from: o.data?.status,
-      to: acceptedStatus(o.doc),
-      score: o.score,
-      open: o.notes.length,
-      pending: toReviewIds(o).length,
-      message: g.message,
-      versions: versionOf(o),
-      wait,
-      accept: o.signoffAccept,
+      doc: o.doc, file: docFile(o.doc), from: o.data?.status, to: acceptedStatus(o.doc),
+      score: o.score, open: o.notes.length, pending: toReviewIds(o).length,
+      message: g.message, versions: versionOf(o), wait, accept: o.signoffAccept,
     });
   }
 

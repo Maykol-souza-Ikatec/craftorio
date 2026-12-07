@@ -1,5 +1,5 @@
 {
- "hash": "96d2da9a9524",
+ "hash": "218314de4c96",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -6331,6 +6331,101 @@
    }
   },
   {
+   "channel": "docs:place-issues",
+   "method": "placePlanOnRoadmap",
+   "params": [
+    "projectId",
+    "runId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "runId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "run id",
+       "description": "A run id, its folder under runs/ (e.g. 20261013-000930-076152f0)."
+      }
+     },
+     "required": [
+      "projectId",
+      "runId"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "docs:plan-signoff",
+   "method": "planSignoff",
+   "params": [
+    "projectId",
+    "item",
+    "runId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "item": {
+       "type": "string",
+       "maxLength": 100
+      },
+      "runId": {
+       "oneOf": [
+        {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+         "title": "run id",
+         "description": "A run id, its folder under runs/ (e.g. 20261013-000930-076152f0)."
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "item"
+     ]
+    },
+    "result": {
+     "oneOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  {
    "channel": "docs:read",
    "method": "readDoc",
    "params": [
@@ -6441,6 +6536,63 @@
       "item",
       "doc",
       "commit"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "docs:signoff-choose",
+   "method": "choosePlanSignoff",
+   "params": [
+    "runId",
+    "choices"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "runId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "run id",
+       "description": "A run id, its folder under runs/ (e.g. 20261013-000930-076152f0)."
+      },
+      "choices": {
+       "type": "object",
+       "properties": {
+        "epic": {
+         "type": "object"
+        },
+        "stage": {
+         "type": "string",
+         "maxLength": 10
+        },
+        "language": {
+         "oneOf": [
+          {
+           "type": "string",
+           "maxLength": 20
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "epic",
+        "stage"
+       ]
+      }
+     },
+     "required": [
+      "runId",
+      "choices"
      ]
     },
     "result": {
