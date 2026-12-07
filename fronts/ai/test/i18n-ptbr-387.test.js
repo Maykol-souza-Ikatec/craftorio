@@ -118,6 +118,50 @@ test('#387 Night watch in English keeps "$" amounts and English days', () => {
   assert.equal(f.day('2026-12-07T15:05:00Z'), 'Dec 7');
 });
 
+// Limits tonight (#337) with R$ and a rate that is not whole: the line and the Customize rows
+function nightLimits(lang) {
+  I18n.setLanguage(lang);
+  const src = fs.readFileSync(pageFileOf('views/nightwatch/nightwatch.js'), 'utf8');
+  const block = /const MULTIPLIERS = [\s\S]*?\n {2}function limitRowsHtml\(day, values, disabled\) \{[\s\S]*?\n {2}\}/.exec(src)?.[0];
+  assert.ok(block, 'the Limits tonight block (MULTIPLIERS … limitRowsHtml) not found in nightwatch.js: the source moved');
+  const sandbox = withI18n({ esc: (s) => String(s ?? ''), nw: {} });
+  sandbox.t = (k, p) => I18n.t(k, p);
+  vm.createContext(sandbox);
+  vm.runInContext(`${block}\nthis.f = { limitsSummary, limitRowsHtml };`, sandbox);
+  return sandbox.f;
+}
+const DAY_LIMITS = { context: 40e6, cost: 240, duration: 8 * 3600e3, budget: 12.5 };
+
+test('#387 Night watch in pt-BR with R$ 5,43: the limits line converts the amounts and reads no "US$" nor "$"', () => {
+  const f = nightLimits('pt-BR');
+  I18n.setCurrency({ code: 'BRL', rate: 5.43 });
+  const line = plain(f.limitsSummary(DAY_LIMITS, { multiplier: 2 }));
+  // cost 480 US$ × 5,43 = 2.606,4 (a whole US$ amount is shown without cents); budget 25 US$ × 5,43 = 135,75
+  assert.match(line, /R\$ 2\.606\b/);
+  assert.match(line, /R\$ 135,75|R\$ 136\b/);
+  assert.doesNotMatch(line, /US\$|(^|[^R])\$/);
+});
+
+test('#387 Night watch in pt-BR with R$ 5,43: the Customize rows show the day amounts in R$, the inputs stay in US$', () => {
+  const f = nightLimits('pt-BR');
+  I18n.setCurrency({ code: 'BRL', rate: 5.43 });
+  const html = plain(f.limitRowsHtml(DAY_LIMITS, {}, false));
+  const row = (id) => new RegExp(`data-testid="nw-limits-row-${id}"[\\s\\S]*?</div>`).exec(html)?.[0] || '';
+  // day cost 240 US$ × 5,43 = 1.303,2; day budget 12,5 US$ × 5,43 = 67,875 → 67,88
+  assert.match(row('cost'), /R\$ 1\.303\b/);
+  assert.match(row('budget'), /R\$ 67,88/);
+  // the input is what the engine records: US$, value unchanged by the rate
+  assert.match(row('cost'), /value="240"/);
+  assert.match(row('cost'), />US\$</);
+});
+
+test('#387 Night watch in English without a rate keeps "$240" and "$12.50"', () => {
+  const f = nightLimits('en');
+  const line = f.limitsSummary(DAY_LIMITS, { values: { cost: 240, budget: 12.5 } });
+  assert.match(line, /\$240\b/);
+  assert.match(line, /\$12\.50/);
+});
+
 // ---- Oracle: the Night watch form --------------------------------------------------------------------
 function startNightWatchError(lang) {
   I18n.setLanguage(lang);
