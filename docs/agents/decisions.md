@@ -9,6 +9,35 @@ appears once, in its latest form, naming what it replaced. The hard rules of
 own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
 
 
+- **2026-12-07** (#489 of 2026-10-22, the owner sessions of 2026-10-31 and 2026-12-07): releases are
+  "rc + stable", and this repository's GitHub Actions run for a release, for pull requests to `main`
+  and for the nightly E2E. Every merge into `main` is a
+  release candidate `vX.Y.Z-rc.N` the app records (never latest); the stable release is the last
+  candidate promoted with a `vX.Y.Z` tag on its commit, by the night's release train when the base
+  check is green on that commit, or on demand ("Promote to stable" on the Releases screen). The train
+  promotes alone only with the night permission "Promote a release" (off by default), otherwise it
+  proposes; a red base check or a candidate on **Hold** stops it. The stable version is the label
+  suggestion (#436) over the issues since the last stable, editable. The cut line stays the manual
+  milestone checked by the full release run. In this repository the pushed tag builds every OS, runs
+  `npm test` there and publishes the release as latest (`deploy.yml`) and the public page
+  (`pages.yml`, which also republishes on a push to `main` that changes `docs/work/`, the changelog or
+  `site/`, so approved SDLC documents show without a manual run, the agents only committing to git:
+  owner, 2026-10-31; #305, 2026-12-05: the public page, `pages.yml` and `docs/work/` left this repository,
+  the documents and their portal live in eduardogalbiati/craftorio-docs); any other push to `main`
+  builds nothing, and an rc prerelease is built only by a manual Deploy run. CI (`ci.yml`, 2026-12-07:
+  people outside the factory now open PRs) runs on every pull request to `main` and by hand; a PR runs
+  the E2E scenarios of the screens it touched, not the whole suite: its changed files mapped to the
+  `@screen-<suite>` suites of `e2e-suites.json` (`scripts/e2e-affected.js`, the same mapping as a
+  run's, #218), on Ubuntu so the `-linux` visual baselines apply; no screen touched passes with a note
+  (`@smoke` runs in the platform job). The `test` check branch protection requires also requires that
+  `e2e` job; a docs-only PR stays green without tests. The full E2E suite runs every night on `main`
+  (06:17 UTC) and by hand (`e2e-nightly.yml`); a failure opens or comments on the issue "Nightly E2E
+  failed on main" with the failing scenarios and the run link. Replaces the tag-only release of #482,
+  on 2026-10-31 the GitHub build of every candidate (an rc on every OS per merge, promoted without a
+  rebuild), and on 2026-12-07 CI by hand only. Why: the owner had to remember to cut a release, and
+  the latest build was whatever merged last; the owner does not want to spend Actions minutes (macOS
+  counts about ten times) on every merge; the factory's run suites only cover the factory's own
+  changes, and a PR must not wait for the full E2E suite.
 - **2026-12-06** (#215, #351; link to a lab screen 2026-12-07, #388): what Settings › Execution › Developer mode did (Simulation checkboxes,
   simulated runs, Product Owner, Oracle, Discovery filing, Releases) is now **Simulation mode**
   (`settings.simulationMode`, same behaviour); a workspace saved with `developerMode: true` opens once
@@ -177,25 +206,6 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   plan's Progress table, checked simulated only (`CRAFTORIO_SIMULATION_ONLY=1`, the mock provider,
   `npm run screenshot`), no real model call. Why: the first project is the first impression, and
   nothing costs money nor fails silently in it. Spec and plan: `craftorio-docs intents/2026-10-31-first-project-onboarding/`.
-- **2026-10-31** (#489 of 2026-10-22, then the owner session of 2026-10-31): releases are "rc +
-  stable", and this repository's GitHub Actions run only for a release. Every merge into `main` is a
-  release candidate `vX.Y.Z-rc.N` the app records (never latest); the stable release is the last
-  candidate promoted with a `vX.Y.Z` tag on its commit, by the night's release train when the base
-  check is green on that commit, or on demand ("Promote to stable" on the Releases screen). The train
-  promotes alone only with the night permission "Promote a release" (off by default), otherwise it
-  proposes; a red base check or a candidate on **Hold** stops it. The stable version is the label
-  suggestion (#436) over the issues since the last stable, editable. The cut line stays the manual
-  milestone checked by the full release run. In this repository the pushed tag builds every OS, runs
-  `npm test` there and publishes the release as latest (`deploy.yml`) and the public page
-  (`pages.yml`, which also republishes on a push to `main` that changes `docs/work/`, the changelog or
-  `site/`, so approved SDLC documents show without a manual run, the agents only committing to git:
-  owner, 2026-10-31; #305, 2026-12-05: the public page, `pages.yml` and `docs/work/` left this repository,
-  the documents and their portal live in eduardogalbiati/craftorio-docs); any other push to `main` builds nothing, CI (`ci.yml`) runs only by hand, and an rc
-  prerelease is built only by a manual Deploy run. Replaces the tag-only release of #482 and, on
-  2026-10-31, the GitHub build of every candidate (an rc on every OS per merge, promoted without a
-  rebuild). Why: the owner had to remember to cut a release, and the latest build was whatever merged
-  last; and the owner does not want to spend Actions minutes (macOS counts about ten times) on every
-  merge or pull request while the repository is private, the runs' own suites testing each change.
 - **2026-10-26** (#567, 12-Factor Agents factor 7): agents stay unattended (skills record an
   assumption or a default), with one exception beside Grill me: the agent of a step that opts in
   with `ask_human: true` may answer `needs_human: { question, options, default }`, which pauses the
