@@ -13,16 +13,17 @@
 //   workflow-acceptance            the card's acceptance state: "Not accepted" / "Accepted ..."
 //   workflow-accept                the card's Accept button (a repository workflow not accepted yet)
 //   workflows-manifest-error       the screen's report of a malformed repository manifest (role alert or status)
-//   nav-workflows-acceptance       #794: the sidebar's orange indicator on the "Definitions" entry: text = the
-//                                  count of the current project's repository workflows waiting for acceptance,
-//                                  title names them; hidden with none
-//   nav-group-workflows-acceptance the same on the "Workflows" group's title, shown only when the group is collapsed
-//   workflows-tab-acceptance       the same on the Workflows screen's Definitions tab
-//   workflows-awaiting-acceptance  the block at the top of the Definitions page holding the waiting cards; a
+//   nav-workflows-acceptance       #794: the sidebar's orange indicator on the "Workflows" entry (#386: was
+//                                  "Definitions"): text = the count of the current project's repository
+//                                  workflows waiting for acceptance, title names them; hidden with none
+//   nav-group-automation-acceptance the same on the "Automation" group's title (#386: was the "Workflows" group),
+//                                  shown only when the group is collapsed
+//   workflows-tab-acceptance       the same on the Workflows screen's Catalog tab (tab id `definitions`)
+//   workflows-awaiting-acceptance  the block at the top of the Catalog page holding the waiting cards; a
 //                                  repository-workflow card in it has the class awaiting-acceptance, and once
 //                                  accepted the card sits in its category section
 //   workflow-acceptance-reason     inside a waiting card, the line saying why: the commit's short sha and "changed"
-// An indicator's count joins the accessible name of its button ("Definitions 1"), which entryName of
+// An indicator's count joins the accessible name of its button ("Workflows 1"), which entryName of
 // app.steps.js allows: no aria-label on an indicator, it would change that name.
 //
 // The repository is the demo project's folder made a git repository (fixed identity, no machine

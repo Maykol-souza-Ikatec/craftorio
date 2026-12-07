@@ -163,8 +163,14 @@ function seed({ appDir, args, ws, project, projects }) {
   demoTypeChoices(ws, projects, project);
 }
 
-// #254: one menu entry per tab
-const open = ({ args, click }) => click(`.nav-item[data-view="workflows"][data-tab="${args.tab || 'runs'}"]`);
+// #386: two menu entries (Workflows on the Catalog, tab id `definitions`, and Runs); Builder and
+// Pipelines are tabs reached from the Workflows entry
+async function open({ args, click }) {
+  const tab = args.tab || 'runs';
+  const entry = tab === 'runs' ? 'runs' : 'definitions';
+  await click(`.nav-item[data-view="workflows"][data-tab="${entry}"]`);
+  if (tab !== entry) await click(`[data-wtab="${tab}"]`);
+}
 
 module.exports = {
   demoChildRuns,

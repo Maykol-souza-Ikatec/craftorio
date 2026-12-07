@@ -13,8 +13,8 @@ Feature: Workflows, skills and seeds are code
   @issue-474 @issue-485 @issue-289
   Scenario: The Workflows screen says workflows, skills and seeds are code, and groups the workflows by what they are for
     Given the app is open
-    When I open "Definitions" in the sidebar
-    Then the Workflows screen is on its "Definitions" tab
+    When I open "Workflows" in the sidebar
+    Then the Workflows screen is on its "Catalog" tab
     And the Workflows screen notes that workflows, skills and seeds are code, to install only ones you trust
     And the Workflows screen shows the groups "Code & Build, Ship & Maintain, Planning & Design, Monitor & Improve" in order, the last two side by side
     And the "Code & Build" group shows a card for each issue type "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert"
@@ -33,7 +33,8 @@ Feature: Workflows, skills and seeds are code
   Scenario: Saving a workflow that is not bundled warns once that it is code, confirming saves it, and saving it again does not warn again
     Given the app is open
     And the workspace's workflows folder has a workflow "shared-retrospective.yaml" that is not bundled
-    When I open "Builder" in the sidebar
+    When I open "Workflows" in the sidebar
+    And I open the "Builder" tab of the Workflows screen
     And I open the workflow "shared-retrospective.yaml" in the builder
     And I set the builder's description to "Reviews a finished run, shared by a colleague"
     And I save the workflow in the builder

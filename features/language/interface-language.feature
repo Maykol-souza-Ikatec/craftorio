@@ -59,7 +59,7 @@ Feature: Every screen in the interface language
     And the screen's "Sync, New issue…, List, Kanban, Labels" buttons read in "Português (Brasil)"
     And the screen's "Board, Epics" tabs read in "Português (Brasil)"
     When I open "Execuções" in the sidebar
-    Then the screen's "Definitions, Runs, Pipelines" tabs read in "Português (Brasil)"
+    Then the screen's "Catalog, Runs, Pipelines" tabs read in "Português (Brasil)"
     And the screen's "All, Running, Success, Failed" buttons read in "Português (Brasil)"
     And the run list row of "old00233" shows the status "Failed" in "Português (Brasil)"
     When I open "Configurações" in the sidebar

@@ -506,7 +506,7 @@
       ],
       "budget": {
         "scenarios": 12,
-        "stepDefinitions": 60
+        "stepDefinitions": 61
       }
     },
     {
@@ -536,7 +536,7 @@
       ],
       "budget": {
         "scenarios": 15,
-        "stepDefinitions": 82
+        "stepDefinitions": 83
       }
     },
     {
@@ -550,7 +550,7 @@
       ],
       "budget": {
         "scenarios": 18,
-        "stepDefinitions": 73
+        "stepDefinitions": 74
       }
     },
     {
@@ -708,7 +708,7 @@
       ],
       "budget": {
         "scenarios": 24,
-        "stepDefinitions": 124
+        "stepDefinitions": 127
       }
     }
   ]

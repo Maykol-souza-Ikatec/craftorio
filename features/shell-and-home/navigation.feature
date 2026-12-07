@@ -1,32 +1,35 @@
 @screen-shell-and-home
 Feature: Menu by the flow
-  The sidebar follows the work's flow: Home on top, then Plan & Design, Code & Build, Workflows and
-  AI, then Monitor (Errors and Night watch), each a titled group that collapses (and stays
-  collapsed), then Settings. The header holds the app-wide project, the Oracle and the notifications
-  bell. The Supervisor has no screen nor header button: its conversation is a drawer of the
-  Workflows screen.
+  The sidebar is grouped by kind of work: Home on top, then Work, Automation and More (folded by
+  default), each a titled group that collapses (and stays collapsed); Settings is pinned at the
+  bottom. The header holds the app-wide project, the Oracle and the notifications bell. The
+  Supervisor has no screen nor header button: its conversation is a drawer of the Workflows screen.
 
-  # #634: the Monitor group (Errors, then Night watch) comes after AI, before Settings
-  @issue-254 @smoke
-  Scenario: The sidebar groups the screens in the order of the flow, and a collapsed group stays collapsed
+  # #386: three groups by kind of work; Workflows is one entry (its Catalog and Pipelines are tabs),
+  # Runs another, Builder opens from the Catalog; More is folded until opened
+  @issue-254 @issue-386 @smoke
+  Scenario: The sidebar groups the screens by kind of work, and a collapsed group stays collapsed
     Given the app is open
     Then "Home" is the top entry of the sidebar
-    And the sidebar reads, top to bottom:
-      | entry         | items                                   |
-      | Home          |                                         |
-      | Plan & Design | Documents                               |
-      | Code & Build  | Backlog, Roadmap, Sessions              |
-      | Workflows     | Definitions, Runs, Builder, Pipelines   |
-      | AI            | Agents, Skills, Usage                   |
-      | Monitor       | Errors, Night watch                     |
-      | Settings      |                                         |
+    When every menu group is open
+    Then the sidebar reads, top to bottom:
+      | entry      | items                                          |
+      | Home       |                                                |
+      | Work       | Projects, Backlog, Roadmap, Runs               |
+      | Automation | Workflows, Agents, Skills, Night watch         |
+      | More       | Sessions, Usage, Documents                     |
     And the sidebar does not offer "Dashboard"
     And the sidebar does not offer "Supervisor"
-    When I open "Pipelines" in the sidebar
+    And the sidebar does not offer "Definitions"
+    And the sidebar does not offer "Builder"
+    And the sidebar does not offer "Pipelines"
+    When I open "Workflows" in the sidebar
+    Then the Workflows screen is on its "Catalog" tab
+    When I open the "Pipelines" tab of the Workflows screen
     Then the Workflows screen is on its "Pipelines" tab
-    When I collapse the "Workflows" menu group
+    When I collapse the "Automation" menu group
     And I reload the app
-    Then the "Workflows" menu group is collapsed, hiding "Runs"
+    Then the "Automation" menu group is collapsed, hiding "Workflows"
 
   # Assumes a second project can be added to the demo workspace (a project with its own synced backlog)
   @issue-254
@@ -56,24 +59,24 @@ Feature: Menu by the flow
   Scenario: The Workflows screen opens the Supervisor chat as a drawer on the right
     Given the app is open
     And the Oracle asked the Supervisor to restart the dispatch because "The roadmap stopped after a refused start"
-    When I open "Definitions" in the sidebar
+    When I open "Workflows" in the sidebar
     And I open the Supervisor from the Workflows screen
     Then the Supervisor chat opens as a drawer on the right
     And the Supervisor chat shows a request marked "Request from the Oracle at" with its time
-    And the Workflows screen is on its "Definitions" tab
+    And the Workflows screen is on its "Catalog" tab
 
   # #409: a round button in the bottom-right corner on every Workflows tab (like the Backlog's Product
-  # Owner) replaces the header's "◆ Supervisor" button
-  @issue-409
-  Scenario: The Supervisor's round button opens its drawer from the Definitions and Builder tabs
+  # Owner) replaces the header's "◆ Supervisor" button; #386 the Builder opens from the Catalog
+  @issue-409 @issue-386
+  Scenario: The Supervisor's round button opens its drawer from the Catalog and Builder tabs
     Given the app is open
-    When I open "Definitions" in the sidebar
+    When I open "Workflows" in the sidebar
     Then the Workflows screen shows the Supervisor's round button in its bottom-right corner
     And the Workflows screen has no other Supervisor button
     When I open the Supervisor from its round button
     Then the Supervisor chat opens as a drawer on the right
     When I close the Supervisor chat
-    And I open "Builder" in the sidebar
+    And I start a new workflow from the Catalog
     Then the Workflows screen is on its "Builder" tab
     And the Workflows screen shows the Supervisor's round button in its bottom-right corner
     When I open the Supervisor from its round button
@@ -84,8 +87,9 @@ Feature: Menu by the flow
   # turned on first, as it is off by default.
   # journey (#220), release lane: out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night);
   # rewritten: the feature run stops at a human gate only in the "Validated" mode
-  @issue-411 @slow
-  Scenario: In a short window with every group open, the runs stay pinned under the menu, and scrolling the menu reaches Settings
+  # #386: Settings left the scrolling menu; it is pinned under the runs, in view without scrolling
+  @issue-411 @issue-386 @slow
+  Scenario: In a short window with every group open, the runs stay pinned under the menu and Settings is in view without scrolling
     Given the app is open in a 1400x600 window
     And concurrent runs are on
     When I open the Start panel
@@ -100,6 +104,7 @@ Feature: Menu by the flow
     And the sidebar menu is taller than its space and scrolls
     And the runs in the sidebar are in view without scrolling
     And the runs footer is pinned to the bottom of the sidebar
+    And "Settings" is pinned at the bottom of the sidebar, in view without scrolling the menu
     When I scroll the sidebar menu to its end
-    Then "Settings" in the sidebar is in view above the runs
+    Then "Mockups" in the sidebar is in view above the runs
     And the runs in the sidebar have not moved

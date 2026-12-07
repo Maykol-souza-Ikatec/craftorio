@@ -26,6 +26,7 @@ const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+const { openMenuGroups } = require('../../../../features/support/menu-groups');
 
 const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}(\\s+LAB)?(\\s+\\d+)?(\\s+LAB)?$`) }); // #215: a lab screen's LAB flag
 const inboxCards = (page) => page.getByTestId('inbox-list').getByTestId('inbox-card');
@@ -41,6 +42,8 @@ async function capture(page, title, text) {
 }
 
 Given('I captured the idea {string} in the Inbox', async ({ e2e }, title) => {
+  await expect(e2e.window.getByTestId('sidebar-menu').getByRole('button').first()).toBeVisible({ timeout: 30000 });
+  await openMenuGroups(e2e.window); // #386: the Inbox is in More, folded on a fresh workspace
   await navItem(e2e.window, 'Inbox').click();
   await capture(e2e.window, title, `Notes about ${title}`);
 });

@@ -5,7 +5,7 @@ Feature: The header
   Oracle, the notifications bell and the account chip, last at the right end. The run's status and
   id, its KPIs, Open logs, Start, Stop and "Pause after current step" are no longer in it: Stop and
   Pause after current step sit on the Run screen's tab row for a live run, and a workflow starts from
-  Home, Projects or Workflows › Definitions.
+  Home, Projects or Workflows › Catalog.
 
   # The E2E app runs with sign-in off: the account chip shows once a signed-in state is pushed (#315)
   # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)

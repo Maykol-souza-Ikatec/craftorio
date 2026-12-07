@@ -36,6 +36,7 @@
 
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+const { openMenuGroups } = require('../../../../features/support/menu-groups');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${escapeRe(name)}(\\s+LAB)?(\\s+\\d+)?(\\s+LAB)?$`) }); // #215: a lab screen's LAB flag
@@ -51,6 +52,8 @@ const confirmModal = (page) => page.getByTestId('confirm-modal');
 
 // capture an idea in the Inbox, open it and accept it (it leaves the Inbox for Discovery > Triage)
 async function acceptIdea(page, title) {
+  await expect(page.getByTestId('sidebar-menu').getByRole('button').first()).toBeVisible({ timeout: 30000 });
+  await openMenuGroups(page); // #386: Inbox and Discovery are in More, folded on a fresh workspace
   await navItem(page, 'Inbox').click();
   await page.getByTestId('inbox-capture-title').fill(title);
   const box = page.getByTestId('inbox-capture-text');

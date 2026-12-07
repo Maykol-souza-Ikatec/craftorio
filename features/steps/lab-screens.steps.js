@@ -12,6 +12,7 @@
 
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+const { openMenuGroups } = require('../support/menu-groups');
 
 const LOAD_TIMEOUT = 30000;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -28,6 +29,9 @@ Given('the app is open on a workspace that never turned on Simulation mode nor D
 // in the sidebar whatever Developer mode, with no LAB flag
 Then(/^the sidebar offers "([^"]*)" (with|without) a LAB flag$/, async ({ e2e }, name, withOrWithout) => {
   const item = navItem(e2e.window, name);
+  // #386: the lab screens and Documents are in More, folded on a fresh workspace
+  await expect(navItem(e2e.window, 'Home')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await openMenuGroups(e2e.window);
   await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
   // the badge's data-testid (LAB_BADGE, packages/ui-kit/view-registry.js)
   const badge = item.getByTestId('nav-lab-badge');

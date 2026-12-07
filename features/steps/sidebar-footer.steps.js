@@ -4,23 +4,27 @@
 //
 // What the sidebar exposes (the renderer's contract for these steps):
 // - data-testid="sidebar-menu": the scrolling part of nav.sidebar, holding every menu entry and group
-//   (Home … Settings); the only part of the sidebar that scrolls.
-// - data-testid="sidebar-footer": the footer pinned to the bottom of the sidebar, holding
+//   (Home, then the Work, Automation and More groups); the only part of the sidebar that scrolls.
+// - data-testid="sidebar-footer": the footer under the menu, holding
 //   #nav-keep-awake, #nav-run (the Run item) and #nav-runs (the runs in progress, never folded; one
 //   button per run with data-run="<run id>", data-gate="1" when it waits at a gate). Its height is
 //   capped (about half the window); past it only #nav-runs scrolls inside the footer.
+// - data-testid="sidebar-pinned" (#386): the block at the very bottom of the sidebar, under the
+//   footer, holding Settings; it never scrolls.
 // The window's height is set at launch (Given the app is open in a WxH window, backlog.steps.js).
 
 const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+const { openMenuGroups } = require('../support/menu-groups');
 
 const LOAD_TIMEOUT = 30000;
 // the app's sidebar (another view may render a <nav> of its own)
 const sidebar = (page) => page.locator('nav.sidebar');
 const menu = (page) => page.getByTestId('sidebar-menu');
 const footer = (page) => page.getByTestId('sidebar-footer');
+const pinned = (page) => page.getByTestId('sidebar-pinned');
 const runRows = (page) => footer(page).locator('#nav-runs [data-run]');
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // a sidebar entry by its label; a count badge may follow it (as in app.steps.js)
@@ -45,10 +49,8 @@ Given('concurrent runs are on', async ({ e2e }) => {
 // opens every collapsed menu group (a group's title is a button with aria-expanded)
 When('every menu group is open', async ({ e2e }) => {
   const page = e2e.window;
-  const collapsed = menu(page).getByRole('button', { expanded: false });
-  while (await collapsed.count()) await collapsed.first().click();
-  await expect(collapsed).toHaveCount(0);
-  expect(await menu(page).getByRole('button', { expanded: true }).count(), 'the menu groups, open').toBeGreaterThanOrEqual(4);
+  await openMenuGroups(page);
+  expect(await menu(page).getByRole('button', { expanded: true }).count(), 'the menu groups, open').toBeGreaterThanOrEqual(3);
 });
 
 Then('the sidebar lists {int} runs, {int} of them waiting at a gate', async ({ e2e }, runs, gates) => {
@@ -80,14 +82,17 @@ Then('the runs in the sidebar are in view without scrolling', async ({ e2e }) =>
   }
 });
 
-// the footer sits at the sidebar's bottom, under the menu, and is no taller than half the window
+// the footer sits at the sidebar's bottom (#386: right above the pinned Settings block), under the
+// menu, and is no taller than half the window
 Then('the runs footer is pinned to the bottom of the sidebar', async ({ e2e }) => {
   const page = e2e.window;
   const height = await windowHeight(page);
   const nav = await sidebar(page).boundingBox();
   const foot = await footer(page).boundingBox();
   const list = await menu(page).boundingBox();
-  expect(Math.round(foot.y + foot.height), 'the footer\'s bottom is the sidebar\'s bottom').toBe(Math.round(nav.y + nav.height));
+  const pin = await pinned(page).boundingBox();
+  expect(Math.round(foot.y + foot.height), 'the footer\'s bottom is the pinned block\'s top').toBe(Math.round(pin.y));
+  expect(Math.round(pin.y + pin.height), 'the pinned block\'s bottom is the sidebar\'s bottom').toBe(Math.round(nav.y + nav.height));
   expect(foot.y + foot.height, 'the footer\'s bottom, within the window').toBeLessThanOrEqual(height + 0.5);
   expect(list.y + list.height, 'the menu ends where the footer starts').toBeLessThanOrEqual(foot.y + 0.5);
   expect(foot.height, 'the footer\'s height, at most about half the window').toBeLessThanOrEqual(height / 2 + 1);
@@ -112,6 +117,18 @@ Then('the runs in the sidebar have not moved', async ({ e2e }) => {
     expect(Math.round(box.x), `run row ${i + 1}'s left`).toBe(Math.round(before[i].x));
   });
   await expect(runRows(e2e.window).first()).toBeInViewport({ ratio: 1 });
+});
+
+// #386: Settings sits in the pinned block, fully in view while the menu is not scrolled
+Then('{string} is pinned at the bottom of the sidebar, in view without scrolling the menu', async ({ e2e }, name) => {
+  const page = e2e.window;
+  expect(await menu(page).evaluate((el) => el.scrollTop), 'the menu is not scrolled').toBe(0);
+  await expect(menu(page).getByRole('button', { name: entryName(name) })).toHaveCount(0);
+  const item = pinned(page).getByRole('button', { name: entryName(name) });
+  await expect(item).toBeInViewport({ ratio: 1 });
+  const box = await item.boundingBox();
+  const foot = await footer(page).boundingBox();
+  expect(box.y, `"${name}" under the runs footer`).toBeGreaterThanOrEqual(foot.y + foot.height - 0.5);
 });
 
 // in view, inside the menu's visible part: not hidden under the footer

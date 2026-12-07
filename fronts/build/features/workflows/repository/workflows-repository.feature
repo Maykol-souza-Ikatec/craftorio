@@ -17,7 +17,7 @@ Feature: Workflows a repository declares
     Given the app is open
     And the project's repository declares its own workflow "repo-triage" in the "Intake" category
     Then the sidebar shows 1 workflow waiting for acceptance, naming "repo-triage"
-    When I open "Definitions" in the sidebar
+    When I open "Workflows" in the sidebar
     Then the workflow "repo-triage" is not accepted
     And the workflow "repo-triage" is highlighted first, saying which commit changed it
     And the Definitions tab shows 1 workflow waiting for acceptance
@@ -29,13 +29,13 @@ Feature: Workflows a repository declares
     And the workflow "repo-triage" is listed in the "Intake" section with a repository badge at the repository's latest commit
 
   @issue-794
-  Scenario: A collapsed Workflows menu group shows the count on the group
+  Scenario: A collapsed Automation menu group shows the count on the group
     Given the app is open
     And the project's repository declares its own workflow "repo-triage" in the "Intake" category
     Then the sidebar shows 1 workflow waiting for acceptance, naming "repo-triage"
-    And the "Workflows" menu group shows no workflow waiting for acceptance
-    When I collapse the "Workflows" menu group
-    Then the "Workflows" menu group shows 1 workflow waiting for acceptance, naming "repo-triage"
+    And the "Automation" menu group shows no workflow waiting for acceptance
+    When I collapse the "Automation" menu group
+    Then the "Automation" menu group shows 1 workflow waiting for acceptance, naming "repo-triage"
 
   # The second project has no repository workflows; demo-app stays the header's project after the reloads
   @issue-794
@@ -54,7 +54,7 @@ Feature: Workflows a repository declares
   Scenario: A malformed repository manifest is reported and the workspace's workflows are still listed
     Given the app is open
     And the project's repository has a malformed workflows manifest
-    When I open "Definitions" in the sidebar
+    When I open "Workflows" in the sidebar
     Then the Workflows screen reports that the repository's manifest is malformed
     And the workflow "feature" is listed on the Workflows screen
 
@@ -69,7 +69,7 @@ Feature: Workflows a repository declares
     Given the app is open
     And the workspace holds an edited copy of the workflow "issue"
     And the project's repository declares its own copy of the workflow "issue"
-    When I open "Definitions" in the sidebar
+    When I open "Workflows" in the sidebar
     Then the workspace card of the workflow "issue" says a project's run uses the workspace copy with the owner's models
     And the repository card of the workflow "issue" says it does not run for this project
 
@@ -77,7 +77,7 @@ Feature: Workflows a repository declares
   Scenario: Without an edited workspace copy the repository's copy runs at its commit
     Given the app is open
     And the project's repository declares its own copy of the workflow "issue"
-    When I open "Definitions" in the sidebar
+    When I open "Workflows" in the sidebar
     Then the repository card of the workflow "issue" says a project's run uses it at the repository's latest commit
 
   # #267: the setting now sits in one of the project settings' sections (the steps open the one holding it)
@@ -90,6 +90,6 @@ Feature: Workflows a repository declares
     And I open the settings of the project "demo-app" from the Projects screen
     And I turn on "Prefer the repository's workflows" in the project settings
     And I save the project settings
-    And I open "Definitions" in the sidebar
+    And I open "Workflows" in the sidebar
     Then the repository card of the workflow "issue" says a project's run uses it at the repository's latest commit
     And the workspace card of the workflow "issue" says it does not run for this project

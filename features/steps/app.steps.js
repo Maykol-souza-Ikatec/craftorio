@@ -1,6 +1,7 @@
 // Steps of features/app.feature, features/settings.feature and features/navigation.feature (#222,
-// #254, #264): open the app, move through the sidebar's menu (grouped by the flow: Home, Plan &
-// Design, Code & Build, Workflows, AI, Night watch, Settings; a group's title collapses it), the
+// #254, #264): open the app, move through the sidebar's menu (#386 grouped by kind of work: Home,
+// Work, Automation, More (folded by default), then Settings pinned at the bottom; a group's title
+// collapses it), the
 // header (project selector, Oracle, notifications bell), the Workflows screen's tabs, Settings
 // (#276: Execution's Memory guard group), the failed app update banner (#279), the Pipelines tab's
 // cards (fronts/build/features/pipelines.feature, #378), the window kept on the app's page (#466), Settings ›
@@ -17,6 +18,7 @@ const { VISUAL_NOW } = require('../support/fixed-clock');
 const { Given, When, Then } = require('./fixtures');
 const { LOAD_TIMEOUT, runScreenStatus, demoProjectStart } = require('../support/run-screen');
 const { FEATURE } = require('../support/workflows');
+const { openMenuGroups } = require('../support/menu-groups');
 
 const root = path.join(__dirname, '..', '..');
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -40,7 +42,15 @@ Given('the app is open in the {word} theme', async ({ e2e }, theme) => {
   await e2e.open({ theme, now: VISUAL_NOW });
 });
 
+// #386: an entry of a folded group (More is folded on a fresh workspace) shows once the groups open
+async function revealEntry(page, name) {
+  // the menu is drawn (any language: Home reads "Início" in pt-BR)
+  await expect(page.getByTestId('sidebar-menu').getByRole('button').first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  if (!(await navItem(page, name).first().isVisible())) await openMenuGroups(page);
+}
+
 When('I open {string} in the sidebar', async ({ e2e }, name) => {
+  await revealEntry(e2e.window, name);
   await navItem(e2e.window, name).click();
 });
 
@@ -80,11 +90,14 @@ Given('the workspace never saved its {string}', async ({ e2e }, what) => {
 // #220: a soft assertion: a journey's independent checks (the "app opens" journey lists the entries in
 // turn) all show in the report, not only the first that fails
 Then('the sidebar offers {string}', async ({ e2e }, name) => {
+  await revealEntry(e2e.window, name);
   await expect.soft(navItem(e2e.window, name)).toBeVisible();
 });
 
+// #386: every group open first, so an entry of a folded group is not taken for a missing one
 Then('the sidebar does not offer {string}', async ({ e2e }, name) => {
   await expect(navItem(e2e.window, 'Home')).toBeVisible();
+  await openMenuGroups(e2e.window);
   await expect(navItem(e2e.window, name)).toHaveCount(0);
 });
 

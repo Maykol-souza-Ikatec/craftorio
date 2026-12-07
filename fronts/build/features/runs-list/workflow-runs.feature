@@ -38,7 +38,7 @@ Feature: Runs filtered by workflow
     Given the app is open
     When I open "Runs" in the sidebar
     And I filter the runs by the workflow "AI development local hero"
-    And I open "Definitions" in the sidebar
+    And I open "Workflows" in the sidebar
     And I open "Runs" in the sidebar
     Then the Workflows screen is on its "Runs" tab
     And the runs are still filtered by the workflow "AI development local hero"
