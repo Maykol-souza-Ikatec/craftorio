@@ -22,8 +22,8 @@
   const D = () => window.RunsBoardData;
   const REFRESH_MS = 10000;
   const DEFAULT_QUERY = { status: 'all', workflow: 'all', origin: 'all', period: 'all', q: '', showSim: false, days: [], open: null };
-  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean }} */
-  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false };
+  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean, simDefaulted: boolean }} */
+  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false, simDefaulted: false };
   const wr = () => {
     const s = /** @type {Record<string, any>} */ (state.wr);
     if (!s.expanded) s.expanded = new Set();
@@ -148,6 +148,12 @@
     </section>`;
   }
 
+  // #406: the simulated runs the box hides, as a visible line with Show (not only the box's tooltip)
+  function hiddenSimHtml(d) {
+    if (rb.query.showSim || !d.hiddenSim) return '';
+    return `<span class="small muted rnb-nowrap" data-testid="runsboard-hidden-sim">${esc(t('run_list.simulated_runs_hidden', { count: d.hiddenSim }))} <button type="button" class="link-btn" data-rb-act="show_sim" data-testid="runsboard-show-sim">${t('runsboard.show')}</button></span>`;
+  }
+
   function toolbarHtml(d) {
     const q = rb.query;
     const chips = ['all', 'running', 'waiting', 'success', 'failed'].map((s) => `<button type="button" class="chip rnb-chip rnb-chip-${s}${q.status === s ? ' active' : ''}" data-rb-status="${s}" data-testid="runsboard-status-${s}" aria-pressed="${q.status === s}">${t(`runsboard.status_${s}`)} <b>${d.counts[s] ?? 0}</b></button>`).join('');
@@ -163,7 +169,8 @@
         <button type="button" class="btn primary sm" data-rb-act="new_run" data-testid="runsboard-new-run">${t('runsboard.new_run')}</button>
       </div>
       <div class="rnb-toolbar-row">${wf}${origin}${period}
-        <label class="check small rnb-nowrap"${!q.showSim && d.hiddenSim ? ` title="${esc(t('run_list.simulated_runs_hidden', { count: d.hiddenSim }))}"` : ''}><input type="checkbox" id="rnb-sim" data-testid="runsboard-simulated"${q.showSim ? ' checked' : ''} /><span>${t('workflows.show_simulated')}</span></label>
+        <label class="check small rnb-nowrap"><input type="checkbox" id="rnb-sim" data-testid="runsboard-simulated"${q.showSim ? ' checked' : ''} /><span>${t('workflows.show_simulated')}</span></label>
+        ${hiddenSimHtml(d)}
         <span class="spacer"></span>
         <input type="text" id="rnb-search" class="rnb-search" data-testid="runsboard-search" value="${esc(q.q)}" placeholder="${t('runsboard.search')}" aria-label="${t('workflows.search_runs')}" spellcheck="false" />
       </div>
@@ -364,6 +371,7 @@
       if (action === 'new_run') return openDrawer();
       if (action === 'open_folder') return await api.openPath(state.ws.workflows);
       if (action === 'artifacts') return showView('artifacts');
+      if (action === 'show_sim') { rb.query.showSim = true; return load(); }
     } catch (e) { showToast(t('runsboard.action_failed'), errMsg(e)); }
     return null;
   }
@@ -426,7 +434,14 @@
     if (rb.soon || !visible()) return;
     rb.soon = setTimeout(() => { rb.soon = undefined; if (visible()) load(); }, Math.max(0, REFRESH_MS - (Date.now() - rb.lastLoad)));
   }
-  function show() { wire(); render(); load(); startRefresh(); }
+  // #406: in Simulation mode the simulated runs are listed by default, decided once at the first show
+  // (the settings are read after this file loads); the box changes it afterwards
+  function defaultShowSim() {
+    if (rb.simDefaulted) return;
+    rb.simDefaulted = true;
+    if (typeof simulationMode === 'function' && simulationMode()) rb.query.showSim = true;
+  }
+  function show() { defaultShowSim(); wire(); render(); load(); startRefresh(); }
   // a deep link (app.js openPastRun, Home): every period, the run's day listed, its card open, scrolled to
   function showRun(runId) {
     rb.query = { ...DEFAULT_QUERY, period: 'all', showSim: true, open: runId };

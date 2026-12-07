@@ -8,7 +8,9 @@
 // (gate cards: renderRunGates, onRunGateClick; what a gate offers is gate-panel.js), its summary
 // (inputs, supervisor, watch, resume, the run that resumed it: #384, Save to issue, Review changes: the diff viewer, #118,
 // a shipped release run's "Show on the map": #376, views/project/project-city-release.js), its
-// steps by group, its sessions and the Artifacts / Session / Events tabs (a run opens on Artifacts, #410). No sidebar entry of its own: the Run item and the runs menu
+// steps by group, its sessions and the Artifacts / Session / Events tabs (a run opens on Artifacts, #410), which
+// #407 put on the tab row's one tablist with Chat and 3D; the Events tab is a filterable table (renderEvents).
+// No sidebar entry of its own (#407: the title's breadcrumb leads back to Workflows › Runs): the Run item and the runs menu
 // belong to the shell (app.js), which also keeps the run state it draws (state.runs, onEvent,
 // hydrateRun) and calls renderRunScreen() from render() while it shows. Registers itself with
 // registerView (view-registry.js); uses app.js globals ($, esc, state, api, selectedView…).
@@ -289,7 +291,7 @@ function renderRunSummary() {
   renderRunTitle(r);
   const html = `
     ${r.project ? `<div class="small">${t('run.project')} <b>${esc(r.project)}</b></div>` : ''}
-    ${(r.issueSaves || []).map((s) => `<div class="small" title="${t('run.the_accepted_document_was_saved_to')}">${t('run.saved_to_issue')} <a href="${esc(s.commentUrl || s.url)}" target="_blank" rel="noopener">#${esc(s.number)}</a> · ${s.mode === 'comment' ? t('run.as_a_comment') : t('run.description_replaced')} · ${esc(new Date(s.at).toLocaleString('en-US'))}</div>`).join('')}
+    ${(r.issueSaves || []).map((s) => `<div class="small" title="${t('run.the_accepted_document_was_saved_to')}">${t('run.saved_to_issue')} <a href="${esc(s.commentUrl || s.url)}" target="_blank" rel="noopener">#${esc(s.number)}</a> · ${s.mode === 'comment' ? t('run.as_a_comment') : t('run.description_replaced')} · ${esc(dateOf(s.at))}</div>`).join('')}
     ${r.gateWaitMs ? `<div class="small" title="${t('run.time_the_run_waited_for_your')}">${t('run.waiting_for_you_at_gates')} <b>${esc(fmtDur(r.gateWaitMs))}</b></div>` : ''}
     ${testsPlanHtml(r.testsPlan)}
     ${suiteCardsHtml(r.id, window.runStepNames?.(r) ?? r.stepNames)}
@@ -906,14 +908,78 @@ function reasoningNote(s) {
   return `<p class="muted small" data-testid="session-reasoning-note">${t('run.reasoning_not_shown')}</p>`;
 }
 
+// #407: the Events tab as a table: time, the type (its family translated, its code in mono), the step and
+// a one-line summary, the JSON only when its row's "View JSON" is clicked; chips by family, a search and
+// "showing N of M". The filter lives here (runEv), so it survives the screen's redraws; the toolbar is
+// drawn once, so the search box keeps its focus while the rows are redrawn.
+const EVENTS_SHOWN = 400;
+const EVENT_FAMILIES = ['all', 'step', 'session', 'log', 'other'];
+const runEv = { family: 'all', q: '', open: new Set() };
+const eventFamily = (type) => {
+  const s = String(type || '');
+  if (s.startsWith('step.')) return 'step';
+  if (s.startsWith('session.')) return 'session';
+  if (s === 'log' || s.startsWith('log.')) return 'log';
+  return 'other';
+};
+const EVENT_SUMMARY_KEYS = ['message', 'text', 'reason', 'summary', 'error', 'status', 'to', 'choice'];
+function eventSummary(rest) {
+  for (const k of EVENT_SUMMARY_KEYS) if (typeof rest[k] === 'string' && rest[k].trim()) return rest[k].trim().replace(/\s+/g, ' ');
+  return JSON.stringify(rest).slice(0, 300);
+}
+function eventRows(list) {
+  return list.map((ev) => {
+    const { seq, ts, type, run_id, ...rest } = ev;
+    const fam = eventFamily(type);
+    const step = rest.step_id || rest.step || '';
+    const summary = eventSummary(rest);
+    const open = runEv.open.has(seq);
+    return `<tr class="ev" data-testid="run-event" data-family="${fam}">
+        <td class="ev-time mono muted">${esc(timeOf(ts))}</td>
+        <td class="ev-type"><span>${t(`run.event_family_${fam}`)}</span> <code class="mono muted">${esc(type)}</code></td>
+        <td class="ev-step mono small">${esc(step)}</td>
+        <td class="ev-summary"><span class="text-cut" title="${esc(summary)}">${esc(summary)}</span></td>
+        <td class="ev-act"><button type="button" class="link-btn" data-ev-json="${esc(seq)}" aria-expanded="${open}" data-testid="run-event-json">${t(open ? 'run.events_hide_json' : 'run.events_view_json')}</button></td>
+      </tr>${open ? `<tr class="ev-json"><td colspan="5"><pre>${esc(JSON.stringify(rest, null, 1))}</pre></td></tr>` : ''}`;
+  }).join('');
+}
+function eventsToolbar(box) {
+  box.innerHTML = `<div class="ev-toolbar">
+      <div class="ev-chips" role="group" aria-label="${t('run.events_filter')}">${EVENT_FAMILIES.map((f) => `<button type="button" class="chip" data-ev-family="${f}" data-testid="run-events-chip-${f}" aria-pressed="false">${t(`run.event_chip_${f}`)} <b></b></button>`).join('')}</div>
+      <input type="search" class="ev-search" data-testid="run-events-search" placeholder="${t('run.events_search')}" aria-label="${t('run.events_search')}" spellcheck="false" />
+      <span class="small muted ev-count" data-testid="run-events-count" aria-live="polite"></span>
+    </div>
+    <table class="ev-table"><thead><tr><th>${t('run.events_col_time')}</th><th>${t('run.events_col_type')}</th><th>${t('run.events_col_step')}</th><th>${t('run.events_col_summary')}</th><th></th></tr></thead><tbody class="ev-rows"></tbody></table>`;
+  box.querySelector('.ev-search').oninput = (e) => { runEv.q = e.target.value.trim().toLowerCase(); renderEvents(); };
+  box.onclick = (e) => {
+    const chip = e.target.closest('[data-ev-family]');
+    if (chip) { runEv.family = chip.dataset.evFamily; renderEvents(); return; }
+    const json = e.target.closest('[data-ev-json]');
+    if (!json) return;
+    const seq = Number(json.dataset.evJson);
+    runEv.open.has(seq) ? runEv.open.delete(seq) : runEv.open.add(seq);
+    renderEvents();
+  };
+}
 function renderEvents() {
   const box = $('#tab-events');
+  if (!box.querySelector('.ev-rows')) eventsToolbar(box);
+  if (runEv.runId !== state.runId) { runEv.runId = state.runId; runEv.open.clear(); }
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  box.innerHTML = state.events.slice(-400).map((ev) => {
-    const { seq, ts, type, run_id, ...rest } = ev;
-    return `<div class="ev" data-testid="run-event"><div class="ev-head"><span class="muted">#${seq}</span><span class="muted">${esc(timeOf(ts))}</span><span class="ev-type">${esc(type)}</span></div>
-      <pre>${esc(JSON.stringify(rest, null, 1)).slice(0, 2000)}</pre></div>`;
-  }).join('');
+  const all = state.events || [];
+  const counts = { all: all.length, step: 0, session: 0, log: 0, other: 0 };
+  for (const ev of all) counts[eventFamily(ev.type)]++;
+  const matches = (ev) => (runEv.family === 'all' || eventFamily(ev.type) === runEv.family)
+    && (!runEv.q || `${ev.type} ${ev.step_id || ''} ${eventSummary(ev)}`.toLowerCase().includes(runEv.q));
+  const list = all.filter(matches).slice(-EVENTS_SHOWN);
+  box.querySelectorAll('[data-ev-family]').forEach((c) => {
+    const on = c.dataset.evFamily === runEv.family;
+    c.classList.toggle('active', on);
+    c.setAttribute('aria-pressed', String(on));
+    c.querySelector('b').textContent = String(counts[c.dataset.evFamily]);
+  });
+  box.querySelector('.ev-count').textContent = t('run.events_showing', { shown: list.length, total: all.length });
+  box.querySelector('.ev-rows').innerHTML = list.length ? eventRows(list) : `<tr><td colspan="5" class="muted small">${t(all.length ? 'run.events_none_match' : 'run.events_none')}</td></tr>`;
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
 
@@ -922,10 +988,13 @@ registerView({
   markup: () => `
       <section id="view-run" class="view hidden">
         <div class="run-tab-row" data-testid="run-tab-row">
+          <!-- #407: the run's one tab row; Artifacts, Session and Events switch the right panel, Chat and 3D the view -->
           <div class="tabs" role="tablist" aria-label="${t('run.run_view')}">
-            <button id="run-mode-chat" class="tab" type="button" role="tab" aria-selected="false" title="${t('run.follow_this_run_as_a_chat')}">${t('run.chat')}</button>
-            <button class="tab active" type="button" role="tab" aria-selected="true">${t('run.details')}</button>
-            <button id="run-mode-3d" class="tab" type="button" role="tab" aria-selected="false" data-run3d="run" data-testid="run-3d" title="${t('run.show_this_run_in_3d')}">3D</button>
+            <button class="tab active" id="run-tabbtn-artifacts" type="button" role="tab" aria-selected="true" aria-controls="tab-artifacts" data-tab="artifacts" data-testid="run-tab-artifacts" title="${t('run.the_files_this_run_produced')}">${t('run.artifacts')} <span id="tab-artifacts-count" class="tab-count hidden"></span></button>
+            <button id="run-tabbtn-detail" class="tab" type="button" role="tab" aria-selected="false" aria-controls="tab-detail" data-tab="detail" data-testid="run-tab-session">${t('run.session_2')}</button>
+            <button id="run-tabbtn-events" class="tab" type="button" role="tab" aria-selected="false" aria-controls="tab-events" data-tab="events" data-testid="run-tab-events">${t('run.events')}</button>
+            <button id="run-mode-chat" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-runchat" title="${t('run.follow_this_run_as_a_chat')}">${t('run.chat')}</button>
+            <button id="run-mode-3d" class="tab" type="button" role="tab" aria-selected="false" aria-controls="run3d-overlay" data-run3d="run" data-testid="run-3d" title="${t('run.show_this_run_in_3d')}">3D</button>
           </div>
           <div id="run-screen-title" class="run-screen-title" data-testid="run-screen-title"></div>
           <span id="run-screen-status" class="pill pill-idle" data-testid="run-screen-status" data-status="idle">${t('run.idle')}</span>
@@ -964,17 +1033,12 @@ registerView({
             </div>
           </section>
 
-          <section class="panel detail-panel">
-            <div class="tabs" role="tablist" aria-label="${t('run.run_details')}">
-              <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="artifacts" data-testid="run-tab-artifacts" title="${t('run.the_files_this_run_produced')}">${t('run.artifacts')} <span id="tab-artifacts-count" class="tab-count hidden"></span></button>
-              <button class="tab" type="button" role="tab" aria-selected="false" data-tab="detail">${t('run.session_2')}</button>
-              <button class="tab" type="button" role="tab" aria-selected="false" data-tab="events">${t('run.events')}</button>
-            </div>
-            <div id="tab-detail" class="tab-body hidden">
+          <section class="panel detail-panel" aria-label="${t('run.run_details')}">
+            <div id="tab-detail" class="tab-body hidden" role="tabpanel" aria-labelledby="run-tabbtn-detail">
               <p class="empty muted">${t('run.select_a_session_to_see_prompts')}</p>
             </div>
-            <div id="tab-events" class="tab-body hidden" data-testid="run-events"></div>
-            <div id="tab-artifacts" class="tab-body"></div>
+            <div id="tab-events" class="tab-body hidden" role="tabpanel" aria-labelledby="run-tabbtn-events" data-testid="run-events"></div>
+            <div id="tab-artifacts" class="tab-body" role="tabpanel" aria-labelledby="run-tabbtn-artifacts"></div>
           </section>
         </div>
       </section>`,

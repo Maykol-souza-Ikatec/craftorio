@@ -95,6 +95,7 @@
     if (current || !runId || unavailable) return;
     const el = document.createElement('div');
     el.className = 'r3d';
+    el.id = 'run3d-overlay'; // the 3D tabs' aria-controls (#407)
     el.tabIndex = -1;
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');

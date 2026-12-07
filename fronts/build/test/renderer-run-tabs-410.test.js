@@ -100,18 +100,26 @@ function workflowPanel(html) {
 
 // ---- the tab row --------------------------------------------------------------------------------
 
-test('#410 Run screen: Chat, Details and 3D are tabs of a role="tablist" (.tabs), Details selected', () => {
+// #407 replaced the Chat | Details | 3D row and the panel's Artifacts | Session | Events row with one tablist
+test('#407 Run screen: one role="tablist" (.tabs), Artifacts | Session | Events | Chat | 3D, Artifacts selected, each with aria-controls', () => {
   const app = loadApp();
   const markup = app.defs.get('run').markup;
   const list = tablist(markup);
   assert.ok(list, 'the Run screen has a role="tablist"');
+  assert.equal(H.findAll(section(markup).outer, (e) => e.attrs.role === 'tablist').length, 1, 'a single tablist');
   assert.equal(cls(list).includes('tabs'), true, 'the tablist has the .tabs class');
   const tabs = H.findAll(list.outer, (e) => e.attrs.role === 'tab');
-  assert.deepEqual(tabs.map((e) => H.visibleText(e.inner).trim()), ['Chat', 'Details', '3D']);
-  assert.deepEqual(tabs.map((e) => cls(e).includes('tab')), [true, true, true], 'each tab has the .tab class');
-  assert.deepEqual(tabs.map((e) => e.attrs['aria-selected'] || 'false'), ['false', 'true', 'false']);
+  assert.deepEqual(tabs.map((e) => H.visibleText(e.inner).trim()), ['Artifacts', 'Session', 'Events', 'Chat', '3D']);
+  assert.deepEqual(tabs.map((e) => cls(e).includes('tab')), [true, true, true, true, true], 'each tab has the .tab class');
+  assert.deepEqual(tabs.map((e) => e.attrs['aria-selected'] || 'false'), ['true', 'false', 'false', 'false', 'false']);
+  assert.deepEqual(tabs.map((e) => Boolean(e.attrs['aria-controls'])), [true, true, true, true, true], 'every tab has aria-controls');
+  for (const tab of tabs.slice(0, 3)) {
+    const panel = H.findEl(markup, byId(tab.attrs['aria-controls']));
+    assert.equal(panel?.attrs.role, 'tabpanel', `#${tab.attrs['aria-controls']} is a tabpanel`);
+    assert.equal(panel.attrs['aria-labelledby'], tab.attrs.id, 'labelled by its tab');
+  }
   assert.equal(list.attrs['aria-label'], 'Run view');
-  assert.equal(tabs[2].attrs['data-testid'], 'run-3d', 'the 3D tab keeps its test id');
+  assert.equal(tabs[4].attrs['data-testid'], 'run-3d', 'the 3D tab keeps its test id');
 });
 
 test('#410 Run screen: the tab row is its first row, above the fail, pause and chain banners and the gate cards', () => {
@@ -236,12 +244,11 @@ test('#410 a live run with a chain set: no "+ When it finishes…" on the tab ro
 
 // ---- the details panel's tabs -------------------------------------------------------------------
 
-test('#410 the details panel\'s tabs read Artifacts | Session | Events, in that order', () => {
+test('#410 the details panel\'s tabs read Artifacts | Session | Events, in that order (#407: on the tab row)', () => {
   const app = loadApp();
   const markup = app.defs.get('run').markup;
-  const panel = H.findEl(markup, (e) => cls(e).includes('detail-panel'));
-  assert.ok(panel, 'the details panel is on the Run screen');
-  const labels = H.findAll(panel.outer, (e) => cls(e).includes('tab') && 'data-tab' in e.attrs)
+  assert.ok(H.findEl(markup, (e) => cls(e).includes('detail-panel')), 'the details panel is on the Run screen');
+  const labels = H.findAll(tablist(markup).outer, (e) => cls(e).includes('tab') && 'data-tab' in e.attrs)
     .map((e) => H.visibleText(e.inner).replace(/\d+/g, '').trim());
   assert.deepEqual(labels, ['Artifacts', 'Session', 'Events']);
 });

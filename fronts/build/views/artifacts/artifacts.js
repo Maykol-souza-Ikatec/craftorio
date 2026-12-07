@@ -162,8 +162,21 @@ function artFilesHtml(e) {
     ? groups.map(([label, list]) => `<div class="art-step muted" data-testid="artifact-category-title">${esc(label)} · ${list.length}</div>${list.map((f) => artFileHtml(e.evidence ? { ...f, caption: ArtifactsPanel.captionOf(e.evidence, f.path) } : f)).join('')}`).join('')
     : `<p class="muted small art-pad">${filter.show === 'produced' && !filter.category && !filter.kind ? t('artifacts.nothing_produced_show_all_lists_the') : t('artifacts.nothing_matches_this_filter')}</p>`;
   return `<div class="art-files" data-testid="artifact-list">${ArtifactsPanel.filtersHtml(filter, count(all, ArtifactsPanel.categoryOf), count(ArtifactsPanel.filterFiles(e.files, { ...filter, kind: null }, { ignoreCategory: true }), kindOfChip))}${body}`
-    + (left > 0 ? `<button type="button" class="btn sm ghost art-more" data-art-more ${e.pending ? 'disabled' : ''}>${e.pending ? t('artifacts.loading') : `Show ${Math.min(left, ART_PAGE)} more${left > ART_PAGE ? ` <span class="muted">${t('artifacts.left_left', { left })}</span>` : ''}`}</button>` : '')
+    + (left > 0 ? `<button type="button" class="btn sm ghost art-more" data-art-more ${e.pending ? 'disabled' : ''}>${e.pending ? t('artifacts.loading') : `${t('artifacts.show_n_more', { count: Math.min(left, ART_PAGE) })}${left > ART_PAGE ? ` <span class="muted">${t('artifacts.left_left', { left })}</span>` : ''}`}</button>` : '')
     + '</div>';
+}
+
+// #406: the hidden simulated runs' line, with Show (turns the box on and reads again)
+function artHiddenSimHtml(n) {
+  return `<span data-testid="art-hidden-sim">${esc(t('artifacts.simulated_runs_hidden', { count: n }))} <button type="button" class="link-btn" data-art-show-sim data-testid="art-show-sim">${t('runsboard.show')}</button></span>`;
+}
+function wireArtShowSim(box) {
+  box.querySelectorAll('[data-art-show-sim]').forEach((b) => (b.onclick = () => {
+    state.art.showSim = true;
+    const box2 = $('#art-show-sim');
+    if (box2) box2.checked = true;
+    loadArtifacts();
+  }));
 }
 
 function renderArtifactList() {
@@ -175,7 +188,8 @@ function renderArtifactList() {
   const filtered = !!(a.loadedQ || a.projectId);
   if (!runs.length) {
     paintArtToggleAll([], false);
-    box.innerHTML = `<div class="art-pad muted small">${filtered ? t('artifacts.no_artifacts_match_these_filters') : t('artifacts.no_run_has_produced_documents_or')}${hiddenSim ? `<br>${t('artifacts.simulated_runs_hidden', { count: hiddenSim })}` : ''}</div>`;
+    box.innerHTML = `<div class="art-pad muted small">${filtered ? t('artifacts.no_artifacts_match_these_filters') : t('artifacts.no_run_has_produced_documents_or')}${hiddenSim ? `<br>${artHiddenSimHtml(hiddenSim)}` : ''}</div>`;
+    wireArtShowSim(box);
     return;
   }
   if (a.reveal && runs.some((r) => r.runId === a.reveal)) { setArtGroupOpen(a.reveal, true); a.reveal = null; }
@@ -192,7 +206,8 @@ function renderArtifactList() {
       </button>
       ${open ? artFilesHtml(a.files.get(r.runId)) : ''}
     </div>`;
-  }).join('') + (hiddenSim ? `<p class="muted small art-pad">${t('artifacts.simulated_runs_hidden', { count: hiddenSim })}</p>` : '');
+  }).join('') + (hiddenSim ? `<p class="muted small art-pad">${artHiddenSimHtml(hiddenSim)}</p>` : '');
+  wireArtShowSim(box);
   box.querySelectorAll('.art-file').forEach((b) => {
     b.onclick = () => selectArtifact(b.dataset.path);
     // right-click or Shift+F10: Copy to clipboard / Copy file / Copy path (artifact-menu.js, #114)
@@ -477,6 +492,11 @@ registerView({
   show() {
     // the menu's Runs entry stays lit, wherever the screen was opened from
     state.workflowsTab = 'runs';
+    // #406: in Simulation mode the simulated runs are listed by default, decided once (the box changes it)
+    if (!state.art.simDefaulted) {
+      state.art.simDefaulted = true;
+      if (simulationMode()) state.art.showSim = true;
+    }
     renderArtifacts();
     loadArtifacts();
   },

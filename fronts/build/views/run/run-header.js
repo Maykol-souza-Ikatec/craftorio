@@ -32,7 +32,9 @@ function renderRunTitle(r) {
   const box = $('#run-screen-title');
   if (!box || box.querySelector('.run-title-input') === document.activeElement) return;
   const past = selectedView().past;
-  const html = `<b class="run-screen-name">${runTitleHtml(r)}</b>${StatusPill.resumedLink(resumedOfRun.get(r.id)?.by)} ${prBadge(r)}${testedPillHtml(r)}`
+  // #407: the way back, "Runs ›" before the title, opens Workflows › Runs with this run's card open
+  const crumb = `<nav class="run-breadcrumb small" aria-label="${esc(t('run.breadcrumb'))}" data-testid="run-breadcrumb"><a href="#" class="run-breadcrumb-link" data-testid="run-breadcrumb-runs">${esc(t('workflows.runs'))}</a><span class="muted" aria-hidden="true">›</span></nav>`;
+  const html = `${crumb}<b class="run-screen-name">${runTitleHtml(r)}</b>${StatusPill.resumedLink(resumedOfRun.get(r.id)?.by)} ${prBadge(r)}${testedPillHtml(r)}`
     + `<span class="small muted run-screen-wf">${esc(r.workflow || '')}${r.version ? ` v${esc(r.version)}` : ''}</span>`
     + `${r.mock ? ` <span class="badge p-mock">${t('run.simulated')}</span>` : ''}`
     // #288: a breaking run (its input or a breaking issue): migration notes and a human gate before it lands
@@ -42,6 +44,13 @@ function renderRunTitle(r) {
   box._html = html;
   box.innerHTML = html;
   box.querySelectorAll('[data-testid="run-resumed-link"]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); showRun(a.dataset.run); }));
+  box.querySelectorAll('[data-testid="run-breadcrumb-runs"]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); openRunsOf(r.id); }));
+}
+
+// #407: Workflows › Runs, the run's card open and scrolled to (RunsBoard.showRun); the Runs tab alone without it
+function openRunsOf(runId) {
+  if (window.RunsBoard?.showRun) window.RunsBoard.showRun(runId);
+  else showWorkflowsTab('runs');
 }
 
 // The run's stations (redesign 2026-11-28), the Roadmap lane's (RunProgress.pipeline): one per group of its

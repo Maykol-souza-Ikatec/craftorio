@@ -1,9 +1,9 @@
 // Steps of fronts/build/features/run-tabs.feature (#410) and the tab row part of features/header.feature (#412):
 // the Run screen's first row is its tab row (data-testid run-tab-row) with the tablist "Run view"
-// (Chat | Details | 3D), the same row in the same place in Details and in the run chat; the run's
-// actions sit on that row on the right, and for a live run "Pause after current step" (run-pause) and
-// "Stop" (run-stop) at its right end. Details' right panel is a tablist "Run details" (Artifacts |
-// Session | Events, Artifacts open by default). The 3D tab (data-testid run-3d) opens the 3D overlay
+// (the run chat: Chat | Details | 3D; the Run screen, #407: Artifacts | Session | Events | Chat | 3D, the
+// first three switching its right panel, Artifacts open by default), the same row in the same place on the
+// Run screen and in the run chat; the run's actions sit on that row on the right, and for a live run
+// "Pause after current step" (run-pause) and "Stop" (run-stop) at its right end. The 3D tab (data-testid run-3d) opens the 3D overlay
 // (data-testid run3d, closed by run3d-close) and closing it returns to the tab it came from; without
 // WebGL or the 3D bundle the tab is disabled and says why (its title or aria-description).
 // Locators are roles and data-testid only (skills/ui-conventions); the shared ones are in
@@ -18,18 +18,21 @@ const { LOAD_TIMEOUT, escapeRe, runAction, runTabRow, runTabs, runTab } = requir
 
 const ROW_TOLERANCE = 2;
 const overlay = (page) => page.getByTestId('run3d');
-const detailsTabs = (page) => page.getByRole('tablist', { name: 'Run details', exact: true }).filter({ visible: true }).first();
+// #407: the panel's Artifacts | Session | Events are tabs of the row's one tablist ("Run view")
+const detailsTabs = (page) => runTabs(page);
 // the row's buttons, by name (the "+ When it finishes…" link-button too); a glyph may lead the name ("◆ Watch")
 const rowButton = (page, name) => runTabRow(page).getByRole('button', { name: new RegExp(`(^|\\s)${escapeRe(name)}`) }).filter({ visible: true }).first();
 
-// the tabs, in this order, and nothing of the Run screen above the row (banners, gate cards, panels)
-Then('the Run screen\'s first row is the tab row {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
-  const page = e2e.window;
+// the tabs, in this order, and nothing of the Run screen above the row (banners, gate cards, panels);
+// the run chat's row is Chat | Details | 3D, the Run screen's (#407) Artifacts | Session | Events | Chat | 3D
+Then('the Run screen\'s first row is the tab row {string}, {string} and {string}', async ({ e2e }, a, b, c) => tabRowFirst(e2e.window, [a, b, c]));
+Then('the Run screen\'s first row is the tab row {string}, {string}, {string}, {string} and {string}', async ({ e2e }, a, b, c, d, e) => tabRowFirst(e2e.window, [a, b, c, d, e]));
+async function tabRowFirst(page, expected) {
   const row = runTabRow(page);
   await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(runTabs(page)).toBeVisible();
   const names = (await runTabs(page).getByRole('tab').allInnerTexts()).map((t) => t.trim().split(/\s+/)[0]);
-  expect(names).toEqual([a, b, c]);
+  expect(names).toEqual(expected);
   const above = await row.evaluate((el, tolerance) => {
     const view = el.closest('section') || el.parentElement;
     const top = el.getBoundingClientRect().top;
@@ -58,7 +61,7 @@ Then('the Run screen\'s first row is the tab row {string}, {string} and {string}
   if (await gate.count()) {
     expect((await gate.boundingBox()).y, 'the gate card is under the tab row').toBeGreaterThan((await row.boundingBox()).y);
   }
-});
+}
 
 Then('the {string} tab of the run is selected', async ({ e2e }, name) => {
   const page = e2e.window;
@@ -71,6 +74,13 @@ Then('the {string} tab of the run is selected', async ({ e2e }, name) => {
 
 When('I open the run\'s {string} tab', async ({ e2e }, name) => {
   const page = e2e.window;
+  // #407: "Details" is the run chat's way back to the Run screen, whose own tabs are Artifacts | Session | Events | Chat | 3D
+  if (name === 'Details') {
+    const tab = runTab(page, name);
+    if (await tab.count()) await tab.click();
+    await expect(page.getByTestId('run-tab-artifacts').filter({ visible: true })).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+    return;
+  }
   await runTab(page, name).click();
   await expect(runTab(page, name)).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });
 });
@@ -101,7 +111,7 @@ Then('the run details\' side tabs read {string}, {string} and {string}, with {st
   const tabs = detailsTabs(e2e.window);
   await expect(tabs).toBeVisible({ timeout: LOAD_TIMEOUT });
   const names = (await tabs.getByRole('tab').allInnerTexts()).map((t) => t.trim().split(/\s+/)[0]);
-  expect(names).toEqual([a, b, c]);
+  expect(names.slice(0, 3)).toEqual([a, b, c]);
   await expect(tabs.getByRole('tab', { name: new RegExp(`^${escapeRe(open)}\\b`) })).toHaveAttribute('aria-selected', 'true');
 });
 

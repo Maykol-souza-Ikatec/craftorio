@@ -165,8 +165,9 @@ When('I click the run card\'s {string}', async ({ e2e }, name) => {
 
 Then('the Run screen shows the run {string} on its Details tab', async ({ e2e }, fragment) => {
   const page = e2e.window;
-  // #410: the Run screen's Chat / Details / 3D tabs (tablist "Run view")
-  await expect(runTab(page, 'Details')).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });
+  // #407: the Run screen itself (its tablist "Run view" holds Artifacts | Session | Events | Chat | 3D), not the chat
+  await expect(runTab(page, 'Artifacts')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(runTab(page, 'Chat')).toHaveAttribute('aria-selected', 'false');
   // the run in view (app.js shownRunId)
   await expect.poll(() => page.evaluate(() => (typeof shownRunId === 'function' ? shownRunId() : null)), { timeout: LOAD_TIMEOUT }).toMatch(new RegExp(`${fragment}$`));
 });

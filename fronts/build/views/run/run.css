@@ -122,10 +122,26 @@
 .orch-log .line.warn { color: var(--yellow); }
 .orch-log .line.error { color: var(--red); }
 .orch-log .line.transition { color: var(--accent); }
-.ev { border-bottom: 1px solid var(--border); padding: 6px 0; font-size: 12px; }
-.ev .ev-head { display: flex; gap: 10px; font-family: var(--mono); }
-.ev .ev-type { color: var(--accent); }
-.ev pre { color: var(--muted); font-size: 11px; max-height: 160px; overflow: auto; margin-top: 4px; }
+/* #407: the Events tab, a table with chips by family, a search and the count; the JSON only on demand */
+.ev-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 0 8px; }
+.ev-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-search { flex: 1 1 140px; min-width: 120px; }
+.ev-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.ev-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.ev-table th:nth-child(1) { width: 64px; }
+.ev-table th:nth-child(2) { width: 30%; }
+.ev-table th:nth-child(3) { width: 14%; }
+.ev-table th:nth-child(5) { width: 72px; }
+.ev-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: top; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev .ev-type code { font-size: 11px; }
+.ev .ev-summary .text-cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-json td { white-space: normal; }
+.ev-json pre { color: var(--muted); font-size: 11px; max-height: 240px; overflow: auto; margin: 0; }
+/* #407: the breadcrumb back to Workflows › Runs, before the run's title */
+.run-breadcrumb { flex: none; display: inline-flex; align-items: baseline; gap: 6px; }
+.run-breadcrumb-link { color: var(--muted); }
+.run-breadcrumb-link:hover, .run-breadcrumb-link:focus-visible { color: var(--text); }
+.run-breadcrumb-link:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .run-summary .sup-btn { margin-top: 12px; }
 #view-run:not(.hidden) { display: flex; flex-direction: column; }
 #view-run .run-layout { flex: 1; min-height: 0; height: auto; }

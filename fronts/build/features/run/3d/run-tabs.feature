@@ -1,25 +1,25 @@
 @issue-410
 @screen-run-3d
 Feature: The Run screen's tabs
-  Chat, Details and 3D are tabs on the Run screen's first row, above the fail, pause and gate
-  banners, and the run chat shows the same row in the same place, so switching between Chat and
-  Details never moves it. The run's actions sit on that row on the right; a live run without a chain
-  offers "+ When it finishes…" there, and no "Chain" banner is shown. Details' right panel opens on
-  its Artifacts tab (Artifacts | Session | Events).
+  The Run screen's first row holds its one tablist (#407: Artifacts, Session, Events, Chat and 3D), above
+  the fail, pause and gate banners, and the run chat shows its row (Chat, Details and 3D) in the same
+  place, so switching between Chat and the Run screen never moves it. The run's actions sit on that row
+  on the right; a live run without a chain offers "+ When it finishes…" there, and no "Chain" banner is
+  shown. The Run screen opens on its Artifacts tab.
 
   # Slow simulated turns (#368) keep the run live (status running) while the row is read
-  Scenario: A live run opens on Details with the tab row first and the run's actions on it
+  Scenario: A live run opens on Artifacts with the tab row first and the run's actions on it
     Given the app is open with slow simulated turns
     When I start a simulated run with the task "Add a /health endpoint"
     And an agent's turn of the run is under way
-    Then the Run screen's first row is the tab row "Chat", "Details" and "3D"
-    And the "Details" tab of the run is selected
+    Then the Run screen's first row is the tab row "Artifacts", "Session", "Events", "Chat" and "3D"
+    And the "Artifacts" tab of the run is selected
     And the run's tab row offers "Ask the supervisor", "Watch" and "Open in Analytics" on the right of the tabs
     And the run's tab row offers "+ When it finishes…"
     And the Run screen shows no "Chain" banner
     And the run details' side tabs read "Artifacts", "Session" and "Events", with "Artifacts" open
 
-  Scenario: Switching between Chat and Details keeps the tab row in the same place
+  Scenario: Switching between Chat and the Run screen keeps the tab row in the same place
     Given the app is open
     When I start a simulated run with the task "Add a /health endpoint"
     Then the run is running
@@ -29,7 +29,7 @@ Feature: The Run screen's tabs
     And the Run screen's first row is the tab row "Chat", "Details" and "3D"
     And the run's tab row has not moved
     When I open the run's "Details" tab
-    Then the "Details" tab of the run is selected
+    Then the "Artifacts" tab of the run is selected
     And the run's tab row has not moved
 
   # Without WebGL or the 3D bundle the 3D tab is disabled and says why: the step accepts that instead

@@ -5,8 +5,9 @@
 //
 // The renderer's contract:
 // - data-testid="run-tab-row": the Run screen's first row, the same in Details and in the run chat
-//   (above the fail, pause, chain and gate banners). It holds the tablist named "Run view" (role=tab
-//   "Chat", "Details", "3D", aria-selected; the 3D tab keeps data-testid="run-3d"), the run's actions
+//   (above the fail, pause, chain and gate banners). It holds the tablist named "Run view" (role=tab,
+//   aria-selected: the run chat's "Chat", "Details", "3D"; the Run screen's, #407, "Artifacts", "Session",
+//   "Events", "Chat", "3D"; the 3D tab keeps data-testid="run-3d"), the run's actions
 //   on the right (Ask the supervisor, Watch, Review changes, Open in Analytics, "+ When it finishes…"
 //   for a live run without a chain) and, for a live run, "Pause after current step"
 //   (data-testid="run-pause") and "Stop" (data-testid="run-stop") at its right end.
