@@ -20,6 +20,8 @@
 // Review of #376:
 // - a failed accept (acceptDoc or resolveApproval rejecting after the sign-off's choices were sent) gives the preview
 //   back: `signoff-preview` again, never `signoff-creating`, and the error shown;
+// - (review 2) once accepted, a failed answer to the run's merge gate (merge_blocked, yes/no) is no failed accept: the
+//   sign-off keeps `signoff-creating`;
 // - an accepted plan with no run: #369's preview of the issues to create (opened from its card) replaces the document
 //   like the gate's (`#docs-editor-body` hidden); once its issues are filed, the done state read from the record
 //   (`signoff-done`, on reopen) keeps the accepted plan readable: `#docs-editor-body` shown.
@@ -196,6 +198,27 @@ for (const failing of ['acceptDoc', 'resolveApproval']) {
     assert.notEqual(fragment(html, 'data-testid="signoff-preview"'), '', 'the preview did not come back after the failed accept');
   });
 }
+
+// (review 2 of #376) the plan accepted, its issues on their way: the run's merge then fails and asks yes/no
+// (merge_blocked); a failed answer to THAT gate is no failed accept, the sign-off keeps "Criando as issues…"
+test('#376 a failed answer to the merge gate while the issues are created keeps the creating state', async () => {
+  const MERGE_BLOCKED = { type: 'approval.requested', approval_id: 'a5', step_id: 'merge_blocked', message: 'The local merge failed.', choices: [] };
+  const app = await documents('pt-BR', {
+    planSignoff: async (_p, _item, runId) => (runId === 'r1' ? { runId: 'r1', live: true } : null),
+    resolveApproval: async (id) => { if (id === 'a5') throw new Error('the engine did not answer'); return {}; },
+  });
+  await open(app, PLANNED, 'plan', [REVIEW, APPROVAL]);
+  await pressPrimary(app);
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-creating"'), '', 'no creating state after the accept (precondition)');
+  await app.run(`DocsActions.follow('r1', ${JSON.stringify([MERGE_BLOCKED])})`);
+  await app.settle(20);
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="doc-gate-retry"'), '', 'no merge gate (Retry) on the page (precondition)');
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-creating"'), '', 'no creating state beside the merge gate (precondition)');
+  await app.click('#docs-editor', { dataset: { docsGate: 'yes' } });
+  await app.settle(20);
+  const html = pageHtml(app);
+  assert.notEqual(fragment(html, 'data-testid="signoff-creating"'), '', `the creating state was lost after the merge gate's failed answer; preview shown: ${html.includes('data-testid="signoff-preview"')}`);
+});
 
 test('#376 an accepted plan with no run (#369, opened to create its issues): its preview replaces the document too', async () => {
   const app = await documents();
