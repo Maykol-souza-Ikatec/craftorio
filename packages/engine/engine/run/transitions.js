@@ -735,7 +735,7 @@ const methods = {
     // its branch is deleted, even after a rebase (ready.commit is then below the base's own commits)
     const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges });
     if (r.skipped) {
-      this.emitEvent('action.executed', { command: 'merge: local', skipped: true, output: r.output });
+      this.emitEvent('action.executed', { command: 'merge: local', skipped: true, output: r.output, ...(r.message_key ? { message_key: r.message_key } : {}) }); // #387
       return;
     }
     // tested: 'not green' when the run merges a change its suite did not pass (#396): the base check runs at once (#405);

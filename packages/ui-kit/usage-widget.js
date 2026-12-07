@@ -206,13 +206,13 @@ function renderUsagePopover() {
   }
   body.innerHTML = (u.providers || []).map((p) => {
     const m = p.month || {}, b = p.budget || {};
-    const bar = p.usedPctUsd != null ? meterHtml('USD budget', p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd), true)
-      : p.usedPctTokens != null ? meterHtml('Token budget', p.usedPctTokens, fmtTok(m.tokens?.total), fmtTok(b.monthlyTokens), true)
+    const bar = p.usedPctUsd != null ? meterHtml(t('usage_widget.cost_budget'), p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd), true)
+      : p.usedPctTokens != null ? meterHtml(t('usage_widget.token_budget'), p.usedPctTokens, fmtTok(m.tokens?.total), fmtTok(b.monthlyTokens), true)
       : `<div class="muted small">${t('usage_widget.no_budget')}</div>`;
     return `<div class="up-row">
       <div class="up-line">
         <b>${esc(p.name)}</b>
-        <span class="u-inst ${p.installed ? 'on' : 'off'}">${p.installed ? 'installed' : t('usage_widget.not_installed')}</span>
+        <span class="u-inst ${p.installed ? 'on' : 'off'}">${p.installed ? t('usage_widget.installed') : t('usage_widget.not_installed')}</span>
         ${planWorst(p) != null ? `<span class="u-plan-pct st-${pctStatus(planWorst(p) / 100)}" title="${t('usage_widget.most_used_plan_rate_limit_window')}">${t('usage_widget.plan_p', { p: Math.round(planWorst(p)) })}</span>` : ''}
         <span class="spacer"></span>
         <span class="mono small">${costInTokens() ? t('usage_widget.tok_figure', { figure: I18n.formatTokens(ioTok(m.tokens)) }) : `${fmtTok(m.tokens?.total)} ${t('usage_widget.tok')} ${fmtUsd(m.costUsd, m.costApprox)}`}</span>

@@ -13,7 +13,7 @@
 (() => {
   const plural = (n, key) => t(key, { count: n }); // a plural catalog entry ({ one, other }) picked by n
   const CLOCK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>'; // i18n-ignore
-  const money = (n, approx = false) => `${approx ? '≈ ' : ''}$${Number(n || 0).toFixed(2)}`; // approx (#72): it includes a cost the app does not know
+  const money = (n, approx = false) => `${approx ? '≈ ' : ''}${I18n.formatCost(n)}`; // approx (#72): it includes a cost the app does not know; #387: I18n.formatCost
   const mins = (n) => Estimates.formatMinutes(n);
   // #143: a cost in the unit of Settings › Show costs in, tokens by default (I18n.costsInTokens / formatTokenCost,
   // shared with usage-widget.js). In tokens: the real `actualTokens` against the estimate's `tokens` (input +
@@ -243,7 +243,7 @@
   const zone = () => (typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined);
   const shortDate = (at) => {
     const d = new Date(at);
-    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone() });
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', timeZone: zone() }); // #387: the interface language
   };
   const clock = (at) => {
     const d = new Date(at);

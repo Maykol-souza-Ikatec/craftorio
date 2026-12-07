@@ -383,7 +383,7 @@
   function footOf(key) {
     const u = chat.usage[key];
     if (!u || !u.ms) return '';
-    return `${t('arena.tokens_in_out', { input: fmtK(u.input), output: fmtK(u.output) })} · $${u.cost.toFixed(2)} · ${fmtDur(u.ms)}`;
+    return `${t('arena.tokens_in_out', { input: fmtK(u.input), output: fmtK(u.output) })} · ${I18n.formatCost(u.cost)} · ${fmtDur(u.ms)}`;
   }
 
   function message(role, body, ts, usageKey) {
@@ -732,7 +732,7 @@
     renderPhases();
     $a('#arena-stop').classList.add('hidden');
     const s = ev.summary || {};
-    const cost = `$${(s.cost_usd ?? chat.cost).toFixed(2)}`;
+    const cost = I18n.formatCost(s.cost_usd ?? chat.cost); // #387
     const dur = fmtDur(s.duration_ms || 0);
     if (ev.status === 'success') {
       note(`<b>${t('arena.done')}</b> · ${chat.finals.length ? `final document saved to <span class="mono">${t('arena.arena_final_md')}</span>` : 'finished'} · ${cost} · ${dur}`, 'done');

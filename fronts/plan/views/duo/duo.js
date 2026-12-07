@@ -335,7 +335,7 @@
   function footOf(stepId) {
     const u = chat.usage[stepId];
     if (!u || !u.ms) return '';
-    return `${fmtK(u.input)} in / ${fmtK(u.output)} out · $${u.cost.toFixed(2)} · ${fmtDur(u.ms)}`;
+    return `${t('arena.tokens_in_out', { input: fmtK(u.input), output: fmtK(u.output) })} · ${I18n.formatCost(u.cost)} · ${fmtDur(u.ms)}`;
   }
 
   function message(role, body, ts, stepId) {
@@ -555,7 +555,7 @@
     $d('#duo-stop').classList.add('hidden');
     const s = ev.summary || {};
     const dur = fmtDur(s.duration_ms || 0);
-    const cost = `$${(s.cost_usd ?? chat.cost).toFixed(2)}`;
+    const cost = I18n.formatCost(s.cost_usd ?? chat.cost); // #387
     const last = chat.scores.at(-1);
     if (ev.status === 'success') {
       const rounds = chat.scores.length;

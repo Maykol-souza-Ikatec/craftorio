@@ -180,7 +180,7 @@
     const { usd, minutes } = c.estimate || {};
     // from an hour on, in hours: what the ready forecast counts in
     const time = minutes == null ? '' : minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 6) / 10} h`;
-    const estimate = [usd != null ? `$${Number(usd).toFixed(2)}` : '', time].filter(Boolean).join(' · ');
+    const estimate = [usd != null ? I18n.formatCost(usd) : '', time].filter(Boolean).join(' · ');
     const menu = dv.menu === c.id;
     const bar = barOf(c);
     const override = c.column === 'ready' ? c.clarity?.override : null;

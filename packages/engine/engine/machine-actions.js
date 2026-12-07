@@ -283,7 +283,8 @@ function simulated({ sequences = null } = {}) {
     simulated: true,
     // no git runs: an empty answer, whatever the folder
     git: () => Promise.resolve(''),
-    mergeLocal: () => Promise.resolve({ skipped: true, output: '[mock] local merge not executed' }),
+    // #387: message_key, the line in the interface language on the screens (#110)
+    mergeLocal: () => Promise.resolve({ skipped: true, output: '[mock] local merge not executed', message_key: 'engine.mock_local_merge' }),
     ship: () => Promise.resolve({ skipped: true, output: '[mock] release not pushed, not tagged' }),
     pushBase: () => Promise.resolve({ skipped: true, pushed: false, commits: [], output: '[mock] local base not pushed' }),
     pushDocs: ({ base }) => Promise.resolve({ kind: 'push_docs', status: 'waiting', pushed: false, findings: [], reason: '[mock] documents not pushed', message: `[mock] the documents' ${base} not pushed` }),

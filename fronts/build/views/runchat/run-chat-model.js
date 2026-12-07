@@ -473,7 +473,10 @@
     },
 
     'action.executed'(ev) {
-      this.system(ev, ev.exit_code && !ev.skipped ? 'warn' : 'plain', `$ ${ev.command} ${ev.skipped ? '(not executed: simulation)' : `→ exit ${ev.exit_code}`}`);
+      // #387: the simulated note in the interface language; the engine's message_key (#110) when it sends one
+      const skipped = ev.message_key ? i18n()?.translated(ev.message_key, ev.output) || ev.output
+        : `(${i18n()?.translated('run_chat_model.not_executed_simulation', 'not executed: simulation') || 'not executed: simulation'})`;
+      this.system(ev, ev.exit_code && !ev.skipped ? 'warn' : 'plain', `$ ${ev.command} ${ev.skipped ? skipped : `→ exit ${ev.exit_code}`}`);
     },
 
     log(ev) {

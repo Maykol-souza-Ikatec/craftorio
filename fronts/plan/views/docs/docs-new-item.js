@@ -54,7 +54,7 @@
   }
   const title = () => (c.titleEdited ? c.title : suggest(c.idea)).trim();
   const folder = () => `${String(hooks.folder() || 'docs/work').replace(/\/+$/, '')}/${model().localDay()}-${model().itemName(title())}/`;
-  const cost = (usd) => window.I18n?.formatCost ? window.I18n.formatCost(usd) : `$${usd.toFixed(2)}`;
+  const cost = (usd) => window.I18n?.formatCost ? window.I18n.formatCost(usd) : usd.toFixed(2);
   function estimate(doc) {
     const [min, max, low, high] = (ESTIMATES[doc] || ESTIMATES.intent).map((n, i) => n + REVIEW_ESTIMATE[i]);
     return t('docs.new_estimate', { time: t('docs.new_minutes', { min, max }), cost: `${cost(low)}–${cost(high)}` });
