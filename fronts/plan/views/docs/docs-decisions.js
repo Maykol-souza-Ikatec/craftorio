@@ -20,6 +20,8 @@
 // #374 frame C2: parse gives an option's title (a bold phrase opening it) and label(option) its short label (the title,
 // else its first clause, capitalised, ≤ 60 characters; labels(options): two equal ones get their whole text, cut);
 // subject is cut at a word boundary (≤ 119, the engine keeps 120), the writer's prompt keeps the whole request; decided(markdown) → the recorded decisions ({ id, section }, "Decided · N");
+// keepDecisions(text, rows, start, decisions, sent) → the writer's text with each decision it dropped back (an answered
+// one with its **Chosen:** line), applied by the one writer turn;
 // recordState records a PARTIAL set (off only with no answer or a blank "Other"); cardsHtml draws ONE card (the focus,
 // else the first unanswered), "next" to the following decision, the record button "Record N decisions" (N answered;
 // "Recording… · usually takes ~1 min" while the writer works) and "N decisions recorded in a single pass" after;
@@ -245,11 +247,37 @@
     return s.length > SUBJECT_MAX ? cutAt(s, SUBJECT_MAX) : s;
   }
 
+  // #374 the writer's replacement of `rows` (the source lines from line `start`) with no decision lost: a decision of
+  // those lines (`decisions`, the open ones) whose `**D<n>.` row the text no longer holds comes back after the text as
+  // written, an answered one (`sent`, batch's entries) with its **Chosen:** / **Escolhido:** line, so a partial record
+  // keeps the rest open and the recorded ones read decided whatever the writer gave back
+  /** @param {string} text @param {string[]} rows @param {number} start @param {Decision[]} decisions @param {Array<{ id: string, choice: string }>} sent */
+  function keepDecisions(text, rows, start, decisions, sent) {
+    const clean = rows.map((r) => String(r).replace(/\r$/, ''));
+    const end = start + clean.length - 1;
+    const has = new Set(String(text || '').split('\n').map((r) => DECISION.exec(r.replace(/\r$/, ''))?.[1]).filter(Boolean));
+    const inRows = (decisions || []).filter((d) => d.line >= start && d.line <= end).sort((a, b) => a.line - b.line);
+    const blocks = [];
+    for (const [i, d] of inRows.entries()) {
+      if (has.has(d.id)) continue;
+      const stop = i + 1 < inRows.length ? inRows[i + 1].line - 1 : end;
+      const block = clean.slice(d.line - start, stop - start + 1);
+      while (block.length && !block[block.length - 1].trim()) block.pop();
+      const answer = (sent || []).find((x) => x.id === d.id);
+      if (answer) block.push(`**${block.some((r) => /\*\*Recomendado:\*\*/.test(r)) ? 'Escolhido' : 'Chosen'}:** ${answer.choice.replace(/\s+/g, ' ')}`);
+      blocks.push(block.join('\n'));
+    }
+    if (!blocks.length) return text;
+    const tail = clean.length && !clean[clean.length - 1].trim() ? '\n' : '';
+    return `${String(text || '').replace(/\s+$/, '')}\n\n${blocks.join('\n\n')}${tail}`;
+  }
+
   if (typeof module === 'object' && module.exports) {
     module.exports = {
       acceptAll,
       batch,
       decided,
+      keepDecisions,
       label,
       labels,
       nextOpen,
@@ -505,7 +533,9 @@
         const out = turn?.output || {};
         if (typeof out.source_text !== 'string') throw new Error(t('docs.the_writer_gave_no_text'));
         const tr = translationLines(o, lines);
-        const done = await api.applyDocRequest(docs.projectId, o.item, o.doc, `req-${Date.now()}`, commitSubject, { lines, text: out.source_text },
+        // #374 a decision the writer's text dropped comes back (the recorded ones with their choice, the rest open)
+        const text = keepDecisions(out.source_text, md.split('\n').slice(lines.start - 1, lines.end), lines.start, list, b);
+        const done = await api.applyDocRequest(docs.projectId, o.item, o.doc, `req-${Date.now()}`, commitSubject, { lines, text },
           tr && typeof out.translation_text === 'string' ? { lines: tr, text: out.translation_text } : null, o.runId);
         if (docs.open !== o) return;
         o.problems = done?.problems || [];
@@ -579,6 +609,7 @@
     cardsHtml,
     create,
     decided,
+    keepDecisions,
     label,
     labels,
     nextOpen,
