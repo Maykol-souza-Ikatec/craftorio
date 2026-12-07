@@ -10,7 +10,9 @@
   const PROVIDERS = ChatModels.PROVIDERS; // by CLI type: { label, key, models }
   const TYPE_OF = Object.fromEntries(Object.entries(PROVIDERS).map(([type, p]) => [p.key, type]));
   const EFFORTS = ['default', ...ChatModels.EFFORTS]; // default = the CLI's own (no effort flag)
-  const CATS = { plan: 'Plan & Design', build: 'Code & Build', monitor: 'Monitor & Improve' };
+  // #408: every label through t(); the values (category, effort, access, reviewer) stay raw in the YAML
+  const CATS = { plan: 'app.category_plan', build: 'app.category_build', monitor: 'app.category_monitor' };
+  const effortLabel = (e) => t(`builder.effort_${e || 'default'}`);
 
   const b = {
     file: null,     // the workflow file being edited (null = new)
@@ -50,9 +52,9 @@
     if (s.kind === 'gate') return Robots.gate({ reviewer: s.reviewer, robot: s.reviewer === 'ai' ? robotOf(s.agent) : null });
     const a = agentOf(s);
     if (!a) return Robots.desk(null, { label: s.id });
-    const who = a.source === 'random' ? 'random agent' : a.source === 'agent' ? (a.name || a.agentId)
-      : a.templated?.model ? 'model from inputs' : Robots.plaqueFor(a.model);
-    return Robots.desk(robotOf(a), { label: s.id, sub: `${who} · ${a.templated?.effort ? 'effort from inputs' : a.effort}` });
+    const who = a.source === 'random' ? t('builder.random_agent_lower') : a.source === 'agent' ? (a.name || a.agentId)
+      : a.templated?.model ? t('builder.model_from_inputs') : Robots.plaqueFor(a.model);
+    return Robots.desk(robotOf(a), { label: s.id, sub: `${who} · ${a.templated?.effort ? t('builder.effort_from_inputs') : effortLabel(a.effort)}` });
   }
 
   function render() {
@@ -68,7 +70,7 @@
     $('#wb-add-desk').classList.toggle('hidden', !structural());
     $('#wb-add-gate').classList.toggle('hidden', !structural());
     const banner = $('#wb-banner');
-    const why = b.problems.length ? ` Not drawn by the builder yet: ${b.problems.slice(0, 4).join(', ')}${b.problems.length > 4 ? ` and ${b.problems.length - 4} more` : ''}.` : '';
+    const why = b.problems.length ? ` ${t('builder.not_drawn_yet', { items: b.problems.slice(0, 4).join(', ') })}${b.problems.length > 4 ? ` ${t('builder.and_n_more', { count: b.problems.length - 4 })}` : ''}.` : '';
     banner.textContent = b.mode === 'readonly'
       ? t('builder.bundled_with_the_app_read_only', { why })
       : b.mode === 'fixed' ? t('builder.you_can_change_its_agents_and', { why }) : '';
@@ -76,12 +78,34 @@
     renderOpenList();
     renderCanvas();
     renderPanel();
+    updateRun();
+  }
+
+  // #408: Run needs a name and every agent desk's task; until then it is disabled, the reason next to it
+  function missing() {
+    if (!editable() || !b.spec) return [];
+    const out = String(b.spec.name || '').trim() ? [] : [t('builder.missing_name')];
+    b.spec.steps.forEach((s, i) => {
+      if (s.kind === 'agent' && !String(s.brief || '').trim()) out.push(t('builder.missing_step_task', { n: i + 1 }));
+    });
+    return out;
+  }
+  function updateRun() {
+    const btn = $('#wb-run');
+    if (!btn || !b.spec) return;
+    const gaps = missing();
+    btn.disabled = gaps.length > 0;
+    const reason = $('#wb-run-reason');
+    if (reason) {
+      reason.textContent = gaps.length ? t('builder.run_missing', { items: gaps.join(', ') }) : '';
+      reason.classList.toggle('hidden', !gaps.length);
+    }
   }
 
   function renderOpenList() {
     const sel = $('#wb-open');
     const list = (state.workflows || []).filter((w) => !w.error);
-    sel.innerHTML = `<option value="">${t('builder.open')}</option>${list.map((w) => `<option value="${esc(w.file)}">${esc(w.name)}${w.origin === 'custom' ? '' : ' (read-only)'}</option>`).join('')}`;
+    sel.innerHTML = `<option value="">${t('builder.open')}</option>${list.map((w) => `<option value="${esc(w.file)}">${esc(w.name)}${w.origin === 'custom' ? '' : ` (${esc(t('builder.read_only_lower'))})`}</option>`).join('')}`;
     sel.value = '';
   }
 
@@ -89,11 +113,11 @@
   function renderCanvas() {
     const steps = b.spec.steps;
     const sub = (s) => {
-      if (s.kind === 'gate') return s.reviewer === 'ai' && s.agent ? `AI check · ${PROVIDERS[TYPE_OF[s.agent.provider]]?.label || s.agent.provider} · ${s.agent.source === 'agent' ? s.agent.name : Robots.plaqueFor(s.agent.model)}` : 'approval by a person';
+      if (s.kind === 'gate') return s.reviewer === 'ai' && s.agent ? `${t('builder.ai_check')} · ${PROVIDERS[TYPE_OF[s.agent.provider]]?.label || s.agent.provider} · ${s.agent.source === 'agent' ? s.agent.name : Robots.plaqueFor(s.agent.model)}` : t('builder.approval_by_a_person');
       const a = agentOf(s);
       if (!a) return s.kind;
-      const cli = a.templated?.provider ? 'CLI from inputs' : PROVIDERS[TYPE_OF[a.provider]]?.label || a.provider || '?';
-      return b.spec.fixed ? `${cli} · ${agentName(s)}` : `${cli} · ${s.access === 'edit' ? 'can edit files' : 'read-only'}`;
+      const cli = a.templated?.provider ? t('builder.cli_from_inputs') : PROVIDERS[TYPE_OF[a.provider]]?.label || a.provider || '?';
+      return b.spec.fixed ? `${cli} · ${agentName(s)}` : `${cli} · ${s.access === 'edit' ? t('builder.can_edit_files') : t('builder.read_only_lower')}`;
     };
     const back = (s) => (s.kind === 'gate' && s.onReject && s.onReject !== 'stop' ? ` <span class="wb-back" title="${t('builder.if_rejected_the_run_goes_back')}">↩ ${esc(s.onReject)}</span>` : '');
     const extras = (s) => [
@@ -138,7 +162,7 @@
         <div class="field"><label>${I18n.t('builder.agent')}${name ? ` <span class="muted mono">${esc(name)}</span>` : ''}${a.optional ? ` <span class="badge">${I18n.t('builder.optional_2')}</span>` : ''}</label>
           <div class="seg sm" id="wb-source">${sources.map(([k, l]) => `<button type="button" data-src="${k}" class="${a.source === k ? 'active' : ''}">${l}</button>`).join('')}</div>
           ${sharedWith.length ? `<div class="hint">${I18n.t('builder.also_sits_at_value_changes_apply', { value: sharedWith.map(esc).join(', ') })}</div>` : ''}</div>
-        ${b.spec.fixed && name ? displayField('wb-agent-display', 'Agent display name', a.display, name) : ''}
+        ${b.spec.fixed && name ? displayField('wb-agent-display', I18n.t('builder.agent_display_name'), a.display, name) : ''}
         ${a.source === 'agent' ? `<div class="field"><label>${I18n.t('builder.imported_agent')}</label>
           <div class="wb-imported">${a.agentId ? `<span class="wb-imported-avatar" aria-hidden="true">${Robots.svg(robotOf(a), 'idle', { bubble: false, plaque: '' })}</span><b>${esc(a.name || a.agentId)}</b>` : `<span class="muted small">${I18n.t('builder.none_yet')}</span>`}
             <span class="spacer"></span><button type="button" class="btn ghost sm" id="wb-agent-btn">${a.agentId ? I18n.t('builder.change') : I18n.t('builder.choose_an_agent')}</button></div>
@@ -149,12 +173,12 @@
         <div class="field"><label>${I18n.t('builder.skills')}</label>
           <div class="wb-skills">${(a.skills || []).map((k) => `<span class="badge mono">${esc(k)}</span>`).join('') || `<span class="muted small">${I18n.t('builder.none')}</span>`}</div>
           <button type="button" class="btn ghost sm" id="wb-skills-btn">${I18n.t('builder.choose_skills')}</button></div>
-        ${t.provider ? fixedText('CLI', t.provider) : ''}${t.model ? fixedText('Model', t.model) : ''}
+        ${t.provider ? fixedText(I18n.t('builder.cli'), t.provider) : ''}${t.model ? fixedText(I18n.t('builder.model'), t.model) : ''}
         ${t.provider && t.model ? '' : `<div class="wb-grid">
           ${t.provider ? '' : `<div class="field"><label for="wb-provider">${I18n.t('builder.cli')}</label><select id="wb-provider">${Object.values(PROVIDERS).map((p) => opt(p.key, p.label, a.provider)).join('')}</select></div>`}
           ${t.model ? '' : `<div class="field"><label for="wb-model">${I18n.t('builder.model')}</label><select id="wb-model">${models.map((m) => opt(m, m, a.model)).join('')}</select></div>`}
         </div>`}
-        ${t.effort ? fixedText('Effort', t.effort) : `<div class="field"><label>${I18n.t('builder.effort')}</label><div class="seg sm" id="wb-effort">${EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${(a.effort || 'default') === e ? 'active' : ''}" title="${e === 'default' ? I18n.t('builder.the_cli_s_own_default_no') : ''}">${e}</button>`).join('')}</div></div>`}`;
+        ${t.effort ? fixedText(I18n.t('builder.effort'), t.effort) : `<div class="field"><label>${I18n.t('builder.effort')}</label><div class="seg sm" id="wb-effort">${EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${(a.effort || 'default') === e ? 'active' : ''}" title="${e === 'default' ? I18n.t('builder.the_cli_s_own_default_no') : ''}">${esc(effortLabel(e))}</button>`).join('')}</div></div>`}`;
   }
   function bindAgentFields(a) {
     const box = $('#wb-panel');
@@ -198,22 +222,22 @@
       </div>` : '';
     const idField = `<div class="field"><label for="wb-id">${t('builder.id')}</label><input type="text" id="wb-id" class="mono" value="${esc(s.id)}" spellcheck="false" ${structural() ? '' : 'disabled'} />
       ${structural() ? `<div class="hint">${t('builder.lowercase_letters_digits_and_used_in')}</div>` : ''}</div>
-      ${displayField('wb-display', 'Display name', s.display, s.id)}`;
-    const flow = (s.badges?.length || s.branches?.length) ? `<p class="muted small">${[...(s.badges || []), ...(s.branches?.length ? [`can go to ${s.branches.join(', ')}`] : [])].map(esc).join(' · ')}</p>` : '';
+      ${displayField('wb-display', t('builder.display_name'), s.display, s.id)}`;
+    const flow = (s.badges?.length || s.branches?.length) ? `<p class="muted small">${[...(s.badges || []), ...(s.branches?.length ? [t('builder.can_go_to', { steps: s.branches.join(', ') })] : [])].map(esc).join(' · ')}</p>` : '';
     if (s.kind === 'gate') {
       const ai = s.reviewer === 'ai';
       const targets = b.spec.steps.slice(0, i).filter((x) => x.kind === 'agent');
-      const who = structural() ? `<div class="field"><label>${t('builder.who_approves')}</label><div class="seg sm" id="wb-reviewer">${[['human', 'A person'], ['ai', 'An AI agent']].map(([k, l]) => `<button type="button" data-reviewer="${k}" class="${(s.reviewer || 'human') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>` : '';
+      const who = structural() ? `<div class="field"><label>${t('builder.who_approves')}</label><div class="seg sm" id="wb-reviewer">${[['human', t('builder.reviewer_human')], ['ai', t('builder.reviewer_ai')]].map(([k, l]) => `<button type="button" data-reviewer="${k}" class="${(s.reviewer || 'human') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div></div>` : '';
       box.innerHTML = `<h3>${ai ? t('builder.ai_check') : t('builder.human_approval')}</h3>
         <p class="muted small">${ai
           ? t('builder.an_agent_checks_the_previous_desk')
           : t('builder.the_run_waits_here_until_a')}</p>
         ${idField}${flow}${who}
         <div class="field"><label for="wb-message">${ai ? t('builder.what_the_agent_checks_its_criteria') : t('builder.what_the_approver_should_check')}</label><textarea id="wb-message" rows="5" placeholder="${ai ? t('builder.e_g_the_change_has_tests') : ''}">${esc(s.message)}</textarea></div>
-        ${structural() ? `<div class="field"><label for="wb-reject">${t('builder.if_rejected')}</label><select id="wb-reject">${opt('stop', ai ? 'Stop the run (failed)' : 'Stop the run (cancelled)', s.onReject)}${targets.map((t) => opt(t.id, `Send back to "${t.id}" with the ${ai ? 'agent\'s' : 'approver\'s'} notes`, s.onReject)).join('')}</select></div>` : ''}
+        ${structural() ? `<div class="field"><label for="wb-reject">${t('builder.if_rejected')}</label><select id="wb-reject">${opt('stop', t(ai ? 'builder.reject_stop_failed' : 'builder.reject_stop_cancelled'), s.onReject)}${targets.map((x) => opt(x.id, t(ai ? 'builder.reject_send_back_agent' : 'builder.reject_send_back_approver', { step: x.id }), s.onReject)).join('')}</select></div>` : ''}
         ${ai && structural() && s.onReject && s.onReject !== 'stop' ? `<div class="field"><label for="wb-rounds">${t('builder.rounds')}</label><input type="number" id="wb-rounds" min="1" max="20" value="${esc(s.maxRounds ?? 3)}" />
           <div class="hint">${t('builder.how_many_times_it_can_send')}</div></div>` : ''}
-        ${ai && s.agent ? `<h4 class="wb-section">${t('builder.the_agent_that_checks')}</h4>${agentFields(s.agent, { sources: [['custom', 'Custom'], ['agent', 'Import an agent']] })}` : ''}
+        ${ai && s.agent ? `<h4 class="wb-section">${t('builder.the_agent_that_checks')}</h4>${agentFields(s.agent, { sources: [['custom', t('builder.source_custom')], ['agent', t('workflows.import_an_agent')]] })}` : ''}
         ${tools}`;
       bind('#wb-message', 'input', (e) => { s.message = e.target.value; renderCanvas(); });
       bind('#wb-reject', 'change', (e) => { s.onReject = e.target.value; redraw(); });
@@ -228,7 +252,7 @@
       box.innerHTML = `<h3>${t('builder.step')}</h3>${idField}${flow}<p class="muted small">${t('builder.this_step_has_no_agent_kind', { kind: esc(s.kind) })}</p>`;
     } else {
       const a = agentOf(s);
-      const sources = [['custom', 'Custom'], ['agent', 'Import an agent'], ...(structural() ? [['random', 'Random agent']] : [])];
+      const sources = [['custom', t('builder.source_custom')], ['agent', t('workflows.import_an_agent')], ...(structural() ? [['random', t('builder.source_random')]] : [])];
       const name = agentName(s);
       const sharedWith = b.spec.fixed ? b.spec.steps.filter((x) => x !== s && x.agentNames?.includes(name)).map((x) => x.id) : [];
       box.innerHTML = `<h3>${t('builder.desk_2')}</h3>
@@ -237,7 +261,7 @@
           ${structural() ? `<label class="check small wb-ctx"><input type="checkbox" id="wb-context" ${s.context !== false ? 'checked' : ''} /><span>${t('builder.also_give_it_the_run_s')}</span></label>` : ''}</div>
         ${s.agentNames?.length > 1 ? `<div class="field"><label for="wb-pick">${t('builder.agent_length_in_parallel', { length: s.agentNames.length })}</label><select id="wb-pick">${s.agentNames.map((n, k) => opt(String(k), n, String(s.pick || 0))).join('')}</select></div>` : ''}
         ${agentFields(a, { sources, name, sharedWith })}
-        ${structural() ? `<div class="field"><label>${t('builder.access_to_the_project_folder')}</label><div class="seg sm" id="wb-access">${[['read', 'Read-only'], ['edit', 'Can edit files and run commands']].map(([k, l]) => `<button type="button" data-access="${k}" class="${(s.access || 'read') === k ? 'active' : ''}">${l}</button>`).join('')}</div></div>` : ''}
+        ${structural() ? `<div class="field"><label>${t('builder.access_to_the_project_folder')}</label><div class="seg sm" id="wb-access">${[['read', t('file_view.read_only')], ['edit', t('builder.access_edit')]].map(([k, l]) => `<button type="button" data-access="${k}" class="${(s.access || 'read') === k ? 'active' : ''}">${esc(l)}</button>`).join('')}</div></div>` : ''}
         ${tools}`;
       bind('#wb-brief', 'input', (e) => { s.brief = e.target.value; renderCanvas(); });
       bind('#wb-context', 'change', (e) => { s.context = e.target.checked; });
@@ -259,8 +283,8 @@
     const el = $(`#wb-panel ${sel}`);
     if (el) el.addEventListener(ev, (e) => { fn(e); touch(); });
   }
-  function touch() { b.dirty = true; $('#wb-dirty').classList.remove('hidden'); $('#wb-error').textContent = ''; }
-  function redraw() { renderCanvas(); renderPanel(); }
+  function touch() { b.dirty = true; $('#wb-dirty').classList.remove('hidden'); $('#wb-error').textContent = ''; updateRun(); }
+  function redraw() { renderCanvas(); renderPanel(); updateRun(); }
 
   // Import an agent: its look, prompt and skills are copied into the desk.
   async function pickAgent(a) {
@@ -464,6 +488,7 @@
   }
 
   async function run() {
+    if (missing().length) return updateRun();
     if (editable() && (b.dirty || !b.file) && !(await save())) return;
     openDrawer({ workflow: b.file });
   }
@@ -475,7 +500,7 @@
     wired = true;
     $('#wb-name').oninput = (e) => { b.spec.name = e.target.value; touch(); };
     $('#wb-description').oninput = (e) => { b.spec.description = e.target.value; touch(); };
-    $('#wb-category').innerHTML = Object.entries(CATS).map(([k, l]) => opt(k, l)).join('');
+    $('#wb-category').innerHTML = Object.entries(CATS).map(([k, key]) => opt(k, t(key))).join('');
     $('#wb-category').onchange = (e) => { b.spec.category = e.target.value; touch(); };
     $('#wb-new').onclick = startNew;
     $('#wb-open').onchange = (e) => open(e.target.value);

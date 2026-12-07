@@ -72,6 +72,8 @@ function load({ runs = [], q = '', projectId = '', showSim = false, simulationMo
     extract('artFileHtml', /function artFileHtml\(f\) \{[\s\S]*?\n\}/),
     extract('artFilesHtml', /function artFilesHtml\(e\) \{[\s\S]*?\n\}/),
     extract('renderArtifactList', /function renderArtifactList\(\) \{[\s\S]*?\n\}/),
+    extract('artHiddenSimHtml', /function artHiddenSimHtml\(n\) \{[\s\S]*?\n\}/),
+    extract('wireArtShowSim', /function wireArtShowSim\(box\) \{[\s\S]*?\n\}/),
     extract('paintArtToggleAll', /function paintArtToggleAll\(runs, searching\) \{[\s\S]*?\n\}/),
     extract('toggleAllArtGroups', /function toggleAllArtGroups\(\) \{[\s\S]*?\n\}/),
     extract('ART_GROUPS_KEY', /const ART_GROUPS_KEY = [^\n]+/),

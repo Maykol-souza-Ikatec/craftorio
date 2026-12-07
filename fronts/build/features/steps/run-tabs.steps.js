@@ -24,9 +24,9 @@ const detailsTabs = (page) => runTabs(page);
 const rowButton = (page, name) => runTabRow(page).getByRole('button', { name: new RegExp(`(^|\\s)${escapeRe(name)}`) }).filter({ visible: true }).first();
 
 // the tabs, in this order, and nothing of the Run screen above the row (banners, gate cards, panels);
-// the run chat's row is Chat | Details | 3D, the Run screen's (#407) Artifacts | Session | Events | Chat | 3D
-Then('the Run screen\'s first row is the tab row {string}, {string} and {string}', async ({ e2e }, a, b, c) => tabRowFirst(e2e.window, [a, b, c]));
-Then('the Run screen\'s first row is the tab row {string}, {string}, {string}, {string} and {string}', async ({ e2e }, a, b, c, d, e) => tabRowFirst(e2e.window, [a, b, c, d, e]));
+// the run chat's row is Chat | Details | 3D, the Run screen's (#407) Artifacts | Session | Events | Chat | 3D:
+// one phrase for both, the tab names comma-separated ("Chat, Details, 3D")
+Then('the Run screen\'s first row is the tab row {string}', async ({ e2e }, names) => tabRowFirst(e2e.window, names.split(',').map((s) => s.trim())));
 async function tabRowFirst(page, expected) {
   const row = runTabRow(page);
   await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });

@@ -671,8 +671,10 @@ registerView({
               <select id="wb-open" aria-label="${t('workflows.open_a_workflow_in_the_builder')}"></select>
               <button id="wb-new" class="btn ghost sm" type="button">${t('workflows.new')}</button>
               <button id="wb-clone" class="btn ghost sm hidden" type="button" title="${t('workflows.make_your_own_copy_of_this')}">${t('workflows.clone')}</button>
-              <button id="wb-save" class="btn sm" type="button">${t('common.save')}</button>
-              <button id="wb-run" class="btn primary sm" type="button" title="${t('workflows.save_and_open_the_start_panel')}">${t('workflows.run')}</button>
+              <!-- #408: Save is the primary action; Run stays disabled, with the reason next to it, until the workflow has a name and every desk a task -->
+              <span id="wb-run-reason" class="small muted hidden" data-testid="wb-run-reason" aria-live="polite"></span>
+              <button id="wb-save" class="btn primary sm" type="button" data-testid="wb-save">${t('common.save')}</button>
+              <button id="wb-run" class="btn sm" type="button" data-testid="wb-run" aria-describedby="wb-run-reason" title="${t('workflows.save_and_open_the_start_panel')}">${t('workflows.run')}</button>
             </div>
             <textarea id="wb-description" class="wb-description" rows="2" placeholder="${t('workflows.what_it_does_shown_when_you')}" aria-label="${t('workflows.description')}"></textarea>
             <p id="wb-banner" class="wb-banner small hidden"></p>

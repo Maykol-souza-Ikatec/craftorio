@@ -12,7 +12,7 @@ Feature: The Run screen's tabs
     Given the app is open with slow simulated turns
     When I start a simulated run with the task "Add a /health endpoint"
     And an agent's turn of the run is under way
-    Then the Run screen's first row is the tab row "Artifacts", "Session", "Events", "Chat" and "3D"
+    Then the Run screen's first row is the tab row "Artifacts, Session, Events, Chat, 3D"
     And the "Artifacts" tab of the run is selected
     And the run's tab row offers "Ask the supervisor", "Watch" and "Open in Analytics" on the right of the tabs
     And the run's tab row offers "+ When it finishes…"
@@ -26,7 +26,7 @@ Feature: The Run screen's tabs
     When I note where the run's tab row is
     And I open the run's "Chat" tab
     Then the "Chat" tab of the run is selected
-    And the Run screen's first row is the tab row "Chat", "Details" and "3D"
+    And the Run screen's first row is the tab row "Chat, Details, 3D"
     And the run's tab row has not moved
     When I open the run's "Details" tab
     Then the "Artifacts" tab of the run is selected
@@ -41,4 +41,4 @@ Feature: The Run screen's tabs
     And I open the run's 3D tab, or it says why it is unavailable
     And I close the run's 3D view if it opened
     Then the "Chat" tab of the run is selected
-    And the Run screen's first row is the tab row "Chat", "Details" and "3D"
+    And the Run screen's first row is the tab row "Chat, Details, 3D"
