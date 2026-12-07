@@ -101,6 +101,10 @@ steps:
       4. Check its CI: running or not started → pending; a failure → failed with failure_log (job,
          step, error, probable cause); everything passed → success; CI that cannot run for account
          reasons → failed with failure_class: infra.
+         Between your turns a deterministic PR watcher reads the PR/MR (#402): it calls you only for a
+         failed job whose log is ready (given above), a new conflict, a new review comment or a base that
+         moved with the branch behind, and re-runs an infrastructure failure once itself. Act on what it
+         gives you; answer pending only after you pushed a fix (the watcher then waits for the new checks).
       pr_number is the PR number (GitHub) or the MR iid (GitLab).
     output_schema:
       type: object

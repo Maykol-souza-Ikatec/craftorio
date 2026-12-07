@@ -17,6 +17,7 @@ const { engineGitEnv, withSafeGit } = require('../engine-git');
 const { sleep } = require('../providers');
 const { parseTarget } = require('../probes');
 const { ciTriggerMethods } = require('../ci-triggers');
+const { prWatchMethods } = require('../pr-watcher');
 const mergeQueue = require('../merge-queue');
 const { restackOnBase, restackOnParent } = require('../worktree');
 const { evalExpr, render, transitionEnd } = require('./templates');
@@ -154,9 +155,8 @@ const methods = {
   },
 
   // ---- `wait:` deterministic checks between the agent's turns of a /loop (packages/engine/engine/probes.js) ----
-  // Returns the next step (poll again, /loop limit, or the step finished by the check), or null to
-  // run the agent turn: after a delegation or a supervisor note, and whenever the check has news
-  // (a failure, a conflict, a change on the PR/MR, an unknown state or a check that could not run).
+  // Returns the next step (poll again, /loop limit, or the step finished by the check), or null to run the agent turn: after a
+  // delegation or a supervisor note, and on news (a failure, a conflict, a PR/MR change, an unknown state or a failed check).
   async pollStep(step, st, t0) {
     const w = step.wait;
     if (st.delegate_result || st.supervisorNote || !st.output || st.output.error) return null;
@@ -164,13 +164,12 @@ const methods = {
     const early = await this.parentStep(step, st, stats);
     if (early !== undefined) return early;
     const target = render(w.target, { ...this.ctx, output: st.output }).trim();
-    const r = await this.probeOrError(step, stats, { probe: w.probe, target, quota: this.actionsQuota }, 'the check could not run', target ? '' : `${w.probe}: no target yet (${w.target} is empty)`);
+    const r = await this.probeOrError(step, stats, { probe: w.probe, target, quota: this.actionsQuota, snapshot: true }, 'the check could not run', target ? '' : `${w.probe}: no target yet (${w.target} is empty)`);
     const state = this.comparedWithLastTurn(w, st, r);
-    const { action, output } = await this.probeAction(step, st, r, state);
+    const { action, output } = await this.probeAction(step, st, r, state, { target }); // wait-probe.js, #402 ../pr-watcher.js
     st.probePolls = (st.probePolls || 0) + 1;
     this.emitEvent('step.probe', {
-      step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls,
-    });
+      step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls, reason: r.reason || r.detail || state, ...(r.reason_key ? { reason_key: r.reason_key } : {}), ...(r.snapshot ? { wake: !!r.wake } : {}) });
     if (state === 'error') this.emitEvent('log', { level: 'warn', kind: 'probe_error', step_id: step.id, message: `${step.id}: ${r.detail}; calling the agent instead` });
 
     if (action === 'poll' || action === 'rerun') return this.pollAgain(step, st, stats);
@@ -181,7 +180,7 @@ const methods = {
       return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
     }
     stats.agent_calls++;
-    st.probeNews = { detail: r.detail || state, polls: st.probePolls };
+    st.probeNews = { detail: [r.detail || state, r.failure_log && `the failed jobs' logs:\n${r.failure_log}`].filter(Boolean).join('\n'), polls: st.probePolls };
     return null;
   },
 
@@ -735,9 +734,9 @@ ${r.stderr || r.stdout}`.slice(0, 1500));
   },
 };
 // #811: the fix rounds from the PR monitor live in pr-fix.js, #422 its auto-merge in pr-auto-merge.js, #184 the CI
-// trigger read in ../ci-triggers.js, #397 what a `wait:` probe's state means in wait-probe.js (after the literal:
-// `this` stays the run's in each)
-Object.assign(methods, prFixMethods, prAutoMergeMethods, ciTriggerMethods, waitProbeMethods);
+// trigger read in ../ci-triggers.js, #397 what a `wait:` probe's state means in wait-probe.js, #402 the PR watcher in
+// ../pr-watcher.js (after the literal: `this` stays the run's in each)
+Object.assign(methods, prFixMethods, prAutoMergeMethods, ciTriggerMethods, waitProbeMethods, prWatchMethods);
 
 // #809: how often the PR monitor reads its PR/MR: about once a minute, every 5 minutes once nothing
 // changed for a day (a PR waiting for days is not read 1440 times a day)

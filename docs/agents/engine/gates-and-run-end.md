@@ -145,7 +145,15 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   (mock sequences stay per agent visit). Events `step.probe`; `summary.probes`. The `probe`
   constructor option replaces the run's machine adapter's (tests); simulations use `MOCK_PROBES`
   (packages/engine/engine/machine-actions.js) or
-  `mockSequences.probes: { step: [states] }`.
+  `mockSequences.probes: { step: [states] }` (#402: an object item is the whole result, e.g. `{ state, detail, snapshot }`).
+- #402 the PR watcher (`engine/pr-watcher.js`, no model): a `pr_checks` poll also reads the PR/MR's snapshot
+  (jobs with status/conclusion and the failed jobs' logs once no job runs, conflict, behind, base head, review
+  comments; GitHub and GitLab mapped the same, `probes.js prSnapshot`). With a snapshot, `watchPr` decides instead of
+  the bare state: the agent turn only for a failed job with its log and no job running (#397: else a poll), a
+  conflict that appears, a new review comment / change request, a base that moved with the PR behind; each event once
+  (memory `st.prWatch`, kept across turns); a new head waits for its checks. An infrastructure failure (`classifyFailure`)
+  is re-run once (`machine.rerunJobs`: `gh run rerun --failed` / the GitLab job retry), then `infra_output`. Every
+  `step.probe` carries `reason` (+ `reason_key`, `wake`); the Merge station shows it while the step polls.
 - How a run ends: a transition with `goto: end` may carry `status: success | failed | cancelled`
   (default success; also valid with `on_exhausted: end`; `loadWorkflow` rejects other values).
   Rejecting a failure gate → `failed`; rejecting `human_review`/`approve_merge` → `cancelled`.

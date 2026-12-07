@@ -7,7 +7,9 @@
 //                 | quota_exhausted (GitHub Actions minutes ran out: no check will start this month)
 //                 | failing (#397, GitHub: a check failed while others still run; the engine keeps waiting)
 //                 | runner_failed (#397, GitHub: every failed job's log shows a runner failure; `reruns`: the
-//                 commands that re-run the failed jobs, which the engine runs once before calling an agent)
+//                 commands that re-run the failed jobs, which the engine runs once before calling an agent);
+//                 #402 with `snapshot`, also the PR watcher's snapshot (jobs, logs, conflict, comments, base);
+//                 the watcher then classifies the failed logs and re-runs itself (no runner_failed read)
 //   pr_changes    open | merged | closed, with a fingerprint of what the agent reacts to (head commit,
 //                 mergeability, review decision, comments and reviews, check results)
 //   workflow_run  pending | passed | failed
@@ -22,7 +24,15 @@ const {
   homebrewInstalled,
   resolveCommand,
 } = require('./providers');
+const {
+  checkRunOf,
+  readCheckLog,
+} = require('./check-logs');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
+const {
+  githubSnapshot,
+  gitlabSnapshot,
+} = require('./pr-watcher');
 const { installHint } = require('../domains/machine/install-commands');
 const { execShim } = require('../domains/machine/shell');
 const github = require('@craftorio/shared/platforms/github');
@@ -203,9 +213,56 @@ async function withQuota(result, t, quota) {
   return message ? { ...result, state: 'quota_exhausted', detail: message } : result;
 }
 
-// { probe, target, cwd, signal, quota? } → { state, detail, fingerprint? }. Throws when the target is
-// not a URL this probe can read or the CLI fails; the engine then calls the agent, as without `wait`.
-async function runProbe({ probe, target, cwd, signal, quota }) {
+// #402: a CLI's text output (a job's log or trace) → { exit_code, output (its end) }; never throws
+function runText(cmd, args, { cwd, signal, timeout = 60000 }) {
+  const { file } = resolveCommand(cmd) || {};
+  if (!file) return Promise.resolve({ exit_code: 127, output: `${cmd} is not installed` });
+  return new Promise((resolve) => {
+    execShim(file, args, { cwd, signal, timeout, windowsHide: true, env: childEnv(process.env, { platforms: PLATFORM_CLIS }), maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      resolve({ exit_code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, output: `${stdout}${stderr}`.trim().slice(-8000) });
+    });
+  });
+}
+
+// #402: pr_checks' snapshot for the PR watcher (pr-watcher.js): the PR/MR's JSON, the jobs (GitLab: the head
+// pipeline's), the MR's discussions and, once no job runs, the failed jobs' logs. null when the jobs cannot be read
+// (the bare state decides, as before).
+async function prSnapshot(p, t, raw, { read, cwd, signal }) {
+  try {
+    let build = (logs) => githubSnapshot({ pr: raw, logs });
+    if (p.id === gitlab.id) {
+      const pipeline = raw.head_pipeline || raw.pipeline || null;
+      const jobs = pipeline?.id ? await read(gitlab.pipelineJobsCommand(t, pipeline.id)) : [];
+      const discussions = await read(gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions?per_page=100`)).catch(() => []);
+      build = (logs) => gitlabSnapshot({ mr: raw, jobs: Array.isArray(jobs) ? jobs : [], discussions: Array.isArray(discussions) ? discussions : [], logs });
+    }
+    const first = build({});
+    const failed = first.jobs.filter((j) => j.conclusion === 'failure' || j.conclusion === 'cancelled');
+    if (!failed.length || first.jobs.some((j) => j.status !== 'completed')) return first;
+    const text = (cli, args) => runText(cli, args, { cwd, signal });
+    const logs = {};
+    for (const j of failed) logs[j.name] = await readCheckLog(t, { url: j.url }, text);
+    return build(logs);
+  } catch {
+    return null;
+  }
+}
+
+// #402: the commands that re-run an infrastructure failure's jobs once (the PR watcher; machine-actions.js
+// rerunJobs): GitHub Actions `gh run rerun <run> --failed` per workflow run, GitLab a job's retry. [] when none can.
+function rerunCommands(target, jobs) {
+  const t = parseTarget(target);
+  if (!t || t.kind !== 'pr') return [];
+  if (resolvePlatform(t.platform).id === gitlab.id) {
+    return [...new Set(jobs.map((j) => gitlab.jobIdOf(j.url) || j.id).filter(Boolean))].map((id) => gitlab.jobRetryCommand(t, id));
+  }
+  return [...new Set(jobs.map((j) => checkRunOf(j.url)?.run).filter(Boolean))].map((id) => github.runRerunCommand(t, id));
+}
+
+// { probe, target, cwd, signal, quota?, snapshot? } → { state, detail, fingerprint?, snapshot? }. Throws when the
+// target is not a URL this probe can read or the CLI fails; the engine then calls the agent, as without `wait`.
+// #402 `snapshot`: pr_checks also reads the PR watcher's snapshot (prSnapshot; not when the Actions quota ran out).
+async function runProbe({ probe, target, cwd, signal, quota, snapshot = false }) {
   // #809: the PR monitor's card is the service's (areas/runs.js prMonitorProbe → run-pr.js fetchPrMonitor, a
   // layer above this one); an engine run without the service reads only whether the PR merged or closed
   if (probe === 'pr_monitor') return runProbe({ probe: 'pr_changes', target, cwd, signal, quota });
@@ -216,9 +273,15 @@ async function runProbe({ probe, target, cwd, signal, quota }) {
   const p = resolvePlatform(t.platform);
   const read = (c) => run(c.cli, c.args, { cwd, signal });
   if (t.kind === 'run') return RUN_STATES[p.id](await read(p.runViewCommand(t)));
-  const fields = probe === 'pr_changes' ? `${GH_PR_FIELDS},reviewDecision,comments,reviews` : GH_PR_FIELDS;
-  const readLog = (ids) => { const c = p.jobLogCommand(t, ids); return run(c.cli, c.args, { cwd, signal, text: true }); };
-  return REQUEST_PROBES[p.id](await read(p.requestViewCommand(t, fields)), { probe, t, quota, readLog });
+  const watch = snapshot && probe === 'pr_checks';
+  const fields = probe === 'pr_changes' ? `${GH_PR_FIELDS},reviewDecision,comments,reviews` : watch ? `${GH_PR_FIELDS},baseRefName,baseRefOid,comments,reviews` : GH_PR_FIELDS;
+  // #397 runner_failed reads the failed jobs' logs; #402 with the watcher, prSnapshot reads them once instead
+  const readLog = watch ? async () => null : (ids) => { const c = p.jobLogCommand(t, ids); return run(c.cli, c.args, { cwd, signal, text: true }); };
+  const raw = await read(p.requestViewCommand(t, fields));
+  const res = await REQUEST_PROBES[p.id](raw, { probe, t, quota, readLog });
+  if (!watch || res.state === 'quota_exhausted') return res;
+  const snap = await prSnapshot(p, t, raw, { read, cwd, signal });
+  return snap ? { ...res, snapshot: snap } : res;
 }
 
 // a CI run's JSON → { state, detail }, per platform
@@ -245,6 +308,7 @@ module.exports = {
   mergeableState,
   parseTarget,
   PROBES,
+  rerunCommands,
   RUNNER_FAILURES,
   runnerFailure,
   runProbe,

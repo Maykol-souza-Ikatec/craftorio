@@ -18,7 +18,8 @@ const DEFAULT_WAIT_GRACE = '10m';
 const waitProbeMethods = {
   // What pollStep does with the probe's (compared) state → { action: poll | rerun | output | agent, output }.
   // `output`: the agent's last output with wait.output / infra_output / no_trigger_output over it, validated.
-  async probeAction(step, st, r, state) {
+  // #402: a result with a snapshot goes to the PR watcher (../pr-watcher.js watchPr), which keeps its own memory.
+  async probeAction(step, st, r, state, { target = '' } = {}) {
     const w = step.wait;
     const grace = w.grace ?? DEFAULT_WAIT_GRACE;
     let action = 'agent';
@@ -32,8 +33,9 @@ const waitProbeMethods = {
       this.emitEvent('log', { level: 'warn', message: `${step.id}: wait.${key} does not match the output schema (${errs.join('; ')}); calling the agent` });
       return null;
     };
+    if (r.snapshot) ({ action, output } = await this.watchPr(step, st, r, { target, grace, finishWith }));
     // #397: a check failed while others run (failing): its log is not served yet, wait for the whole CI run
-    if (state === 'pending' || state === 'unchanged' || state === 'failing') action = 'poll';
+    else if (state === 'pending' || state === 'unchanged' || state === 'failing') action = 'poll';
     else if (state === 'runner_failed') action = await this.rerunFailedJobs(step, st, r);
     else if (state === 'none') ({ action, output } = this.noCheckYet(w, st, grace, finishWith)); // #184
     else if (state === 'passed' && w.output) output = finishWith('output');
@@ -44,7 +46,7 @@ const waitProbeMethods = {
     if (state === 'none' && action === 'agent') r.detail = `${r.detail}, ${grace} after your last turn`;
     // #397: the failure handed over (or re-run: GitHub may still show it failed on the next poll) is the baseline;
     // the agent is called again only when the PR/MR changes
-    if (['agent', 'rerun'].includes(action) && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
+    if (!r.snapshot && ['agent', 'rerun'].includes(action) && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
     return { action, output };
   },
 

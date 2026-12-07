@@ -21,7 +21,7 @@ const {
   resolveBaseRef,
 } = require('./worktree');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
-const { runProbe } = require('./probes');
+const { rerunCommands, runProbe } = require('./probes');
 const { runsOnPullRequests } = require('./ci-triggers');
 const { resolveCommand } = require('./providers');
 const { execShim } = require('../domains/machine/shell');
@@ -211,6 +211,16 @@ function real() {
         resolve({ skipped: false, exit_code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, output: `${stdout}${stderr}`.trim().slice(-4000) });
       });
     }),
+    // #402: the PR watcher re-runs an infrastructure failure's jobs once (probes.js rerunCommands) → { ok } or { error }
+    async rerunJobs({ target, jobs = [] }) {
+      const cmds = rerunCommands(target, jobs);
+      if (!cmds.length) return { error: 'no GitHub Actions run or GitLab CI job to re-run' };
+      for (const c of cmds) {
+        const r = await this.prCommand(c);
+        if (r.exit_code) return { error: `${c.cli} ${c.args.slice(0, 2).join(' ')}: ${r.output}`.slice(0, 500) };
+      }
+      return { ok: true };
+    },
     runSuite: (opts) => suiteStep.runSuite({ ...opts, mock: false }),
     redCheck: (output, files, { mockResult } = {}) => suiteStep.redCheck(output, files, { mock: false, mockResult }),
     relatedTests: (opts) => relatedTests(opts),
@@ -320,8 +330,12 @@ function simulated({ sequences = null } = {}) {
       const seq = sequences?.probes?.[stepId] || MOCK_PROBES[probe];
       const n = (probeCalls[stepId] = (probeCalls[stepId] || 0) + 1);
       const state = seq[Math.min(n - 1, seq.length - 1)];
+      // #402: an object item is the probe's whole result ({ state, detail, snapshot }: a seeded PR watcher snapshot)
+      if (state && typeof state === 'object') return Promise.resolve(JSON.parse(JSON.stringify(state)));
       return Promise.resolve({ state, detail: `(simulated) ${probe}: ${state}`, ...(probe === 'pr_monitor' ? simulatedMonitor(state) : {}) });
     },
+    // #402: nothing reaches the platform (never prCommand here: it reads the PR merged)
+    rerunJobs: () => Promise.resolve({ skipped: true, output: '[mock] failed jobs not re-run' }),
     // #184: the probes are scripted (mockSequences.probes): a PR always gets checks, the grace stays
     ciRunsOnPrs: () => true,
     // nothing runs: the log says so and the result is `mockResult` (mockSequences.suite)
