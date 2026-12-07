@@ -568,8 +568,7 @@ const methods = {
   },
 
   // A failed transition action / merge / check with an error route. `action_error` in the template
-  // context: { step, message, at, code?, check?, head?, supervisor?, diagnosis? } (#394 code: the error's own,
-  // e.g. mergeLocally's base_missing, for the gate's message). With `recover:`, the
+  // context: { step, message, at, code? (#394 e.g. base_missing), check?, head?, supervisor?, diagnosis? }. With `recover:`, the
   // supervisor decides first (superviseActionError): back to one of those steps, with its record in
   // `action_error.supervisor`, or the failure route (`on_error` / `check.on_fail`, a gate) with its
   // diagnosis. Without a supervisor (or interventions left) the failure route is taken.
