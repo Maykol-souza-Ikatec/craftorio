@@ -422,9 +422,10 @@ steps:
     type: human_approval
     message: |
       {% filter translated('engine.write_doc_interview_message', { item: inputs.item }) %}The writer restated the idea of the intent of `{{ inputs.item }}` and has questions: confirm or adjust its understanding, answer what you want, then let it write.{% endfilter %}
+    # write first: an unattended run (--auto-approve answers the first choice) drafts instead of looping
     choices:
-      - { id: adjust, label: "Adjust the understanding", label_key: engine.write_doc_interview_adjust }
       - { id: write, label: "Write the draft", label_key: engine.write_doc_interview_write }
+      - { id: adjust, label: "Adjust the understanding", label_key: engine.write_doc_interview_adjust }
     transitions:
       - when: "choice == 'adjust'"
         goto: interview
@@ -465,7 +466,7 @@ steps:
       {% if steps.interview_answers.output %}The owner went through a short interview before this draft (#333): {{ steps.interview_answers.output.feedback }}
       Build the draft on that confirmed understanding and those answers. Every question skipped or left unanswered goes
       to Open questions as a decision: `**D<n>. <the question>**`, then `**Recommended:** <your recommended option>`,
-      then `- Alternatives: <the other options>`.{% endif %}
+      then one line `- Alternatives: <option>; <option>` (the other options, separated by `; `).{% endif %}
       Answer with `source_text` (the whole English document, with its front matter: item, stage,
       status: draft, date), `translation_text` (the same document in Português (Brasil), the same
       headings order and the same **R1.** / **D1.** labels) and `reply` (one sentence to the owner).

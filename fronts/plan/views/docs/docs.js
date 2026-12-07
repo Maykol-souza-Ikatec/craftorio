@@ -218,13 +218,13 @@
     notes.restore(docs.open); // #329 the notes a request in flight could not send once this document was left
     $('#docs-list-area').classList.add('hidden');
     $('#docs-editor-area').classList.remove('hidden');
-    setDrawer(false);
+    setDrawer(false); interview.clear(); // #333 never the last document's interview on this one
     $('#docs-editor').dataset.stage = doc;
     editorError('');
     docs.chat?.setMessages([]);
     if (runId) await restoreGate(docs.open);
     if (docs.open) run.load(docs.open); // #328 the run's events so far and the past runs' usual durations
-    await reload();
+    await reload(); if (docs.open) interview.render(docs.open); // #333 its run's interview, kept while it lasts
   }
 
   async function restoreGate(o) {
@@ -238,7 +238,7 @@
   }
 
   function closeDoc() {
-    docs.open = null; run.stop();
+    docs.open = null; run.stop(); interview.clear();
     $('#docs-editor-area').classList.add('hidden');
     $('#docs-list-area').classList.remove('hidden');
     refresh();
@@ -341,7 +341,7 @@
   const language = DocsLanguage.create({ docs, liveChanges, renderToolbar, settings: () => (typeof state !== 'undefined' ? state.settings : null), // #332
     redraw: (on) => { if (on) setDrawer(false); renderSections(); review.render(); decisions.render(); renderChip(); renderReader(); renderNotes(); renderDiff(); renderGate(); } });
   const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, syncMode: () => syncMode(), applyQueue: () => applyQueue(), refreshChat: () => docs.chat?.refresh?.(), readOnly: (o) => language.readOnly(o) }); // #328; #332 readOnly
-  const interview = DocsInterview.controller({ docs, renderGate: () => renderGate(), error: (m) => editorError(m) }); // #333
+  const interview = DocsInterview.controller({ docs, renderGate: () => renderGate(), error: (m) => editorError(m), reload: () => reload(), moment: (o) => run.html(o).hint }); // #333
 
   // #671 the toolbar of mock-2: the view tabs, the Markdown source and Versions; #332 the More menu with the original,
   // the original's banner and the translation's lag (frames C6, C6b)
@@ -991,7 +991,7 @@
     // the menu's Documents entry goes back to the list (with its Items/Intents tabs) from an open document
     fromMenu() {
       if (!docs.open) return;
-      docs.open = null; run.stop();
+      docs.open = null; run.stop(); interview.clear();
       $('#docs-editor-area').classList.add('hidden');
       $('#docs-list-area').classList.remove('hidden');
     },

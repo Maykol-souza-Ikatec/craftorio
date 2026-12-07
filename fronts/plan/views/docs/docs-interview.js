@@ -61,33 +61,55 @@
     return text ? next(s, { phase: 'rewriting', correction: text }) : next(s, {});
   }
 
-  /** @param {State} s @param {string} understanding */
-  const rewritten = (s, understanding) => next(s, { phase: 'understanding', understanding: String(understanding || ''), correction: '' });
+  // the interview step's next visit may ask other questions (nothing answered yet: the adjustment comes first)
+  /** @param {State} s @param {string} understanding @param {Question[]} [questions] */
+  function rewritten(s, understanding, questions) {
+    const patch = { phase: 'understanding', understanding: String(understanding || ''), correction: '' };
+    if (!Array.isArray(questions) || !questions.length) return next(s, patch);
+    return next(s, { ...patch, questions: structuredClone(questions.slice(0, MAX_QUESTIONS)), answers: {}, skipped: [], index: 0 });
+  }
 
+  // a pick (frame C7b): the answer selected, its line in the draft at once, the question still shown
   /** @param {State} s @param {Answer} value */
   function answer(s, value) {
     const q = current(s);
     if (!q) return next(s, {});
-    const out = next(s, { index: Math.min(s.index + 1, s.questions.length) });
+    const out = next(s, {});
     out.answers[q.id] = structuredClone(value);
     out.skipped = out.skipped.filter((id) => id !== q.id);
     return out;
   }
 
   /** @param {State} s */
+  const finish = (s) => next(s, { phase: 'writing', skipped: s.questions.filter((q) => !(q.id in s.answers)).map((q) => q.id) });
+  /** @param {State} s */
+  const isLast = (s) => s.index >= s.questions.length - 1;
+
+  // "Answer and continue": the next question, or the writing after the last one; nothing without an answer
+  /** @param {State} s */
+  function proceed(s) {
+    const q = current(s);
+    if (!q || !(q.id in s.answers)) return next(s, {});
+    return isLast(s) ? finish(s) : next(s, { index: s.index + 1 });
+  }
+
+  // "Skip this one": an answer given dropped, an open decision instead; the last one starts the writing
+  /** @param {State} s */
   function skip(s) {
     const q = current(s);
     if (!q) return next(s, {});
-    const out = next(s, { index: Math.min(s.index + 1, s.questions.length) });
+    const out = next(s, {});
+    delete out.answers[q.id];
     if (!out.skipped.includes(q.id)) out.skipped.push(q.id);
-    return out;
+    return isLast(s) ? finish(out) : next(out, { index: s.index + 1 });
   }
 
   /** @param {State} s */
-  const back = (s) => next(s, { index: Math.max(0, Math.min(s.index, s.questions.length) - 1) });
+  const back = (s) => next(s, { index: Math.max(0, Math.min(s.index, s.questions.length - 1) - 1) });
 
+  // the draft written (frame C7c, "Draft ready"): the answers and the open decisions kept
   /** @param {State} s */
-  const finish = (s) => next(s, { phase: 'writing', skipped: s.questions.filter((q) => !(q.id in s.answers)).map((q) => q.id) });
+  const ready = (s) => next(s, { phase: 'ready' });
 
   /** @param {State} s */
   function resume(s) {
@@ -132,7 +154,7 @@
   }
 
   // `pure`, not `api`: the page's controller calls app.js's global api (resolveApproval, runEvents)
-  const pure = { HOW, howDefault, nextStep, create, confirm, adjust, rewritten, answer, skip, back, finish, resume, draftLines, progress, feedback };
+  const pure = { HOW, howDefault, nextStep, create, confirm, adjust, rewritten, answer, proceed, skip, back, finish, ready, resume, draftLines, progress, feedback };
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   // ---- the page -----------------------------------------------------------------------------------------------
@@ -209,15 +231,37 @@
   }
 
   /** @param {State} s */
-  function writingHtml(s) {
+  function counts(s) {
     const lines = draftLines(s);
     const answered = lines.filter((l) => l.tag === 'answered').length;
-    const open = lines.length - answered;
+    return { answered, open: lines.length - answered };
+  }
+
+  // the writing card: its title the run's own moment (DocsRun's hint, the bar's text: "<moment> · usually takes ~N"),
+  // the fixed text until the draft's moment starts; "Stop and go back to the interview" stays off (a later phase: the
+  // writer's turn cannot be stopped from here)
+  /** @param {State} s @param {any} ui */
+  function writingHtml(s, ui) {
     return `
       <article class="docs-interview-card docs-interview-writing" role="status">
-        <h2 class="docs-interview-title">${esc(t('docs.interview_writing'))}</h2>
-        <p class="docs-interview-writing-text">${esc(t('docs.interview_writing_text', { answered, open }))}</p>
+        <h2 class="docs-interview-title">${esc(ui.sending ? t('docs.interview_more_sending') : ui.moment || t('docs.interview_writing'))}</h2>
+        <p class="docs-interview-writing-text">${esc(t('docs.interview_writing_text', counts(s)))}</p>
+        ${ui.waiting ? `<p class="muted small">${esc(t('docs.interview_more_wait'))}</p>` : ''}
         <button type="button" class="btn sm"${off(t('docs.later_phase'))}>${esc(t('docs.interview_stop_and_back'))}</button>
+      </article>`; // i18n-ignore
+  }
+
+  // frame C7c: the draft written, what went into it, "Answer more questions" (the bar: "Open the draft and review")
+  /** @param {State} s @param {any} ui */
+  function readyHtml(s, ui) {
+    return `
+      <article class="docs-interview-card docs-interview-ready" data-testid="docs-interview-ready">
+        <span class="docs-interview-kicker docs-interview-ready-kicker">${esc(t('docs.interview_ready'))}${ui.tookMs ? ` · ${esc(g.DocsRun?.duration?.(ui.tookMs) || '')}` : ''}</span>
+        <h2 class="docs-interview-title">${esc(t('docs.interview_ready_title'))}</h2>
+        <p class="docs-interview-writing-text">${esc(t('docs.interview_ready_text', counts(s)))}</p>
+        <div class="docs-interview-actions docs-interview-ready-actions">
+          <button type="button" class="btn" data-testid="docs-interview-more" data-docs-interview="more">${esc(t('docs.interview_more'))}</button>
+        </div>
       </article>`; // i18n-ignore
   }
 
@@ -242,9 +286,10 @@
     const line = (/** @type {{ tag: string, text: string, num: number }} */ l) => `<li class="docs-interview-line" data-testid="docs-interview-draft-line" data-tag="${l.tag}"><span class="docs-interview-line-text">${esc(l.text)}</span><span class="muted small">${esc(t(tagKey[/** @type {'answered'} */ (l.tag)], { num: l.num }))}</span></li>`; // i18n-ignore
     const sections = [...SECTIONS, 'decisions'].filter((k) => by[k]?.length)
       .map((k) => `<section class="docs-interview-section"><h3>${esc(t(SEC_KEY[k]))}</h3><ul>${by[k].map(line).join('')}</ul></section>`).join(''); // i18n-ignore
+    const title = t(s?.phase === 'ready' ? 'docs.interview_draft_title_ready' : 'docs.interview_draft_title');
     return `
-      <aside class="docs-interview-draft" data-testid="docs-interview-draft" aria-label="${esc(t('docs.interview_draft_title'))}">
-        <div class="docs-interview-draft-head"><strong>${esc(t('docs.interview_draft_title'))}</strong><span class="muted small">${esc(t('docs.interview_draft_help'))}</span></div>
+      <aside class="docs-interview-draft" data-testid="docs-interview-draft" aria-label="${esc(title)}">
+        <div class="docs-interview-draft-head"><strong>${esc(title)}</strong><span class="muted small">${esc(t('docs.interview_draft_help'))}</span></div>
         ${sections}
       </aside>`; // i18n-ignore
   }
@@ -256,7 +301,8 @@
     let card = `<article class="docs-interview-card" role="status"><p class="docs-interview-status"><span class="docs-decision-dot" aria-hidden="true"></span>${esc(t('docs.interview_reading'))}</p></article>`; // i18n-ignore
     if (s?.phase === 'understanding' || s?.phase === 'rewriting') card = understandingHtml(s, ui);
     else if (s?.phase === 'questions') card = questionHtml(s, ui);
-    else if (s?.phase === 'writing') card = writingHtml(s);
+    else if (s?.phase === 'writing') card = writingHtml(s, ui);
+    else if (s?.phase === 'ready') card = readyHtml(s, ui);
     return `
       <div class="docs-interview" data-testid="docs-interview" data-phase="${esc(s?.phase || 'reading')}">
         <div class="docs-interview-main">
@@ -274,6 +320,7 @@
     if (s.phase === 'rewriting') return t('docs.interview_rereading');
     if (s.phase === 'understanding') return t('docs.interview_hint_confirm');
     if (s.phase === 'questions') { const p = progress(s); return t('docs.interview_hint_question', { num: p.num, total: p.total }); }
+    if (s.phase === 'ready') return t('docs.interview_hint_ready');
     return '';
   }
 
@@ -283,6 +330,7 @@
   /** @param {State | null} s @param {any} ui */
   function nextOf(s, ui = {}) {
     if (!s || s.phase === 'rewriting' || s.phase === 'writing') return null;
+    if (s.phase === 'ready') return { action: 'open-draft', testid: 'docs-interview-open-draft', label: t('docs.interview_open_draft'), disabled: false, why: '', hint: t('docs.interview_hint_ready') };
     if (s.phase === 'understanding') {
       if (ui.fixing) return { action: 'correction-send', label: t('docs.interview_send_adjustment'), disabled: !String(ui.correction || '').trim(), why: t('docs.interview_write_what_to_adjust'), hint: t('docs.interview_hint_adjust') };
       return { action: 'confirm', label: t('docs.interview_confirm_next'), disabled: false, why: '', hint: t(ui.adjusted ? 'docs.interview_hint_confirm_again' : 'docs.interview_hint_confirm') };
@@ -300,28 +348,46 @@
     };
   }
 
-  // The controller: ctx { docs, renderGate, error }. Its state on the open document: o.interview { s, gate, ui, pending }
-  /** @param {{ docs: any, renderGate: () => void, error: (m: string) => void }} ctx */
+  // The controller: ctx { docs, renderGate, error, reload, moment }. Its state on the open document: o.interview { s,
+  // gate, ui, pending, after, more }, kept by run id while the run lasts (the document left and opened again finds it;
+  // another document's editor never shows it)
+  /** @param {{ docs: any, renderGate: () => void, error: (m: string) => void, reload?: () => any, moment?: (o: any) => string }} ctx */
   function controller(ctx) {
     const $ = (/** @type {string} */ sel) => document.querySelector(sel);
     const mine = (/** @type {any} */ o) => ctx.docs.open === o;
+    /** @type {Map<string, any>} */
+    const kept = new Map(); // run id → its interview
+    const freshOther = (/** @type {any} */ ui) => { ui.otherOpen = false; ui.other = ''; }; // a question change
 
+    // the box and the editor's class follow the document shown: its interview, or none (another document, the list)
     /** @param {any} o */
     function render(o) {
       const box = /** @type {HTMLElement | null} */ ($('#docs-interview-box'));
-      if (!box || !mine(o)) return;
-      const iv = o.interview;
+      if (!box || (o && !mine(o))) return;
+      if (o && !o.interview && o.runId && kept.has(o.runId)) o.interview = kept.get(o.runId);
+      const iv = o?.interview || null;
+      if (iv?.s?.phase === 'writing') iv.ui.moment = ctx.moment?.(o) || '';
       box.hidden = !iv;
       box.innerHTML = iv ? boxHtml(iv.s, iv.ui) : '';
       $('#docs-editor-body')?.classList.toggle('docs-interviewing', !!iv);
       if (!box.dataset.wired) { box.dataset.wired = '1'; box.addEventListener('click', onClick); box.addEventListener('input', onInput); }
-      ctx.renderGate();
+      if (o) ctx.renderGate();
     }
+    const clear = () => render(null);
 
     /** @param {any} o */
     function open(o) {
-      if (!o.interview) o.interview = { s: null, gate: null, pending: null, ui: { idea: g.DocsNewItem?.ideaOf?.(o.item) || '' } };
+      if (!o.interview) o.interview = (o.runId && kept.get(o.runId)) || { s: null, gate: null, pending: null, ui: { idea: g.DocsNewItem?.ideaOf?.(o.item) || '' } };
+      if (o.runId) kept.set(o.runId, o.interview);
       return o.interview;
+    }
+
+    // the interview over (the draft opened, the run ended)
+    /** @param {any} o */
+    function drop(o) {
+      if (o.runId) kept.delete(o.runId);
+      o.interview = null;
+      render(o);
     }
 
     // the gate answered (adjust: the correction; write: the answers); before the gate arrives, sent once it does
@@ -341,12 +407,53 @@
       }
     }
 
+    // "Answer more questions" after the draft: the new answers go to the writer in ONE request at the edit gate (the
+    // whole document rewritten, as docs.js's requests send a selection), then the ready card again
+    /** @param {any} o @param {any} gate */
+    async function sendMore(o, gate) {
+      const iv = o.interview;
+      const src = o.data?.source?.markdown;
+      if (!iv?.more || !gate?.approval_id || typeof src !== 'string') return;
+      const text = iv.more;
+      const tr = o.data.translation?.markdown;
+      const whole = (/** @type {string} */ md) => ({ start: 1, end: md.split('\n').length });
+      iv.more = null;
+      iv.ui.waiting = false;
+      iv.ui.sending = true;
+      o.requesting = true;
+      render(o);
+      try {
+        const prompt = [`Request: ${text}`, 'Answer source_text with the whole document (its front matter too), translation_text with the whole document in Português (Brasil), reply with one sentence.'].join('\n'); // i18n-ignore
+        const turn = await api.requestEdit(o.runId, gate.approval_id, prompt);
+        const out = turn?.output || {};
+        if (typeof out.source_text !== 'string') throw new Error(t('docs.the_writer_gave_no_text'));
+        await api.applyDocRequest(ctx.docs.projectId, o.item, o.doc, `req-${Date.now()}`, text, { lines: whole(src), text: out.source_text },
+          typeof tr === 'string' && typeof out.translation_text === 'string' ? { lines: whole(tr), text: out.translation_text } : null, o.runId);
+        if (iv.s) iv.s = ready(iv.s);
+      } catch (e) {
+        if (iv.s) iv.s = resume(iv.s);
+        ctx.error(e instanceof Error ? e.message : String(e));
+      } finally {
+        o.requesting = false;
+        iv.ui.sending = false;
+        if (mine(o)) { render(o); await ctx.reload?.(); }
+      }
+    }
+
     // a gate restored on reopening: the interview's last understanding and questions, from the run's events
     /** @param {any} o */
     async function restore(o) {
       const events = await api.runEvents(o.runId).catch(() => []);
       const out = [...(events || [])].reverse().find((ev) => ev.type === 'step.finished' && ev.step_id === 'interview')?.output;
       if (out && o.interview && !o.interview.s) { o.interview.s = create({ idea: o.interview.ui.idea, understanding: out.understanding, questions: out.questions }); render(o); }
+    }
+
+    // how long the draft took (frame C7c's "Draft ready · 1 min 48 s"), from the run's events
+    /** @param {any} o @param {any} ev */
+    function took(o, ev) {
+      const start = [...(o.events || [])].reverse().find((e) => e.type === 'step.started' && e.step_id === ev.step_id);
+      const ms = Date.parse(String(ev.ts || '')) - Date.parse(String(start?.ts || ''));
+      return Number.isFinite(ms) && ms > 0 ? ms : 0;
     }
 
     // true when the event is the interview's (docs.js handles it no further)
@@ -357,7 +464,7 @@
       if (ev.type === 'step.finished' && ev.step_id === 'interview') {
         const out = ev.output || {};
         const cur = open(o);
-        cur.s = cur.s ? rewritten(cur.s, out.understanding) : create({ idea: cur.ui.idea, understanding: out.understanding, questions: out.questions });
+        cur.s = cur.s ? rewritten(cur.s, out.understanding, out.questions) : create({ idea: cur.ui.idea, understanding: out.understanding, questions: out.questions });
         render(o);
         return true;
       }
@@ -373,8 +480,15 @@
       }
       if (!iv) return false;
       if (ev.type === 'approval.resolved' && ev.approval_id === iv.gate?.approval_id) { iv.gate = null; return true; }
-      if (ev.type === 'step.started' && ['draft', 'compete'].includes(ev.step_id) && iv.s && iv.s.phase !== 'writing') { iv.s = finish(iv.s); render(o); }
-      if ((ev.type === 'step.finished' && ev.step_id === 'draft') || (g.DocsRun?.RUN_ENDED || []).includes(ev.type)) { o.interview = null; render(o); }
+      if (ev.type === 'approval.requested' && ev.step_id === 'edit' && iv.more) sendMore(o, ev);
+      if (ev.type === 'step.started' && ['draft', 'compete'].includes(ev.step_id) && iv.s) { if (iv.s.phase !== 'writing') iv.s = finish(iv.s); render(o); }
+      if (ev.type === 'step.finished' && ev.step_id === 'draft') {
+        if (!iv.s) { drop(o); return false; }
+        iv.s = ready(iv.s);
+        iv.ui.tookMs = took(o, ev);
+        render(o);
+      }
+      if ((g.DocsRun?.RUN_ENDED || []).includes(ev.type)) drop(o);
       return false;
     }
 
@@ -392,13 +506,17 @@
       send.title = send.disabled ? t('docs.interview_write_what_to_adjust') : '';
     }
 
-    // "Done, go ahead and write" (the card's, or the bar's on the last question): the gate's `write` answer
+    // "Done, go ahead and write" (the card's, the last question's "Answer and continue" or "Skip this one"): the gate's
+    // `write` answer; after the draft ("Answer more questions") the edit gate's request instead, once that gate waits
     /** @param {any} o */
     function write(o) {
       const iv = o.interview;
       const text = feedback(iv.s);
       iv.s = finish(iv.s);
-      respond(o, 'write', text);
+      if (!iv.after) { respond(o, 'write', text); return; }
+      iv.more = `Build the owner's new interview answers into the draft (a question now answered leaves Open questions):\n${text}`; // i18n-ignore
+      if (o.gate?.step_id === 'edit') sendMore(o, o.gate);
+      else iv.ui.waiting = true;
     }
 
     // one action of the card or of the bar's next step; false when it is not the interview's
@@ -416,17 +534,19 @@
         respond(o, 'adjust', text);
       } else if (action === 'other') { ui.otherOpen = true; render(o); focus('[data-docs-interview-text="other"]'); return true; }
       else if (action === 'answer-next') {
-        const last = iv.s.index >= iv.s.questions.length - 1;
         const q = current(iv.s);
         const other = String(ui.other || '').trim();
-        if (ui.otherOpen && other) iv.s = answer(iv.s, { other });
-        else if (q && q.id in iv.s.answers) iv.s = next(iv.s, { index: Math.min(iv.s.index + 1, iv.s.questions.length) });
-        else if (q) return true; // nothing chosen: the button is off
-        ui.otherOpen = false; ui.other = '';
-        if (last) write(o);
-      } else if (action === 'back') iv.s = back(iv.s);
-      else if (action === 'skip') iv.s = skip(iv.s);
+        // "Other" written now, or an "Other" answer edited when its question shows again
+        if (q && other && (ui.otherOpen || typeof iv.s.answers[q.id] === 'object')) iv.s = answer(iv.s, { other });
+        if (!q || !(q.id in iv.s.answers)) return true; // nothing chosen: the button is off
+        iv.s = proceed(iv.s);
+        freshOther(ui);
+        if (iv.s.phase === 'writing') write(o);
+      } else if (action === 'back') { iv.s = back(iv.s); freshOther(ui); }
+      else if (action === 'skip') { iv.s = skip(iv.s); freshOther(ui); if (iv.s.phase === 'writing') write(o); }
       else if (action === 'done') write(o);
+      else if (action === 'more') { iv.s = resume(iv.s); iv.after = true; freshOther(ui); }
+      else if (action === 'open-draft') { drop(o); ctx.reload?.(); return true; }
       else return false;
       render(o);
       return true;
@@ -440,8 +560,8 @@
       if (!iv?.s) return;
       const option = at('[data-docs-interview-option]');
       const go = at('[data-docs-interview-go]');
-      if (option) { iv.s = answer(iv.s, option.dataset.docsInterviewOption || ''); iv.ui.otherOpen = false; iv.ui.other = ''; render(o); }
-      else if (go) { iv.s = { ...iv.s, index: Math.max(0, Math.min(Number(go.dataset.docsInterviewGo) || 0, iv.s.questions.length - 1)) }; render(o); }
+      if (option) { iv.s = answer(iv.s, option.dataset.docsInterviewOption || ''); freshOther(iv.ui); render(o); }
+      else if (go) { iv.s = { ...iv.s, index: Math.max(0, Math.min(Number(go.dataset.docsInterviewGo) || 0, iv.s.questions.length - 1)) }; freshOther(iv.ui); render(o); }
       else act(o, at('[data-docs-interview]')?.dataset.docsInterview || '');
     }
 
@@ -455,7 +575,8 @@
       return true;
     }
 
-    // the next step bar while the interview asks (otherwise docs.js's own, `fallback`): frame C7b's one filled step
+    // the next step bar while the interview asks (otherwise docs.js's own, `fallback`): frame C7b's one filled step,
+    // frame C7c's "Open the draft and review" once the draft is ready
     /** @param {any} o @param {string} fallback */
     function bar(o, fallback) {
       const iv = o?.interview;
@@ -463,11 +584,11 @@
       const n = nextOf(iv.s, iv.ui);
       const text = n ? (n.disabled ? n.why : n.hint) : hint(iv.s);
       if (!n && !text) return fallback;
-      const btn = n ? `<button type="button" id="docs-next-step" class="btn primary docs-primary" data-testid="docs-next-step" data-docs-interview-next="${esc(n.action)}"${n.disabled ? off(n.why) : ''}>${esc(n.label)}</button>` : ''; // i18n-ignore
+      const btn = n ? `<button type="button" id="docs-next-step" class="btn primary docs-primary" data-testid="${esc(n.testid || 'docs-next-step')}" data-docs-interview-next="${esc(n.action)}"${n.disabled ? off(n.why) : ''}>${esc(n.label)}</button>` : ''; // i18n-ignore
       return g.DocsPanels.nextStepBar(null, text, 0, btn);
     }
 
-    return { bar, click, event, render };
+    return { bar, clear, click, event, render };
   }
 
   g.DocsInterview = { ...pure, boxHtml, controller, draftHtml, hint };
