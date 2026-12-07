@@ -159,18 +159,21 @@ span.po-applied { cursor: default; }
 #bl-search { width: 240px; }
 #bl-platform { width: 130px; }
 .bl-row {
-  /* the title keeps 160px: a long status (run title, badges) wraps instead; the last column holds the
-     actions menu (⋯) or Restore, at a fixed width so the columns line up across rows */
-  display: grid; grid-template-columns: 16px 10px 48px minmax(160px, 1fr) auto 110px 130px 72px;
+  /* the title keeps 160px and wraps (#404: shown whole); the state is a dot and its name; the last column holds
+     the actions menu (⋯) or Restore, at a fixed width so the columns line up across rows */
+  display: grid; grid-template-columns: 16px 84px 48px minmax(160px, 1fr) auto 110px 130px 72px;
   align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer;
 }
+/* #404: one "Updated" column header above the rows, on the rows' grid */
+.bl-row-head { display: grid; grid-template-columns: 16px 84px 48px minmax(160px, 1fr) auto 110px 130px 72px; gap: 12px; padding: 0 14px 2px; cursor: default; }
 .bl-row:hover { background: var(--panel-2); border-radius: 10px; }
 .pr-run.open .bl-row { border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
-.bl-state { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+.bl-state { width: 10px; height: 10px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
 .bl-state.closed { background: var(--purple); }
+.bl-state-text { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .bl-num { color: var(--muted); font-size: 12px; }
 .bl-main { min-width: 0; }
-.bl-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl-title { font-weight: 600; overflow-wrap: anywhere; }
 .bl-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .bl-labels:empty { display: none; }
 /* Labels (#207): a pastel background in the label's colour, no border. The text is the colour mixed
@@ -506,6 +509,18 @@ select.po-wf { width: auto; max-width: 220px; padding: 3px 6px; font-size: 12px;
 .rm-conflict fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .rm-conflict-actions { display: flex; justify-content: flex-end; }
 .rm-import textarea { width: 100%; }
+/* #405: the Product Owner's proposal, a framed panel under the Roadmap's band 1 */
+section.rm-import { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 10px 12px; margin: 8px 0; display: grid; gap: 6px; }
+section.rm-import p { margin: 0; }
+/* #403: the New issue drawer: the type radios in a row, the workflow folded */
+.bl-ni-body { display: grid; gap: 14px; align-content: start; }
+.bl-ni-body textarea { width: 100%; }
+.bl-ni-types { border: 0; margin: 0; padding: 0; min-width: 0; }
+.bl-ni-types .row { gap: 14px; flex-wrap: wrap; }
+.bl-ni-type { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; }
+.bl-ni-how { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.bl-ni-how summary { cursor: pointer; }
+.bl-ni-how p { margin: 6px 0; }
 /* Live roadmap (#164): a burnt, muted red (not an alarm red); its tokens in one place for the themes */
 .bl-live, .rm-live { --live-bg: rgba(176, 74, 52, .13); --live-border: rgba(190, 92, 70, .5); --live-text: #e7b3a5; --live-dot: #e5484d; }
 .bl-live { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 5px 12px; margin-bottom: 12px; background: var(--live-bg); border: 1px solid var(--live-border); border-radius: 10px; color: var(--live-text); font-size: 13px; }

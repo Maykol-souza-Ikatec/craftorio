@@ -20,8 +20,8 @@
 // label groups, OR within one); the selected labels are remembered per project and a label chip
 // on an issue toggles its label. Selection and assignment only count the issues shown.
 // Issues filed by the issue tracker (#81) carry `impact:<1-5>` / `complexity:<1-5>` labels: shown as
-// badges, sortable (backlog-labels.js sortIssues), filterable like any label. New issue opens the
-// Start drawer on the issue-tracker workflow for the selected project and platform.
+// badges, sortable (backlog-labels.js sortIssues), filterable like any label. New issue (the primary action)
+// opens the New issue drawer (#403, backlog-new-issue.js); on the Roadmap it is "Plan Backlog issues" (#405).
 // The third mode, Roadmap, is backlog-roadmap.js (ordered stages of runs); assigning an issue the
 // roadmap already plans asks first.
 // The Product Owner's drawer (backlog-po.js) applies a proposed group through window.BacklogActions.
@@ -71,7 +71,6 @@
   const SORTS = ['complexity', 'impact', 'updated'];
   // #238: the one-time banner of the issues still labelled with the retired `deprioritized` (per project)
   const DEPRIORITIZED_KEY = 'craftorio.backlogDeprioritized';
-  const ISSUE_TRACKER = 'issue.yaml'; // #648: issue-tracker.yaml became issue.yaml
   const REFRESH = 'backlog-refresh.yaml';
   // the one-off seed of #138: the Product Owner proposes epics for the open issues (same text as its chip)
   const ORGANIZE = 'Organize the open issues into epics';
@@ -421,12 +420,9 @@
     }).catch((e) => { bl.error = errMsg(e); render(); });
   }
 
-  // New issue (#81): the Start drawer on the issue workflow, for this project and platform;
-  // the owner writes the request and starts it. The issue shows here after the next sync. #35: a
-  // project with no repository has a local backlog, so New issue works there too.
+  // New issue (#81, #403): the New issue drawer files it through the issue workflow (#35: a local backlog too); the Roadmap's "Plan Backlog issues" (#405) opens the Backlog
   function newIssue() {
-    if (!project()) return;
-    openDrawer({ workflow: ISSUE_TRACKER, project: bl.projectId, inputs: project().repo ? { git_platform: platformOf(bl.platform).short } : null }).then(() => window.BacklogIssueType?.attachPicker()); // #277: what is this issue?
+    if (onRoadmapTab()) switchScreen('backlog'); else if (project()) window.BacklogNewIssue.open({ project: project(), platform: platformOf(bl.platform) });
   }
 
   // "Review approval" opens its run, where the gate is answered (the run chat, or the Run screen's
@@ -780,11 +776,10 @@
   function renderEpics(issues) {
     const epics = bl.data?.epics || [];
     const bar = `<div class="bl-queue bl-epics-bar">
-        <span><b>${t('backlog.epics')}</b> <span class="muted small">${epics.length} · ${esc(platformOf(bl.data?.platform).epicHelp)}</span></span>
+        <span><b>${t('backlog.epics')}</b> <span class="muted small" data-testid="backlog-epic-help">${epics.length} · ${esc(window.BacklogEpics.epicHelp({ local: !!project() && !project().repo, platform: platformOf(bl.data?.platform) }))}</span></span>
         ${bl.data?.epicsError ? `<span class="warn-text small" title="${esc(bl.data.epicsError)}">${t('backlog.members_could_not_be_read_last')}</span>` : ''}
-        <span class="spacer"></span>
-        <label class="check small" title="${t('backlog.a_new_issue_the_product_owner')}"><input type="checkbox" data-auto-epic${bl.data?.autoEpic ? ' checked' : ''} /><span>${t('backlog.auto_place_new_issues')}</span></label>
-        <button class="btn sm ghost" type="button" data-organize title="${t('backlog.ask_the_product_owner_to_propose')}">${t('backlog.organize_into_epics')}</button>
+        <span class="spacer"></span>${epics.length ? `<label class="check small" title="${t('backlog.a_new_issue_the_product_owner')}"><input type="checkbox" data-auto-epic${bl.data?.autoEpic ? ' checked' : ''} /><span>${t('backlog.auto_place_new_issues')}</span></label>
+        <button class="btn sm ghost" type="button" data-organize title="${t('backlog.ask_the_product_owner_to_propose')}">${t('backlog.organize_into_epics')}</button>` : ''}
       </div>`;
     if (!epics.length) {
       return `${bar}<div class="empty-state"><b>${t('backlog.no_epics_yet')}</b><p class="muted">${t('backlog.an_epic_groups_the_issues_of')}</p>
@@ -846,9 +841,9 @@
     const pct = Math.round((i.tasks.done / i.tasks.total) * 100);
     return `<span class="bl-tasks" title="${t('backlog.done_of_total_tasks_done', { done: i.tasks.done, total: i.tasks.total })}"><span class="bl-bar"><span style="width:${pct}%"></span></span><span class="mono small">${i.tasks.done}/${i.tasks.total}</span></span>`;
   };
-  // the run's readable status (#266), its title and its PR (#84: state icon, #n link opening the PR, not the run)
-  const runLink = (r) => `<button class="bl-run" type="button" data-testid="run-chip" data-run="${esc(r.runId)}" data-workflow="${esc(r.workflow || '')}" title="${t('backlog.open_run_runid_value', { runId: esc(r.runId), value: esc(r.workflow || 'workflow') })}">
-      ${StatusPill.statusPill(r.status, { waiting: r.waiting })}<span>${esc(window.runTitle ? runTitle(r) : r.workflow || 'workflow')}</span>${window.runPrBadge ? runPrBadge(r, { compact: true }) : ''}${r.mock ? `<span class="badge p-mock">${t('backlog.simulated')}</span>` : ''}</button>`;
+  // the run's readable status (#266), its title and its PR (#84: state icon, #n link opening the PR, not the run); #404: a row's chip (brief) leaves the title out, the row shows it
+  const runLink = (r, brief = false) => `<button class="bl-run" type="button" data-testid="run-chip" data-run="${esc(r.runId)}" data-workflow="${esc(r.workflow || '')}" title="${t('backlog.open_run_runid_value', { runId: esc(r.runId), value: esc(r.workflow || 'workflow') })}">
+      ${StatusPill.statusPill(r.status, { waiting: r.waiting })}${brief ? '' : `<span>${esc(window.runTitle ? runTitle(r) : r.workflow || 'workflow')}</span>`}${window.runPrBadge ? runPrBadge(r, { compact: true }) : ''}${r.mock ? `<span class="badge p-mock">${t('backlog.simulated')}</span>` : ''}</button>`;
   // Open PRs/MRs that refer to the issue, each a link to it.
   const prBadges = (i) => (i.pullRequests || []).map((p) =>
     `<a class="badge bl-pr${p.draft ? ' draft' : ''}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(t(p.draft ? 'backlog.open_draft_p_title' : 'backlog.open_p_title', { p: prName(p), title: p.title }))}">${esc(prName(p))}</a>`).join('');
@@ -868,7 +863,7 @@
     const recovered = r.recovery ? `<span class="badge bl-recovered" title="${esc(t('backlog.supervisor_recovery', { recovery: r.recovery }))}">${t('backlog.sent_back_after_a_failed_merge')}</span>` : '';
     const watch = r.status === 'running' && isRunLive(r.runId)
       ? `<button class="btn sm ghost sup-btn" type="button" data-watch="${esc(r.runId)}" data-workflow="${esc(r.workflow || '')}" title="${t('backlog.the_supervisor_follows_this_run_and')}"><span class="sup-mark">◆</span> ${t('backlog.watch')}</button>` : '';
-    return `${rm}${runLink(r)}${notPushed}${recovered}${groupBadge(r.groupedWith)}${r.waiting ? `<button class="btn sm primary" type="button" data-gate>${t('backlog.review_approval')}</button>` : ''}${watch}${e}`;
+    return `${rm}${runLink(r, true)}${notPushed}${recovered}${groupBadge(r.groupedWith)}${r.waiting ? `<button class="btn sm primary" type="button" data-gate>${t('backlog.review_approval')}</button>` : ''}${watch}${e}`;
   }
   // Its latest Write & Review run (#103): "being enriched" while it runs or waits, "enriched" once
   // accepted; a link to the run (the Write & Review chat, with Save to issue).
@@ -910,28 +905,27 @@
 
   function issueRow(i) {
     const key = RoadmapModel.issueKey(i), open = bl.expanded.has(key);
-    const host = PLATFORMS[bl.data?.platform]?.label || 'the platform';
-    const st = issueState(i);
+    const host = PLATFORMS[bl.data?.platform]?.label || t('backlog.the_platform'), st = issueState(i);
     return `
       <div class="pr-run bl-issue${open ? ' open' : ''}${bl.selected.has(key) ? ' selected' : ''}" data-n="${i.number}" data-key="${key}" data-testid="backlog-issue">
         <div class="bl-row" data-act="toggle">
           <span class="bl-sel">${checkbox(i)}</span>
-          <span class="bl-state ${st}" title="${st === 'open' ? t('backlog.open') : st === 'archived' ? t('backlog.archived') : t('backlog.closed')}"></span>
+          <span class="bl-state-text" data-state="${st}" data-testid="backlog-issue-state"><span class="bl-state ${st}" aria-hidden="true"></span>${t(`backlog.state_${st}`)}</span>
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
-            <div class="bl-title">${esc(i.title)}</div>
+            <div class="bl-title" data-testid="backlog-issue-title">${esc(i.title)}</div>
             <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
-          <span class="pr-meta"><label>${t('backlog.updated')}</label>${esc(dateOf(i.updatedAt))}</span>
+          <span class="pr-meta">${esc(dateOf(i.updatedAt))}</span>
           <span class="bl-actions">${issueMenu(i)}</span>
         </div>
         ${open ? `
         <div class="pr-body">
           <div class="muted small">${t('backlog.opened_by_value_on', { value: esc(i.author || 'unknown') })} ${esc(dateOf(i.createdAt))}${i.assignees.length ? t('backlog.assigned_to_value', { value: esc(i.assignees.join(', ')) }) : ''}</div>${window.BacklogIssueType?.detailHtml(i) || ''}
           ${i.pullRequests?.length ? `<div class="bl-prs"><span class="muted small">${t('backlog.open_short_s', { short: platformOf(bl.data?.platform).request.short })}</span>${i.pullRequests.map((p) => `<span class="small">${prBadges({ pullRequests: [p] })} ${esc(p.title)}</span>`).join('')}</div>` : ''}
-          ${i.runs?.length ? `<div class="bl-runs"><span class="muted small">${t('backlog.runs')}</span>${i.runs.map(runLink).join('')}</div>` : ''}
+          ${i.runs?.length ? `<div class="bl-runs"><span class="muted small">${t('backlog.runs')}</span>${i.runs.map((r) => runLink(r)).join('')}</div>` : ''}
           <div class="md bl-md">${i.body.trim() ? markdownHtml(i.body) : `<p class="muted">${t('backlog.no_description')}</p>`}</div>
           <div class="row"><a class="btn sm ghost" href="${esc(i.url)}" target="_blank" rel="noopener">${t('backlog.open_on')} ${esc(host)}</a></div>
         </div>` : ''}
@@ -940,7 +934,7 @@
 
   const card = (i) => `
     <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
-      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || 'the platform') })}">${esc(i.title)}</a>${issueMenu(i)}</div>
+      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || t('backlog.the_platform')) })}">${esc(i.title)}</a>${issueMenu(i)}</div>
       <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
@@ -948,7 +942,7 @@
 
   function renderList(issues) {
     const shown = sortIssues(issues.filter(isShown), bl.sort);
-    return shown.length ? shown.map(issueRow).join('') : filtering() ? noMatch() : `<p class="muted">${t('backlog.no_issues_match')}</p>`;
+    return shown.length ? `<div class="bl-row-head small muted" aria-hidden="true" data-testid="backlog-list-head"><span></span><span></span><span></span><span></span><span></span><span></span><span class="pr-meta">${t('backlog.updated')}</span><span></span></div>${shown.map(issueRow).join('')}` : filtering() ? noMatch() : `<p class="muted">${t('backlog.no_issues_match')}</p>`;
   }
 
   function renderKanban(issues) {
@@ -1317,7 +1311,7 @@
     btn.classList.toggle('hidden', local);
     btn.disabled = !p?.repo || bl.syncing || !!PLATFORMS[bl.platform]?.soon;
     btn.textContent = bl.syncing ? t('backlog.syncing') : t('backlog.sync');
-    $b('#btn-bl-new-issue').disabled = !p || (!!p.repo && !!PLATFORMS[bl.platform]?.soon);
+    Object.assign($b('#btn-bl-new-issue'), { disabled: !roadmap && (!p || (!!p.repo && !!PLATFORMS[bl.platform]?.soon)), textContent: roadmap ? t('backlog.plan_backlog_issues') : t('backlog.new_issue') }); // #405: the Roadmap's own action
     $b('#bl-sort').value = bl.sort;
     $b('#bl-sort').classList.toggle('hidden', bl.mode === 'roadmap' || bl.mode === 'epics');
 
@@ -1327,6 +1321,7 @@
     document.querySelectorAll('#bl-tabs [data-bl-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.blTab === tab);
       b.setAttribute('aria-selected', String(b.dataset.blTab === tab));
+      b.textContent = window.BacklogEpics.tabLabel(t(`backlog.${b.dataset.blTab === 'epics' ? 'epics' : 'board'}`), bl.data?.[b.dataset.blTab === 'epics' ? 'epics' : 'issues']); // #404: "Board · 4 | Epics · 0"
     });
     $b('#bl-mode').classList.toggle('hidden', tab !== 'board');
     document.querySelectorAll('#bl-mode [data-mode]').forEach((b) => {
@@ -1611,8 +1606,8 @@
           <div class="row">
             <span id="bl-platform-badge" class="badge hidden" data-testid="backlog-platform"></span>
             <select id="bl-platform" aria-label="${t('backlog.platform')}" data-testid="backlog-platform-select"></select>
-            <button id="btn-bl-sync" class="btn primary nowrap">${t('backlog.sync')}</button>
-            <button id="btn-bl-new-issue" class="btn ghost nowrap" type="button" title="${t('backlog.describe_a_problem_or_an_idea')}">${t('backlog.new_issue')}</button>
+            <button id="btn-bl-sync" class="btn ghost nowrap">${t('backlog.sync')}</button>
+            <button id="btn-bl-new-issue" class="btn primary nowrap" type="button" data-testid="backlog-new-issue" title="${t('backlog.describe_a_problem_or_an_idea')}">${t('backlog.new_issue')}</button>
           </div>
         </div>
         <div id="bl-tabs" class="tabs page-tabs" role="tablist" aria-label="${t('backlog.backlog')}">

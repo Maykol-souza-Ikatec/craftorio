@@ -3,6 +3,7 @@
 // group epic) and the backlog `epics`; an epic issue itself has `isEpic`. The filter is '' (every
 // issue), NONE (issues in no epic, epics themselves left out) or an epic's id; it combines with the
 // label filter and the search in backlog.js (AND).
+// #404: the help line fits a local backlog (epicHelp) and the tabs carry their counts (tabLabel).
 // No DOM here: backlog.js draws the select, the badges and the Epics view; a test feeds it issues.
 // Browser: window.BacklogEpics; Node: module.exports.
 (function (root) {
@@ -51,7 +52,24 @@
     };
   }
 
-  const api = { epicOptions, epicProgress, matchesEpic, NONE, pruneEpic };
+  /**
+   * The Epics view's help line (#404): a local backlog (no repository) explains epics there and names no
+   * platform; a repository gets its platform's help (`platform.epicHelp`, e.g. GitHub's epic label).
+   */
+  const epicHelp = ({ local, platform }) => (local || !platform?.epicHelp ? t('backlog.epic_help_local') : platform.epicHelp);
+
+  /** A Backlog tab's label with its count (#404): "Epics · 0"; the name alone before the backlog is read. */
+  const tabLabel = (name, list) => (Array.isArray(list) ? t('backlog.tab_count', { name, count: list.length }) : name);
+
+  const api = {
+    epicHelp,
+    epicOptions,
+    epicProgress,
+    matchesEpic,
+    NONE,
+    pruneEpic,
+    tabLabel,
+  };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.BacklogEpics = api;
 })(typeof window !== 'undefined' ? window : globalThis);

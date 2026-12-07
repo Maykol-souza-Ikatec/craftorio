@@ -16,7 +16,7 @@
   const node = typeof module === 'object' && module.exports;
   const t = (...a) => (node ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const WORKFLOW = 'issue.yaml'; // backlog.js ISSUE_TRACKER
+  const WORKFLOW = 'issue.yaml'; // the issue workflow (#648: issue-tracker.yaml became issue.yaml); was backlog.js ISSUE_TRACKER
   // the radios: the issue_type input each sends ('' lets the writer pick it from the text, issue.yaml)
   const TYPES = [
     ['feat', 'backlog_new_issue.type_feat'],

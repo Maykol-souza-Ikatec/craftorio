@@ -131,7 +131,7 @@
     const [label, tip] = TESTED_TEXTS[x.tested]?.() || [];
     return label ? `<span class="badge" data-testid="roadmap-item-tested" title="${esc(tip)}">${esc(label)}</span>` : '';
   };
-  // #750: the header's numbers band (rm-head-stats) from RoadmapSummary.stats: four columns (Stages, Left, Forecast, Spent), each a
+  // #750: the header's numbers band (rm-head-stats) from RoadmapSummary.stats: four columns (#405: Planned, Done, Forecast, Spent), each a
   // muted label, the value and a muted detail; "—" for an unknown value, the column always there. `minutes`: the view's time
   // format; `money`: the view's money format (the interface's locale, I18n.formatCost)
   function statsHtml(roadmap, { minutes, money }) {
@@ -148,11 +148,15 @@
     const none = missingItems.length ? t('backlog_roadmap.summary_without_estimate', { count: missingItems.length }) : '';
     const noneTip = none ? t('backlog_roadmap.summary_without_estimate_tip', { items: missingItems.map((x) => x.title).join(', ') }) : '';
     const col = (label, value, detail, tip = '') => `<div class="rm-head-stat" data-testid="roadmap-stat"${tip ? ` title="${esc(tip)}"` : ''}><small class="muted" data-testid="roadmap-stat-label">${esc(label)}</small><strong data-testid="roadmap-stat-value">${esc(value)}</strong><small class="muted" data-testid="roadmap-stat-detail">${esc(detail || '—')}</small></div>`;
+    // #405: Planned and Done count items, each "in N stages" (no bare stage total next to them); Forecast says when nothing is
+    // planned; Spent always carries its unit (nothing spent yet: 0 in the view's money or tokens)
+    const inStages = (n) => t('backlog_roadmap.stat_in_stages', { count: n });
+    const done = s.done || { items: 0, stages: 0 };
     return `<div class="rm-head-stats" data-testid="roadmap-stats">${[
-      col(t('backlog_roadmap.stat_stages'), I?.formatNumber(s.stages) ?? String(s.stages), t('backlog_roadmap.stat_disabled', { count: s.disabled })),
-      col(t('backlog_roadmap.stat_left'), t('backlog_roadmap.items_count', { count: s.left.items }), t('backlog_roadmap.stat_in_stages', { count: s.left.stages })),
-      col(t('backlog_roadmap.stat_forecast'), forecast ? `≈ ${minutes(forecast.minutes)}` : '—', forecast ? `≈ ${cost(forecast.amount)}${none ? ` · ${none}` : ''}` : none, [t('backlog_roadmap.summary_tip'), noneTip].filter(Boolean).join('\n')),
-      col(t('backlog_roadmap.stat_spent'), spent ? `${spent.approx ? '≈ ' : ''}${cost(spent.amount)}` : '—', t('backlog_roadmap.stat_so_far'), [spent?.since ? t('backlog_roadmap.summary_spent_tip', { date: String(spent.since).slice(0, 10) }) : '', spent?.approx ? t('run_list.cost_approx_tip') : ''].filter(Boolean).join('\n')),
+      col(t('backlog_roadmap.stat_planned'), t('backlog_roadmap.items_count', { count: s.left.items }), inStages(s.left.stages), s.disabled ? t('backlog_roadmap.stat_disabled', { count: s.disabled }) : ''),
+      col(t('backlog_roadmap.stat_done'), t('backlog_roadmap.items_count', { count: done.items }), inStages(done.stages)),
+      col(t('backlog_roadmap.stat_forecast'), forecast ? `≈ ${minutes(forecast.minutes)}` : '—', forecast ? `≈ ${cost(forecast.amount)}${none ? ` · ${none}` : ''}` : s.left.items ? none : t('backlog_roadmap.no_planned_items'), [t('backlog_roadmap.summary_tip'), noneTip].filter(Boolean).join('\n')),
+      col(t('backlog_roadmap.stat_spent'), spent ? `${spent.approx ? '≈ ' : ''}${cost(spent.amount)}` : cost(0), t('backlog_roadmap.stat_so_far'), [spent?.since ? t('backlog_roadmap.summary_spent_tip', { date: String(spent.since).slice(0, 10) }) : '', spent?.approx ? t('run_list.cost_approx_tip') : ''].filter(Boolean).join('\n')),
     ].join('')}</div>`;
   }
   // #750: band 3 (rm-head-activity), only while a task runs or a warning shows ('' with nothing): the base check (a green one, or one with no tests, a
