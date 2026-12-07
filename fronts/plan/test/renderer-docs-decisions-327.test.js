@@ -189,7 +189,13 @@ async function chooseSection(app, id) {
   await app.settle(10);
 }
 const acceptAll = (app) => pressHtml(app, byTestid(app, 'docs-decisions-accept-all')[0] || '', PANE);
-const record = (app) => pressHtml(app, nextStep(app).html, ['#docs-next-step-bar', '#docs-editor']);
+// owner, 2026-12-07: the decisions' one filled step lives in the card's footer, on the right ("Accept the
+// recommendation", "Next: D2", "Record N decisions"); the bar keeps the document's next step, off until they are recorded
+const cardStep = (app) => {
+  const html = elementsWith(fragment(editorHtml(app), 'class="docs-decisions-foot"'), 'class="btn sm primary')[0] || '';
+  return { text: text(html), disabled: 'disabled' in attrsOf(html), html };
+};
+const record = (app) => pressHtml(app, cardStep(app).html, PANE);
 
 // #374 helpers: the section list's decision rows, the decided group, the record button, every text the editor shows
 const rows = (app) => byTestid(app, 'docs-decision-row').map((html) => ({ id: attrsOf(html)['data-docs-decision'], text: text(html), html }));
@@ -223,7 +229,7 @@ test('#327 in pt-BR: "Recomendado", "Outro", "Gravar N decisões"', async () => 
   assert.equal(text(option(app, 'D1', 0)).includes('Recomendado'), true, text(option(app, 'D1', 0)));
   assert.deepEqual(byTestid(app, 'docs-decision-other').map((h) => text(h)), ['Outro']);
   await acceptAll(app);
-  assert.equal(nextStep(app).text, 'Gravar 2 decisões');
+  assert.equal(cardStep(app).text, 'Gravar 2 decisões');
 });
 
 test('#327 answering a decision moves the focus to the next unanswered one; "next" brings the answer back', async () => {
@@ -274,11 +280,12 @@ test('#374 the "Decided · N" group counts the recorded decisions (en)', async (
 });
 
 // ---- the next step ----------------------------------------------------------------------------------------
-test('#374 an unanswered decision: the one next step is "Accept the recommendation", "D1 · or choose another option above"', async () => {
+test('#374 an unanswered decision: the card\'s filled step is "Accept the recommendation"; the bar\'s "Go to the Plan" waits, saying why', async () => {
   const app = await withDecisions();
+  assert.deepEqual([cardStep(app).text, cardStep(app).disabled], ['Accept the recommendation', false]);
   const step = nextStep(app);
-  assert.deepEqual([step.text, step.disabled, step.primary], ['Accept the recommendation', false, true]);
-  assert.equal(liveText(app, 'docs-next-step-status'), 'D1 · or choose another option above');
+  assert.deepEqual([step.text, step.disabled, step.primary], ['Go to the Plan', true, true]);
+  assert.equal(liveText(app, 'docs-next-step-status'), '2 decisions have no answer yet');
   assert.equal(recordButton(app), '', 'a record button with nothing answered');
 });
 
@@ -287,41 +294,40 @@ test('#374 "Accept the recommendation" answers the focused decision with its rec
   await record(app); // the next step's button, here "Accept the recommendation"
   assert.equal(app.callsTo('requestEdit').length, 0, 'accepting a recommendation sent something to the writer');
   assert.deepEqual(cards(app).map((c) => c.id), ['D2']);
-  assert.equal(nextStep(app).text, 'Accept the recommendation');
-  assert.equal(liveText(app, 'docs-next-step-status'), 'D2 · or choose another option above');
+  assert.equal(cardStep(app).text, 'Accept the recommendation');
+  assert.equal(liveText(app, 'docs-next-step-status'), 'Record the decisions first');
   assert.equal(text(recordButton(app)), 'Record 1 decision');
   await pressNext(app, 'D1');
   assert.equal(attrsOf(option(app, 'D1', 0))['aria-pressed'], 'true', 'D1 is not answered with its recommendation');
 });
 
-test('#374 the shown decision already answered: "Accept the recommendation" first shows the next open card, answering nothing; the second click answers it', async () => {
+test('#374 the shown decision already answered: the card\'s filled step is "Next: D2", showing it, answering nothing; then "Accept the recommendation" answers it', async () => {
   const app = await withDecisions();
   await pressHtml(app, option(app, 'D1', 0), PANE);
   await pressNext(app, 'D1'); // D1's card again, answered
   assert.deepEqual(cards(app).map((c) => c.id), ['D1']);
-  assert.equal(nextStep(app).text, 'Accept the recommendation');
+  assert.equal(cardStep(app).text, 'Next: D2');
+  assert.notEqual(nextStep(app).text, 'Accept the recommendation');
   await record(app);
   assert.deepEqual(cards(app).map((c) => c.id), ['D2']);
   assert.equal(attrsOf(option(app, 'D2', 0))['aria-pressed'], 'false', 'D2 was answered by the click that only showed it');
   assert.equal(text(recordButton(app)), 'Record 1 decision');
   await record(app);
   assert.equal(text(recordButton(app)), 'Record 2 decisions');
-  assert.equal(nextStep(app).text, 'Record 2 decisions');
+  assert.equal(cardStep(app).text, 'Record 2 decisions');
+  assert.deepEqual([nextStep(app).text, nextStep(app).disabled], ['Go to the Plan', true]);
   assert.equal(app.callsTo('requestEdit').length, 0, 'accepting a recommendation sent something to the writer');
 });
 
-test('#374 with the Markdown source on, "Accept the recommendation" brings the reader back to the section and its card', async () => {
+test('#374 with the Markdown source on, the bar keeps the document\'s next step, off until the decisions are recorded', async () => {
   const app = await withDecisions();
   await record(app); // D1 accepted: an answer waits to be recorded
   clicks += 1;
   await app.click(`#t-source-${clicks}`, { dataset: { docsToc: 'source' }, attrs: { 'data-docs-toc': 'source' }, within: ['#docs-section-list', '#docs-editor'] });
   await app.settle(10);
   assert.deepEqual(cards(app).map((c) => c.id), [], 'cards drawn over the Markdown source');
-  assert.equal(nextStep(app).text, 'Accept the recommendation');
-  await record(app);
-  assert.deepEqual(cards(app).map((c) => c.id), ['D2'], 'the source is still shown instead of the section and its card');
-  assert.equal(attrsOf(option(app, 'D2', 0))['aria-pressed'], 'false', 'D2 was answered by the click that only showed it');
-  assert.equal(text(recordButton(app)), 'Record 1 decision');
+  assert.deepEqual([nextStep(app).text, nextStep(app).disabled], ['Go to the Plan', true]);
+  assert.equal(liveText(app, 'docs-next-step-status'), 'Record the decisions first');
 });
 
 for (const tab of ['preview', 'diff']) {
@@ -338,10 +344,11 @@ for (const tab of ['preview', 'diff']) {
   });
 }
 
-test('#374 in pt-BR: "Aceitar a recomendação", "D1 · ou escolha outra opção acima", then "Gravar 1 decisão"', async () => {
+test('#374 in pt-BR: "Aceitar a recomendação" in the card, "Ir para o Plano" waiting, then "Gravar 1 decisão"', async () => {
   const app = await withDecisions({ lang: 'pt-BR' });
-  assert.equal(nextStep(app).text, 'Aceitar a recomendação');
-  assert.equal(liveText(app, 'docs-next-step-status'), 'D1 · ou escolha outra opção acima');
+  assert.equal(cardStep(app).text, 'Aceitar a recomendação');
+  assert.deepEqual([nextStep(app).text, nextStep(app).disabled], ['Ir para o Plano', true]);
+  assert.equal(liveText(app, 'docs-next-step-status'), '2 decisões ainda sem resposta');
   await record(app);
   assert.equal(text(recordButton(app)), 'Gravar 1 decisão');
 });
@@ -455,15 +462,16 @@ test('#374 the record button is off, with a reason, while a chat request to the 
   assert.deepEqual(['disabled' in a, (a.title || '').trim() !== ''], [true, true], JSON.stringify(a));
 });
 
-test('#327 accept all recommendations answers every decision: "Record 2 decisions" is the primary next step, on', async () => {
+test('#327 accept all recommendations answers every decision: "Record 2 decisions" is the card\'s filled step, on', async () => {
   const app = await withDecisions();
   await acceptAll(app);
   // #374 one card at a time: the card drawn has its recommended option pressed
   const pressed = byTestid(app, 'docs-decision-option').map(attrsOf).filter((a) => a['aria-pressed'] === 'true');
   assert.deepEqual(pressed.map((a) => a['data-recommended']), ['true']);
   assert.equal(text(recordButton(app)) === '' || text(recordButton(app)) === 'Record 2 decisions', true, text(recordButton(app)));
+  assert.deepEqual([cardStep(app).text, cardStep(app).disabled], ['Record 2 decisions', false]);
   const step = nextStep(app);
-  assert.deepEqual([step.text, step.disabled, step.primary], ['Record 2 decisions', false, true]);
+  assert.deepEqual([step.text, step.disabled, step.title], ['Go to the Plan', true, 'Record the decisions first']);
 });
 
 test('#327 Record sends every answer in ONE writer turn and ONE commit, a chosen option that enters reviewed', async () => {
@@ -490,13 +498,13 @@ test('#327 Record sends every answer in ONE writer turn and ONE commit, a chosen
 test('#327 a document no run is writing: "Record" whose writer fails to start is usable again, not "The writer is working"', async () => {
   const app = await withDecisions({ run: false, api: { startRun: async () => { throw new Error('the run could not start'); } } });
   await acceptAll(app);
-  assert.deepEqual([nextStep(app).text, nextStep(app).disabled], ['Record 2 decisions', false]);
+  assert.deepEqual([cardStep(app).text, cardStep(app).disabled], ['Record 2 decisions', false]);
   await record(app);
   await app.settle(10);
   assert.equal(app.callsTo('startRun').length, 1, 'Record did not start the writer');
   assert.equal(app.callsTo('requestEdit').length, 0);
+  assert.deepEqual([cardStep(app).text, cardStep(app).disabled], ['Record 2 decisions', false]);
   const step = nextStep(app);
-  assert.deepEqual([step.text, step.disabled], ['Record 2 decisions', false], `next step "${step.text}" disabled=${step.disabled} title="${step.title}"`);
   assert.equal(liveText(app, 'docs-next-step-status').includes('The writer is working'), false, liveText(app, 'docs-next-step-status'));
   assert.equal(step.title.includes('The writer is working'), false, step.title);
 });
@@ -509,8 +517,7 @@ test('#327 a document no run is writing: a writer run that ends before its edit 
   await app.run(`DocsActions.follow('r9', ${JSON.stringify([{ type: 'run.failed', run_id: 'r9' }])})`);
   await app.settle(20);
   assert.equal(app.callsTo('requestEdit').length, 0, 'answers sent with no edit gate');
-  const step = nextStep(app);
-  assert.deepEqual([step.text, step.disabled], ['Record 2 decisions', false], `next step "${step.text}" disabled=${step.disabled} title="${step.title}"`);
+  assert.deepEqual([cardStep(app).text, cardStep(app).disabled], ['Record 2 decisions', false]);
   assert.equal(liveText(app, 'docs-next-step-status').includes('The writer is working'), false, liveText(app, 'docs-next-step-status'));
 });
 

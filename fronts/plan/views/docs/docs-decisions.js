@@ -316,17 +316,36 @@
   // "Recording… · usually takes ~1 min" while the writer records
   // busy: another request or the writer starting (its reason in busyWhy), off like the next step
   /** @param {{ count: number, disabled?: boolean, why?: string, recording?: boolean, busy?: boolean, busyWhy?: string } | null | undefined} record */
-  function recordHtml(record) {
+  /** @param {string} [kind] 'primary': the card's filled step */
+  function recordHtml(record, kind = '') {
     if (!record || (!record.recording && !(record.count > 0))) return '';
     const text = record.recording ? recordingText() : t('docs.decisions_record', { count: record.count });
     const why = record.recording ? text : record.busy ? record.busyWhy || '' : record.why || '';
     const off = record.recording || record.busy || record.disabled ? ` disabled title="${esc(why)}"` : '';
-    return `<button type="button" class="btn sm docs-decisions-record" data-testid="docs-decisions-record" data-docs-decisions-record${off}>${esc(text)}</button>`; // i18n-ignore
+    return `<button type="button" class="btn sm${kind ? ` ${kind}` : ''} docs-decisions-record" data-testid="docs-decisions-record" data-docs-decisions-record${off}>${esc(text)}</button>`; // i18n-ignore
   }
 
   // #374 frame C2: ONE card, the focused decision's (no focus or an unknown one: the first without an answer, else the
   // first), "next" to the following one (the first after the last), the record button and, once recorded, how many
   // went in the writer's single pass. record: { count, disabled, why, recording }; recorded: n decisions just recorded
+  // the card's footer (owner, 2026-12-07): the decisions' one filled step, on the right. The shown decision answered (an
+  // option, or "Other" with its text) and another one of the section open: "Next: D3" (that one); not answered with
+  // a recommended option: "Accept the recommendation" (data-docs-decision-accept); else the record button. A ghost
+  // "Next" to the following decision on the left when the filled step is not one
+  /** @param {Decision[]} decisions @param {Answers} answers @param {Decision} shown @param {any} record */
+  function footHtml(decisions, answers, shown, record) {
+    const answered = valid(shown, answers);
+    const open = answered ? nextOpen(decisions, answers, shown.id) : null;
+    const button = (/** @type {string} */ id, /** @type {string} */ kind) => `<button type="button" class="btn sm ${kind} docs-decision-next" data-testid="docs-decision-next" data-docs-decision-next="${esc(id)}">${esc(t('docs.decision_next', { id }))}</button>`; // i18n-ignore
+    if (open) return `<span class="spacer"></span>${recordHtml(record)}${button(open, 'primary')}`; // i18n-ignore
+    const i = decisions.indexOf(shown);
+    const following = decisions.length > 1 ? decisions[(i + 1) % decisions.length] : null;
+    const left = `${following ? button(following.id, 'ghost') : ''}<span class="spacer"></span>`; // i18n-ignore
+    if (answered || !shown.options.some((o) => o.recommended)) return `${left}${recordHtml(record, 'primary')}`;
+    const accept = `<button type="button" class="btn sm primary docs-decision-accept" data-testid="docs-decision-accept-recommendation" data-docs-decision-accept="${esc(shown.id)}">${esc(t('docs.decisions_accept_recommendation'))}</button>`; // i18n-ignore
+    return `${left}${recordHtml(record)}${accept}`;
+  }
+
   /** @param {{ decisions: Decision[], answers: Answers, focus: string | null, record?: any, recorded?: number }} args */
   function cardsHtml({ decisions, answers, focus, record = null, recorded = 0 }) {
     const done = recorded > 0 ? `<p class="small docs-decisions-recorded" data-testid="docs-decisions-recorded" role="status">${esc(t('docs.decisions_recorded', { count: recorded }))}</p>` : '';
@@ -334,8 +353,6 @@
     const open = nextOpen(decisions, answers);
     const shown = decisions.find((d) => d.id === focus) || decisions.find((d) => d.id === open) || decisions[0];
     const i = decisions.indexOf(shown);
-    const following = decisions.length > 1 ? decisions[(i + 1) % decisions.length] : null;
-    const next = following ? `<button type="button" class="btn sm ghost docs-decision-next" data-testid="docs-decision-next" data-docs-decision-next="${esc(following.id)}">${esc(t('docs.decision_next', { id: following.id }))}</button>` : '';
     // the card's note names the record button's N (every answered decision of the document, record.count)
     const count = Number.isInteger(record?.count) ? record.count : decisions.filter((d) => valid(d, answers)).length;
     return `
@@ -346,7 +363,7 @@
           <button type="button" class="btn sm ghost" data-testid="docs-decisions-accept-all" data-docs-decisions-accept-all title="${esc(t('docs.decisions_accept_all_help'))}">${t('docs.decisions_accept_all')}</button>
         </div>
         ${cardHtml(shown, answers, shown.id, count)}
-        <div class="docs-decisions-foot">${next}<span class="spacer"></span>${recordHtml(record)}</div>
+        <div class="docs-decisions-foot">${footHtml(decisions, answers, shown, record)}</div>
         ${done}
       </section>`; // i18n-ignore
   }
@@ -409,6 +426,11 @@
       o.answers = { ...(o.answers || {}), [id]: { other: String(el.value || '') } };
       const card = el.closest?.('[data-testid="docs-decision-card"]');
       if (String(el.value || '').trim()) card?.setAttribute('data-answered', 'true'); else card?.removeAttribute('data-answered');
+      // the card's footer again ("Next: D3" filled once the text makes it an answer), the field keeping its focus
+      const list = shown(o);
+      const d = list.find((x) => x.id === id);
+      const foot = card?.parentNode?.querySelector?.('.docs-decisions-foot');
+      if (d && foot) foot.innerHTML = footHtml(list, o.answers, d, recordFor(o));
       ctx.renderGate();
     }
 
@@ -426,6 +448,17 @@
       ctx.renderGate();
     }
 
+    // the record button's state: { count, disabled, why, recording, busy, busyWhy }
+    /** @param {any} o */
+    function recordFor(o) {
+      const answers = o.answers || {};
+      const st = recordState(all(o), answers);
+      // #374 off, with the next step's reason, while another request runs or the writer starts for these answers
+      const busy = !!o.requesting || !!o.answering || !!o.pendingDecisions;
+      const busyWhy = o.requesting || o.answering ? t('docs.primary_wait_request') : t('docs.the_writer_is_working');
+      return { ...st, why: st.why ? t(st.why, whyParams(all(o), answers)) : '', recording: !!o.recordingDecisions, busy, busyWhy };
+    }
+
     /** @type {string | null} */
     let shownFocus = null; // the focus and the answered decisions the section list last marked
     function render() {
@@ -437,12 +470,7 @@
       const answers = o.answers || {};
       const focus = list.some((d) => d.id === o.decisionFocus) ? o.decisionFocus : nextOpen(list, answers) || list[0]?.id || null;
       o.decisionFocus = focus; // #374 the one card shown: the next step's "Accept the recommendation" (DocsPrimary)
-      const st = recordState(all(o), answers);
-      // #374 off, with the next step's reason, while another request runs or the writer starts for these answers
-      const busy = !!o.requesting || !!o.answering || !!o.pendingDecisions;
-      const busyWhy = o.requesting || o.answering ? t('docs.primary_wait_request') : t('docs.the_writer_is_working');
-      const record = { ...st, why: st.why ? t(st.why, whyParams(all(o), answers)) : '', recording: !!o.recordingDecisions, busy, busyWhy };
-      box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus, record, recorded: o.decisionsRecorded || 0 });
+      box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus, record: recordFor(o), recorded: o.decisionsRecorded || 0 });
       box.oninput = onInput;
       // #374 the section list marks the card's row and moves an answered decision to its "Decided · N" group
       const marks = `${focus}|${all(o).filter((d) => valid(d, answers)).map((d) => d.id).join(',')}`;
@@ -460,6 +488,7 @@
       const o = docs.open;
       if (!o) return false;
       if (el('[data-docs-decisions-record]')) { record(); return true; } // #374 the answered ones, a partial set
+      if (el('[data-docs-decision-accept]')) { acceptRecommendation(); return true; } // the card's own step
       // #374 the card's "next" or a decision's row in the section list: that decision's card (its section chosen first)
       const to = el('[data-docs-decision-next]')?.dataset?.docsDecisionNext || el('[data-docs-decision-row]')?.dataset?.docsDecisionRow;
       if (to) {

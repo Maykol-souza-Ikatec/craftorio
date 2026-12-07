@@ -64,7 +64,8 @@
   function primaryButton(primary) {
     if (!primary) return '';
     const gate = primary.gate ? ` data-docs-gate="${esc(primary.gate)}"` : '';
-    const state = primary.disabled ? off(primary.why || '') : '';
+    // off: why in its title; on: `help` (what the step does besides going there: accepting / signing the document)
+    const state = primary.disabled ? off(primary.why || '') : primary.help ? ` title="${esc(primary.help)}"` : '';
     return `${secondaryButton(primary.secondary)}<button type="button" id="docs-next-step" class="btn primary docs-primary" data-testid="docs-next-step" data-docs-primary="${esc(primary.action)}"${gate}${state}>${esc(primary.label)}</button>`; // i18n-ignore
   }
 
