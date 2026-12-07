@@ -340,7 +340,8 @@ When('I choose {string} above the issue types in the project settings', async ({
   await expect.poll(() => filter.evaluate((el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true'), { message: `the filter "${label}" is on` }).toBe(true);
 });
 
-// ---- #422: auto-merge, per project (saved as .craftorio/project.yaml `auto_merge: { enabled, method, require_review_score }`)
+// ---- #422: auto-merge, per project (the settings save it in the project's record, `autoMerge: { enabled, method,
+// require_review_score }`; a repository's .craftorio/project.yaml `auto_merge` is the starting value when none is saved)
 // What the settings expose (NEW, the developer adds them), in whichever section holds them (the steps reveal it):
 // - data-testid="project-auto-merge-toggle": "Auto-merge", a role="checkbox" named by its label (as the other flags:
 //   "the project settings show … turned …", "I turn on … in the project settings"), off by default;

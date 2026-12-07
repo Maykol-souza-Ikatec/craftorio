@@ -22,6 +22,14 @@
 //                         (`gh pr merge 9 ... --disable-auto`), `auto_merge.state` 'cancelled', and the run goes to
 //                         the CI fix path (a fix round queued, #811 prFix, or a next step other than 'end').
 // - `auto_merge` is on each `pr.monitor` event the monitor emits (and on the step's output once it ends).
+// Added after the code review (round 2):
+//     red check, direct mode (no native auto-merge pending): the run goes to the CI fix path too, never ends.
+//     Fork + PR (inputs.mode 'fork', #738) or a card whose merge_options.merge is false (the account cannot merge):
+//                         no merge command at all.
+//     require_review_score: the score is the run's `ctx.vars.review_score` (written by Craftorio's own review, #421);
+//                         none yet or below the bar → no command, waiting_checks with a reason naming the score.
+//     a runner that throws is a refusal (refused, its message), the run keeps waiting.
+//     approvals missing → no command (never --admin); a GitLab MR merges with `glab mr merge <iid> ... --yes --squash`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -41,16 +49,17 @@ const ON = { enabled: true, method: 'squash' };
 
 // reads: the probe's answers in order (then GREEN; MERGED once a direct merge exited 0);
 // commands: prCommand's answers in order ({ exit_code, output }, then exit 0)
-function fakeRun({ pr = GH, reads = [], commands = [], autoMerge = ON } = {}) {
+// extra: more run inputs (mode 'fork'); vars: the run's variables (review_score); throws: prCommand throws instead
+function fakeRun({ pr = GH, reads = [], commands = [], autoMerge = ON, extra = {}, vars = {}, throws = false } = {}) {
   const step = monitorStep();
   const seen = { probes: [], events: [], commands: [], agents: 0, gates: 0, actions: [] };
   const output = { pr_url: pr.url, pr_number: pr.number, conflict: false, ci_status: 'success' };
-  const inputs = { mode: 'remote', base_branch: 'main', ...(autoMerge ? { auto_merge: autoMerge } : {}) };
+  const inputs = { mode: 'remote', base_branch: 'main', ...(autoMerge ? { auto_merge: autoMerge } : {}), ...extra };
   const run = {
     ...transitions().methods,
     runId: 'run-422',
     wf: { steps: [step] },
-    ctx: { inputs, steps: { ci: { output }, pr_open: { output } }, vars: {}, worktree_dir: '' },
+    ctx: { inputs, steps: { ci: { output }, pr_open: { output } }, vars: { ...vars }, worktree_dir: '' },
     inputs: {},
     probeStats: {},
     abort: new AbortController(),
@@ -58,6 +67,7 @@ function fakeRun({ pr = GH, reads = [], commands = [], autoMerge = ON } = {}) {
       transitionFault: () => {},
       prCommand: async ({ cli, args }) => {
         seen.commands.push([cli, ...(args || [])]);
+        if (throws) throw new Error('spawn gh ENOENT');
         const r = commands.length ? commands.shift() : { exit_code: 0, output: '' };
         // the platform: a direct merge that exits 0 merged the PR, the next reads say so
         if (r.exit_code === 0 && args?.[1] === 'merge' && !args.includes('--auto') && !args.includes('--disable-auto')) seen.merged = true;
@@ -170,4 +180,71 @@ test('#422 auto_merge on: after cancelling on a red check the run goes back to t
   const next = await run.pollPrMonitor(step, st);
   const toFix = run.prFix?.phase === 'requested' || (typeof next === 'string' && next !== 'end');
   assert.deepEqual([toFix, run.endStatus ?? null], [true, null]);
+});
+
+// ---- added after the code review (round 2) ------------------------------------------------------------------------
+test('#422 auto_merge on, direct mode: a check that turns red while waiting goes to the CI fix path, no merge, never ends', async () => {
+  const { run, step, seen } = fakeRun({ reads: [RUNNING, FAILING] });
+  const st = {};
+  await run.pollPrMonitor(step, st);
+  const next = await run.pollPrMonitor(step, st);
+  const toFix = run.prFix?.phase === 'requested' || (typeof next === 'string' && next !== 'end');
+  assert.deepEqual([toFix, mergeCommands(seen).length, run.endStatus ?? null], [true, 0, null]);
+});
+
+test('#422 auto_merge on, Fork + PR: a green upstream PR is never merged by the run (#738)', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN, GREEN], extra: { mode: 'fork' } });
+  const next = await pollUntilNext(run, step, {}, 2);
+  assert.deepEqual([next, mergeCommands(seen).length, run.endStatus ?? null], [null, 0, null]);
+});
+
+test('#422 auto_merge on: a green PR the account may not merge (merge_options.merge false) runs no merge command', async () => {
+  const noRights = { ...GREEN, merge_options: { merge: false, bypass: false, close: false, blockers: [], ignores: [] } };
+  const { run, step, seen } = fakeRun({ reads: [noRights, noRights] });
+  const next = await pollUntilNext(run, step, {}, 2);
+  assert.deepEqual([next, mergeCommands(seen).length, run.endStatus ?? null], [null, 0, null]);
+});
+
+test('#422 auto_merge on with require_review_score: no review score yet → no merge, waiting_checks naming the score', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN], autoMerge: { ...ON, require_review_score: 80 } });
+  const st = {};
+  const next = await run.pollPrMonitor(step, st);
+  const a = lastAutoMerge(seen, st);
+  assert.deepEqual([next, mergeCommands(seen).length, a.state, /score/i.test(String(a.reason || ''))], [null, 0, 'waiting_checks', true]);
+});
+
+test('#422 auto_merge on with require_review_score: a review score below the bar → no merge', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN], autoMerge: { ...ON, require_review_score: 80 }, vars: { review_score: 70 } });
+  const st = {};
+  const next = await run.pollPrMonitor(step, st);
+  assert.deepEqual([next, mergeCommands(seen).length, lastAutoMerge(seen, st).state], [null, 0, 'waiting_checks']);
+});
+
+test('#422 auto_merge on with require_review_score: a review score at or above the bar → merged, the run ends', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN], autoMerge: { ...ON, require_review_score: 80 }, vars: { review_score: 85 } });
+  const next = await pollUntilNext(run, step, {}, 2);
+  assert.deepEqual([mergeCommands(seen).length, next], [1, 'end']);
+});
+
+test('#422 auto_merge on: approvals missing → no merge command and never --admin, the run keeps waiting', async () => {
+  const needsReview = { ...GREEN, state: 'open', detail: 'review required', review: { status: 'required', by: [] }, result: { ready: false, blockers: ['approvals missing'] } };
+  const { run, step, seen } = fakeRun({ reads: [needsReview, needsReview] });
+  const next = await pollUntilNext(run, step, {}, 2);
+  assert.deepEqual([next, mergeCommands(seen).length, seen.commands.some((c) => c.includes('--admin'))], [null, 0, false]);
+});
+
+test('#422 auto_merge on: a merge command that throws is a refusal with its message, the run keeps waiting', async () => {
+  const { run, step, seen } = fakeRun({ reads: [GREEN], throws: true });
+  const st = {};
+  const next = await run.pollPrMonitor(step, st);
+  const a = lastAutoMerge(seen, st);
+  assert.deepEqual([next, run.endStatus ?? null, a.state, String(a.reason || '').includes('ENOENT')], [null, null, 'refused', true]);
+});
+
+test('#422 auto_merge on: a green GitLab MR is merged with glab mr merge <iid> --yes --squash and the run ends', async () => {
+  const GL = { url: 'https://gitlab.com/acme/widgets/-/merge_requests/7', number: 7 };
+  const { run, step, seen } = fakeRun({ pr: GL, reads: [GREEN] });
+  const next = await pollUntilNext(run, step, {}, 2);
+  const m = seen.commands.find((c) => c[0] === 'glab' && c[1] === 'mr' && c[2] === 'merge') || [];
+  assert.deepEqual([m[3], m.includes('--yes'), m.includes('--squash'), m.includes('--auto-merge'), m.includes('--admin'), next], ['7', true, true, false, false, 'end']);
 });

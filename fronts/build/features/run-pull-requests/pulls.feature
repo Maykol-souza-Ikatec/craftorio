@@ -34,8 +34,9 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
   # from a run). Scenarios unchanged (18).
   # #422: with the project's auto-merge on (.craftorio/project.yaml `auto_merge`), a pull request a run opened says
   # its auto-merge state on the PRs screen: #103, whose CI is still running, reads "Auto-merge on · waiting for
-  # checks". Assumption for the developer: Craftorio merges by itself only from a run that still waits on its pull
-  # request (the PR monitor); the runs here are finished, so #101 still waits for the person's Merge.
+  # checks", and #101, ready, reads "Auto-merge on · merging" (the screen says what the project's auto-merge rule
+  # does with each run's pull request). Craftorio merges by itself only from a run that still waits on its pull
+  # request (the PR monitor); the runs here are finished, so #101 still offers the person's Merge.
   # Budget (run-pull-requests): stepDefinitions raised 117 -> 119 for #422, the suite was at its limit: +2 phrases no
   # existing one says (the demo project with auto-merge on: no step seeds a project's auto-merge; a pull request's
   # auto-merge state: no step reads a text of one pull request). Scenarios unchanged (18).
@@ -54,6 +55,7 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
     Then the PRs screen lists the pull requests #101 and #102 under "Need you"
     And the PRs screen lists the pull request #103 under "Waiting"
     And the pull request #103 shows the auto-merge state "Auto-merge on · waiting for checks"
+    And the pull request #101 shows the auto-merge state "Auto-merge on · merging"
     And the PRs screen lists the pull request #104 under "Others"
     And the pull request #101 offers Merge and Close
     And the pull request #104 offers no "Ask for a fix"
