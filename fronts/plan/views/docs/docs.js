@@ -670,9 +670,9 @@
     } else if (g) {
       // #329 no sign-off panel over the document: the accept is the bar's, Back to editing / Stop secondary (a plan's
       // issues preview, #331, is signoff.html above the bar); #366 the edit gate too (it opens after the review, Review
-      // again is the bar's), without Back to editing
+      // again is the bar's; its Back to editing opens the writer's drawer, answerGate)
       if (wait) note = t('docs.primary_wait_request');
-      inBar = DocsPanels.gateAnswers({ from: o.data?.status, to: acceptedStatus(o.doc), message: g.message, wait, revise: !g.edit });
+      inBar = DocsPanels.gateAnswers({ from: o.data?.status, to: acceptedStatus(o.doc), message: g.message, wait });
     } else if (o.doc === 'maintain') {
       html = ''; // #650 the Monitor and the Night watch write it, no writer run
     } else if (DocsPrimary.atLastStage(o, docs.items)) {
@@ -697,6 +697,7 @@
     const o = docs.open;
     const g = o?.gate;
     if (!g || o.answering || o.requesting) return;
+    if (choice === 'revise' && g.edit) { setDrawer(true); return; } // #366 the edit gate has no revise: Back to editing opens the writer
     o.answering = true;
     renderGate(); // #322 its answers off, with the reason, while this one is on its way
     try {
@@ -795,8 +796,7 @@
     && docs.items.some((it) => it.runId === ev.run_id);
   // the reviewer's verdict: its notes, checks and score; #366 the commits it read guessed (reviewedAt) until reload's recorded
   function showReview(o, out) {
-    const list = (v) => (Array.isArray(v) ? v : []);
-    Object.assign(o, { notes: list(out.notes), checks: list(out.checks), score: out.score, reviewedChanges: DocsChanges.reviewedAt(liveChanges(o), o.unreviewed) });
+    const list = (v) => (Array.isArray(v) ? v : []); Object.assign(o, { notes: list(out.notes), checks: list(out.checks), score: out.score, reviewedChanges: DocsChanges.reviewedAt(liveChanges(o), o.unreviewed) });
     renderNotes(); renderSections(); if (o.gate) renderGate();
   }
 

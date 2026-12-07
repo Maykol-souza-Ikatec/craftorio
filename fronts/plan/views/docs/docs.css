@@ -188,6 +188,10 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-writer-drawer { max-height: 50vh; overflow-y: auto; flex-shrink: 0; }
 .docs-writer-drawer[hidden] { display: none; }
 .docs-writer-drawer .docs-chat { min-height: 200px; }
+/* #366 the sign-off panel at the edit gate beside the open drawer: its head and answers only, the drawer lower,
+   so the section pane keeps its room */
+.docs-editor:has(.docs-writer-drawer:not([hidden])) .docs-writer-drawer { max-height: 30vh; }
+.docs-editor:has(.docs-writer-drawer:not([hidden])) .docs-signoff :is(.docs-gate-message, .docs-signoff-fm, .docs-signoff-next) { display: none; }
 /* #326 Send waiting for a request is not filled: the next step bar's button stays the screen's only filled one */
 .docs-writer-drawer .agent-chat-send:disabled { background: var(--panel-2); border-color: var(--border); color: var(--muted); opacity: 1; }
 /* #328 frame C3: the header row "Ask the writer" · the selection · Queue · ×, the × at its top right */
