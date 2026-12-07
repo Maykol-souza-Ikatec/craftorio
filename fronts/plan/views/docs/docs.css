@@ -321,6 +321,34 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-note-quote { margin: 0; padding-left: 8px; border-left: 2px solid var(--accent); font-size: 12px; color: var(--muted); }
 .docs-note-text { white-space: normal; }
 
+/* #329 the verdict (frame C5a): the score coloured by quality, never amber; the open notes grouped by section */
+.docs-verdict-box { flex: none; }
+.docs-verdict { --q: var(--accent); display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--q) 35%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--q) 12%, var(--panel)); color: var(--q); }
+.docs-verdict[data-quality="good"] { --q: var(--green); }
+.docs-verdict[data-quality="weak"] { --q: var(--red); }
+.docs-verdict-ring { flex: none; width: 44px; height: 44px; }
+.docs-verdict-ring circle { fill: none; stroke-width: 4; }
+.docs-verdict-track { stroke: var(--border); }
+.docs-verdict-arc { stroke: var(--q); stroke-linecap: round; }
+.docs-verdict-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.docs-verdict-score { font-size: 16px; font-weight: 700; line-height: 1; color: var(--text); }
+.docs-verdict-words { font-size: 13px; font-weight: 600; }
+.docs-verdict-chip { font-size: 11px; font-weight: 600; padding: 2px 10px; border-radius: 99px; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); }
+.docs-verdict-chip.none { color: var(--muted); }
+.docs-review-notes { display: flex; flex-direction: column; gap: 8px; }
+.docs-review-group { display: flex; flex-direction: column; gap: 6px; }
+.docs-review-group-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-review-note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.docs-review-note { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--panel-2); }
+.docs-review-note.major { border-left: 3px solid var(--red); }
+.docs-section-item:has(.docs-section-notes) { padding-right: 32px; }
+.docs-section-item:has(.docs-section-pending):has(.docs-section-notes) { padding-right: 60px; }
+.docs-section-notes { position: absolute; top: 6px; right: 8px; }
+.docs-section-pending + .docs-section-notes { right: 36px; }
+.docs-gate-details { flex: 1 1 auto; min-width: 0; }
+.docs-gate-details summary { cursor: pointer; }
+.docs-gate-details summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
 .docs-signoff { flex-basis: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); }
 .docs-signoff-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .docs-signoff-head h3 { margin: 0; font-size: 14px; }

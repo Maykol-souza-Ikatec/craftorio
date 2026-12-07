@@ -6,9 +6,10 @@
 // in PT their DocModel.alignedLines); the list with each section's review state (DocsSections.states, DocsPanels.sectionList)
 // and the previous / next links (DocsPanels.sectionNav); the drawer closed by default, opened by its button or a selection.
 // #326 each section item with how many changes it still has to review (ctx.pendingBySection, DocsChanges), the
-// review pane drawn again once a change is read (ctx.renderReview).
+// review pane drawn again once a change is read (ctx.renderReview). #329 each section item with its open review notes
+// (ctx.notesBySection(o, shown sections) → { [id]: n }).
 // ctx: { docs (docs.js' state), shownMarkdown(o), liveChanges(o), kicker(o), renderDiff, renderReader, renderToolbar,
-// pendingBySection(o), renderReview }.
+// pendingBySection(o), notesBySection(o, list), renderReview }.
 // Uses app.js globals ($, esc, t, api, errMsg). Browser: window.DocsSectionView.
 (() => {
   function create(ctx) {
@@ -78,7 +79,8 @@
       const marked = open ? list.map((s, k) => ({ ...s, decisions: open[src[k]?.id] || 0 })) : list;
       const states = DocsSections.states(marked, { changes: changeRanges(o), reviewed: o.reviewed });
       const pending = ctx.pendingBySection?.(o) || {}; // #326 the changes each section still has to review
-      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending })}`; // i18n-ignore
+      const notes = ctx.notesBySection?.(o, list) || {}; // #329 the review's open notes pinned to each section
+      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending, notes })}`; // i18n-ignore
       const nav = $('#docs-section-nav');
       if (nav) nav.innerHTML = i < 0 || o.source ? '' : DocsPanels.sectionNav({ prev: list[i - 1] || null, next: list[i + 1] || null });
     }

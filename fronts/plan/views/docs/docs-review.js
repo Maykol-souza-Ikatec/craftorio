@@ -1,0 +1,125 @@
+// Documents screen (#329, views/docs/docs.js): the reviewer's verdict and its open notes (craftorio-docs
+// assets/issues/editor-redesign/C5a, intent 2026-12-06-documents-screens C5). quality(score) → 'good' (>= 9) |
+// 'acceptable' (>= 7) | 'weak' | null without a score: the verdict's colour (green, accent blue, red; never amber,
+// which means "waits for you" elsewhere on the screen). group(notes, sections, doc) → { [section id]: [note…],
+// general: [note…] } (only the keys with notes, the input order kept): a note's anchor (a leading '#' ignored) pins
+// it to the section of DocsSections.split whose id is the anchor or `<doc>-<id>`, or that holds the requirement
+// `r<n>` / `<doc>-r<n>` (a line starting `**R<n>.`); no anchor, or one matching no section (an old review's), goes
+// under 'general'. counts(grouped) → { [section id]: n } for the section list.
+// Markup (browser only, app.js globals esc and t): verdictHtml (docs-review-verdict, the score / 10 with its ring and
+// the verdict in words, the open notes' chip) and notesHtml (docs-review-notes: the open notes apart, one group per
+// section, each note with Apply / Edit / Discard carrying data-docs-note-apply|edit|dismiss = its index in o.notes;
+// the clicks are docs.js's). Pure otherwise, no DOM. Browser: window.DocsReview; Node: module.exports.
+(function (root) {
+  'use strict';
+
+  const GENERAL = 'general';
+
+  function quality(score) {
+    if (score === null || score === undefined || score === '') return null;
+    const n = Number(score);
+    if (!Number.isFinite(n)) return null;
+    if (n >= 9) return 'good';
+    return n >= 7 ? 'acceptable' : 'weak';
+  }
+
+  const REQ = /^(?:[a-z]+-)?r(\d+)$/i;
+
+  // the id of the section a note's anchor names, or null
+  function sectionOf(anchor, sections, doc) {
+    const a = String(anchor || '').trim().replace(/^#/, '');
+    if (!a) return null;
+    const list = sections || [];
+    const lower = a.toLowerCase();
+    const byId = list.find((s) => s.id === lower || `${doc}-${s.id}` === lower);
+    if (byId) return byId.id;
+    const req = REQ.exec(a);
+    if (!req || (a.includes('-') && !lower.startsWith(`${doc}-`))) return null;
+    const mark = `**R${req[1]}.`;
+    const holder = list.find((s) => String(s.text || '').split('\n').some((line) => line.trimStart().startsWith(mark)));
+    return holder ? holder.id : null;
+  }
+
+  function group(notes, sections, doc) {
+    const out = {};
+    for (const n of notes || []) {
+      const key = sectionOf(n?.anchor, sections, doc) || GENERAL;
+      (out[key] = out[key] || []).push(n);
+    }
+    return out;
+  }
+
+  function counts(grouped) {
+    const out = {};
+    for (const [k, list] of Object.entries(grouped || {})) if (k !== GENERAL && list.length) out[k] = list.length;
+    return out;
+  }
+
+  // ---- markup (browser) ---------------------------------------------------------------------------------
+  const VERDICT = { good: 'docs.verdict_good', acceptable: 'docs.verdict_acceptable', weak: 'docs.verdict_weak' };
+  // the score as the UI language writes it ("9.7", "9,7")
+  const scoreText = (score) => {
+    const lang = root.I18n?.getLanguage?.() || root.I18n?.language || '';
+    return /^pt/i.test(String(lang)) ? String(score).replace('.', ',') : String(score);
+  };
+  const openCount = (n) => (n === 1 ? t('docs.notes_open_one', { count: n }) : t('docs.notes_open', { count: n }));
+
+  // the verdict: '' without a score; `open` the open notes' count
+  function verdictHtml({ score, open = 0 }) {
+    const q = quality(score);
+    if (!q) return '';
+    const ring = 2 * Math.PI * 18;
+    const dash = `${(ring * Math.min(Math.max(Number(score), 0), 10) / 10).toFixed(1)} ${ring.toFixed(1)}`;
+    const shown = esc(scoreText(score));
+    return `
+      <div class="docs-verdict" data-testid="docs-review-verdict" data-quality="${q}" role="status">
+        <svg class="docs-verdict-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" class="docs-verdict-track"></circle><circle cx="22" cy="22" r="18" class="docs-verdict-arc" stroke-dasharray="${dash}" transform="rotate(-90 22 22)"></circle></svg>
+        <div class="docs-verdict-text">
+          <span class="docs-verdict-score">${t('docs.review_score', { score: shown })}</span>
+          <span class="docs-verdict-words">${t(VERDICT[q])}</span>
+        </div>
+        <span class="docs-verdict-chip${open ? '' : ' none'}" data-testid="docs-review-open">${open ? esc(openCount(open)) : t('docs.notes_open_none')}</span>
+      </div>`; // i18n-ignore
+  }
+
+  // the open notes apart, grouped under their section's title (sections: DocsSections.split's, `general` last);
+  // `index(n)` the note's index in o.notes; `canApply`: a run to send a note to; `why` a disabled Apply's reason
+  function notesHtml({ notes, sections, doc, index, canApply = true, why = '' }) {
+    if (!notes.length) return '';
+    const grouped = group(notes, sections, doc);
+    const order = [...(sections || []).map((s) => s.id).filter((id) => grouped[id]), ...(grouped[GENERAL] ? [GENERAL] : [])];
+    const titleOf = (id) => {
+      if (id === GENERAL) return t('docs.notes_general');
+      const s = sections.find((x) => x.id === id);
+      return s?.title || t('docs.section_intro');
+    };
+    const off = canApply ? '' : ` disabled title="${esc(why)}"`;
+    const note = (id, n) => {
+      const i = index(n);
+      return `
+        <li class="docs-review-note${n.severity === 'major' ? ' major' : ''}" data-testid="docs-review-note" data-docs-section="${esc(id)}">
+          ${n.quote ? `<blockquote class="docs-note-quote" title="${esc(n.quote)}">“${esc(n.quote)}”</blockquote>` : ''}
+          <p class="docs-note-text" data-testid="docs-note-text">${esc(n.text)}</p>
+          <div class="row docs-note-actions">
+            <button type="button" class="btn sm" data-testid="docs-note-apply" data-docs-note-apply="${i}"${off}>${t('docs.apply')}</button>
+            <button type="button" class="btn sm ghost" data-testid="docs-note-edit" data-docs-note-edit="${i}">${t('docs.edit')}</button>
+            <button type="button" class="btn sm ghost" data-testid="docs-note-discard" data-docs-note-dismiss="${i}">${t('docs.discard')}</button>
+          </div>
+        </li>`;
+    };
+    return `
+      <div class="docs-review-notes" data-testid="docs-review-notes">
+        <div class="docs-section-head"><h3>${t('docs.review_notes')}</h3><span class="muted small">${esc(openCount(notes.length))}</span></div>
+        ${canApply ? '' : `<p class="muted small" data-testid="doc-note-apply-why">${esc(why)}</p>`}
+        ${order.map((id) => `
+        <section class="docs-review-group" data-docs-notes-group="${esc(id)}">
+          <h4 class="docs-review-group-title" title="${esc(titleOf(id))}">${esc(titleOf(id))}</h4>
+          <ul class="docs-review-note-list">${grouped[id].map((n) => note(id, n)).join('')}</ul>
+        </section>`).join('')}
+      </div>`; // i18n-ignore
+  }
+
+  const api = { GENERAL, counts, group, notesHtml, quality, sectionOf, verdictHtml };
+  if (typeof module === 'object' && module.exports) { module.exports = api; return; }
+  root.DocsReview = api;
+})(typeof window !== 'undefined' ? window : globalThis);

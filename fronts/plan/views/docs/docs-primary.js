@@ -6,7 +6,8 @@
 // spec / Accept plan, after a confirmation: docs:accept without a runId writes the front matter and
 // commits, nothing is pushed); an accepted one offers the next stage (Write the spec / Write the plan /
 // Create the issues, or opens that document when it exists); the last stage has none. #327 a document with open
-// decisions (at the edit gate, or with no run) offers "Record N decisions" (docs-decisions.js). State only: the
+// decisions (at the edit gate, or with no run) offers "Record N decisions" (docs-decisions.js). #329 open review notes
+// at a run's gate offer "Apply N notes" before the accept (or beside Send to review). State only: the
 // toolbar's markup is DocsPanels.toolbar's, the clicks docs.js's. Uses app.js globals (t, errMsg,
 // confirmDialog), DocsList and DocsPanels. Browser: window.DocsPrimary.
 (() => {
@@ -53,17 +54,29 @@
     return { action: 'record_decisions', label: t('docs.decisions_record', { count: decisions.length }), disabled: busy || working || st.disabled, why, secondary };
   }
 
+  // #329 "Apply N notes" while the review's notes are open (a queued one is no longer open), at a run's gate: each
+  // note goes to the writer (at the approval gate, back to editing first); `secondary` Send to review at the edit gate
+  function notesAction(o, busy, wait) {
+    const open = (o.notes || []).filter((n) => !n.queued).length;
+    if (!open || !o.gate) return null;
+    const why = busy ? wait : !o.runId ? t('docs.the_writer_is_not_waiting') : '';
+    const secondary = o.gate.edit ? { gate: 'send_to_review', label: t('docs.send_to_review'), disabled: busy, why: wait } : null;
+    return { action: 'apply_notes', label: t(open === 1 ? 'docs.apply_notes_one' : 'docs.apply_notes', { count: open }), disabled: !!why, why, secondary };
+  }
+
   // { action, label, disabled, why } (null: none); `items` docs:list's rows (the next document may exist)
   function primaryAction(o, items) {
     if (o.doc === 'maintain' || (o.gate && !o.gate.edit && yesNoGate(o.gate)) || atLastStage(o, items)) return null;
     const busy = !!o.requesting || !!o.answering;
     const wait = t('docs.primary_wait_request');
+    const notes = notesAction(o, busy, wait);
     // #325 the approval gate's accept is the next step bar's (the sign-off panel keeps its own answers); #331 a plan's
-    // names its issues and the roadmap stage (o.signoffAccept, docs-signoff.js)
-    if (o.gate && !o.gate.edit) return { action: 'accept', label: o.signoffAccept || acceptLabel(o.doc), gate: 'accept', disabled: busy, why: wait };
+    // names its issues and the roadmap stage (o.signoffAccept, docs-signoff.js); #329 once no review note is open
+    if (o.gate && !o.gate.edit) return notes || { action: 'accept', label: o.signoffAccept || acceptLabel(o.doc), gate: 'accept', disabled: busy, why: wait };
     const it = items.find((i) => i.item === o.item);
     const record = recordAction(o, it, busy, wait);
     if (record) return record;
+    if (notes) return notes;
     // #696 off while a request's commit is pending
     if (o.gate?.edit) return { action: 'send_to_review', label: t('docs.send_to_review'), gate: 'send_to_review', disabled: busy, why: wait };
     // a run writes this document (opened here without it too): no accept under it; once accepted at its
@@ -83,6 +96,7 @@
     if (el.dataset.docsGate) return on.answer(el.dataset.docsGate);
     const action = el.dataset.docsPrimary || '';
     if (action === 'record_decisions') return on.record(); // #327
+    if (action === 'apply_notes') return on.applyNotes(); // #329
     if (action === 'accept_without_run') return on.accept();
     if (action === 'issues') return on.issues();
     const [verb, doc] = action.split('_');

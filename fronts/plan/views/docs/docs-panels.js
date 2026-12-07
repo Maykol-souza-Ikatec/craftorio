@@ -6,38 +6,35 @@
 (() => {
   // #322 a disabled control says what it waits for: ' disabled title="…"' ('' when enabled)
   const off = (why) => ` disabled title="${esc(why)}"`;
-  // a note's Apply: off while it is queued, or without a run to send it to (#325 no longer a primary button)
-  const applyOff = (canApply, n) => {
-    if (n.queued) return off(t('docs.note_queued'));
-    return canApply ? '' : off(t('docs.the_writer_is_not_waiting'));
-  };
-
-  // the reviewer's score, its rubric checks and its notes (`key` the anchor a note shows), each with
-  // Apply / Edit / Dismiss; '' before the review. A note applied at the approval gate stays, queued,
-  // until the writer has answered it; Apply is off without a run to send it to (`canApply`)
-  function review({ score, checks, notes, key, canApply = true }) {
-    if (!notes.length && !checks.length && score === undefined) return '';
+  // the reviewer's rubric checks ('' without any); #329 the score is the verdict and the open notes are listed apart,
+  // pinned to their sections (docs-review.js, DocsReview)
+  function review({ checks }) {
+    if (!checks.length) return '';
     const result = (r) => {
       if (r === 'pass') return `<span class="docs-pill done">${t('docs.check_pass')}</span>`;
       if (r === 'note') return `<span class="docs-pill editing">${t('docs.check_note')}</span>`;
       return `<span class="docs-pill">${esc(r || '')}</span>`;
     };
     return `
-      <div class="docs-section-head"><h3>${t('docs.review')}</h3>${score !== undefined ? `<span class="docs-pill done" data-testid="doc-review-score">${t('docs.review_score', { score: esc(score) })}</span>` : ''}</div>
-      ${checks.length ? `<ul class="docs-check-list">${checks.map((c) => `
-        <li class="docs-check" data-testid="doc-review-check"><span class="docs-check-name" title="${esc(c.name)}">${esc(c.name)}</span>${result(c.result)}</li>`).join('')}</ul>` : ''}
-      ${!canApply && notes.some((n) => !n.queued) ? `<p class="muted small" data-testid="doc-note-apply-why">${t('docs.the_writer_is_not_waiting')}</p>` : ''}
-      <ul class="docs-note-list">${notes.map((n, i) => `
-        <li class="docs-note${n.severity === 'major' ? ' major' : ''}" data-testid="doc-review-note" data-anchor="${esc(n.anchor)}">
-          <div class="docs-note-top"><b class="mono">#${esc(key(n.anchor))}</b><span class="muted small">${t('docs.reviewer')}</span>${n.queued ? `<span class="docs-pill editing" data-testid="doc-note-queued">${t('docs.note_queued')}</span>` : ''}</div>
-          ${n.quote ? `<blockquote class="docs-note-quote">“${esc(n.quote)}”</blockquote>` : ''}
-          <p class="docs-note-text">${esc(n.text)}</p>
-          <div class="row docs-note-actions">
-            <button type="button" class="btn sm" data-testid="doc-note-apply" data-docs-note-apply="${i}"${applyOff(canApply, n)}>${t('docs.apply')}</button>
-            <button type="button" class="btn sm ghost" data-testid="doc-note-edit" data-docs-note-edit="${i}">${t('docs.edit')}</button>
-            <button type="button" class="btn sm ghost" data-testid="doc-note-dismiss" data-docs-note-dismiss="${i}">${t('docs.dismiss')}</button>
-          </div>
-        </li>`).join('')}</ul>`; // i18n-ignore
+      <div class="docs-section-head"><h3>${t('docs.review')}</h3></div>
+      <ul class="docs-check-list">${checks.map((c) => `
+        <li class="docs-check" data-testid="doc-review-check"><span class="docs-check-name" title="${esc(c.name)}">${esc(c.name)}</span>${result(c.result)}</li>`).join('')}</ul>`; // i18n-ignore
+  }
+
+  // #329 the approval gate of an intent or a spec without the sign-off panel over the document (frame C5a): the
+  // accept is the next step bar's only filled button; Back to editing and Stop are secondary, the gate's message and
+  // the front matter the accept writes (`from` → `to`) in a collapsed "Details"
+  function gateAnswers({ from, to, message, wait }) {
+    const today = new Date().toISOString().slice(0, 10);
+    const fm = `status: ${esc(from || 'draft')} → <span class="docs-fm-new">${esc(to || '')}</span> · approver: ${t('docs.your_git_name')} · date: ${today}`; // i18n-ignore
+    return `
+      <details class="docs-gate-details" data-testid="doc-gate-details">
+        <summary class="small muted">${t('docs.signoff_details')}</summary>
+        ${message ? `<p class="muted small docs-gate-message" title="${esc(message)}">${esc(message)}</p>` : ''}
+        <code class="docs-signoff-fm-line" data-testid="doc-signoff-frontmatter">${fm}</code>
+      </details>
+      <button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>
+      <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>`; // i18n-ignore
   }
 
   // the sign-off panel: the review and unreviewed pills, the front matter the gate writes (`from` →
@@ -52,7 +49,8 @@
     plan: { accept: () => t('docs.accept_plan'), next: () => [[t('docs.create_epic_and_phase_issues'), t('docs.next_plan_issues_help')], [t('docs.start_the_build'), t('docs.next_plan_build_help')]] },
   };
 
-  // #331 `accept`: a plan's accept naming its issues and the roadmap stage (docs-signoff.js), else the gate's word
+  // #331 `accept`: a plan's accept naming its issues and the roadmap stage (docs-signoff.js), else the gate's word.
+  // #329 only a plan's approval gate keeps this panel (its issues' preview, #331); an intent's or a spec's is gateAnswers
   function signoff({ doc, file, from, to, score, open, pending, message, versions, wait, accept }) {
     const today = new Date().toISOString().slice(0, 10);
     const spec = doc === 'spec';
@@ -153,12 +151,15 @@
   // #325 the section list ({ sections: DocsSections.split's, states: DocsSections.states', current: the chosen
   // index }): one button per section with its title and its state in words; a state that cannot be told is left out
   // #326 pending: { [id]: n } the changes a section still has to review, a badge (nothing at 0)
-  function sectionList({ sections, states, current, pending = {} }) {
+  // #329 notes: { [id]: n } the review's open notes pinned to a section (DocsReview.counts), a neutral badge (nothing at 0)
+  const notesText = (n) => t(n === 1 ? 'docs.notes_open_one' : 'docs.notes_open', { count: n });
+  function sectionList({ sections, states, current, pending = {}, notes = {} }) {
     const item = (s, i) => {
       const st = states[s.id] || null;
       const n = Number(pending[s.id] || 0);
+      const k = Number(notes[s.id] || 0);
       return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
-        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${n}</span>` : ''}</button></li>`;
+        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${n}</span>` : ''}${k > 0 ? ` <span class="badge docs-section-notes" data-testid="docs-section-notes" title="${esc(notesText(k))}" aria-label="${esc(notesText(k))}">${k}</span>` : ''}</button></li>`;
     };
     return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
   }
@@ -180,6 +181,7 @@
       <div id="docs-editor" class="docs-editor" data-testid="doc-editor" data-stage="intent">
         <div id="docs-editor-head" class="docs-editor-head"></div>
         <p id="docs-editor-error" class="error small"></p>
+        <div id="docs-verdict" class="docs-verdict-box hidden"></div>
         <div id="docs-editor-body" class="docs-editor-body">
           <nav id="docs-section-list" class="docs-section-list" data-testid="docs-section-list" aria-label="${t('docs.sections')}">
             <div id="docs-section-items"></div>
@@ -217,6 +219,7 @@
     GATE,
     NEXT_STAGE,
     editorHtml,
+    gateAnswers,
     nextStepBar,
     openLabel,
     review,
