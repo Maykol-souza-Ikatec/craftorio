@@ -830,7 +830,7 @@ const SEED_DOCS = {
 };
 // #369 an accepted plan, not built: its Order of work and its Progress. #376 step 1 is done (its sign-off row will not
 // be created: "já feito"), step 2 is not (its issue will be created)
-const ACCEPTED_PLAN = { ...SEED_DOCS.plan, body: ['## Order of work', '', '1. Step 1.', '2. Step 2.', '', '## Progress', '', '| Step | Status | Run | Commit / PR |', '|---|---|---|---|', '| 1. Step 1 | done | run-1 | abc1234 |'] };
+const ACCEPTED_PLAN = { ...SEED_DOCS.plan, body: ['## Order of work', '', '1. Step 1.', '2. Step 2.', '', '## Progress', '', '| Step | Status | Run | Commit / PR |', '|---|---|---|---|', '| 1. Step 1 | done | run-1 | abc1234 |', '| 2. Step 2 | todo | | |'] };
 
 const seedDoc = (slug, title, doc, issue, lang, override) => {
   const d = override || SEED_DOCS[doc];
