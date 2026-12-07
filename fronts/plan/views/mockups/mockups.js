@@ -72,7 +72,7 @@
     try { e = await api.estimateMockupCost?.(action, provider, model); } catch { e = null; }
     return e || window.MockupModel?.estimateCost?.(action, { provider, model }) || { model: null, min: 0, max: 0 };
   }
-  const estimateText = (e) => t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' });
+  const estimateText = (e) => window.MockupsKitDrawer.estimateText(e, money);
 
   // ---- #194 the designer's provider and model (window.ChatModels, the provider registry) ---------
   const DESIGNER_LS = 'craftorio.mockups.designer';

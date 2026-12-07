@@ -31,6 +31,8 @@
     const at = Date.parse(iso || '');
     return Number.isNaN(at) ? '—' : fmtDur(Math.max(0, Date.now() - at));
   };
+  // D15's estimate line ("~$0.10–$0.40 · model"), with the screen's money formatter; every Mockups estimate
+  const estimateText = (/** @type {any} */ e, /** @type {(n: number) => string} */ money) => t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' });
   const decode = (/** @type {string} */ s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
   /**
@@ -89,7 +91,8 @@
     // the project has no kit (read, and null); before the read nothing is gated
     const missing = () => ed.kit === null;
     // a screen of a project without a kit is a draft: chosen (Draw a draft) or already drawn (a version)
-    const isDraft = () => missing() && (ed.draft || ed.versions.length > 0);
+    // (or being drawn: the designer's first version, drawing or failed, covers the canvas with its own card)
+    const isDraft = () => missing() && (ed.draft || ed.versions.length > 0 || !!ed.designer);
     // the card over the canvas: the empty state until there is a draft, the moments while the kit builds
     const covers = () => !!ed.kitBuild || (missing() && !isDraft());
     // the kit build's own checks: { lint, axe } problem counts, null when it did not report one
@@ -127,19 +130,22 @@
     // the one filled next step while the project has no kit (before Review and Freeze), else null
     function nextStep() {
       if (!missing()) return null;
-      // frame Ci: while it builds the step waits, "Generating the project's UI kit · usually takes ~3 min"
+      // frame Ci: while it builds there is no button, only the hint "Gerando o UI kit · 1 min 05 s · costuma
+      // levar ~3 min" (the tick keeps its elapsed time current)
       if (ed.kitBuild) {
-        const wait = `${t('mockups.kit_generating')} · ${t('mockups.kit_usual', { usual: usual() })}`;
-        return { label: t('mockups.kit_generating'), iconName: 'history', run: build, help: wait, attr: 'data-mockup-build-kit', wait };
+        const wait = waitText();
+        return { label: t('mockups.kit_generating'), iconName: 'history', run: build, help: wait, attr: 'data-mockup-build-kit', wait, hidden: true };
       }
       const help = isDraft() ? t('mockups.freeze_needs_kit') : t('mockups.kit_build_help', { usual: usual() });
       return { label: t('mockups.generate_kit'), iconName: 'kit', run: build, help, attr: 'data-mockup-build-kit', wait: '' };
     }
 
+    // the bar's hint while the kit builds: the elapsed time and the usual duration
+    const waitText = () => t('mockups.kit_build_wait', { elapsed: elapsedText(ed.kitBuild?.startedAt || ''), usual: usual() });
+
     // D15: the build's estimate before the step that starts it (free when simulated)
     function estimateHtml() {
-      const e = window.MockupModel.estimateCost('build-kit');
-      const text = t('mockups.estimate', { min: hooks.money(e.min), max: hooks.money(e.max), model: e.model || '—' });
+      const text = estimateText(window.MockupModel.estimateCost('build-kit'), hooks.money);
       return `<p class="mockups-estimate small"><span class="badge neutral">${esc(text)}</span> <span class="muted">${esc(t('mockups.free_when_simulated'))}</span></p>`;
     }
 
@@ -220,6 +226,8 @@
       tick = setInterval(() => {
         if (!ed.kitBuild || !ed.root) { clearInterval(tick); tick = null; return; }
         ed.root.querySelectorAll?.('#mockups-kit-empty [data-mockups-elapsed]').forEach((/** @type {any} */ el) => { el.textContent = elapsedText(el.dataset.mockupsElapsed); });
+        const hint = q('#mockups-next-hint');
+        if (hint && missing()) hint.textContent = waitText();
       }, 1000);
     }
 
@@ -312,6 +320,7 @@
     buildingHtml,
     create,
     elapsedText,
+    estimateText,
     kitUses,
   };
 })();

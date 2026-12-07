@@ -29,7 +29,8 @@
 // `figma:token`) and mockups:live-link (a read-only share link, ../areas/mockup-live-links.js; the server
 // route stays blocked until the security review #466–#470).
 // #345: mockups:build-kit pushes mockups:kit-progress ({ projectId, moment: reading-code | components | checks,
-// startedAt }) and records kit.checks (only what was found: storybook.available; lint/axe unreported).
+// startedAt }) and records kit.checks (only what was measured: storybook.available; lint and axe stay unreported
+// until the kit has components and screens to measure).
 // #191: mockups:build-kit also copies the project's fonts into the kit (../domains/kit-fonts.js: its local
 // @font-face files; real only, its Google Fonts stylesheets downloaded); mockups:kit-map takes the kit's
 // `background`; mockups:source reads the lines of a kit component's source (file:line or file:a-b, in the
@@ -415,10 +416,10 @@ module.exports = (ctx) => {
       fontFiles = await kitFonts.collectFonts({ folder: project.folder || null, files, fetch: simulation.simulationOnly() ? null : (ctx.fetch || globalThis.fetch) });
     } catch (e) { console.error('Mockups kit fonts:', e.message); }
     await moment('checks');
-    // only real data: the kit lint (D11) of the token sheet the machine step wrote, and Storybook; axe needs a
-    // screen's markup (the machine step has no components yet), so it stays unreported
+    // only real data: Storybook. The kit lint (D11) measures components against the tokens and axe needs a
+    // screen's markup; the machine step has neither (no components yet), so both stay unreported (the token
+    // sheet linted against itself flags every composite or theme-redeclared token)
     const checks = {
-      lint: { problems: MockupModel.lintMockup({ html: '', css: tokensCss, tokens: tokensCss }).length },
       storybook: { available: !!(project.folder && mockups.detectStorybook(project.folder).available) },
     };
     const kit = { sources: [...new Set(tokens.map((t) => t.file))], tokens, fonts, components: [], inferences: [], checks, builtAt: new Date().toISOString() };

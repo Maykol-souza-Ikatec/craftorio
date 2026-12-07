@@ -213,6 +213,7 @@
     btn.innerHTML = `${icon(step.iconName)}<span>${esc(step.label)}</span>`;
     btn.disabled = !!why;
     btn.title = why || step.help || '';
+    btn.classList?.toggle('hidden', !!step.hidden); // #345 frame Ci: while the kit builds, only the hint
   }
 
   function renderHead() {
@@ -251,7 +252,7 @@
     const box = ed.chat?.slot?.('head');
     if (!box) return;
     const e = window.MockupModel.estimateCost('chat-edit', { provider: ed.provider, model: ed.model });
-    const estimate = t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' });
+    const estimate = estimateText(e);
     // #344 discreet, in the designer drawer (no header line)
     box.innerHTML = `<p id="mockups-designer-cost" class="muted small mockup-chat-cost" data-testid="mockups-designer-cost"><span data-testid="mockup-chat-cost">${esc(t('mockups.chat_cost', { estimate, total: money(ed.totalUsd) }))}</span></p>`;
     const pills = ed.chat?.slot?.('pills');
@@ -508,6 +509,7 @@
   // generate-screen estimate, Open run) in place of the canvas; after a failed run: the message, Try again
   // and Delete. The chat stays disabled (its reason in the compose slot) until the first version exists.
   const elapsedText = (iso) => window.MockupsKitDrawer.elapsedText(iso);
+  const estimateText = (e) => window.MockupsKitDrawer.estimateText(e, money);
   // #344 the designer's state: the chat's own turn (ed.turn), else the screen's run (mockups:list `designer`)
   const designerState = () => (drawer ? drawer.state() : ed.designer);
   const renderMoment = () => { drawer?.renderMoment(); kit?.render(); }; // #345 the draft chip when no turn holds it
@@ -550,7 +552,7 @@
             <span class="spinner" aria-hidden="true"></span>
             <h2>${t('mockups.designer_drawing', { title })}</h2>
             <p class="muted small">${t('mockups.running_for', { time: `<span class="mono" data-mockup-elapsed>${esc(elapsedText(d.startedAt))}</span>` })}</p>
-            <p class="muted small">${esc(t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' }))}</p>
+            <p class="muted small">${esc(estimateText(e))}</p>
             ${d.runId ? `<button type="button" class="btn sm" data-testid="mockup-designer-open-run" data-mockup-open-run>${t('mockups.open_run')}</button>` : ''}
           </div>`;
       }
@@ -707,12 +709,13 @@
   const reviewBox = () => ed.chat?.slot?.('top') || null;
   function openReview() {
     shell.openChat();
+    kit.render(); // #345 the Kit drawer closes: its outlines go
     const box = reviewBox();
     if (!box) return;
     const e = window.MockupModel.estimateCost('review-screen');
     box.innerHTML = `
       <div class="mockup-review" role="group" aria-label="${esc(t('mockups.review_screen'))}">
-        <p class="small" data-testid="mockup-cost-estimate">${esc(t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' }))}</p>
+        <p class="small" data-testid="mockup-cost-estimate">${esc(estimateText(e))}</p>
         <p class="muted small">${t('mockups.review_help')}</p>
         <div class="row">
           <button type="button" class="btn sm primary" data-testid="mockup-review-confirm" data-mockup-review-confirm>${t('mockups.review_confirm')}</button>
@@ -846,7 +849,7 @@
       mockupsHealth: () => shell.togglePopover('health'),
       mockupsVariantMenu: () => shell.togglePopover('variants'),
       mockupsZoomMenu: () => shell.togglePopover('zoom'), // #360 the zoom value opens Fit, 100%, 50%
-      mockupsDesigner: () => shell.toggleChat(),
+      mockupsDesigner: () => { shell.toggleChat(); kit.render(); }, // #345 the Kit drawer closes: its outlines go
       mockupsVersions: () => { shell.togglePanel('versions'); kit.render(); }, // #345 the Kit drawer's outlines go
       mockupsKit: () => { shell.togglePanel('kit'); kit.render(); },
       mockupsMore: () => shell.toggleMore(),
@@ -858,8 +861,8 @@
       mockupCompareClose: closeCompare,
       // #344 the designer drawer, the selection bar, the queue and the turn's next steps
       mockupsDesignerClose: () => shell.closeChat(),
-      mockupsSelectionAsk: () => shell.openChat(),
-      mockupsSelectionLink: () => { Object.assign(ed, { panel: 'versions', chatOpen: false }); shell.renderSide(); const box = q('.mockups-flows-box'); if (box) box.open = true; },
+      mockupsSelectionAsk: () => { shell.openChat(); kit.render(); },
+      mockupsSelectionLink: () => { Object.assign(ed, { panel: 'versions', chatOpen: false }); shell.renderSide(); kit.render(); const box = q('.mockups-flows-box'); if (box) box.open = true; },
       mockupsSelectionPromote: () => openNameDialog('promote'),
       mockupsQueueRemove: () => ed.queue.remove(Number(e.target.closest('[data-mockups-queue-remove]').dataset.mockupsQueueRemove)),
       mockupRetryTurn: retryTurn,
