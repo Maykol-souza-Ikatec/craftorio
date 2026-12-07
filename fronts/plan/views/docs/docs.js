@@ -767,8 +767,7 @@
     if (ev.run_id !== o.runId) return;
     run.push(o, ev); run.sync(); // #328 the run's moment, from its events
     if (ev.type === 'step.finished' && ev.step_id === 'draft') {
-      // the service wrote the draft into the run's worktree (channels/docs.js): read it again
-      // #327 a run started for the recorded decisions: the writer's one reply is the decisions' (flush), not the draft's
+      // the draft is in the run's worktree (channels/docs.js): read it again; #327 a run for the recorded decisions replies once, in their flush
       if (ev.output?.reply && !o.pendingDecisions) o.messages = [...o.messages, { role: 'agent', text: ev.output.reply }];
       docs.chat?.setMessages(o.messages);
       await reload();
