@@ -169,6 +169,29 @@ const methods = {
     const target = render(w.target, { ...this.ctx, output: st.output }).trim();
     const r = await this.probeOrError(step, stats, { probe: w.probe, target, quota: this.actionsQuota }, 'the check could not run', target ? '' : `${w.probe}: no target yet (${w.target} is empty)`);
     const state = this.comparedWithLastTurn(w, st, r);
+    const { action, output } = await this.probeAction(step, st, r, state);
+    st.probePolls = (st.probePolls || 0) + 1;
+    this.emitEvent('step.probe', {
+      step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls,
+    });
+    if (state === 'error') this.emitEvent('log', { level: 'warn', kind: 'probe_error', step_id: step.id, message: `${step.id}: ${r.detail}; calling the agent instead` });
+
+    if (action === 'poll' || action === 'rerun') return this.pollAgain(step, st, stats);
+    if (action === 'output') {
+      stats.completed++;
+      this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[{ passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output'])]]);
+      st.output = output;
+      return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
+    }
+    stats.agent_calls++;
+    st.probeNews = { detail: r.detail || state, polls: st.probePolls };
+    return null;
+  },
+
+  // What pollStep does with the probe's (compared) state → { action: poll | rerun | output | agent, output }.
+  // `output`: the agent's last output with wait.output / infra_output / no_trigger_output over it, validated.
+  async probeAction(step, st, r, state) {
+    const w = step.wait;
     const grace = w.grace ?? DEFAULT_WAIT_GRACE;
     let action = 'agent';
     let output = null;
@@ -193,28 +216,16 @@ const methods = {
     if (state === 'none' && action === 'agent') r.detail = `${r.detail}, ${grace} after your last turn`;
     // #397: the failure handed over is the baseline; the agent is called again only when the PR/MR changes
     if (action === 'agent' && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
-    st.probePolls = (st.probePolls || 0) + 1;
-    this.emitEvent('step.probe', {
-      step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls,
-    });
-    if (state === 'error') this.emitEvent('log', { level: 'warn', kind: 'probe_error', step_id: step.id, message: `${step.id}: ${r.detail}; calling the agent instead` });
+    return { action, output };
+  },
 
-    if (action === 'poll' || action === 'rerun') {
-      stats.polls++;
-      let next = await this.loopWait(step, st.output, { probed: true });
-      if (this.exhausted?.target === next && this.wf.steps.find((s) => s.id === next)?.type !== 'human_approval') next = await this.superviseExhausted(step, st, next);
-      if (next !== step.id) this.emitEvent('step.transition', { from: step.id, to: next, when: `/loop limit (${loopConfig(step).max_duration})` });
-      return next;
-    }
-    if (action === 'output') {
-      stats.completed++;
-      this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[{ passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output'])]]);
-      st.output = output;
-      return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
-    }
-    stats.agent_calls++;
-    st.probeNews = { detail: r.detail || state, polls: st.probePolls };
-    return null;
+  // pollStep with nothing for the agent: wait the /loop interval and check again (the /loop limit may end it)
+  async pollAgain(step, st, stats) {
+    stats.polls++;
+    let next = await this.loopWait(step, st.output, { probed: true });
+    if (this.exhausted?.target === next && this.wf.steps.find((s) => s.id === next)?.type !== 'human_approval') next = await this.superviseExhausted(step, st, next);
+    if (next !== step.id) this.emitEvent('step.transition', { from: step.id, to: next, when: `/loop limit (${loopConfig(step).max_duration})` });
+    return next;
   },
 
   // #738 / #807: what pollStep does before its own probe when the step waits for a parent PR/MR
