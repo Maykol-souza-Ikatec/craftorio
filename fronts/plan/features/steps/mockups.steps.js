@@ -1520,7 +1520,7 @@ Then('the Mockups screen shows the kit\'s moments {string} with the elapsed time
   expect(at, `the moments read in the order ${names.join(' · ')}`).toEqual([...at].sort((a, b) => a - b));
   // the usual duration, then the elapsed time apart from it, ticking
   expect(text).toMatch(/usually takes\s*~?\s*\d+\s*(?:min|s)\b/i);
-  const elapsed = (t) => (t.replace(/usually takes[^.·\n]*/gi, '').match(/\b\d+:\d{2}\b|\b\d+\s*min(?:\s*\d+\s*s)?\b|\b\d+\s*s\b/) || [null])[0];
+  const elapsed = (t) => (t.replace(/usually takes[^.·\n]*/gi, '').match(/\b\d+:\d{2}\b|\b\d+\s*min(?:\s*\d+\s*s)?\b|\b\d+\s*s\b/i) || [null])[0]; // the heading is upper-cased by the CSS: innerText reads "0S"
   const first = elapsed(text);
   expect(first, 'the building card shows how long the kit has been building').toBeTruthy();
   await expect.poll(async () => elapsed(await card.innerText()), { timeout: 10000, message: 'the elapsed time ticks' }).not.toBe(first);
