@@ -290,5 +290,8 @@ body.mockup-window-page .drawer:not(.open), body.mockup-editor-open .drawer:not(
 .mockups-link-chip { min-width: 32px; min-height: 24px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .mockups-link-chip.active { border-color: var(--accent); color: var(--accent); }
 .mockups-link-warning { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--yellow); border-radius: var(--radius); color: var(--yellow); }
-.mockups-link-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.mockups-link-pill { display: inline-flex; align-items: center; gap: 4px; max-width: min(640px, 48vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .mockups-focus .mockups-link-host { display: none; }
+/* Mais › "Vinculado a: …" wraps, outdated mark included (frame Ch), instead of the menu's one-line ellipsis */
+.ui-menu-item[data-mockups-linked-entry] { align-items: flex-start; background: var(--panel-2); }
+.ui-menu-item[data-mockups-linked-entry] .ui-menu-label { white-space: normal; line-height: 1.4; }

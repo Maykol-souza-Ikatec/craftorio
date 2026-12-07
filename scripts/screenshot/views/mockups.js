@@ -107,7 +107,9 @@ function seedDocuments({ appDir, args, mockups, project, projects, ws }) {
   fs.mkdirSync(dir, { recursive: true });
   projects.updateProject(ws.projects, project.id, { folder: dir });
   require('./docs').demoDocs(appDir, dir);
-  const links = require(path.join(appDir, 'packages', 'engine', 'fronts', 'plan', 'domains', 'mockup-links'));
+  // a base before #346 (--ref main) has no links domain: its editor shows as it was, without the link's documents
+  let links;
+  try { links = require(path.join(appDir, 'packages', 'engine', 'fronts', 'plan', 'domains', 'mockup-links')); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; return; }
   // the item's folder carries the day it was made (2026-12-07-write-doc)
   const spec = links.listDocuments(dir).find((d) => d.item.endsWith('write-doc') && d.doc === 'spec');
   if (!spec) return;

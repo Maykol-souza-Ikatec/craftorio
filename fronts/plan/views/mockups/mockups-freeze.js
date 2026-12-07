@@ -21,8 +21,8 @@
 (() => {
   const icon = (/** @type {string} */ name) => window.Icons.icon(name);
   const sha7 = (/** @type {any} */ c) => String(c || '').slice(0, 7);
-  // a Discovery column's title (discovery.js columnTitle's rule): its translation, else the id as is
-  const columnTitle = (/** @type {string} */ id) => { const key = `discovery.column_${id}`, text = t(key); return text === key ? id : text; };
+  // a Discovery column's title: discovery.js's own (window.DiscoveryColumns), else the id as is
+  const columnTitle = (/** @type {string} */ id) => window.DiscoveryColumns?.title?.({ id, title: id }) || id;
 
   /**
    * @param {any} ed the editor's state object (mockup-editor.js `ed`)

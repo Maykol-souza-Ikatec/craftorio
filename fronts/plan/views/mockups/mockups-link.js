@@ -62,7 +62,7 @@
         if (current) {
           chooseDoc(ed.pick.docs.findIndex((/** @type {any} */ d) => d.item === current.item && d.doc === current.doc));
           if (current.screen) Object.assign(ed.pick, { screen: current.newScreen ? NEW : current.screen, reqs: [...(current.reqs || [])] });
-        }
+        } else if (ed.pick.docs.length) chooseDoc(0); // frame Ch: the first document comes picked, its screens shown
       } catch (e) { hooks.errorLine(errMsg(e)); if (ed.pick) ed.pick.docs = []; }
       render();
       hooks.renderNextStep();
@@ -141,7 +141,8 @@
       const l = link();
       if (!l) return [];
       return [
-        { id: 'linked', iconHtml: icon('link'), label: t('mockups.linked_to', { target: target(l, 'link_target') }), testid: 'mockups-linked-to', title: t('mockups.link_open_help') },
+        // the whole line wraps (frame Ch) and its title repeats it, outdated or to-review mark included
+        { id: 'linked', iconHtml: icon('link'), label: t('mockups.linked_to', { target: target(l, 'link_target') }), testid: 'mockups-linked-to', title: `${target(l, 'link_target')}\n${t('mockups.link_open_help')}`, attrs: 'data-mockups-linked-entry' },
         { id: 'relink', iconHtml: icon('pencil'), label: t('mockups.link_change') },
         { id: 'unlink', iconHtml: icon('unlink'), label: t('mockups.unlink') },
         { divider: true },
@@ -227,8 +228,9 @@
       const l = link();
       pill.classList.toggle('hidden', !l);
       if (!l) { pill.innerHTML = ''; return; }
-      pill.className = `badge mockups-link-pill ${outdatedAt(l) || l.review ? 'warning' : 'neutral'}`;
-      pill.title = t('mockups.link_open_help');
+      // the kit's yellow badge (.badge.warn) when the link is outdated or to review; the title has the whole text
+      pill.className = `badge mockups-link-pill ${outdatedAt(l) || l.review ? 'warn' : 'neutral'}`;
+      pill.title = `${target(l, 'link_pill')}\n${t('mockups.link_open_help')}`;
       pill.innerHTML = `${icon('link')}<span>${esc(target(l, 'link_pill'))}</span>`;
     }
 
