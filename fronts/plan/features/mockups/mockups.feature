@@ -158,6 +158,7 @@ Feature: Project mockups in Plan & Design
     And I confirm the mockup editor's cost estimate
     Then the mockup editor's next step is "Freeze"
     When I choose "Freeze" in the mockup editor
+    And I choose "Freeze without creating issues now" in the mockup editor
     Then the mockup editor's next step is "Start a development run"
     When I choose "Start a development run" in the mockup editor
     Then the Start panel's input "mockup" holds the current version of the mockup "Orders dashboard"

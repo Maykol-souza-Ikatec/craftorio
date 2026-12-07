@@ -345,6 +345,8 @@ const EDITOR_ACTIONS = {
   'Review this screen': nextStep,
   Freeze: nextStep,
   'Prepare issues': nextStep,
+  // #346 after a freeze the issues drawer is offered, never forced
+  'Freeze without creating issues now': (win) => win.getByTestId('mockups-freeze-skip'),
   'Start a development run': nextStep,
   // #344 after a failed designer turn the next step is Try again (the previous version kept)
   'Try again': nextStep,
