@@ -660,13 +660,15 @@
     return hint;
   }
 
-  // #376 frame C5b: a plan's sign-off (preview, creating, done) takes the document's place, the body hidden meanwhile
+  // #376 frame C5b: a plan's sign-off (preview, creating, done) takes the document's place, the body hidden meanwhile;
+  // while a review note is open the document (and its notes, to apply or discard) stays in view under the preview
   function renderSignoff(o) {
     const html = signoff.html(o);
     const box = $('#docs-signoff-box');
     if (box) { box.innerHTML = html; box.hidden = !html; }
     const body = $('#docs-editor-body');
-    if (body) body.hidden = !!html && signoff.replaces(o); // the done state read on reopen leaves the plan readable
+    const notesOpen = (window.DocsReview?.open(o.notes || []) || []).length > 0;
+    if (body) body.hidden = !!html && !notesOpen && signoff.replaces(o); // the done state read on reopen leaves the plan readable
   }
 
   function renderGate() {
