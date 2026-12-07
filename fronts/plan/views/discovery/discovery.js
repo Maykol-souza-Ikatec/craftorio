@@ -1361,7 +1361,7 @@
   // the Backlog's badge of an issue's discovery card (#258): the board with that card's panel open
   window.DiscoveryActions = {
     committed,
-    openCard: (id) => (labScreenBlocked('discovery') ? null : (showView('discovery'), openCard(id))), // #215: not while a hidden lab screen
+    openCard: (id) => (showView('discovery'), labScreenBlocked('discovery') ? null : openCard(id)), // #215, #388: a hidden lab screen shows its panel
   };
 
   registerView({

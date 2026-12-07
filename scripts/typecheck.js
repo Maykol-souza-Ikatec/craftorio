@@ -224,6 +224,7 @@ const CHECKED = [
   'packages/ui-kit/file-view.js',
   'packages/ui-kit/fork-sync.js',
   'packages/ui-kit/icons.js',
+  'packages/ui-kit/lab-panel.js',
   'packages/ui-kit/release-banner.js',
   'packages/ui-kit/views/settings/settings-release.js',
   'packages/ui-kit/workflow-tiles.js',

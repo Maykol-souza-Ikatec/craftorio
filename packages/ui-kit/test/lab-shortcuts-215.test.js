@@ -1,6 +1,6 @@
 // #215 shortcuts to lab screens while Developer mode is off (the default): Home leaves out the Inbox, Discovery and
-// Ready stages and the production-error row, and a link to a lab screen stays on Home with a toast that names the
-// switch. "Enrich in Documents" (writeDocForCard) starts its run: Documents is a regular screen since #351. Through
+// Ready stages and the production-error row, and a link to a lab screen shows its lab panel, which names the
+// switch (#388; before, Home with a toast). "Enrich in Documents" (writeDocForCard) starts its run: Documents is a regular screen since #351. Through
 // the page (renderer-app-harness.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -41,12 +41,13 @@ test('Developer mode on: the lab stages and rows come back', async () => {
   assert.match(String(app.el('#home-body').innerHTML), /data-home-errors="f1"/);
 });
 
-test('Developer mode off: a link to a lab screen stays on Home and the toast names it a lab screen', async () => {
+test('Developer mode off: a link to a lab screen shows its lab panel, which names the switch (#388: no toast)', async () => {
   const app = await home(false);
   app.run("showView('errors')");
   await app.settle();
-  assert.equal(app.run('state.view'), 'dashboard');
-  assert.match(text(app.el('#toast').innerHTML), /Developer mode/);
+  assert.equal(app.run('state.view'), 'errors');
+  assert.match(text(app.el('#view-lab-locked').innerHTML), /Developer mode/);
+  assert.equal(app.el('#toast').classList.contains('hidden'), true);
 });
 
 // a settings change pushed while Home is open (Settings › Execution in another window, interface-language.js)

@@ -652,8 +652,9 @@
       const ready = attached.filter((c) => c.column === 'ready');
       const card = ready.find((c) => attachedTo(c, true)) || ready[0];
       if (!card) { showToast(t('mockups.prepare_needs_ready'), attached[0].title || slug || ''); return; }
-      if (typeof labScreenBlocked === 'function' && labScreenBlocked('discovery')) return; // #215: lab screen hidden
       showView('discovery');
+      // #215, #388: Discovery hidden as a lab screen shows its lab panel, without the commit dialog
+      if (typeof labScreenBlocked === 'function' && labScreenBlocked('discovery')) return;
       window.DiscoveryCommit?.open?.({ projectId, card, crops, done: (out, problems) => window.DiscoveryActions?.committed?.(out, problems) });
     } catch (e) { showToast(errMsg(e), slug || ''); }
   }

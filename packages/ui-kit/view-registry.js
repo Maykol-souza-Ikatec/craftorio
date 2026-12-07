@@ -170,8 +170,8 @@ window.registerView = registerView;
 
 // #215 lab screens: a view whose nav entry says `lab: true` is not finished yet; its entry shows only
 // in Developer mode (app.js developerMode, read when the entry is drawn and on paintLabNav), with
-// the LAB badge, and showView leads a link to it elsewhere while Developer mode is off (isLabView) to
-// Home with a toast that says it is a lab screen. A shortcut drawn by another screen (a Home stage or
+// the LAB badge, and a link to it elsewhere while Developer mode is off (isLabView) shows its lab
+// panel in its place (#388, app.js showView): the notice and the switch. A shortcut drawn by another screen (a Home stage or
 // row, "Capture an idea", "Enrich in Documents") asks viewAvailable(id) and is left out, or disabled
 // with its reason, while its screen is hidden.
 // LAB is the same tag in every interface language (the badge is aria-hidden).

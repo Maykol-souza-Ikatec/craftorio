@@ -74,6 +74,7 @@
 //   --no-demo-shots    artifacts, run: no demo screenshots (e.g. the gate's "No screenshots: …" state)
 //   --developer-mode on  any view: Developer mode on, the lab screens in the sidebar with their LAB
 //                      flag (#215; the lab views' own captures turn it on by themselves)
+//   --developer-mode off  Developer mode off even for a lab view: its lab panel (#388)
 //   --keep-awake <s>   off | idle | active | error: the Keep awake switch (#162, Workflows header,
 //                      Settings › Execution, the sidebar's moon-off item); active and error show
 //                      demo states (2 runs, roadmap stage 3/6; a blocker that failed to start)
@@ -467,8 +468,8 @@ function main() {
     workspace.writeSettings(ws, {
       simulationMode: true, lastWorkflow: 'software-development.yaml', lastProject: project.id, keepAwake: !!args.keepAwake && args.keepAwake !== 'off',
       // #215: the lab screens (Inbox, Discovery, Documents, Errors, Findings) show with Developer mode
-      // on: on for their own captures, or with --developer-mode on
-      developerMode: args.developerMode === 'on' || LAB_VIEWS.includes(args.view),
+      // on: on for their own captures, or with --developer-mode on; --developer-mode off wins (#388: the lab panel)
+      developerMode: args.developerMode !== 'off' && (args.developerMode === 'on' || LAB_VIEWS.includes(args.view)),
       // the Setup is done (#319: the setup view's seed shows a first run)
       setupDone: true,
       // #329: the interface language, English unless --lang says otherwise (never the machine's)
@@ -627,8 +628,11 @@ function main() {
     await js('document.querySelectorAll(\'.nav-group.collapsed .nav-group-title\').forEach((b) => b.click());');
     const page = { args, click, grab: () => grab(win), js, pause, project, run, runDirs, win };
     if (args.workflowGiven && !view.live) await js(`await api.setSettings({ lastWorkflow: ${JSON.stringify(args.workflow)} });`);
-    // the view's seed module opens its screen, else its menu entry (#254)
-    await (view.open ? view.open(page) : click(`.nav-item[data-view="${args.view}"]`));
+    // the view's seed module opens its screen, else its menu entry (#254); a lab screen with
+    // --developer-mode off has no menu entry: showView draws its lab panel (#388)
+    const labLocked = args.developerMode === 'off' && LAB_VIEWS.includes(args.view);
+    if (labLocked) await js(`showView(${JSON.stringify(args.view)});`);
+    else await (view.open ? view.open(page) : click(`.nav-item[data-view="${args.view}"]`));
     await pause(500);
     // the Oracle's states set in the window: unread answers (the Dashboard, the start screen, read
     // them: the read time goes back before the last answer), a question whose answer is held, a pasted image
@@ -647,7 +651,7 @@ function main() {
         if (q) { q.value = 'Why is this gate red?'; q.dispatchEvent(new Event('input')); }`);
     }
     // then what the view sets on its screen: a tab, a mode, a drawer
-    if (view.afterOpen) await view.afterOpen(page);
+    if (view.afterOpen && !labLocked) await view.afterOpen(page);
     // #263: the Agents window on its agent, captured by captureAgentsWindow (the clicks apply there)
     if (args.agentsWindow) { await js(`await api.openAgentsWindow({ agent: ${JSON.stringify(args.agentsWindow)} })`); return; }
     for (const sel of args.clicks) { await (typeof sel === 'string' ? click(sel) : typeIn(win, sel)); await pause(500); }
