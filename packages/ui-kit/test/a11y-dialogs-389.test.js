@@ -153,6 +153,18 @@ test('#389 New skill opened over New agent closes the agent dialog first', async
   assert.deepEqual(overlays(page), ['skill-modal']);
 });
 
+test('#389 in both shells the confirm stacks over a dialog and its No answers Esc', () => {
+  const problems = [];
+  for (const shell of ['desktop', 'web']) {
+    const html = fs.readFileSync(path.join(ROOT, 'apps', shell, 'renderer', 'index.html'), 'utf8');
+    const confirm = (html.match(/<[a-z]+\b[^>]*\bid="confirm-modal"[^>]*>/) || [''])[0];
+    const no = (html.match(/<button\b[^>]*\bid="btn-confirm-no"[^>]*>/) || [''])[0];
+    if (!/\sdata-dialog-stack\b/.test(confirm)) problems.push(`${shell}: #confirm-modal without data-dialog-stack`);
+    if (!/\sdata-dialog-cancel\b/.test(no)) problems.push(`${shell}: #btn-confirm-no without data-dialog-cancel`);
+  }
+  assert.deepEqual(problems, []);
+});
+
 test("#389 the Setup's Next keeps a visible focus ring", () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'setup.css'), 'utf8');
   const rules = [...css.matchAll(/([^{}]*#btn-setup-next[^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)].map((m) => m[2]);
