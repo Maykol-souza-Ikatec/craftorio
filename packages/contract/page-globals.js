@@ -77,6 +77,7 @@ var api;
 /** @type {PageObject} */ var LiveTurn;
 /** @type {PageObject} */ var Menu;
 /** @type {PageObject} */ var MockupsActions;
+/** @type {PageObject} */ var MockupsDesigner;
 /** @type {PageObject} */ var MockupsKit;
 /** @type {PageObject} */ var MockupsKitDrawer;
 /** @type {PageObject} */ var MockupsShell;
