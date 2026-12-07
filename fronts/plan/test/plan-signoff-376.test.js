@@ -1,18 +1,18 @@
 // #376 Plan sign-off follows design frame C5b: the roadmap stage the accept makes follows the plan's recommendation.
-// Today every issue becomes its own roadmap item ("Feature · N execuções", one execution and one PR per issue); a
-// plan that recommends one PR for all its steps gets ONE item holding all its issues (one execution, one PR).
+// #331 puts every filed issue in ONE roadmap item (one execution, one PR); the screen sends 'each' (one item per
+// issue) when the plan does not recommend one PR for all its steps, 'together' when it does.
 // Acceptance tests written before the code, for the engine side (#331's plan-signoff-331.test.js and
 // plan-signoff-channel-331.test.js keep the rest); the screen's part (DocsSignoff.executionMode, the choices it
 // sends) is docs-signoff-376.test.js.
 //
 // The contract (the developer implements exactly this):
 // - packages/engine/fronts/plan/domains/plan-signoff.js: placePlanIssues({ …#331's args, execution? }) and
-//   placeOnRoadmap({ …, execution? }) take execution: 'each' (the default, #331's one item per issue) | 'together'
-//   (one roadmap item, running `workflow`, whose issues are all the created ones, in their order). Stage 'new' makes a
+//   placeOnRoadmap({ …, execution? }) take execution: 'each' (one item per issue) | 'together' (the default, #331's
+//   one roadmap item, running `workflow`, whose issues are all the created ones, in their order). Stage 'new' makes a
 //   stage holding that one item; 'next' adds that one item to the next open stage (its own items kept); 'none' leaves
 //   the roadmap untouched as before. Anything else is an error ("Unknown execution mode").
 // - packages/engine/fronts/plan/channels/plan-signoff.js: docs:signoff-choose's choices gain `execution`
-//   ('each' | 'together', optional: missing → 'each'), kept in the record (record.choices.execution) and used when
+//   ('each' | 'together', optional: missing → 'together', #331's one item), kept in the record (record.choices.execution) and used when
 //   file_issues' end places the issues and by docs:place-issues (Try again / Put on the roadmap).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -70,7 +70,7 @@ test('#376 placePlanIssues: execution "together" makes ONE roadmap item holding 
   assert.equal(res.stage.number, 1);
 });
 
-test('#376 placePlanIssues: execution "each" (the default) keeps one item per issue', async (t) => {
+test('#376 placePlanIssues: execution "each" makes one item per issue', async (t) => {
   const dir = tmp(t, 'signoff376-roadmap-');
   await place(t, { roadmapDir: dir, stage: 'new', execution: 'each' });
   assert.deepEqual(itemsOf(roadmaps.readRoadmap(dir, PROJECT).stages[0]), [[10], [11], [12]]);
