@@ -23,6 +23,10 @@ Feature: A Remote run says when it waits for its pull request's checks, and does
   #   platform, which a simulated run does not write: unit tests cover it, not these scenarios.
   # - The PR is faked as in #809 (the E2E PR file read by host.readPrJson): open, mergeable, with no
   #   check (statusCheckRollup empty), so the PR monitor's CI line reads "does not run on PRs".
+  # - Third scenario (#402, #397's case): as the first, but every pr_checks poll answers the PR watcher's
+  #   snapshot of a PR whose job "test" failed (its log not available yet) while job "e2e" still runs
+  #   (seeded in pr-checks-wait.steps.js). The watcher does not wake the ci agent (status pending) and the
+  #   Merge station says "waiting for the failed job's log".
 
   @issue-184
   Scenario: While its pull request has no check yet, the Merge station and the run's status say it waits for the PR's checks
@@ -44,3 +48,10 @@ Feature: A Remote run says when it waits for its pull request's checks, and does
     And the PR monitor shows "does not run on PRs" for "CI"
     And the run's "Merge" station does not say "waiting for the PR's checks"
     And the run did not poll its pull request's checks
+
+  @issue-402
+  Scenario: While a failed job's log is not available yet and another job still runs, the Merge station says it waits for the failed job's log
+    Given the app is open
+    And a simulated Feature run in "Remote (pull request)" mode is open whose pull request has a failed job while another job still runs
+    Then the run's "Merge" station says "waiting for the failed job's log"
+    And the run is running
