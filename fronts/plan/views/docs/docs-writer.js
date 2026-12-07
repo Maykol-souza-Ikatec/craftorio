@@ -135,14 +135,15 @@
         `<button type="button" class="docs-chip-x" data-docs-queue-remove="${id}" aria-label="${esc(t('docs.remove_from_queue'))}" title="${esc(t('docs.remove_from_queue'))}">×</button>` + // i18n-ignore
         '</span></li>'; // i18n-ignore
     }).join('');
-    const why = send.ok ? '' : ` disabled title="${esc(t(send.why))}"`; // i18n-ignore
+    const whyText = send.ok ? '' : send.text || t(send.why); // send.text: already in the interface's words (#332)
+    const why = send.ok ? '' : ` disabled title="${esc(whyText)}"`; // i18n-ignore
     return `<div class="docs-writer-queue${open ? ' open' : ''}" data-testid="docs-writer-queue">` + // i18n-ignore
       '<div class="docs-queue-head">' + toggleHtml(list.length, open) + '</div>' + // i18n-ignore
       (!list.length ? (open ? `<p class="muted small">${esc(t('docs.queue_empty'))}</p>` : '') // i18n-ignore
         : `<ol class="docs-queue-list"${open ? '' : ' hidden'}>${items}</ol>`) + // i18n-ignore
       // C3b: "Apply the queue" at the bottom right, secondary (the bar's button stays the only filled one), why when off
       (list.length ? '<div class="docs-queue-foot">' + // i18n-ignore
-        (!send.ok ? `<span class="muted small docs-queue-why">${esc(t(send.why))}</span>` : '') + // i18n-ignore
+        (!send.ok ? `<span class="muted small docs-queue-why">${esc(whyText)}</span>` : '') + // i18n-ignore
         `<button type="button" class="btn sm ghost docs-queue-apply" data-docs-queue-apply${why}>${esc(t('docs.apply_queued'))}</button></div>` : '') + // i18n-ignore
       '</div>';
   }
@@ -156,6 +157,8 @@
     const runOf = (/** @type {any} */ o) => ({ moment: ctx.moment(o)?.id || null, gate: o.gate });
     /** @param {any} o */
     function sendOf(o) {
+      const locked = ctx.readOnly?.(o); // #332 on the read-only original the queue is not applied
+      if (locked) return { ok: false, text: locked };
       if (o.requesting || o.answering) return { ok: false, why: 'docs.primary_wait_request' };
       return o.runId ? sendState(runOf(o)) : { ok: false, why: 'docs.queue_wait' };
     }

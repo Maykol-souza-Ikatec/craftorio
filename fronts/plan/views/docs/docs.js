@@ -345,7 +345,7 @@
   const run = DocsRun.create({ docs, render: () => renderGate() }); // #328 the run's moments
   const language = DocsLanguage.create({ docs, liveChanges, renderToolbar, settings: () => (typeof state !== 'undefined' ? state.settings : null), // #332
     redraw: (on) => { if (on) setDrawer(false); renderSections(); review.render(); decisions.render(); renderChip(); renderReader(); renderNotes(); renderDiff(); renderGate(); } });
-  const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, syncMode: () => syncMode(), applyQueue: () => applyQueue(), refreshChat: () => docs.chat?.refresh?.() }); // #328
+  const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, syncMode: () => syncMode(), applyQueue: () => applyQueue(), refreshChat: () => docs.chat?.refresh?.(), readOnly: (o) => language.readOnly(o) }); // #328; #332 readOnly
 
   // #671 the toolbar of mock-2: the view tabs, the Markdown source and Versions; #332 the More menu with the original,
   // the original's banner and the translation's lag (frames C6, C6b)

@@ -16,7 +16,7 @@
   /** @type {Record<string, any>} */
   const g = /** @type {Record<string, any>} */ (/** @type {unknown} */ (root)); // the page's window or Node's globalThis
   // the controls that write, off on the original (frame C6)
-  const WRITES = '[data-docs-note-apply], [data-docs-note-edit], [data-docs-note-dismiss], [data-docs-undo], [data-docs-reviewed], [data-docs-writer-toggle]';
+  const WRITES = '[data-docs-note-apply], [data-docs-note-edit], [data-docs-note-dismiss], [data-docs-undo], [data-docs-reviewed], [data-docs-writer-toggle], [data-docs-queue-apply]';
 
   /**
    * @typedef {(sel: string) => any} Find
