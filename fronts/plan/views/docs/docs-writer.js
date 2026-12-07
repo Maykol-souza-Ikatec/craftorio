@@ -125,8 +125,9 @@
         ? `<span class="sr-only">${esc(q.text)}</span>` + // i18n-ignore
           `<input type="text" class="docs-queue-input" data-docs-queue-input="${id}" value="${esc(q.text)}" aria-label="${esc(t('docs.queue_edit'))}">` // i18n-ignore
         : `<span class="docs-queue-text" title="${esc(q.text)}">${esc(q.text)}</span>`; // i18n-ignore
+      // C3b: the section, the passage on up to two lines, then the request.
       return `<li class="docs-queue-item" data-testid="docs-queue-item" data-docs-queue-id="${id}">` + // i18n-ignore
-        '<div class="docs-queue-where">' + // i18n-ignore (C3b: the section, the passage on up to two lines, then the request)
+        '<div class="docs-queue-where">' + // i18n-ignore
         `<span class="docs-queue-section" data-testid="docs-queue-item-section">${esc(q.section || t('docs.section_intro'))}</span>` + // i18n-ignore
         `<span class="docs-queue-passage" data-testid="docs-queue-item-passage" title="${esc(q.passage || '')}">“${esc(q.passage || '')}”</span>` + // i18n-ignore
         '</div>' + body + // i18n-ignore
@@ -233,9 +234,10 @@
       const off = mode?.disabled ? ` disabled title="${esc(t(mode.why))}"` : ''; // i18n-ignore
       return `<button type="button" class="${cls}" data-docs-selection-action="${id}"${off}>${esc(t(key))}</button>`; // i18n-ignore
     };
+    // #322: the reason a mode is off stays visible too.
     return '<div class="docs-selection-actions" data-testid="docs-selection-actions" role="toolbar">' + // i18n-ignore
       btn('now', 'docs.apply_now', m.now, 'btn sm ghost') + btn('queue', 'docs.queue', m.queue, 'btn sm ghost') + // i18n-ignore
-      (m.now?.disabled ? `<span class="muted small">${esc(t(m.now.why))}</span>` : '') + '</div>'; // i18n-ignore (#322 the reason visible too)
+      (m.now?.disabled ? `<span class="muted small">${esc(t(m.now.why))}</span>` : '') + '</div>'; // i18n-ignore
   }
 
   g.DocsWriter = { ...api, create, headerHtml, queueHtml, selectionActionsHtml };
