@@ -167,11 +167,12 @@ test('#331 itemState: an accepted plan whose issues are on the Roadmap is plan-o
   assert.equal(s.waitsForOwner, false);
 });
 
-test('#331 itemState: an accepted plan offers create-issues only while it has none', () => {
+// #369 the card opens the plan (create-issues runs inside it, at the sign-off), never the step from the list
+test('#331 itemState: an accepted plan never offers create-issues from the card, with or without issues', () => {
   const docs = planAccepted('2026-12-06-exportar-para-csv');
   const none = plain(DocModel.itemState({ item: '2026-12-06-exportar-para-csv', docs }));
   assert.equal(none.state, 'plan-ready');
-  assert.deepEqual(none.actions, ['create-issues']);
+  assert.deepEqual(none.actions, ['open-plan']);
   for (const roadmap of [true, false, undefined]) {
     const s = plain(DocModel.itemState({ item: '2026-12-06-exportar-para-csv', docs, issues: [{ number: 19 }], ...(roadmap === undefined ? {} : { roadmap }) }));
     assert.equal(s.actions.includes('create-issues'), false, `roadmap ${roadmap}: ${s.state} offers create-issues`);
