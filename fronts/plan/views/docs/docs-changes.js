@@ -14,8 +14,9 @@
 // text), the counter keeping its position (answer(commit) records o.answered), Enter = Looks good (keydown(e)) with
 // its hint, the actions under the two sides, and next() → the bar's step while changes are left ({ commit } | { section }).
 // ctx: { docs, liveChanges(o), shownMarkdown(o), sectionAt(o, list), renderChip, setDrawer, accept(commit) }. Uses app.js globals ($,
-// esc, t). #366 reviewedAt / changedSince: the commits the reviewer read, and whether the text changed after its verdict.
-// Browser: window.DocsChanges; Node: module.exports (changedSince, items, kindOf, pending, reviewedAt, toReview).
+// esc, t). #366 reviewedAt / changedSince: the commits the reviewer read, and whether the text changed after its verdict;
+// recorded: the verdict docs:changes kept (a document opened after its review).
+// Browser: window.DocsChanges; Node: module.exports (changedSince, items, kindOf, pending, recorded, reviewedAt, toReview).
 (function (root) {
   'use strict';
 
@@ -49,6 +50,14 @@
   // #366 the text changed after the review: a live change the reviewer has not read (an undone one does not count)
   /** @param {Array<{ commit: string, undone?: boolean }>} changes @param {string[] | null | undefined} reviewed */
   const changedSince = (changes, reviewed) => !!reviewed && (changes || []).some((c) => !c.undone && !reviewed.includes(c.commit));
+  // #366 docs:changes' recorded verdict ({ visit, output, reviewed }, channels/docs.js): `show` it when its visit is not
+  // the one on screen (a document opened after the review; never twice, so dismissed notes stay dismissed); `reviewed`
+  // the commits the reviewer read, which replace reviewedAt's guess (null: not recorded)
+  /** @param {unknown} shownVisit @param {{ review?: { visit?: unknown, output?: object, reviewed?: string[] } } | null | undefined} ch */
+  function recorded(shownVisit, ch) {
+    const r = ch?.review;
+    return { show: r?.output && r.visit !== shownVisit ? r : null, reviewed: Array.isArray(r?.reviewed) ? r.reviewed : null };
+  }
 
   // a section's text without its heading line, as paragraphs (blank lines between them)
   /** @param {string} text */
@@ -118,6 +127,7 @@
       items,
       kindOf,
       pending,
+      recorded,
       reviewedAt,
       toReview,
     };
@@ -291,6 +301,7 @@
     items,
     kindOf,
     pending,
+    recorded,
     reviewedAt,
     toReview,
   };

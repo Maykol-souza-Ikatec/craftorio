@@ -263,6 +263,8 @@
       o.changes = ch.changes || [];
       o.unreviewed = ch.unreviewed || [];
       o.base = o.base || ch.base || null;
+      const rec = DocsChanges.recorded(o.reviewVisit, ch); // #366 the verdict kept (a document opened after its review), the commits it read
+      if (rec.show) { o.reviewVisit = rec.show.visit; showReview(o, rec.show.output); } o.reviewedChanges = rec.reviewed || o.reviewedChanges;
       if (!o.data?.translation && o.lang === 'pt') o.lang = 'en';
     } catch (e) { editorError(errMsg(e)); }
     renderEditor();
@@ -791,13 +793,11 @@
   const LIST_EVENTS = ['step.started', 'step.finished', 'approval.requested', 'approval.resolved'];
   const movesListedRun = (ev) => (LIST_EVENTS.includes(ev.type) || DocsRun.RUN_ENDED.includes(ev.type))
     && docs.items.some((it) => it.runId === ev.run_id);
-  // the reviewer's verdict: its notes, checks and score; #366 on the text as it is now (DocsChanges.reviewedAt)
+  // the reviewer's verdict: its notes, checks and score; #366 the commits it read guessed (reviewedAt) until reload's recorded
   function showReview(o, out) {
     const list = (v) => (Array.isArray(v) ? v : []);
     Object.assign(o, { notes: list(out.notes), checks: list(out.checks), score: out.score, reviewedChanges: DocsChanges.reviewedAt(liveChanges(o), o.unreviewed) });
-    renderNotes();
-    renderSections();
-    if (o.gate) renderGate();
+    renderNotes(); renderSections(); if (o.gate) renderGate();
   }
 
   async function onRunEvent(ev) {
@@ -823,7 +823,7 @@
       docs.chat?.setMessages(o.messages);
       await reload();
     } else if (ev.step_id === 'review' && ev.output) {
-      showReview(o, ev.output);
+      o.reviewVisit = ev.visit; showReview(o, ev.output); await reload(); // #366 shown once; reload: the commits it read
     }
   }
 

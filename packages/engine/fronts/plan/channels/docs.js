@@ -27,6 +27,8 @@
 // release; #331 an accepted plan's issues filed at its sign-off when its epic gave none (domains/plan-signoff.js
 // withSignoffIssues). Limits (left out, never guessed): a build run, a merged PR waiting for a release, a stopped write-doc run,
 // the spec's mockups.
+// #366 at the end of the `review` step the reviewer's output and the commits it read (<runDir>/docs-review.json):
+// docs:changes returns it as `review` ({ visit, output, reviewed }), the verdict of a document opened later.
 
 const fs = require('fs');
 const os = require('os');
@@ -46,6 +48,7 @@ const { args, INT, listOf, nullable, OBJECT, PROJECT_ID, RUN_ID, shape, STRING, 
 
 const WORKFLOW = 'write-doc';
 const BASE_FILE = 'docs-base.json';
+const REVIEW_FILE = 'docs-review.json';
 const ITEM = text(100);
 const DOC = text(20);
 const SHA = text(64);
@@ -103,7 +106,9 @@ module.exports = (ctx) => {
     // the reviewer's score and how many notes (write-doc's review step), once it reviewed
     const review = r.ctx?.steps?.review?.output;
     const reviewed = Number.isFinite(review?.score) ? { review: { score: review.score, notes: Array.isArray(review.notes) ? review.notes.length : 0 } } : {};
-    if (gate?.step_id) return { runStatus: 'waiting', runStep: gate.step_id, gate: { step: gate.step_id }, ...reviewed };
+    // #366 an edit gate that signs off (it opens after the review); a run started before #366 has Send to review there
+    const signoff = gate?.step_id === 'edit' && (gate.choices || []).some((c) => c?.id === 'accept') ? { signoff: true } : {};
+    if (gate?.step_id) return { runStatus: 'waiting', runStep: gate.step_id, gate: { step: gate.step_id, ...signoff }, ...reviewed };
     if (r.status !== 'running') return {};
     return { runStatus: 'running', ...(r.prevStepId ? { runStep: r.prevStepId } : {}) };
   }
@@ -184,12 +189,28 @@ module.exports = (ctx) => {
     docs.applyDraft(dir, { item: r.inputs.item, doc: r.inputs.document || 'intent', source: output.source_text, translation: output.translation_text || null, folder: runDocsFolder(r) });
   }
 
+  // #366 the reviewer's verdict kept with the commits it read (the document's changes when it finished): the editor
+  // shows it when the document is opened later and tells the changes made after it (docs:changes' `review`)
+  function writeReview(r, ev) {
+    const dir = runFolderOf(r);
+    const reviewed = docs.listChanges(dir, { base: savedBase(r.runId)?.base || null, item: r.inputs.item, doc: r.inputs.document || 'intent', folder: runDocsFolder(r) }).map((c) => c.commit);
+    fs.mkdirSync(runDir(r.runId), { recursive: true });
+    fs.writeFileSync(path.join(runDir(r.runId), REVIEW_FILE), JSON.stringify({ visit: ev.visit ?? null, output: ev.output, reviewed }, null, 2));
+  }
+  // the verdict docs:changes returns: the recorded one, else the live run's review step (no commits: not recorded)
+  function savedReview(runId) {
+    try { return JSON.parse(fs.readFileSync(path.join(runDir(runId), REVIEW_FILE), 'utf8')); } catch { /* not recorded */ }
+    const st = liveRun(runId)?.ctx?.steps?.review;
+    return st?.output ? { visit: st.visits ?? null, output: st.output } : null;
+  }
+
   function onRunEvent(ev) {
     const r = ev && liveRun(ev.run_id);
     if (!isDocRun(r) || !r.inputs?.item || !runFolderOf(r)) return;
     try {
       if (ev.type === 'step.started' && !savedBase(r.runId)) prepareRun(r);
       else if (ev.type === 'step.finished' && ev.step_id === 'draft' && typeof ev.output?.source_text === 'string') writeDraft(r, ev.output);
+      else if (ev.type === 'step.finished' && ev.step_id === 'review' && ev.output && !ev.error) writeReview(r, ev);
     } catch (e) { console.error('Documents:', e.message); }
   }
   ctx.events?.on?.('run:event', onRunEvent);
@@ -275,7 +296,8 @@ module.exports = (ctx) => {
         const from = base || (runId ? savedBase(runId)?.base : null) || null;
         const changes = docs.listChanges(dir, { base: from, item, doc, folder });
         const pending = runId ? docs.unreviewed(dir, runDir(runId), { base: from, item, doc, folder }).map((c) => c.commit) : [];
-        return { changes, unreviewed: pending, base: from };
+        const review = runId ? savedReview(runId) : null; // #366
+        return { changes, unreviewed: pending, base: from, ...(review ? { review } : {}) };
       },
     },
     // undo one request: a revert commit, the later requests stay

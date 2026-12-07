@@ -108,7 +108,7 @@
     const tone = s.state === 'failed' ? 'fail' : s.state === 'stopped' ? 'idle' : s.filter === 'done' ? 'done' : s.waitsForOwner ? 'you' : 'run';
     const part = (key, params) => ` · ${t(key, params)}`; // i18n-ignore
     let extra = '';
-    if (['awaiting-accept', 'spec-signoff'].includes(s.state) && it.review?.score !== undefined) extra = part('docs.badge_score', { score: number(it.review.score) });
+    if (['awaiting-accept', 'spec-signoff', 'draft-reviewed'].includes(s.state) && it.review?.score !== undefined) extra = part('docs.badge_score', { score: number(it.review.score) });
     if (s.state === 'sent-back' && it.review?.notes) extra = part('docs.badge_notes', { count: it.review.notes });
     if (s.state === 'spec-writing' && s.stages.intent.status === 'skipped') extra = part('docs.badge_started_at_spec');
     if (['plan-accepted', 'plan-on-roadmap'].includes(s.state)) extra = part('docs.badge_issues', { count: (it.issues || []).length });
@@ -126,7 +126,7 @@
     }
     const key = `docs.detail_${stateKey(s.state)}`;
     if (s.state === 'spec-writing' && s.stages.intent.status === 'skipped') return t('docs.detail_spec_skipped_intent');
-    if (s.state === 'awaiting-accept' && it.review?.notes) return t('docs.detail_review_notes', { count: it.review.notes });
+    if (['awaiting-accept', 'draft-reviewed'].includes(s.state) && it.review?.notes) return t('docs.detail_review_notes', { count: it.review.notes });
     if (s.state === 'spec-signoff' && it.mockups > 0) return `${t(key)} · ${t('docs.detail_mockups', { count: it.mockups })}`; // i18n-ignore
     if (['plan-accepted', 'plan-on-roadmap'].includes(s.state)) return t(key, { issues: (it.issues || []).map((i) => `#${i.number}`).join(', ') }); // i18n-ignore
     if (s.state === 'building' && it.build?.steps) return t('docs.detail_building_steps', { done: it.build.steps.done, total: it.build.steps.total });
