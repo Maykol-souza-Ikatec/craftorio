@@ -217,12 +217,12 @@ test('#750 band 1: Pausar keeps its menu (pause after this stage, or now)', asyn
 
 // ---------- band 2: the four stats ----------
 
-test('#750 #405 stats (pt-BR): four columns Planejados, Feitos, Previsão, Gasto with their values and details', (t) => {
+test('#750 #405 stats (pt-BR): four columns Planejados, Concluídos, Previsão, Gasto with their values and details', (t) => {
   const out = load();
   lang(t, out, 'pt-BR');
   const cols = stats(html(out, example()));
   assert.equal(cols.length, 4, JSON.stringify(cols));
-  assert.deepEqual(cols.map((c) => c[0]), ['Planejados', 'Feitos', 'Previsão', 'Gasto']);
+  assert.deepEqual(cols.map((c) => c[0]), ['Planejados', 'Concluídos', 'Previsão', 'Gasto']);
   assert.deepEqual(cols.map((c) => c.length), [3, 3, 3, 3], JSON.stringify(cols));
   assert.deepEqual([cols[0][1], cols[0][2]], ['3 itens', 'em 2 etapas']);
   assert.match(`${cols[1][1]} ${cols[1][2]}`, /^\d+ ite(m|ns) em \d+ etapas?$/, JSON.stringify(cols[1]));
@@ -246,7 +246,7 @@ test('#750 #405 stats: no estimate reads "—", nothing spent reads 0 with its u
   const d = example({ stages: [stage('st1', [it('i1', 'planned', 1), it('i2', 'planned', 2)])] });
   const cols = stats(html(out, d));
   assert.equal(cols.length, 4, JSON.stringify(cols));
-  assert.deepEqual(cols.map((c) => c[0]), ['Planejados', 'Feitos', 'Previsão', 'Gasto']);
+  assert.deepEqual(cols.map((c) => c[0]), ['Planejados', 'Concluídos', 'Previsão', 'Gasto']);
   assert.equal(cols[2][1], '—', JSON.stringify(cols));
   assert.match(cols[3][1], /0[.,]00/, JSON.stringify(cols));
   assert.deepEqual([cols[1][1], cols[1][2]], ['0 itens', 'em 0 etapas']);

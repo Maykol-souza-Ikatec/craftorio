@@ -918,7 +918,7 @@
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
-          <span class="pr-meta"><span class="sr-only">${t('backlog.updated')} </span>${esc(dateOf(i.updatedAt))}</span>
+          <span class="pr-meta">${esc(dateOf(i.updatedAt))}</span>
           <span class="bl-actions">${issueMenu(i)}</span>
         </div>
         ${open ? `
@@ -942,7 +942,7 @@
 
   function renderList(issues) {
     const shown = sortIssues(issues.filter(isShown), bl.sort);
-    return shown.length ? `<div class="bl-row-head small muted" aria-hidden="true" data-testid="backlog-list-head"><span></span><span></span><span></span><span></span><span></span><span></span><span class="pr-meta">${t('backlog.updated')}</span><span></span></div>${shown.map(issueRow).join('')}` : filtering() ? noMatch() : `<p class="muted">${t('backlog.no_issues_match')}</p>`;
+    return shown.length ? `<div class="bl-row-head small muted" data-testid="backlog-list-head"><span></span><span></span><span></span><span></span><span></span><span></span><span class="pr-meta">${t('backlog.updated')}</span><span></span></div>${shown.map(issueRow).join('')}` : filtering() ? noMatch() : `<p class="muted">${t('backlog.no_issues_match')}</p>`;
   }
 
   function renderKanban(issues) {
