@@ -114,6 +114,27 @@ test('#402 after the agent\'s fix is pushed the watcher waits for the new checks
   assert.equal(rs[3].event?.kind, 'ci_failed');
 });
 
+test('#402 a failed job whose log never becomes available (a commit status, an external CI) wakes the agent once after a bounded wait, saying the log could not be read', () => {
+  const noLog = snap({ jobs: [job('ci/external', 'completed', 'failure'), job('lint', 'completed', 'success')] });
+  const rs = pollAll(Array.from({ length: 12 }, () => noLog));
+  assert.equal(rs[0].wake, false, 'not on the first poll: the log may still come');
+  const woken = rs.filter((r) => r.wake);
+  assert.equal(woken.length, 1, `wakes once within 12 polls: ${JSON.stringify(rs.map((r) => r.wake))}`);
+  assert.equal(woken[0].event?.kind, 'ci_failed');
+  assert.match(String(woken[0].failure_log), /ci\/external/);
+  assert.match(String(woken[0].failure_log), /log/i, 'says the log could not be read');
+});
+
+test('#402 the failed jobs re-run on the same head (by someone) and fail again: a new event, the agent wakes again', () => {
+  const rs = pollAll([
+    snap({ jobs: [job('test', 'completed', 'failure', TEST_LOG)] }),
+    snap({ jobs: [job('test', 'in_progress')] }),
+    snap({ jobs: [job('test', 'completed', 'failure', TEST_LOG)] }),
+  ]);
+  assert.deepEqual(rs.map((r) => r.wake), [true, false, true]);
+  assert.equal(rs[2].event?.kind, 'ci_failed');
+});
+
 test('#402 all jobs green: passed, no wake', () => {
   const [r] = pollAll([snap({ jobs: [job('test', 'completed', 'success'), job('docs', 'completed', 'skipped')] })]);
   assert.equal(r.wake, false);
@@ -263,6 +284,13 @@ test('#402 githubSnapshot: issue comments and reviews become comments; a change 
   assert.equal(s.comments.find((c) => String(c.id) === 'PRR_2').kind, 'changes_requested');
 });
 
+test('#402 githubSnapshot: a COMMENTED review with an empty body (only inline comments) is a review comment', () => {
+  const { githubSnapshot } = load();
+  const s = githubSnapshot({ pr: ghPr({ reviews: [{ id: 'PRR_3', author: { login: 'carol' }, state: 'COMMENTED', body: '' }] }), logs: {} });
+  const ids = s.comments.map((c) => String(c.id));
+  assert.ok(ids.includes('PRR_3'), `inline review comments need an answer: ${JSON.stringify(ids)}`);
+});
+
 // ---- the GitLab adapter -------------------------------------------------------------------------------
 
 const glMr = (over = {}) => ({
@@ -318,6 +346,23 @@ test('#402 gitlabSnapshot: conflicts, need_rebase, merged and the MR discussions
   const ids = s.comments.map((c) => String(c.id));
   assert.ok(ids.includes('101'), JSON.stringify(ids));
   assert.ok(!ids.includes('102'), 'a system note is not a review comment');
+});
+
+test('#402 GitLab: a failed job allowed to fail does not block a green pipeline; a manual job waiting is not passed', () => {
+  const { gitlabSnapshot } = load();
+  const mr = glMr();
+  const [allowed] = pollAll([gitlabSnapshot({
+    mr, discussions: [], logs: { flaky: TEST_LOG },
+    jobs: [{ id: 21, name: 'test', status: 'success' }, { id: 22, name: 'flaky', status: 'failed', allow_failure: true }],
+  })]);
+  assert.equal(allowed.wake, false, 'allow_failure: true never wakes the agent');
+  assert.equal(allowed.status, 'passed');
+
+  const [manual] = pollAll([gitlabSnapshot({
+    mr, discussions: [], logs: {},
+    jobs: [{ id: 31, name: 'test', status: 'success' }, { id: 32, name: 'deploy', status: 'manual', allow_failure: false }],
+  })]);
+  assert.notEqual(manual.status, 'passed', 'a blocking manual job is not a green pipeline');
 });
 
 test('#402 a GitLab MR goes through the same watcher: failed + running is pending, the trace then wakes the agent', () => {

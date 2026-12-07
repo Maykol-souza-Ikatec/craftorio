@@ -22,12 +22,12 @@ const TEST_LOG = 'not ok 3 - adds two numbers\nAssertionError [ERR_ASSERTION]: E
 const job = (name, status, conclusion = null, log = null) => ({ id: name, name, status, conclusion, log_available: !!log, log });
 const snap = (over = {}) => ({ state: 'open', head: 'a1', base: { ref: 'main', head: 'b1' }, behind: false, conflict: false, jobs: [], comments: [], ...over });
 
-async function runWait(t, { probes, mockSequences }) {
+async function runWait(t, { probes, mockSequences, machine }) {
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'runs-402-'));
   t.after(() => fs.rmSync(runsDir, { recursive: true, force: true }));
   let i = 0;
   const run = new WorkflowRun({
-    file: FIXTURE, inputs: {}, mock: true, runsDir, mockSequences,
+    file: FIXTURE, inputs: {}, mock: true, runsDir, mockSequences, ...(machine ? { machine } : {}),
     probe: async (args) => (args.baseline ? {} : (args.probe === 'pr_checks' ? probes[Math.min(i++, probes.length - 1)] : { state: 'pending', detail: 'open' })),
   });
   const events = [];
@@ -63,6 +63,49 @@ test('#402 #397: the ci wait wakes its agent once for a failure, only once its l
   }
   assert.match(probes[0].reason, /waiting for the failed job's log/);
   assert.equal(finished.summary.probes.ci.agent_calls, 1);
+});
+
+test('#402 a PR merged or closed during the ci wait does not keep the step polling', { timeout: 60000 }, async (t) => {
+  for (const state of ['merged', 'closed']) {
+    const { events, finished } = await runWait(t, {
+      mockSequences: { ci_status: ['pending', 'success'], state: ['ready'] },
+      probes: [
+        { state: 'pending', detail: '1 of 1 checks still running', snapshot: snap({ jobs: [job('test', 'in_progress')] }) },
+        { state, detail: `the PR was ${state}`, snapshot: snap({ state, jobs: [job('test', 'in_progress')] }) },
+        // only read when the engine wrongly keeps polling after the merge/close: it ends the run fast (no 1h loop)
+        { state: 'passed', detail: 'all 1 checks passed', snapshot: snap({ jobs: [job('test', 'completed', 'success')] }) },
+      ],
+    });
+    assert.ok(finished, `${state}: the run ends`);
+    const probes = events.filter((e) => e.type === 'step.probe' && e.step_id === 'ci');
+    assert.ok(probes.length >= 2, `${state}: the watcher saw the PR ${state}`);
+    assert.notEqual(probes[1].action, 'poll', `${state}: the step is finished or handed over, not polled until max_duration`);
+    assert.equal(probes.filter((e) => e.state === state).length, 1, `${state}: read once`);
+  }
+});
+
+test('#402 an infrastructure failure in the ci wait re-runs the failed jobs once (machine.rerunJobs), no agent turn; failing again ends with wait.infra_output', { timeout: 60000 }, async (t) => {
+  const { simulated } = require('../engine/machine-actions');
+  const reruns = [];
+  const machine = simulated();
+  machine.rerunJobs = async (args) => { reruns.push(args); return {}; };
+  const infraLog = 'The self-hosted runner: ci-runner-3 lost communication with the server.';
+  const infra = { state: 'failed', detail: 'checks failed: test', snapshot: snap({ jobs: [job('test', 'completed', 'failure', infraLog), job('lint', 'completed', 'success')] }) };
+  const { events, turns, finished } = await runWait(t, {
+    machine,
+    mockSequences: { ci_status: ['pending'] },
+    probes: [infra, { state: 'pending', detail: '1 of 2 checks still running', snapshot: snap({ jobs: [job('test', 'in_progress'), job('lint', 'completed', 'success')] }) }, infra],
+  });
+  // the gate (stuck) is rejected by the test: the run ends failed there
+  assert.equal(finished.status, 'failed');
+  assert.equal(reruns.length, 1, 'the failed jobs are re-run once');
+  assert.deepEqual((reruns[0].jobs || []).map((j) => (typeof j === 'string' ? j : j.name)), ['test']);
+  assert.equal(turns('ci').length, 1, 'only the turn that opened the PR: no agent turn for the infra failure');
+  assert.equal(turns('dev').length, 0, 'no delegation');
+  const done = events.find((e) => e.type === 'step.finished' && e.step_id === 'ci' && e.probe);
+  assert.equal(done?.output?.ci_status, 'failed');
+  assert.equal(done?.output?.failure_class, 'infra');
+  assert.ok(events.some((e) => e.type === 'step.transition' && e.from === 'ci' && e.to === 'stuck'));
 });
 
 test('#402 the simulated PR read returns an object item of the probe sequence (a seeded snapshot) as the result', async () => {
