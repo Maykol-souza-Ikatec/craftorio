@@ -1,4 +1,4 @@
-/* global api */
+/* global api, openModal, closeModal */
 // Download and Import of a workflow on Workflows > Definitions (#488). Download (every card's
 // data-testid=workflow-download) asks the service for the YAML as it is on disk (api.exportWorkflow,
 // api.exportRepositoryWorkflow for a repository's card) and saves it as <file>.yaml. Import takes a file
@@ -43,7 +43,8 @@ async function startWorkflowImport(source) {
   wfImport.summary = null;
   wfImport.fingerprint = null;
   renderImportDialog({ loading: true });
-  $('#wf-import-modal').classList.remove('hidden');
+  // #389: a dialog (dialog.js): the other layers closed, the focus in and held, Esc is Cancel
+  openModal('#wf-import-modal');
   let res;
   try {
     res = await api.importWorkflow({ ...source, preview: true });
@@ -133,7 +134,7 @@ async function confirmWorkflowImport() {
 }
 
 function closeWorkflowImport() {
-  $('#wf-import-modal').classList.add('hidden');
+  closeModal('#wf-import-modal'); // #389: the focus goes back to Import
   wfImport.source = null;
   wfImport.summary = null;
 }

@@ -202,7 +202,10 @@ window.ProjectWorkflows = (() => {
       if (adding.focus) { const at = adding.caret ?? adding.query.length; search.focus?.(); search.setSelectionRange?.(at, at); }
     }
     const dialog = $('#pj-wf-add-dialog');
-    if (dialog) dialog.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation?.(); closeAdd(); } };
+    if (dialog) dialog.onkeydown = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation?.(); closeAdd(); }
+      else if (e.key === 'Tab') window.Dialog?.trap?.(e, dialog); // #389: Tab stays inside (dialog.js)
+    };
   }
 
   async function showPage(p, box) {

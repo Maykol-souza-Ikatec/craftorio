@@ -294,14 +294,14 @@
 
   <!-- ================= Modals ================= -->
 
-  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-testid="confirm-modal">
+  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-testid="confirm-modal" data-dialog-stack>
     <div class="modal-card">
       <h3 id="confirm-title" data-i18n="common.confirm">Confirm</h3>
       <p id="confirm-message" class="muted"></p>
       <code id="confirm-command" class="confirm-cmd hidden" data-testid="confirm-command"></code>
       <ul id="confirm-details" class="muted hidden"></ul>
       <div class="modal-actions">
-        <button id="btn-confirm-no" class="btn ghost" data-i18n="common.cancel">Cancel</button>
+        <button id="btn-confirm-no" class="btn ghost" data-i18n="common.cancel" data-dialog-cancel>Cancel</button>
         <button id="btn-confirm-yes" class="btn danger-solid" data-i18n="common.confirm">Confirm</button>
       </div>
     </div>

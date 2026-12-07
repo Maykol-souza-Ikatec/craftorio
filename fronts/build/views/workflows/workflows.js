@@ -736,7 +736,7 @@ registerView({
       <div id="wf-import-body" class="wf-import-body"></div>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button type="button" id="btn-wf-import-cancel" class="btn ghost" data-testid="workflow-import-cancel">${t('common.cancel')}</button>
+        <button type="button" id="btn-wf-import-cancel" class="btn ghost" data-testid="workflow-import-cancel" data-dialog-cancel>${t('common.cancel')}</button>
         <button type="button" id="btn-wf-import-ok" class="btn primary" data-testid="workflow-import-confirm">${t('workflows.import_confirm')}</button>
       </div>
     </div>
