@@ -3951,7 +3951,6 @@
   "mockups.flows": "Flows",
   "mockups.frame": "Moldura",
   "mockups.free_when_simulated": "Grátis na simulação.",
-  "mockups.freeze_needs_kit": "Congelar exige o kit visual do projeto: monte o kit em Mockups › Kit antes",
   "mockups.freeze_skip": "Congelar sem criar issues agora",
   "mockups.freeze_skipped": "v{n} congelada sem issues. Você pode prepará-las depois em Mais.",
   "mockups.freeze_version": "Congelar a v{n}",

@@ -3951,7 +3951,6 @@
   "mockups.flows": "Flows",
   "mockups.frame": "Frame",
   "mockups.free_when_simulated": "Free when simulated.",
-  "mockups.freeze_needs_kit": "Freezing needs the project's UI kit: build it in Mockups › Kit first",
   "mockups.freeze_skip": "Freeze without creating issues now",
   "mockups.freeze_skipped": "v{n} frozen without issues. You can prepare them later from More.",
   "mockups.freeze_version": "Freeze v{n}",
