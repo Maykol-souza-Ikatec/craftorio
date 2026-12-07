@@ -52,6 +52,29 @@ const prFixMethods = {
     return { queued: false, limit: true, round, error: `the limit of ${MAX_FIX_ROUNDS} fix rounds is reached: the run asks you first` };
   },
 
+  // #423: a read that turned the card red (a failed check) or conflicting, after one that was not (`before`, the card
+  // before the read; prMonitorSeed's after a restart): the run has work again and queues a fix round by itself
+  // (prFixFromApp: the rounds' limit and its gate apply), which the next poll runs once a run slot is free. A green
+  // or pending read queues nothing: no slot, no agent.
+  prNewsFix(before, card) {
+    if (this.prFix || this.prFixAsking) return null;
+    const red = (/** @type {any} */ c) => c?.ci?.status === 'failed';
+    const conflict = (/** @type {any} */ c) => c?.conflicts?.status === 'conflict';
+    const notes = [];
+    if (red(card) && !red(before)) {
+      const failed = Array.isArray(card.ci?.failed) && card.ci.failed.length ? ` (${card.ci.failed.join(', ')})` : '';
+      notes.push(`The pull request's checks failed${failed}: read their logs, fix the cause and push.`);
+    }
+    if (conflict(card) && !conflict(before)) notes.push('The pull request has a merge conflict with its base branch: bring the base into the branch, resolve the conflict and push.');
+    if (!notes.length) return null;
+    const checks = (Array.isArray(card.requests) ? card.requests : []).filter((r) => r?.kind === 'ci_failed');
+    const ids = checks.map((r) => String(r.id));
+    const note = notes.join('\n');
+    const { buildFixRequest } = require('../../domains/run/run-pr'); // here, not on top: run-pr.js requires this file
+    const { prompt } = buildFixRequest({ requests: checks, ids, note, round: (this.prFixRounds || 0) + 1 });
+    return this.prFixFromApp({ prompt, ids, note, by: 'pr monitor', requests: checks });
+  },
+
   // #811: a fix round the next poll runs (prFixFromApp)
   queuePrFix(target, round, { prompt, ids, note, by, requests }) {
     this.prFixRounds = round;
@@ -70,6 +93,8 @@ const prFixMethods = {
   // removed while the run waited). No merge, close or other fix meanwhile (prMonitor is unset: a run slot too).
   // The next read compares the PR's head (prFixOutcome). → the step to go to: 'pr_monitor' (never 'end')
   async runPrFix(step, st, target, t0) {
+    // #423: the run waited without a slot; work takes one again, as any run waits for a free one (the service's waitForSlot)
+    await this.waitForSlot?.();
     const fix = this.prFix;
     fix.phase = 'sent';
     fix.head = this.prMonitorCard?.head ?? fix.head ?? null;

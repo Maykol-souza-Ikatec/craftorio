@@ -817,7 +817,9 @@ function stageStep(r, at, { closed, canStart, now }) {
   if (!stage.items.some((x) => ['planned', 'running'].includes(x.status)) && stage.items.some((x) => x.status === 'paused')) {
     return { roadmap: { ...pauseRoadmap(r, `${stageName(r, at)}: its runs are paused. Resume continues them where they stopped.`), pausedStage: stage.id, pausedAt: r.pausedAt || now().toISOString() }, start: [] };
   }
-  return { roadmap: r, start: stage.items.filter((x) => x.status === 'planned' && canStart(x)) };
+  // #423: an item that depends on one still waiting for its merge (#738) waits for that merge
+  const parentWaits = (x) => !!x.dependsOn && !isFinished(findItem(r, x.dependsOn) || { status: 'done' });
+  return { roadmap: r, start: stage.items.filter((x) => x.status === 'planned' && !parentWaits(x) && canStart(x)) };
 }
 
 /**

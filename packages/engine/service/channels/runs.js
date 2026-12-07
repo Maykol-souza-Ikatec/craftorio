@@ -151,6 +151,14 @@ module.exports = (ctx) => [
   },
   // each run with its pending gates: the source of truth of "waiting for you" in every view
   { channel: 'runs:active', method: 'listActiveRuns', schema: { result: listOf(OBJECT) }, fn: () => ctx.activeRuns() },
+  // #423: the run slots in use vs the runs that only wait (a merge, a person), of one project or all
+  {
+    channel: 'runs:slots',
+    method: 'runSlots',
+    params: ['projectId'],
+    schema: { params: args({ projectId: orNone(PROJECT_ID) }), result: shape({ used: NUMBER, max: NUMBER, waiting: NUMBER }, ['used', 'max', 'waiting']) },
+    fn: (opts) => ctx.runSlots(opts?.projectId || null),
+  },
   // opts (#200): { offset, limit, filter, showSim, q, upTo } for one page, or { ids } for just those rows
   {
     channel: 'runs:list',

@@ -317,9 +317,12 @@ const methods = {
       return null;
     }
     this.prMonitorError = null;
+    const before = this.prMonitorCard;
     const card = this.notePrMonitorRead(r, base);
     if (this.prFix?.phase === 'sent') await this.prFixOutcome(step, r, base);
-    return r.state === 'merged' || r.state === 'closed' ? this.endPrMonitor(step, st, r, card, target, t0) : this.autoMergeStep(step, st, r, card, base, target, t0); // #422
+    if (r.state === 'merged' || r.state === 'closed') return this.endPrMonitor(step, st, r, card, target, t0);
+    this.prNewsFix(before, card); // #423: a check turned red or a conflict: back in the queue (run/pr-fix.js)
+    return this.autoMergeStep(step, st, r, card, base, target, t0); // #422
   },
 
   // #809: a read that worked → the card it gives, emitted as `pr.monitor` when it changed (else every 10 minutes)

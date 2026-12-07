@@ -169,6 +169,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   for a mock run; one that does not match `mock` is refused (a real run never simulates, nor the reverse).
   // probe: ({ probe, target, cwd, signal, stepId, baseline }) => Promise<{ state, detail, fingerprint? }>, the
   //   check of a `wait:` step (packages/engine/engine/probes.js). Default: the machine's (simulations use MOCK_PROBES).
+  // waitForSlot: () => Promise<void> (#423), resolves once the run may work again after it only waited (a human gate's
+  //   answer, a PR monitor's fix round): the service's slot queue (service/areas/runs.js). Default: at once.
   // actionsQuota: (owner) => Promise<string | null>, the message when that GitHub account's Actions quota is
   //   exhausted (packages/engine/domains/usage/actions-usage.js), passed to the probe as `quota`: pr_checks then reports `quota_exhausted`.
   // peerSessions: () => [{ provider, model, tokens, costUsd, cliOnlyUsd }], the sessions of the other runs in progress (and of
@@ -219,7 +221,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   its own id at its last finished turn (packages/engine/engine/run/resume.js seedRecovery); not a resume
   // orchestrator, bundledWorkflow (#97): settings.orchestratorProvider and whether the file is a bundled
   //   default (undefined = by the workflow's name); a resumed/recovered run keeps its recorded one (run/orchestrator-choice.js).
-  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, testWorkers, suiteWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs }) {
+  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, waitForSlot, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, testWorkers, suiteWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs }) {
     super();
     refreshWindowsPath(); // actions (e.g. gh pr merge) need the refreshed PATH
     this.file = file;
@@ -262,6 +264,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.memoryNotes = new Map(); // agent -> [what the guard stopped], told in its next prompt
     this.memoryStops = new Map(); // `${step}\n${command}` -> stops (the second one notifies the owner)
     this.probe = probe || ((args) => this.machine.probe(args));
+    this.waitForSlot = waitForSlot || (async () => {});
     this.actionsQuota = actionsQuota || null;
     this.probeStats = {}; // step -> { polls, agent_calls, completed, errors } (summary.probes)
     this.budget = budget || {};
@@ -611,6 +614,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       const routed = oc?.route !== undefined;
       const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis);
       if (gate.recover) return gate.recover;
+      // #423: the run held no slot while a person decided; it works again once one is free
+      if (!routed) await this.waitForSlot();
       const { answer, feedback } = gate;
       // who answered (#260): a `ship:` transition only follows the owner's own answer
       st.answeredBy = routed ? 'supervisor' : gate.by || 'unknown';
