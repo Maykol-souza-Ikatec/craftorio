@@ -154,28 +154,56 @@ function checkBase(base) {
 }
 
 /**
+ * #394/#395: the ref a run starts from for the branch <base>, among what the repository already has (no fetch):
+ * origin/<base> then the local <base> for a remote run, the local <base> then origin/<base> for a local one;
+ * null when neither exists (or <base> is no valid branch name). baseRef (the worktree's start) and the dependency
+ * check (machine-actions.js realDependencyInputs) both read it, so the check compares with the run's own start.
+ * @returns {Promise<string|null>}
+ */
+async function resolveBaseRef(repo, base, { remote = true } = {}) {
+  if (!base || !validBranchName(base)) return null;
+  for (const ref of remote ? [`origin/${base}`, base] : [base, `origin/${base}`]) {
+    if (await refExists(repo, ref)) return ref;
+  }
+  return null;
+}
+
+const fetchBase = (repo, base) => git(['fetch', '--end-of-options', 'origin', base], repo, { timeout: FETCH_TIMEOUT_MS, auth: true });
+
+/**
  * Fetches origin/<base> (a missing remote or no network only warns) and picks the start point:
  * origin/<base>, else the local <base>, else the repository's HEAD.
+ * A local workflow (remote: false) starts from the local <base>; #394: one that exists only on origin is created
+ * from origin/<base> first (an existing local <base> is never moved), and a base found nowhere throws, before
+ * the run's first agent step (its local merge would have no target).
  */
 async function baseRef(repo, base, log = () => {}, { remote = true } = {}) {
   // local workflows (orchestrator.worktree.remote: false) start from the local branch: it may
   // hold local merges that were never pushed (#805: checkLocalBase compares it with origin first)
   if (base && !remote) {
     if (await refExists(repo, `refs/heads/${base}`)) return base;
-    log('warn', `worktree: local branch "${base}" not found, starting from the repository's HEAD`);
-    return 'HEAD';
+    if (await tryGit(['remote', 'get-url', 'origin'], repo)) {
+      await fetchBase(repo, base).catch((e) => log('warn', `worktree: could not fetch origin/${base} (${e.message.split('\n')[0]})`));
+    }
+    if (await refExists(repo, `refs/remotes/origin/${base}`)) {
+      // `git branch` refuses a branch that exists: one created meanwhile is kept as it is
+      await git(['branch', '--end-of-options', base, `refs/remotes/origin/${base}`], repo).catch(() => {});
+      if (await refExists(repo, `refs/heads/${base}`)) {
+        log('info', `worktree: created local branch "${base}" from origin/${base}`);
+        return base;
+      }
+    }
+    throw new Error(`worktree: the base branch "${base}" exists neither locally nor on origin: the run's local merge would have no target. Create "${base}" (or set the run's base_branch to an existing branch) and start the run again.`);
   }
   if (base) {
     try {
-      await git(['fetch', '--end-of-options', 'origin', base], repo, { timeout: FETCH_TIMEOUT_MS, auth: true });
+      await fetchBase(repo, base);
     } catch (e) {
       log('warn', `worktree: could not fetch origin/${base}, using what is available locally (${e.message.split('\n')[0]})`);
     }
-    if (await refExists(repo, `origin/${base}`)) return `origin/${base}`;
-    if (await refExists(repo, base)) {
-      log('warn', `worktree: origin/${base} not found, starting from the local ${base}`);
-      return base;
-    }
+    const ref = await resolveBaseRef(repo, base, { remote: true });
+    if (ref === base) log('warn', `worktree: origin/${base} not found, starting from the local ${base}`);
+    if (ref) return ref;
     log('warn', `worktree: base "${base}" not found, starting from the repository's HEAD`);
   }
   return 'HEAD';
@@ -649,7 +677,8 @@ async function mergeInto(dir, ref, root) {
 async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = false }) {
   const root = await repoRoot(repo);
   if (!root) throw new Error(`local merge: ${repo} is not a git repository.`);
-  if (!base || !(await refExists(root, `refs/heads/${base}`))) throw new Error(`local merge: the local branch "${base}" does not exist.`);
+  // #394 code: base_missing: the workflow's merge_blocked gate says Approve fails again until the base exists
+  if (!base || !(await refExists(root, `refs/heads/${base}`))) throw Object.assign(new Error(`local merge: the local branch "${base}" does not exist.`), { code: 'base_missing' });
   const branch = await currentBranch(dir);
   if (!branch) throw new Error('local merge: the run\'s worktree is not on a branch (detached HEAD): nothing to merge.');
   if (branch === base) throw new Error(`local merge: the run's worktree is on ${base} itself.`);
@@ -939,6 +968,7 @@ module.exports = {
   prepareBaseWorktree,
   removeRunTmp,
   removeScratch,
+  resolveBaseRef,
   restackOnBase,
   restackOnParent,
   restoreWork,

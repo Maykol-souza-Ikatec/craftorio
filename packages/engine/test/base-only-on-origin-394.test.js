@@ -5,9 +5,11 @@
 // then refused, "the local branch "develop" does not exist".
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
 const path = require('path');
 const { fixture, git, commit, logger } = require('./worktree-helpers');
 const { prepareWorktree, mergeLocally } = require('../engine/worktree');
+const { WorkflowRun } = require('../engine/workflow');
 
 // `develop` pushed to origin by someone else, never fetched as a local branch in `repo`
 function developOnlyOnOrigin(t) {
@@ -48,4 +50,86 @@ test('#394 local workflow: a base that exists neither locally nor on origin fail
     prepareWorktree({ repo: f.repo, base: 'develop', dir: path.join(f.worktrees, 'run-394'), remote: false }),
     /"develop"/,
   );
+});
+
+// ---- merge_blocked (workflows/test.yaml) when the local base is missing: Approve cannot pass, said so ----
+const I18n = require('@craftorio/shared/i18n');
+const { loadWorkflow } = require('../engine/workflow');
+const { render } = require('../engine/run/templates');
+const { methods: transitions } = require('../engine/run/transitions');
+
+test('#394 merge: a missing local base fails with code base_missing, carried into action_error', async (t) => {
+  const f = developOnlyOnOrigin(t);
+  const err = await mergeLocally({ repo: f.repo, dir: f.repo, base: 'develop' }).then(() => null, (e) => e);
+  assert.equal(err?.code, 'base_missing', String(err?.message));
+  const run = { ctx: {}, worktree: null, emitEvent: () => {} };
+  assert.equal(await transitions.recoverFromActionError.call(run, { id: 'merge_blocked' }, { on_error: 'merge_blocked' }, err), 'merge_blocked');
+  assert.equal(run.ctx.action_error.code, 'base_missing');
+});
+
+test('#394 merge_blocked (test.yaml): a missing base says Approve fails again and names the way out', (t) => {
+  t.after(() => I18n.setLanguage('en'));
+  const gate = loadWorkflow(path.join(__dirname, '..', '..', '..', 'workflows', 'test.yaml')).steps.find((s) => s.id === 'merge_blocked');
+  const inputs = { base_branch: 'develop' };
+  const missing = render(gate.message, { inputs, action_error: { message: 'local merge: the local branch "develop" does not exist.', code: 'base_missing' } });
+  assert.match(missing, /Approve fails again until the local branch develop exists/);
+  assert.match(missing, /origin\/develop/);
+  assert.match(missing, /Reject/);
+  assert.doesNotMatch(missing, /try the merge again/);
+  const other = render(gate.message, { inputs, action_error: { message: 'local merge: conflicts' } });
+  assert.match(other, /Approve: try the merge again/);
+  assert.doesNotMatch(other, /fails again/);
+  I18n.setLanguage('pt-BR');
+  assert.match(render(gate.message, { inputs, action_error: { message: 'x', code: 'base_missing' } }), /Aprovar falha de novo até o branch local develop existir/);
+});
+
+// ---- through the engine: a mock run of a local workflow (orchestrator.worktree.remote: false) ----
+const LOCAL_WORKFLOW = `apiVersion: craftorio/v1
+kind: Workflow
+metadata:
+  name: fixture-local-394
+inputs:
+  repo_path: { type: string, required: true }
+  base_branch: { type: string, default: develop }
+orchestrator:
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: false
+defaults:
+  working_dir: "{{ worktree_dir }}"
+agents:
+  a: { provider: claude, model: m, session: ephemeral }
+steps:
+  - id: work
+    agent: a
+    prompt: "work in {{ worktree_dir }}"
+`;
+
+async function runLocal(f) {
+  const file = path.join(f.tmp, 'local-394.yaml');
+  fs.writeFileSync(file, LOCAL_WORKFLOW);
+  const run = new WorkflowRun({ file, inputs: { repo_path: f.repo }, mock: true, runsDir: path.join(f.tmp, 'runs'), worktreesDir: f.worktrees });
+  const events = [];
+  run.on('event', (ev) => {
+    events.push(ev);
+    if (ev.type === 'approval.requested') setImmediate(() => run.resolveApproval(ev.approval_id, true));
+  });
+  await run.start();
+  return { events, finished: events.find((e) => e.type === 'workflow.finished') };
+}
+
+test('#394 engine: a local run whose base exists only on origin works from origin/<base>\'s commit', { timeout: 60000 }, async (t) => {
+  const f = developOnlyOnOrigin(t);
+  const { events, finished } = await runLocal(f);
+  assert.equal(finished.status, 'success', finished.error);
+  assert.equal(events.find((e) => e.type === 'worktree.ready')?.commit, f.develop);
+});
+
+test('#394 engine: a local run whose base exists nowhere fails before its first agent step, naming the branch', { timeout: 60000 }, async (t) => {
+  const f = fixture(t, 'canonical');
+  const { events, finished } = await runLocal(f);
+  assert.equal(finished.status, 'failed');
+  assert.match(String(finished.error), /"develop"/);
+  assert.ok(!events.some((e) => e.type === 'session.message_sent' || e.type === 'step.started'), events.map((e) => e.type).join(', '));
 });

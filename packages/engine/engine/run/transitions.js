@@ -568,13 +568,14 @@ const methods = {
   },
 
   // A failed transition action / merge / check with an error route. `action_error` in the template
-  // context: { step, message, at, check?, head?, supervisor?, diagnosis? }. With `recover:`, the
+  // context: { step, message, at, code?, check?, head?, supervisor?, diagnosis? } (#394 code: the error's own,
+  // e.g. mergeLocally's base_missing, for the gate's message). With `recover:`, the
   // supervisor decides first (superviseActionError): back to one of those steps, with its record in
   // `action_error.supervisor`, or the failure route (`on_error` / `check.on_fail`, a gate) with its
   // diagnosis. Without a supervisor (or interventions left) the failure route is taken.
   async recoverFromActionError(step, route, e) {
-    /** @type {{ step: string, message: string, at: string, check?: any, head?: string, supervisor?: object, diagnosis?: string }} */
-    const err = { step: step.id, message: e.message, at: new Date().toISOString(), ...(e.check ? { check: e.check } : {}) };
+    /** @type {{ step: string, message: string, at: string, code?: string, check?: any, head?: string, supervisor?: object, diagnosis?: string }} */
+    const err = { step: step.id, message: e.message, at: new Date().toISOString(), ...(typeof e.code === 'string' ? { code: e.code } : {}), ...(e.check ? { check: e.check } : {}) };
     // the branch head the failure left (a failed local merge leaves the branch as it was): the last
     // checked commit, so the next review can cover only what the resolution changes
     if (this.worktree) {
