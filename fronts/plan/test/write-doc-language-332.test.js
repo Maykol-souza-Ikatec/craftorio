@@ -48,3 +48,12 @@ test('#332 after each change the run keeps the other language in step: the edit 
     .flatMap((s) => sentences(instructions(s)).filter(KEEPS_IN_STEP));
   assert.notDeepEqual([...atTheGate, ...after], [], 'nothing in write-doc.yaml keeps the other language in step after a change at the edit gate');
 });
+
+// a request at the edit gate asks for the replaced lines only (docs.js: "source_text with the lines that replace these
+// lines, translation_text with the same lines in Português (Brasil)"): the schema must not ask for the whole document
+test('#332 the edit gate\'s translation_text does not ask for the whole document, only the lines source_text changes', () => {
+  const edit = stepOf(load(), 'edit');
+  const props = edit.output_schema?.properties || {};
+  const said = ['source_text', 'translation_text'].map((k) => `${k}: ${props[k]?.description || ''}`);
+  assert.deepEqual(said.filter((s) => /\b(whole|entire|full|complete)\b/i.test(s)), [], 'the edit gate asks for the whole document');
+});

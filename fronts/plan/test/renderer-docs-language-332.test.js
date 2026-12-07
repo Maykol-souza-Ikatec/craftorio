@@ -34,7 +34,8 @@ const EDIT_GATE = { type: 'approval.requested', approval_id: 'a3', step_id: 'edi
 
 // the spec opened from its card while run r1 waits at the writer's edit gate; one reviewed change, which touched
 // both files (in step) or only the source (the translation behind); `documents`: settings.language.documents
-async function openSpec({ ui = 'en', documents, lag = false } = {}) {
+// `events`: more run events followed after the edit gate (a review's notes); `unreviewed`: the change still to review
+async function openSpec({ ui = 'en', documents, lag = false, events = [], unreviewed = false } = {}) {
   const language = documents ? { documents } : undefined;
   const change = { commit: 'c1aaaaaaaa', messageId: 'req-1', subject: 'Name the offline case', files: lag ? [SPEC] : [SPEC, SPEC_PT], undone: false };
   const app = loadApp({
@@ -48,7 +49,7 @@ async function openSpec({ ui = 'en', documents, lag = false } = {}) {
       ] }],
       listActiveRuns: async () => [{ runId: 'r1', gates: [{ approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } }] }],
       readDoc: async () => ({ item: ITEM, doc: 'spec', status: 'draft', source: { file: SPEC, markdown: EN_TEXT }, translation: { file: SPEC_PT, markdown: PT_TEXT } }),
-      listDocChanges: async () => ({ changes: [change], unreviewed: [], base: 'abc123' }),
+      listDocChanges: async () => ({ changes: [change], unreviewed: unreviewed ? [change.commit] : [], base: 'abc123' }),
       readDocAt: async (project, item, d, commit) => ({ item, doc: d, commit, file: SPEC, before: EN_TEXT, after: EN_TEXT, translation: { file: SPEC_PT, before: PT_TEXT, after: PT_TEXT } }),
       markDocReviewed: async (runId, commit) => [commit],
       requestEdit: async () => ({ output: { source_text: 'x', translation_text: 'x', reply: 'Done.' } }),
@@ -62,10 +63,15 @@ async function openSpec({ ui = 'en', documents, lag = false } = {}) {
   await app.settle(10);
   await app.click('#docs-list', { dataset: { item: ITEM, docsOpen: 'spec', run: 'r1' } });
   await app.settle(10);
-  await app.run(`DocsActions.follow('r1', ${JSON.stringify([EDIT_GATE])})`);
+  await app.run(`DocsActions.follow('r1', ${JSON.stringify([EDIT_GATE, ...events])})`);
   await app.settle(10);
   return app;
 }
+// a review that left one open note on R1 (its Apply / Edit / Discard)
+const REVIEW = { type: 'step.finished', step_id: 'review', output: {
+  score: 8, summary: 'ok', checks: [],
+  notes: [{ anchor: 'r1', severity: 'minor', quote: 'Documents screen', text: 'Name the offline case.' }],
+} };
 
 // ---- reading the page (as renderer-docs-c1-362.test.js) ----------------------------------------------
 function elementAt(html, start) {
@@ -212,4 +218,41 @@ test('#332 Back from the original shows the document in the preferred language a
   const shown = shownText(app);
   assert.match(shown, PT_ONLY, `the pt-BR text is not back: "${shown.slice(0, 200)}"`);
   assert.equal(EN_ONLY.test(shown), false, `the original still shown: "${shown.slice(0, 200)}"`);
+});
+
+// ---- on the original nothing writes (review findings of #332) ----------------------------------------------------
+// the controls that write: a note's Apply / Edit, a change's Undo / Mark reviewed; drawn on the original, each is off
+const WRITERS = ['docs-note-apply', 'docs-note-edit', 'doc-undo-change', 'doc-mark-reviewed'];
+const isOff = (html) => { const a = attrsOf(html); return 'disabled' in a || a['aria-disabled'] === 'true'; };
+const enabledWriters = (app) => WRITERS.filter((id) => byTestid(app, id).some((el) => !isOff(el)));
+
+test('#332 on the original, with an open reviewer note and a change to review, no control that writes is on (One at a time and Compare versions)', async () => {
+  const app = await openSpec({ documents: 'pt-BR', events: [REVIEW], unreviewed: true });
+  await openOriginal(app);
+  assert.notEqual(byTestid(app, 'docs-original-banner').length, 0, 'the original is not shown');
+  assert.deepEqual(enabledWriters(app), [], 'a control that writes is on while the original is shown');
+  await press(app, 'doc-versions');
+  if (byTestid(app, 'docs-original-banner').length) {
+    assert.deepEqual(enabledWriters(app), [], 'a control that writes is on in Compare versions while the original is shown');
+  }
+});
+
+// the preference changed to English while the original is open: the screen never stays read-only with no way back
+test('#332 the Documents language changed to English with the original open, the document reopened: a way back, or the original off', async () => {
+  const app = await openSpec({ documents: 'pt-BR' });
+  await openOriginal(app);
+  await app.run("state.settings = { ...(state.settings || {}), language: { ...((state.settings || {}).language || {}), documents: 'en' } }");
+  app.run("showView('docs')");
+  await app.settle(10);
+  await app.click('#docs-list', { dataset: { item: ITEM, docsOpen: 'spec', run: 'r1' } });
+  await app.settle(10);
+  await app.run(`DocsActions.follow('r1', ${JSON.stringify([EDIT_GATE])})`);
+  await app.settle(10);
+  const banner = byTestid(app, 'docs-original-banner').length;
+  const back = byTestid(app, 'docs-original-back').length;
+  const readOnly = /viewing the original in English, read-only/i.test(pageText(app));
+  if (banner) assert.notEqual(back, 0, 'the original\'s banner has no way back');
+  else assert.equal(readOnly, false, 'the editor is still read-only on the original, with no banner and no way back');
+  const shown = shownText(app);
+  assert.match(shown, EN_ONLY, `the English document is not shown: "${shown.slice(0, 200)}"`);
 });
