@@ -2,7 +2,7 @@
 // title, the folder comes from the document's own path (readDoc's source.file, or the item's
 // docs[].file from docs:list), `intents/<item>/` when the documents live in intents/ (#259), else
 // `docs/work/<item>/`. The Product Owner's request ("Create the epic and one issue per phase from the
-// signed-off spec <path>") names that same spec path. Acceptance tests written before the code: the real
+// signed-off spec <path>") named that same spec path until #376 removed its card. Acceptance tests written before the code: the real
 // page in the renderer harness (packages/ui-kit/test/renderer-app-harness.js) with a fake window.api and
 // a fake window.BacklogPO whose ask() records the request. The folder is read from the item head
 // (.docs-itemhead-name), its text and its title attribute (the text may be cut by CSS).
@@ -79,19 +79,12 @@ test('#264 the editor head shows docs/work/<item>/ when the documents live there
   assert.equal(head.text.includes(`docs/work/${ITEM}/`), true, `head text: ${head.text}`);
 });
 
-test('#264 Create epic and phase issues from the editor names the spec under intents/', async () => {
-  const app = await documents('intents');
-  await openSpec(app);
-  await app.click('#docs-editor', { dataset: { docsNext: 'backlog' } });
-  await app.settle(10);
-  assert.equal(app.asks.length, 1, `asks: ${JSON.stringify(app.asks)}`);
-  assert.equal(app.asks[0].includes(`intents/${ITEM}/spec.md`), true, app.asks[0]);
-  assert.equal(app.asks[0].includes('docs/work/'), false, app.asks[0]);
-});
+// #376 the editor's "Create epic and phase issues" card is gone (one accept, frame C5b): its request from a signed-off
+// spec (named after that spec's folder) has no button left; the plan's sign-off files the issues instead
+// (renderer-docs-signoff-376.test.js). The folder in the head stays covered above.
 
-// #369 the card's filled button opens the document (it asks nothing itself); the request made inside it names the
-// spec read from intents/
-test('#264 the card opens the spec under intents/ and the request made inside it names that spec', async () => {
+// #369 the card's filled button opens the document (it asks nothing itself)
+test('#264 the card opens the spec under intents/ and asks the Product Owner nothing itself', async () => {
   const app = await documents('intents');
   const card = String(app.el('#docs-list').innerHTML || '');
   const area = card.slice(card.indexOf('docs-item-actions'));
@@ -104,18 +97,4 @@ test('#264 the card opens the spec under intents/ and the request made inside it
   assert.deepEqual(app.asks, [], 'the card asked the Product Owner itself');
   const reads = app.callsTo('readDoc').map(([, item, d]) => `${item}/${d}`);
   assert.equal(reads.includes(`${ITEM}/spec`), true, `readDoc calls: ${reads.join(', ')}`);
-  await app.click('#docs-editor', { dataset: { docsNext: 'backlog' } });
-  await app.settle(10);
-  assert.equal(app.asks.length, 1, `asks: ${JSON.stringify(app.asks)}`);
-  assert.equal(app.asks[0].includes(`intents/${ITEM}/spec.md`), true, app.asks[0]);
-  assert.equal(app.asks[0].includes('docs/work/'), false, app.asks[0]);
-});
-
-test('#264 the request names docs/work/<item>/spec.md when the documents live there', async () => {
-  const app = await documents('docs/work');
-  await openSpec(app);
-  await app.click('#docs-editor', { dataset: { docsNext: 'backlog' } });
-  await app.settle(10);
-  assert.equal(app.asks.length, 1, `asks: ${JSON.stringify(app.asks)}`);
-  assert.equal(app.asks[0].includes(`docs/work/${ITEM}/spec.md`), true, app.asks[0]);
 });

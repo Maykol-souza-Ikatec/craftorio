@@ -70,7 +70,8 @@ async function open(app, doc, events = []) {
 }
 
 // the editor's markup where the primary action may be drawn
-const editorMarkup = (app) => ['#docs-toolbar-box', '#docs-gate', '#docs-editor-head'].map((s) => String(app.el(s).innerHTML || '')).join('\n');
+// #376 the plan's sign-off takes the document's place (#docs-signoff-box), no longer the foot's #docs-gate
+const editorMarkup = (app) => ['#docs-toolbar-box', '#docs-gate', '#docs-editor-head', '#docs-signoff-box'].map((s) => String(app.el(s).innerHTML || '')).join('\n');
 
 // each element carrying data-docs-primary: its open tag, its text, disabled, its title and attributes
 function elementsWith(html, mark) {
