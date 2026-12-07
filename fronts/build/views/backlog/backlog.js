@@ -1589,7 +1589,7 @@
       if (!row) return;
       if (bl.expanded.has(n)) bl.expanded.delete(n); else bl.expanded.add(n);
       render(); // #389: the row's title is a button; the keyboard stays on it after the redraw
-      [...document.querySelectorAll('#bl-list .bl-issue')].find((x) => RoadmapModel.issueKeyOf(x.dataset.key) === n)?.querySelector('button.bl-title')?.focus();
+      [...document.querySelectorAll('#bl-list .bl-issue')].find((x) => RoadmapModel.issueKeyOf(x.dataset.key) === n)?.querySelector('button.bl-title')?.focus({ preventScroll: true });
     };
     $b('#assign-workflow').onchange = renderAssignInputs;
     $b('#assign-mock').onchange = updateAssignNote;
