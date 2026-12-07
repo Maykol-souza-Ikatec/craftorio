@@ -11,8 +11,9 @@
 //   `docs.review_before_changes` (the verdict marked as given before the person's changes);
 // - the "Review again" button carries data-docs-gate="review_again" and data-testid="docs-review-again";
 // - with #329 (main): the verdict is drawn in #docs-verdict (docs-review-verdict, "8 / 10"), and its "before your
-//   changes" mark goes there too; while a review note is open the next step is "Apply 1 note", the sign-off once
-//   none is open (so the sign-off tests below use a review with no note).
+//   changes" mark goes there too; while a review note is open the sign-off waits, off with "1 open note", and "Apply 1
+//   note" is a ghost beside it (#384), so the sign-off tests below use a review with no note;
+// - #384 the bar names the intent's sign-off by where it goes: "Go to the Spec" (the gate's choice keeps its label).
 // The whole simulated runs are in packages/engine/test/slow/write-doc-review-first-366.slow.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -211,7 +212,7 @@ const reviewAgain = (app) => elementsWith(markup(app), 'data-docs-gate="review_a
 test('#366 at the edit gate right after the review (no change since), the primary is the sign-off and there is no Review again', async () => {
   const app = await editorAtEditGate({ changed: false });
   const list = primaries(app);
-  assert.deepEqual(list.map((p) => p.label), ['Accept intent']);
+  assert.deepEqual(list.map((p) => p.label), ['Go to the Spec']);
   assert.equal('disabled' in list[0].attrs, false);
   assert.equal(reviewAgain(app).length, 0);
 });
@@ -224,9 +225,13 @@ test('#366 the reviewer\'s verdict is shown at the edit gate (its score), with n
   assert.equal(/Send to review/.test(markup(app)), false, 'the editor still offers Send to review');
 });
 
-test('#366 with #329 a note open right after the review makes "Apply 1 note" the next step, with no Review again nor Send to review', async () => {
+test('#366 with #329 a note open right after the review holds the sign-off ("1 open note"), "Apply 1 note" beside it, with no Review again nor Send to review', async () => {
   const app = await editorAtEditGate({ changed: false, notes: [NOTE] });
-  assert.deepEqual(primaries(app).map((p) => p.label), ['Apply 1 note']);
+  const list = primaries(app);
+  assert.deepEqual(list.map((p) => [p.label, p.attrs['data-testid'], 'disabled' in p.attrs, p.attrs.title || '']), [
+    ['Apply 1 note', 'docs-apply-notes', false, ''],
+    ['Go to the Spec', 'docs-next-step', true, '1 open note'],
+  ]);
   assert.equal(reviewAgain(app).length, 0);
   assert.equal(/Send to review/.test(markup(app)), false, 'the editor still offers Send to review');
 });
@@ -255,7 +260,7 @@ test('#366 after a change since the review: its review first, "Review again" wai
 
 test('#366 after a change since the review, once it is looked at: the sign-off stays primary and "Review again" is the secondary', async () => {
   const app = await editorAtEditGate({ changed: true, looked: true });
-  assert.deepEqual(primaries(app).map((p) => p.label), ['Accept intent']);
+  assert.deepEqual(primaries(app).map((p) => p.label), ['Go to the Spec']);
   const again = reviewAgain(app);
   assert.deepEqual(again.map((b) => [b.label, b.attrs['data-testid']]), [['Review again', 'docs-review-again']]);
   assert.equal('data-docs-primary' in again[0].attrs, false, 'Review again is not the primary');

@@ -151,6 +151,24 @@ test('#327 parse: a translated document ("Decisões em aberto", **Recomendado:**
     ['D1', 'decisoes-em-aberto', [['sim', true]]],
   ]);
   for (const md of ['', undefined, '# T\n\n## Design\n\nNo decision here.\n']) assert.deepEqual(plain(parse(md)), [], JSON.stringify(md));
+  // #384: the writer's pt-BR "Questões em aberto" heading too
+  const q = parse('# Intenção\n\n## Questões em aberto\n\n**D1. Onde fica o resumo?**\n**Recomendado:** no Despesas.\n');
+  assert.deepEqual(q.map((d) => [d.id, d.question, d.options.map(optionText)]), [['D1', 'Onde fica o resumo?', ['no Despesas']]]);
+  assert.deepEqual(q.map((d) => d.section), ['questoes-em-aberto']);
+  // its alternatives, a recorded one left out, and a second "Questões em aberto" section (DocsSections.split's -2 id)
+  const two = parse([
+    '# Intenção', '', '## Questões em aberto', '',
+    '**D1. Onde fica o resumo?** **Recomendado:** no Despesas.', '- Alternativa: numa tela à parte.', '',
+    '**D2. Exportar?** **Recomendado:** sim.', '**Escolhido:** sim.', '',
+    '## Riscos', '', 'Nenhum.', '',
+    '## Questões em aberto', '', '**D3. Quem aprova?** **Recomendado:** o dono.', '',
+  ].join('\n'));
+  assert.deepEqual(two.map((d) => [d.id, d.section, d.options.map((o) => [optionText(o), o.recommended === true])]), [
+    ['D1', 'questoes-em-aberto', [['no Despesas', true], ['numa tela à parte', false]]],
+    ['D3', 'questoes-em-aberto-2', [['o dono', true]]],
+  ]);
+  // a section merely named like it ("Questões resolvidas") is not one
+  assert.deepEqual(plain(parse('# T\n\n## Questões resolvidas\n\n**D1. Já?** **Recomendado:** sim.\n')), []);
 });
 
 test('#327 parse: the sections with open decisions are the ones the section list marks', () => {

@@ -1,6 +1,6 @@
 // #263 the Documents editor (fronts/plan/views/docs/docs.js, docs-panels.js) has ONE highlighted primary
 // action that moves the document on, by its state: a draft/proposed document without a run is accepted
-// (Accept intent / Sign off spec / Accept plan, after a confirmation, docs:accept without a runId, then
+// (#384 Go to the Spec / Go to the Plan / Accept plan, after a confirmation, docs:accept without a runId, then
 // the document and the list read again, nothing pushed); a run's edit gate sends it to review; a run's
 // approval gate accepts it; an accepted document offers the next stage (Write the spec / Write the plan /
 // Create the issues). A disabled primary says why in its title. The real page in the renderer harness
@@ -124,7 +124,9 @@ async function clickPrimary(app) {
   await app.settle(20);
 }
 
-const LABEL_TO_ACCEPT = { intent: 'Accept intent', spec: 'Sign off spec', plan: 'Accept plan' };
+// #384 the intent's and the spec's accept are named by where they go; their title says they accept / sign it first
+const LABEL_TO_ACCEPT = { intent: 'Go to the Spec', spec: 'Go to the Plan', plan: 'Accept plan' };
+const ACCEPT_HELP = { intent: 'Accepts the intent and goes on to the spec', spec: 'Signs off the spec and goes on to the plan', plan: '' };
 const NOT_ACCEPTED = { intent: 'proposed', spec: 'draft', plan: 'draft' };
 const NEXT_STAGE = { intent: 'Write the spec', spec: 'Write the plan', plan: 'Create the issues' };
 
@@ -137,10 +139,11 @@ for (const doc of DOCS) {
     assert.equal(list.length, 1, `primary buttons: ${list.length}`);
     assert.equal(list[0].label, LABEL_TO_ACCEPT[doc]);
     assert.equal(list[0].disabled, false);
+    assert.equal(list[0].title, ACCEPT_HELP[doc]);
   });
 }
 
-test('#263 the primary Accept intent asks for a confirmation, then calls docs:accept for the document without a runId', async () => {
+test('#263 the primary Go to the Spec (the intent accept) asks for a confirmation, then calls docs:accept for the document without a runId', async () => {
   const app = await editorApp({ statuses: { intent: 'proposed' } });
   await open(app, 'intent');
   await clickPrimary(app);
@@ -154,7 +157,7 @@ test('#263 the primary Accept intent asks for a confirmation, then calls docs:ac
   assert.equal(app.callsTo('resolveApproval').length, 0, 'no gate to answer without a run');
 });
 
-test('#263 cancelling the confirmation of Accept intent accepts nothing', async () => {
+test('#263 cancelling the confirmation of Go to the Spec accepts nothing', async () => {
   const app = await editorApp({ statuses: { intent: 'proposed' } });
   await open(app, 'intent');
   stubConfirm(app, false);
@@ -197,21 +200,22 @@ test('#263 an accept without a run pushes nothing', async () => {
 
 // ---- a run on the document ----------------------------------------------------------------------
 // #366 the draft comes out reviewed: the edit gate's primary is the sign-off.
-test('#263 at the run\'s edit gate the primary button is an enabled "Accept intent"', async () => {
+test('#263 at the run\'s edit gate the primary button is an enabled "Go to the Spec" (#384)', async () => {
   const app = await editorApp({ statuses: { intent: 'draft' } });
   await open(app, 'intent', [EDIT_GATE]);
   const list = primaries(app);
   assert.equal(list.length, 1, `primary buttons: ${list.length}`);
-  assert.equal(list[0].label, 'Accept intent');
+  assert.equal(list[0].label, 'Go to the Spec');
   assert.equal(list[0].disabled, false);
+  assert.equal(list[0].title, ACCEPT_HELP.intent);
 });
 
-test('#263 at the run\'s approval gate the primary button is an enabled Accept', async () => {
+test('#263 at the run\'s approval gate the primary button is an enabled "Go to the Spec" (the accept, #384)', async () => {
   const app = await editorApp({ statuses: { intent: 'draft' } });
   await open(app, 'intent', [APPROVAL_GATE]);
   const list = primaries(app);
   assert.equal(list.length, 1, `primary buttons: ${list.length}`);
-  assert.match(list[0].label, /^Accept\b/);
+  assert.equal(list[0].label, 'Go to the Spec');
   assert.equal(list[0].disabled, false);
 });
 
@@ -270,13 +274,14 @@ for (const [name, statuses, doc, events] of STATES) {
 }
 
 // ---- the label is translated ------------------------------------------------------------------
-test('#263 in pt-BR the primary of a proposed intent is translated (not the English "Accept intent")', async () => {
+test('#263 in pt-BR the primary of a proposed intent is translated (not the English "Go to the Spec")', async () => {
   const app = await editorApp({ statuses: { intent: 'proposed' }, lang: 'pt-BR' });
   await open(app, 'intent');
   const list = primaries(app);
   assert.equal(list.length, 1, `primary buttons: ${list.length}`);
   assert.equal(list[0].label.length > 0, true);
-  assert.notEqual(list[0].label, 'Accept intent');
+  assert.notEqual(list[0].label, 'Go to the Spec');
+  assert.equal(list[0].label, 'Ir para a Spec');
 });
 
 // ---- the next document exists, the last stage, a failed accept -----------------------------------
@@ -314,7 +319,7 @@ test('#331 an accepted plan with the sign-off\'s done state (the list not read a
 // docs:list no longer names it, and the primary must not stay on "the writer is working"
 for (const [name, statuses, ev, label] of [
   ['an accepted intent whose run finished', { intent: 'accepted' }, 'workflow.finished', 'Write the spec'],
-  ['a draft intent whose run was cancelled', { intent: 'draft' }, 'run.cancelled', 'Accept intent'],
+  ['a draft intent whose run was cancelled', { intent: 'draft' }, 'run.cancelled', 'Go to the Spec'],
 ]) {
   test(`#263 ${name}: the primary is an enabled "${label}" once the list no longer carries the run`, async () => {
     const item = { runId: 'r1', runDoc: 'intent' };
@@ -329,12 +334,12 @@ for (const [name, statuses, ev, label] of [
 }
 
 // the list still names a run that ended meanwhile: opening the document from the list finds no active run
-test('#263 a draft intent opened from the list with a run that already ended: the primary is an enabled "Accept intent"', async () => {
+test('#263 a draft intent opened from the list with a run that already ended: the primary is an enabled "Go to the Spec"', async () => {
   const item = { runId: 'r1', runDoc: 'intent' };
   const app = await editorApp({ statuses: { intent: 'draft' }, item, api: { listActiveRuns: async () => { delete item.runId; delete item.runDoc; return []; } } });
   await app.click('#docs-list', { dataset: { item: ITEM, docsOpen: 'intent', run: 'r1' } });
   await app.settle(20);
-  assert.deepEqual(primaries(app).map((p) => `${p.label}${p.disabled ? ' (disabled)' : ''}`), ['Accept intent']);
+  assert.deepEqual(primaries(app).map((p) => `${p.label}${p.disabled ? ' (disabled)' : ''}`), ['Go to the Spec']);
 });
 
 test('#263 a failed accept without a run shows the error and enables the primary again', async () => {
@@ -342,5 +347,5 @@ test('#263 a failed accept without a run shows the error and enables the primary
   await open(app, 'intent');
   await clickPrimary(app);
   assert.equal(String(app.el('#docs-editor-error').textContent || '').includes('repository is locked'), true, 'the error is not shown');
-  assert.deepEqual(enabledPrimaries(app).map((p) => p.label), ['Accept intent']);
+  assert.deepEqual(enabledPrimaries(app).map((p) => p.label), ['Go to the Spec']);
 });
