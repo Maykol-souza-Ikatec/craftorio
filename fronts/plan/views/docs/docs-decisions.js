@@ -118,6 +118,7 @@
     /** @type {Answers} */
     const out = { ...(answers || {}) };
     for (const d of decisions || []) {
+      if (valid(d, out)) continue; // an answer the person already gave (an option or a typed "Other") is kept
       const i = d.options.findIndex((o) => o.recommended);
       if (i >= 0) out[d.id] = { option: i };
     }

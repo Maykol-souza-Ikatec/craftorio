@@ -24,8 +24,9 @@
 //   An answer is valid with an option index, or an `other` text that is not blank.
 // nextOpen(decisions, answers, after?) → the id of the first decision after `after` (in order) without a valid answer,
 //   else the first such one from the start, else null.
-// acceptAll(decisions, answers) → a NEW answers object where every decision with a recommended option is answered
-//   { option: <its index> }; the arguments are not modified.
+// acceptAll(decisions, answers) → a NEW answers object where every decision WITHOUT a valid answer that has a
+//   recommended option is answered { option: <its index> }; valid answers (an option, a typed Other) are kept; the
+//   arguments are not modified.
 // recordState(decisions, answers) → { count, disabled, why }: count = the number of valid answers; disabled when one
 //   decision has no valid answer; why = the i18n key of the reason ('' when enabled):
 //   'docs.decisions_why_other_empty' when an "Other" was chosen without a text, else 'docs.decisions_why_unanswered'.
@@ -162,6 +163,24 @@ test('#327 acceptAll answers every open decision with its recommended option, wi
   const out = acceptAll(list, given);
   assert.deepEqual(plain(given), {});
   assert.deepEqual(list.map((d) => plain(out[d.id])), list.map((d) => ({ option: d.options.findIndex((o) => o.recommended) })));
+});
+
+test('#327 acceptAll keeps the answers already given: a typed Other and a chosen option stay', () => {
+  const { parse, acceptAll } = load();
+  const list = parse(DOC);
+  const [a, b] = list;
+  const given = { [a.id]: { other: 'my own answer' }, [b.id]: { option: b.options.length - 1 } };
+  const out = acceptAll(list, given);
+  assert.deepEqual(plain(out[a.id]), { other: 'my own answer' });
+  assert.deepEqual(plain(out[b.id]), { option: b.options.length - 1 });
+  for (const d of list.slice(2)) assert.deepEqual(plain(out[d.id]), { option: d.options.findIndex((o) => o.recommended) });
+});
+
+test('#327 acceptAll: a blank Other is not an answer, so it takes the recommendation', () => {
+  const { parse, acceptAll } = load();
+  const list = parse(DOC);
+  const out = acceptAll(list, { [list[0].id]: { other: '  ' } });
+  assert.deepEqual(plain(out[list[0].id]), { option: list[0].options.findIndex((o) => o.recommended) });
 });
 
 test('#327 recordState: every decision answered → "Record N decisions" enabled with N the answers', () => {
