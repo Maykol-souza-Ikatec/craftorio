@@ -160,7 +160,9 @@ Feature: Shape accepted ideas on the Discovery board
     Then the automation settings show the pipeline "Write doc" in mode "Ask me"
     And the automation mode offers "Ask me", "On" and "Off"
 
-  @issue-649
+  # #366: the writer's draft comes out already reviewed, the approval gate right after it (no "Send to review");
+  # #329: the review's note is open first, discarded before the accept
+  @issue-649 @issue-366
   Scenario: "Write a document" on a card runs the writer and brings the document back to the card
     Given the app is open
     And the Discovery card "Export runs as CSV" waits in "Shape", 70% clear with about 3 h of work
@@ -168,7 +170,7 @@ Feature: Shape accepted ideas on the Discovery board
     And I open the Discovery card "Export runs as CSV"
     And I choose "Write a document" in the card's panel
     Then the writer drafts the intent with the section "Problem"
-    When I send the document to review
+    When I choose "Discard" on the review note
     And I choose "Accept intent" at the approval gate
     And I open "Discovery" in the sidebar
     And I open the Discovery card "Export runs as CSV"

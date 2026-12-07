@@ -20,8 +20,12 @@
 //                                  holds the request), inside it doc-undo-change ("Undo this change");
 //                                  #362 drawn in the git view only (the "Compare versions" tab, doc-versions)
 //   doc-unreviewed-count           the count of unreviewed changes, in words ("1 change to review")
-//   doc-send-to-review             "Send to review" (ends the human_edit step); #325 it is the next step bar's
-//                                  docs-next-step when it is the person's next step (see the #325 block below)
+//   (#366: no "Send to review" any more: the reviewer runs right after the draft and the editor opens on the
+//   reviewed draft, its verdict and open notes shown, see the #329 block below)
+//   docs-review-stale              (#366) inside docs-review-verdict (#329), once the text changed after the review:
+//                                  says the verdict was given "before your changes" (absent while the review is current)
+//   docs-review-again              (#366) "Review again", the next step bar's secondary (ghost) button once the
+//                                  text changed after the review; absent while the review is current
 //   doc-gate-accept                the approval gate's button: "Accept intent" or "Sign off spec" (#329 the sign-off
 //                                  is the next step bar's docs-next-step once no review note is open)
 //   doc-status                     the document's status ("Draft", "Accepted", "Signed off")
@@ -64,7 +68,6 @@ const composer = (page) => page.getByTestId('docs-new-item');
 const sectionList = (page) => page.getByTestId('docs-section-list');
 const sectionItem = (page, name) => sectionList(page).getByTestId('docs-section-item')
   .filter({ hasText: new RegExp(`(^|\\W)${escapeRe(name)}(\\W|$)`) });
-const SEND_TO_REVIEW = /^\s*Send to review\s*$/;
 
 // git in the project's folder with a fixed identity, never the machine's config
 function git(e2e, cwd, args) {
@@ -315,30 +318,36 @@ Then('the document has {int} unreviewed change(s)', async ({ e2e }, n) => {
 
 // ---- review and the gates ---------------------------------------------------------------------------
 
+// #366 (replaces "I send the document to review": the review comes with the draft) a secondary button of the next
+// step bar ("Review again", docs-review-again): once clicked it leaves the bar, the simulated reviewer runs again and
+// the approval gate waits for the person again
 // #328 ", and the reviewer starts reading": returns once the run is in its reviewer-reading moment, before the
-// review is over (a request can be queued meanwhile)
-When(/^I send the document to review(, and the reviewer starts reading)?$/, async ({ e2e }, reading) => {
+// review is over (a request can be queued meanwhile); the moment seen at the review after the draft is forgotten
+// first, so this one is the new review's (TURN_TIMEOUT: the run moments' scenario plays slow simulated turns)
+const BAR_SECONDARY = { 'Review again': 'docs-review-again' };
+const barButton = (page, name) => (BAR_SECONDARY[name]
+  ? nextStepBar(page).getByTestId(BAR_SECONDARY[name])
+  : nextStepBar(page).getByRole('button', { name, exact: true }));
+
+When(/^I choose "([^"]*)" in the next step bar(, and the reviewer starts reading)?$/, async ({ e2e }, name, reading) => {
   const page = e2e.window;
-  e2e.docWorkBefore = workSnapshot(e2e);
-  // #325 "Send to review" is the next step bar's button (docs-next-step) when it is the person's next step;
-  // otherwise a button of the editor named so
-  const next = page.getByTestId('docs-next-step-bar').getByTestId('docs-next-step');
-  await expect(next.or(editor(page).getByRole('button', { name: SEND_TO_REVIEW })).first()).toBeEnabled({ timeout: TURN_TIMEOUT });
-  const send = (await next.count()) && SEND_TO_REVIEW.test(((await next.textContent()) || '').trim())
-    ? next : editor(page).getByRole('button', { name: SEND_TO_REVIEW }).first();
-  await expect(send).toHaveAccessibleName(SEND_TO_REVIEW);
-  if (reading) await recordRunMoments(page);
-  await send.click();
+  const button = barButton(page, name);
+  await expect(button).toHaveAccessibleName(name, { timeout: TURN_TIMEOUT });
+  await expect(button).toBeEnabled();
+  if (reading) {
+    await recordRunMoments(page);
+    await page.evaluate(() => { delete window.e2eDocsRunMoments.reviewing; });
+  }
+  await button.click();
   if (reading) {
     await expect.poll(() => seenMoment(page, 'reviewing'), { timeout: TURN_TIMEOUT, message: 'the run\'s reviewer-reading moment is shown' }).toBeTruthy();
     return;
   }
-  // the simulated reviewer runs, then the approval gate waits for the person: #329 the review's verdict is shown and
-  // the next step bar's button is the person's again (the next note's action, or the sign-off), no longer Send to review
-  // (#328 a turn's time: the run moments' scenario plays slow simulated turns)
+  await expect(button).toHaveCount(0, { timeout: TURN_TIMEOUT });
+  // #329 the new review's verdict is shown and the next step bar's button is the person's again (the next note's
+  // action, or the sign-off); the gate's doc-gate-accept is no longer repeated outside the bar
   await expect(reviewVerdict(page)).toBeVisible({ timeout: TURN_TIMEOUT });
   await expect(primaryAction(page)).toBeEnabled({ timeout: TURN_TIMEOUT });
-  await expect(primaryAction(page)).not.toHaveAccessibleName(SEND_TO_REVIEW, { timeout: TURN_TIMEOUT });
 });
 
 // #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists.
@@ -352,7 +361,10 @@ When('I choose {string} at the approval gate', async ({ e2e }, label) => {
   const listed = /\bN\b/.test(label) ? await editor(e2e.window).getByTestId('signoff-preview').getByTestId('signoff-issue').count() : 0;
   const action = listed ? label.replace(/\bN\b/g, String(listed)) : label;
   await expect(gate).toBeEnabled({ timeout: TURN_TIMEOUT });
-  await expect(gate).toHaveAccessibleName(action);
+  await expect(gate).toHaveAccessibleName(action, { timeout: TURN_TIMEOUT });
+  // #366 what "no issue filed, no build started" compares against, taken right before the accept (it was taken at
+  // "Send to review", gone)
+  if (e2e.project) e2e.docWorkBefore = workSnapshot(e2e);
   await gate.click();
 });
 
@@ -371,18 +383,33 @@ const primaryAction = (page) => nextStepBar(page).getByTestId('docs-next-step');
 
 // #327 ", disabled with the reason ...": the button is there but waits, its reason in its tooltip (title, or its
 // wrapper's, #322) and in the bar's status line (docs-next-step-status)
-// #362 (frame C1) ', "Send to review" waiting with the reason ...': the bar's Send to review beside the filled step is
-// disabled, its reason in its tooltip, while the writer's changes are left to review
-Then(/^the document's primary action reads "([^"]*)"(?:, disabled with the reason "([^"]*)")?(?:, "Send to review" waiting with the reason "([^"]*)")?$/, async ({ e2e }, label, reason, sendWhy) => {
+// #366 ', with "Review again" beside it': the bar's secondary (ghost) button next to it, enabled (docs-review-again);
+// ', with no "A" or "B" beside it': no button of the screen named so ("Send to review" is gone, "Review again" only
+// once the text changed after the review)
+// #362 (frame C1) ', "B" waiting with the reason ...': the bar's secondary B beside the filled step is disabled, its
+// reason in its tooltip, while the writer's changes are left to review (#366 rebased on #362: B is "Review again")
+Then(/^the document's primary action reads "([^"]*)"(?:, disabled with the reason "([^"]*)")?(?:, with (no )?"([^"]*)"(?: or "([^"]*)")? beside it|, "([^"]*)" waiting with the reason "([^"]*)")?$/, async ({ e2e }, label, reason, none, first, second, waiting, waitWhy) => {
   const page = e2e.window;
   const primary = primaryAction(page);
-  if (sendWhy) {
-    const send = nextStepBar(page).getByRole('button', { name: SEND_TO_REVIEW });
+  if (waiting) {
+    const send = barButton(page, waiting);
+    await expect(send).toHaveAccessibleName(waiting, { timeout: RUN_TIMEOUT });
     await expect(send).toBeDisabled({ timeout: RUN_TIMEOUT });
-    await expect(send).toHaveAttribute('title', sendWhy);
+    await expect(send).toHaveAttribute('title', waitWhy);
   }
   await expect(primary).toHaveCount(1, { timeout: RUN_TIMEOUT });
   await expect(primary).toHaveAccessibleName(label, { timeout: RUN_TIMEOUT });
+  for (const name of [first, second].filter(Boolean)) {
+    if (none) {
+      await expect(page.getByRole('main').getByRole('button', { name, exact: true }), `no "${name}"`).toHaveCount(0);
+      continue;
+    }
+    const secondary = barButton(page, name);
+    await expect(secondary).toHaveAccessibleName(name);
+    await expect(secondary).toBeEnabled();
+    const [filled, own] = await Promise.all([primary, secondary].map((b) => b.evaluate((el) => getComputedStyle(el).backgroundColor)));
+    expect(own, `"${name}" is a secondary button, not filled like "${label}"`).not.toBe(filled);
+  }
   if (reason) {
     const said = new RegExp(escapeRe(reason), 'i');
     await expect(primary).toBeDisabled();
@@ -601,6 +628,21 @@ Then('the review verdict reads {string} out of 10 and {string}, coloured as {str
   const inRange = (h) => QUALITY_HUES[quality].some(([from, to]) => h >= from && h <= to);
   expect(hues.some(inRange),`the verdict is coloured as "${quality}" (hues ${hues.join(', ')})`).toBe(true);
   expect(hues.some((h) => h >= 30 && h <= 60), 'the verdict is never amber').toBe(false);
+});
+
+// #366 'marked "before your changes"': the text changed after the review, the verdict (docs-review-verdict, #329)
+// says so (docs-review-stale inside it); 'on the current text': no such mark, the review read the text as it is
+Then(/^the review verdict is (?:marked "([^"]*)"|on the current text)$/, async ({ e2e }, stale) => {
+  const verdict = reviewVerdict(e2e.window);
+  await expect(verdict).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(verdict).toContainText(/\d(\.\d+)?\s*\/\s*10/);
+  const mark = verdict.getByTestId('docs-review-stale');
+  if (stale) {
+    await expect(mark).toBeVisible({ timeout: RUN_TIMEOUT });
+    await expect(mark).toContainText(stale);
+  } else {
+    await expect(mark.filter({ visible: true }), 'the verdict is on the current text').toHaveCount(0, { timeout: RUN_TIMEOUT });
+  }
 });
 
 // "no open note" or N open notes; "under <section>": each pinned to that section (its id, read from the section list),
@@ -1392,7 +1434,7 @@ When('I switch the document to {string}', async ({ e2e }, label) => {
 //   docs-change-git-view    the discreet link to the git-like view (docs-diff.js)
 //   docs-section-pending    in a docs-section-item, how many changes the section still has to review (none or 0 when
 //                           there are none)
-//   docs-changes-remaining  in the next step bar, how many changes are left to review before "Send to review"
+//   docs-changes-remaining  in the next step bar, how many changes are left to review before the sign-off (#366)
 // A change that only records a chosen option enters reviewed (#326 task 4): no E2E path picks an option in the
 // simulated writer's draft, so the unit tests cover it.
 
@@ -1416,8 +1458,9 @@ Then('the section {string} shows {int} change(s) left to review in the section l
   await expectCount(sectionItem(e2e.window, section).getByTestId('docs-section-pending'), n, `the changes left in "${section}"`);
 });
 
-Then(/^the next step bar says (\d+) changes? (?:is|are) left to review before sending the document to review$/, async ({ e2e }, n) => {
-  await expectCount(nextStepBar(e2e.window).getByTestId('docs-changes-remaining'), Number(n), 'the changes left before Send to review');
+// #366 "before the sign-off" (was "before sending the document to review": the review comes with the draft)
+Then(/^the next step bar says (\d+) changes? (?:is|are) left to review before the sign-off$/, async ({ e2e }, n) => {
+  await expectCount(nextStepBar(e2e.window).getByTestId('docs-changes-remaining'), Number(n), 'the changes left before the sign-off');
 });
 
 // the name reads in plain words: the section's name in it, no commit hash, no "docs(<item>):" subject, no markdown

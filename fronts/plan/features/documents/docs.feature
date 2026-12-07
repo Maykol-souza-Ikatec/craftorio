@@ -3,8 +3,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   Plan & Design > Documents lists the project's items with their stage, read from the repository's
   docs/work/. "New item" starts with the intent: the writer drafts it, I select a passage on the page
   and ask for a change in the writer's chat, and each request becomes its own entry in the changes
-  by request, with an unreviewed queue ("Mark reviewed", "Undo this change") and its count. Only my
-  "Send to review" ends the editing; "Accept intent" closes the intent. An accepted intent offers
+  by request, with an unreviewed queue ("Mark reviewed", "Undo this change") and its count. The draft
+  comes out already reviewed (#366: score and notes pinned to sections, no "Send to review"); once I
+  change it, "Review again" is offered beside the sign-off; "Accept intent" closes the intent. An accepted intent offers
   "Write the spec", which ends with "Sign off spec"; then "Create epic and phase issues" and
   "Start the Build" are offered, and nothing is filed or started until I click them.
 
@@ -17,9 +18,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # and after as text with only the changed words marked; the section list and the next step bar count the changes
   # left; "Looks good" moves the focus to the next change (both requests touch the section Problem / Problema)
   # #329: the review's score is its own element coloured by quality with its verdict in words (the simulated reviewer
-  # scores 5.5 at its first review: weak, "Needs changes"); its one note names no section, so it sits under "General",
-  # and the section list counts no open note in Problema; while a note is open the next step is to apply it, and once
-  # it is discarded the sign-off "Accept intent" is the next step bar's filled button (the sign-off panel is gone)
+  # scores 5.5 at its first review: weak, "Needs changes"; 7 at the second: acceptable, "Good · with caveats"); its one
+  # note names no section, so it sits under "General", and the section list counts no open note in Problema; while a
+  # note is open the next step is to apply it, and once it is discarded the sign-off "Accept intent" is the next step
+  # bar's filled button (the sign-off panel is gone)
   # #328: the drawer's close control is an × at the top right of its header row, its tooltip "Close (Esc)" (the
   # interface is in English here; "Fechar (Esc)" in pt-BR), and Esc closes it too (the #325 "Close the writer" button
   # at the bottom left is gone: "I close the writer's drawer" clicks the ×); a selected passage, in the English text
@@ -27,15 +29,28 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # chooses "Apply now"
   # #362 (frozen frame craftorio-docs assets/issues/editor-redesign/C1.dc.html): the change's answers are in view with
   # it, with the hint "Enter = looks good"; while changes are left, the filled step is their review ("Looks good", or
-  # "Review the next change" from the git view) and "Send to review" waits, disabled with its reason; the counter keeps
+  # "Review the next change" from the git view) and the step after it waits, disabled with its reason; the counter keeps
   # its position (2 of 2 after the first answer); the counts read in words ("1 change to review"); the view tabs are
   # C1's, the changes by request behind "Compare versions"; Enter on the page (no control focused) answers "Looks good"
-  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-328 @issue-329 @issue-362
-  Scenario: A new item's intent is drafted, changed on a selected passage, reviewed and accepted
+  # #366: the reviewer runs right after the draft: the editor opens on it with the verdict and the open note, no "Send to
+  # review"; once a request changed the text the verdict reads "before your changes" and "Review again" sits beside the
+  # step; rebased on #362: while the writer's changes are left to review "Review again" waits with the reason (the
+  # one next step of C1), once none is left it sits beside the sign-off; after "Review again" the verdict is on the
+  # current text, its new note is applied or discarded, then only the sign-off is left
+  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-328 @issue-329 @issue-362 @issue-366
+  Scenario: A new item's intent is drafted already reviewed, changed on a selected passage, reviewed again and accepted
     Given the app is open
     When I open "Documents" in the sidebar
     And I start a new item "Export runs as CSV"
     Then the writer drafts the intent with the section "Problem"
+    And the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    And the review verdict is on the current text
+    And the review shows 1 open note under "General"
+    And a review note offers "Apply", "Edit" and "Discard"
+    And the document's primary action reads "Apply 1 note", with no "Send to review" or "Review again" beside it
+    When I choose "Discard" on the review note
+    Then the review shows no open note
+    And the document's primary action reads "Accept intent", with no "Send to review" or "Review again" beside it
     And the section list shows the sections "Problem, Proposed outcome, Affected users and systems, Constraints, Open questions", each with its review state
     And the section pane shows the section "Problem" with its previous and next section links
     And the writer's drawer is closed
@@ -56,13 +71,14 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the document has 1 unreviewed change
     And the section "Problem" is shown in the section list as "with changes to review"
     And the section "Problem" shows 1 change left to review in the section list
-    And the next step bar says 1 change is left to review before sending the document to review
+    And the next step bar says 1 change is left to review before the sign-off
     And the section pane shows the change 1 of 1, named in plain words after the section "Problem"
     And the change shows its passage before and after as text, only the changed words marked
     And the change offers "Looks good", "Undo" and "Ask for an adjustment" in view, the Enter hint and a discreet link to the git-like view
-    And the document's primary action reads "Looks good", "Send to review" waiting with the reason "Review the change first"
+    And the review verdict is marked "before your changes"
+    And the document's primary action reads "Looks good", "Review again" waiting with the reason "Review the change first"
     When I open the "Compare versions" tab of the Documents screen
-    Then the document's primary action reads "Review the next change", "Send to review" waiting with the reason "Review the change first"
+    Then the document's primary action reads "Review the next change", "Review again" waiting with the reason "Review the change first"
     When I open the "One at a time" tab of the Documents screen
     And I switch the document to "PT"
     And I select a passage of the "Problema" section
@@ -71,25 +87,27 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the changes by request show the change "Diga quem exporta as execuções"
     And the document has 2 unreviewed changes
     And the section "Problema" shows 2 changes left to review in the section list
-    And the next step bar says 2 changes are left to review before sending the document to review
+    And the next step bar says 2 changes are left to review before the sign-off
     And the section pane shows the change 1 of 2, named in plain words after the section "Problema"
-    And the document's primary action reads "Looks good", "Send to review" waiting with the reason "Review the 2 changes first"
+    And the document's primary action reads "Looks good", "Review again" waiting with the reason "Review the 2 changes first"
     When I answer "Looks good" to the change under review, and the focus moves to the next change
     Then the section pane shows the change 2 of 2, named in plain words after the section "Problema"
     And the section "Problema" shows 1 change left to review in the section list
-    And the next step bar says 1 change is left to review before sending the document to review
+    And the next step bar says 1 change is left to review before the sign-off
     When I press Enter
     Then the section "Problema" shows 0 changes left to review in the section list
-    And the next step bar says 0 changes are left to review before sending the document to review
-    When I send the document to review
-    Then the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    And the next step bar says 0 changes are left to review before the sign-off
+    And the review verdict is marked "before your changes"
+    And the document's primary action reads "Accept intent", with "Review again" beside it
+    When I choose "Review again" in the next step bar
+    Then the review verdict reads "7" out of 10 and "Good · with caveats", coloured as "acceptable"
+    And the review verdict is on the current text
     And the review shows 1 open note under "General"
-    And a review note offers "Apply", "Edit" and "Discard"
     And the section "Problema" shows 0 open notes in the section list
     And the document's primary action reads "Apply 1 note"
     When I choose "Discard" on the review note
     Then the review shows no open note
-    And the document's primary action reads "Accept intent"
+    And the document's primary action reads "Accept intent", with no "Review again" beside it
     When I choose "Accept intent" at the approval gate
     Then the document is shown as "Accepted"
 
@@ -141,26 +159,31 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # reviewer's note) and takes the document back to the edit; the second review scores 7: acceptable, "Good · with
   # caveats"; its note discarded, "Sign off spec" is the next step
   # #369: the card opens the intent; "Write the spec" is the editor's primary action
-  @issue-647 @issue-696 @issue-325 @issue-329 @issue-369
-  Scenario: The spec of an accepted intent is written with Send to review as its next step, then signed off, and the next steps wait for my click
+  # #366: "Send to review" is gone: the spec comes out already reviewed; the note applied changed the text, so the
+  # verdict reads "before your changes" and "Review again" (assumed: the writer's revision comes back to the same edit
+  # gate) runs the second review; with no change since, the sign-off is the only next step
+  @issue-647 @issue-696 @issue-325 @issue-329 @issue-369 @issue-366
+  Scenario: The spec of an accepted intent comes out of the writer already reviewed, its note applied and reviewed again, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
     And I choose "Open the intent" on the item "Export runs as CSV"
     And I click the document's primary action
     Then the writer drafts the spec with the section "Requirements"
-    And the document's primary action reads "Send to review"
-    When I send the document to review
-    Then the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    And the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    And the document's primary action reads "Apply 1 note", with no "Send to review" or "Review again" beside it
     When I choose "Apply" on the review note
     Then the review shows no open note
     And the changes by request show the change "Simulated note on the draft."
     When I answer "Looks good" to the change under review
-    And I send the document to review
+    Then the review verdict is marked "before your changes"
+    And the document's primary action reads "Sign off spec", with "Review again" beside it
+    When I choose "Review again" in the next step bar
     Then the review verdict reads "7" out of 10 and "Good · with caveats", coloured as "acceptable"
+    And the review verdict is on the current text
     And the review shows 1 open note under "General"
     When I choose "Discard" on the review note
-    Then the document's primary action reads "Sign off spec"
+    Then the document's primary action reads "Sign off spec", with no "Send to review" or "Review again" beside it
     When I choose "Sign off spec" at the approval gate
     Then the document is shown as "Signed off"
     And the document offers "Create epic and phase issues" and "Start the Build"
@@ -176,7 +199,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # Not merged into the spec's walk above: the plan is a third document written on top of the signed-off spec.
   # #329: the review's note is open first, so the next step is to apply it; discarded, the plan's sign-off is next
   # #369: the card opens the spec; "Write the plan" is the editor's primary action
-  @issue-331 @issue-329 @issue-369
+  # #366: the plan comes out already reviewed (no "Send to review"), its note open with the draft
+  @issue-331 @issue-329 @issue-369 @issue-366
   Scenario: A plan's sign-off lists the issues it creates, their epic and the roadmap stage before the click, then shows them created and puts them on the roadmap
     Given the app is open
     And the roadmap is running as a simulation
@@ -186,8 +210,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the document's primary action reads "Write the plan"
     When I click the document's primary action
     Then the writer drafts the plan with the section "Order of work"
-    When I send the document to review
-    Then the document's primary action reads "Apply 1 note"
+    And the document's primary action reads "Apply 1 note"
     When I choose "Discard" on the review note
     Then the sign-off lists the issues the accept will create, each with its title and its labels
     And the sign-off writes the issues in "English", with "Portuguese" to choose instead
@@ -234,7 +257,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #325: the outline column became the section list, "Send to review" the next step bar's button and the writer
   # panel a drawer opened by its button; the baseline 671-editor.png shows the old 3-column editor and is taken again
   # on purpose for the new layout (npm run test:e2e:update -- --grep @issue-325)
-  @issue-671 @issue-325 @visual
+  # #366: the spec opens already reviewed, the sign-off as its next step instead of "Send to review"; the baseline
+  # 671-editor.png is taken again on purpose (npm run test:e2e:update -- --grep @issue-366)
+  @issue-671 @issue-325 @issue-366 @visual
   Scenario: The editor shows the item's six stages, the section list, the toolbar, the next step and the writer's drawer
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
@@ -246,7 +271,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
     And the toolbar offers the tabs "One at a time", "Whole document" and "Compare versions"
     And the toolbar switches the language between "EN" and "PT"
-    And the document's primary action reads "Send to review"
+    And the document's primary action reads "Sign off spec", with no "Send to review" beside it
     When I open the writer's drawer
     Then the writer panel offers "Apply now", "Queue" and "Attach image"
     And the editor looks like the baseline "671-editor.png"
@@ -255,7 +280,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # editor shows the verdict coloured by quality, the open notes apart, pinned to their sections ("General" for the
   # simulated note, which names no section), and the next step bar; the new baseline is taken on purpose
   # (npm run test:e2e:update -- --grep @issue-329). "Edit" puts the note's text in the writer's drawer to rework.
-  @issue-671 @issue-329 @visual
+  # #366: the review comes with the draft, no "Send to review" before it (the same screen as the #329 baseline)
+  @issue-671 @issue-329 @issue-366 @visual
   Scenario: After the review, the verdict and the open notes pinned to their sections lead the next step, and a note is edited in the writer's drawer
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
@@ -263,8 +289,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I choose "Open the intent" on the item "Export runs as CSV"
     And I click the document's primary action
     Then the writer drafts the spec with the section "Requirements"
-    When I send the document to review
-    Then the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    And the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
     And the review shows 1 open note under "General"
     And a review note offers "Apply", "Edit" and "Discard"
     And the section "Requirements" shows 0 open notes in the section list
@@ -388,7 +413,11 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # Rebased on #369 and #331: the card opens the spec and "Write the plan" is the editor's primary action; the second
   # review's note is discarded and the plan is accepted out of the roadmap ("Accept the plan and create N issues"), the
   # walk of the #331 scenario with its existing steps
-  @issue-328 @issue-320
+  # Rebased on #366: "Send to review" is gone; the reviewer reads right after the first draft (its moment follows the
+  # first draft's before the editor opens on the reviewed plan), and once a request changed the text "Review again" in
+  # the next step bar starts the review the request is queued during; after the queue is sent the text changed again,
+  # so "Review again" gives the review whose note is discarded before the accept
+  @issue-328 @issue-320 @issue-366
   Scenario: While the writer's run works, the editor shows each of its moments with the time taken and the usual time of past runs, and a request queued while the reviewer reads is sent once the run allows it
     Given the app is open with slow simulated turns
     And the demo project has 2 past writer runs that recorded their first draft in 4 minutes, a request applied in 2, the review in 3 and the accept and merge in 1, and no issue creation
@@ -398,13 +427,14 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the document's primary action reads "Write the plan"
     When I click the document's primary action
     Then the writer's run shows the moment "first draft" with its elapsed time and the usual time of past runs, 4 min
+    And the writer's run shows the moment "reviewer reading" with its elapsed time and the usual time of past runs, 3 min
     And the writer drafts the plan with the section "Order of work"
     When I select a passage of the "Order of work" section
     And I ask the writer "Split the work in two steps" about the selected passage, and the writer starts applying it
     Then the writer's run shows the moment "requests being applied" with its elapsed time and the usual time of past runs, 2 min
     And the changes by request show the change "Split the work in two steps"
     When I answer "Looks good" to the change under review
-    And I send the document to review, and the reviewer starts reading
+    And I choose "Review again" in the next step bar, and the reviewer starts reading
     Then the writer's run shows the moment "reviewer reading" with its elapsed time and the usual time of past runs, 3 min
     When I select a passage of the "Risks" section
     And I queue "Name the risk of a large file" for the selected passage
@@ -413,7 +443,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I send the writer's queue
     Then the changes by request show the change "Name the risk of a large file"
     When I answer "Looks good" to the change under review
-    And I send the document to review
+    And I choose "Review again" in the next step bar
     Then the document's primary action reads "Apply 1 note"
     When I choose "Discard" on the review note
     And I choose "Don't put on the roadmap now" at the sign-off
