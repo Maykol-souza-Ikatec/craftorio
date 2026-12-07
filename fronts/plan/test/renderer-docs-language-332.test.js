@@ -221,8 +221,8 @@ test('#332 Back from the original shows the document in the preferred language a
 });
 
 // ---- on the original nothing writes (review findings of #332) ----------------------------------------------------
-// the controls that write: a note's Apply / Edit, a change's Undo / Mark reviewed; drawn on the original, each is off
-const WRITERS = ['docs-note-apply', 'docs-note-edit', 'doc-undo-change', 'doc-mark-reviewed'];
+// the controls that write: a note's Apply / Edit / Discard, a change's Undo / Mark reviewed; drawn on the original, each is off
+const WRITERS = ['docs-note-apply', 'docs-note-edit', 'docs-note-discard', 'doc-undo-change', 'doc-mark-reviewed'];
 const isOff = (html) => { const a = attrsOf(html); return 'disabled' in a || a['aria-disabled'] === 'true'; };
 const enabledWriters = (app) => WRITERS.filter((id) => byTestid(app, id).some((el) => !isOff(el)));
 
@@ -235,6 +235,44 @@ test('#332 on the original, with an open reviewer note and a change to review, n
   if (byTestid(app, 'docs-original-banner').length) {
     assert.deepEqual(enabledWriters(app), [], 'a control that writes is on in Compare versions while the original is shown');
   }
+});
+
+// a click on a control by its data-* attribute through the editor's delegated handlers (as renderer-docs-diff-queue-671)
+async function clickAttr(app, name, value = '') {
+  clicks += 1;
+  const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  await app.click(`#t-attr-${clicks}`, { dataset: { [key]: value }, attrs: { [name]: value }, within: ['#docs-editor'] });
+  await app.settle(10);
+}
+// `message` sent from the writer's text box (every AgentChat of the harness shares the fake form: try each, newest first)
+async function sendFromChat(app, message, sent) {
+  const input = app.el('[data-testid="agent-chat-input"]');
+  for (const fn of [...(app.el('[data-agent-chat-form]').listeners.submit || [])].reverse()) {
+    input.value = message;
+    fn({ type: 'submit', preventDefault() {} });
+    await app.settle(10);
+    if (sent()) return;
+  }
+}
+const queueHtml = (app) => String(app.el('#docs-queue').innerHTML || '');
+
+// requests queued, the original opened, then the run comes back to the edit gate: the queue is not applied from the
+// original (its Apply drawn off, or not drawn; a click sends nothing to the writer)
+test('#332 a queued request is not applied from the original when the run comes back to the edit gate', async () => {
+  const app = await openSpec({ documents: 'pt-BR', events: [REVIEW] });
+  await clickAttr(app, 'data-docs-mode', 'queue');
+  await clickAttr(app, 'data-docs-note-edit', '0'); // the R1 selection and the note's text in the box
+  await sendFromChat(app, 'Name the offline case.', () => text(queueHtml(app)).includes('Name the offline case.'));
+  assert.equal(text(queueHtml(app)).includes('Name the offline case.'), true, 'the request was not queued');
+  assert.equal(app.callsTo('requestEdit').length, 0, 'Queue sent the request');
+
+  await openOriginal(app);
+  await app.run(`DocsActions.follow('r1', ${JSON.stringify([{ ...EDIT_GATE, approval_id: 'a4' }])})`);
+  await app.settle(10);
+  const apply = elementsWith(queueHtml(app), 'data-docs-queue-apply').filter((b) => b.startsWith('<button'));
+  assert.deepEqual(apply.filter((b) => !isOff(b)).length, 0, 'the queue\'s Apply is on while the original is shown');
+  await clickAttr(app, 'data-docs-queue-apply');
+  assert.equal(app.callsTo('requestEdit').length, 0, 'the queue was applied from the original');
 });
 
 // the preference changed to English while the original is open: the screen never stays read-only with no way back

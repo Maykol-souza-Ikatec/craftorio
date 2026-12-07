@@ -1451,7 +1451,7 @@ When('I open the original from the editor\'s {string} menu', async ({ e2e }, nam
 });
 
 // read-only: the banner names the language, nothing writes (no writer's drawer toggle, no next step to click, no
-// note's Apply / Edit, no change's Undo / Mark reviewed: each absent or disabled)
+// note's Apply / Edit / Discard, no change's Undo / Mark reviewed: each absent or disabled)
 Then('the editor shows the original in {string}, read-only, on the section {string}', async ({ e2e }, language, section) => {
   const page = e2e.window;
   const banner = originalBanner(page);
@@ -1460,7 +1460,7 @@ Then('the editor shows the original in {string}, read-only, on the section {stri
   await expect(banner).toContainText(/read-only/i);
   await expect(heading(page, section)).toBeVisible({ timeout: RUN_TIMEOUT });
   await expect(firstBlock(page, section)).not.toHaveText('');
-  for (const testId of ['docs-writer-toggle', 'docs-next-step', 'docs-note-apply', 'docs-note-edit', 'doc-undo-change', 'doc-mark-reviewed']) {
+  for (const testId of ['docs-writer-toggle', 'docs-next-step', 'docs-note-apply', 'docs-note-edit', 'docs-note-discard', 'doc-undo-change', 'doc-mark-reviewed']) {
     const control = page.getByTestId(testId).filter({ visible: true });
     if (await control.count()) await expect(control.first(), `${testId} is disabled on the original`).toBeDisabled();
   }
