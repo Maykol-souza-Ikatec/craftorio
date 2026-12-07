@@ -14,6 +14,7 @@
 (function (root) {
   'use strict';
 
+  /** @type {Record<string, (card: any) => string>} */
   const BLOCKER_WORDS = {
     draft: () => 'draft',
     ci_failed: ({ ci }) => `CI failed${ci?.failed?.length ? ` (${ci.failed.join(', ')})` : ''}`,
@@ -26,6 +27,7 @@
     unknown: (card) => card.detail || 'an unknown state',
   };
 
+  /** @param {any} card @returns {string[]} */
   function mergeBlockers(card) {
     const b = [];
     const { ci = {}, review = {}, conflicts = {} } = card || {};
@@ -40,6 +42,12 @@
     return [...new Set(b)];
   }
 
+  /**
+   * @param {any} card
+   * @param {{ enabled?: boolean, require_review_score?: number | null, reviewScore?: number | null,
+   *   nativeAutoMerge?: boolean, pending?: boolean }} [opts]
+   * @returns {{ action: 'off' | 'resolve' | 'cancel' | 'wait' | 'merge', reason?: string }}
+   */
   function autoMergeDecision(card, { enabled, require_review_score: bar, reviewScore, nativeAutoMerge = false, pending = false } = {}) {
     if (!enabled) return { action: 'off' };
     const words = { ci: {}, review: {}, conflicts: {}, ...card };
