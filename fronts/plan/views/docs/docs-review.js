@@ -3,7 +3,8 @@
 // 'acceptable' (>= 7) | 'weak' | null without a score: the verdict's colour (green, accent blue, red; never amber,
 // which means "waits for you" elsewhere on the screen). group(notes, sections, doc) → { [section id]: [note…],
 // general: [note…] } (only the keys with notes, the input order kept): a note's anchor (a leading '#' ignored) pins
-// it to the section of DocsSections.split whose id is the anchor or `<doc>-<id>`, or that holds the requirement
+// it to the section of DocsSections.split whose id is the anchor or `<doc>-<id>`, that holds a `###` subheading
+// whose slug is the anchor or `<doc>-<slug>`, or that holds the requirement
 // `r<n>` / `<doc>-r<n>` (a line starting `**R<n>.`) or the decision `d<n>` / `<doc>-d<n>` (`**D<n>.`); no anchor, or
 // one matching no section (an old review's), goes under 'general'. counts(grouped) → { [section id]: n } for the
 // section list. open(notes) → the open ones (a queued note is not); openText(n) "N open notes" (browser, t).
@@ -27,7 +28,25 @@
   // a requirement (r<n>) or a decision (d<n>), the page's own labels (DocModel.sections: `[RD]\d+`)
   const LABEL = /^(?:[a-z]+-)?([rd])(\d+)$/i;
 
-  // the id of the section a note's anchor names, or null
+  // DocsSections/DocModel.slug, mirrored (the Node tests load this file alone): accents dropped, lowercase, a-z0-9
+  // runs joined by '-'
+  const slug = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const FENCE = /^\s*(```|~~~)/; // DocModel's FENCE
+
+  // the slugs of the `###`… subheadings in a section's text, fenced code skipped
+  function subheadings(text) {
+    const out = [];
+    let fenced = false;
+    for (const line of String(text || '').split('\n')) {
+      if (FENCE.test(line)) { fenced = !fenced; continue; }
+      if (!fenced && /^#{3,6} /.test(line)) out.push(slug(line.replace(/^#+/, '').trim()));
+    }
+    return out.filter(Boolean);
+  }
+
+  // the id of the section a note's anchor names (its own id, a ### subheading's slug inside it, or a requirement /
+  // decision it holds), or null
   function sectionOf(anchor, sections, doc) {
     const a = String(anchor || '').trim().replace(/^#/, '');
     if (!a) return null;
@@ -35,6 +54,8 @@
     const lower = a.toLowerCase();
     const byId = list.find((s) => s.id === lower || `${doc}-${s.id}` === lower);
     if (byId) return byId.id;
+    const sub = list.find((s) => subheadings(s.text).some((h) => h === lower || `${doc}-${h}` === lower));
+    if (sub) return sub.id;
     const label = LABEL.exec(a);
     if (!label || (a.includes('-') && !lower.startsWith(`${doc}-`))) return null;
     const mark = `**${label[1].toUpperCase()}${label[2]}.`;
