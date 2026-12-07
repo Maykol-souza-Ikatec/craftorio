@@ -28,6 +28,7 @@ const {
 } = require('./simulation');
 const { AGENT_ENV } = require('./capabilities');
 const { childEnv } = require('./child-env');
+const { applyMockPlan } = require('./mock-plan');
 const { runShim } = require('../domains/machine/shell');
 const { setBrewLookup } = require('../domains/machine/install-commands');
 const { toolsBinDir } = require('../domains/machine/tool-download');
@@ -751,42 +752,6 @@ const PER_CALL_TEXT = new Set([
 ]);
 const mockText = (key, h) => (PER_CALL_TEXT.has(key) && h?.call > 1 ? `${mockString(key)} (${h.call})` : mockString(key));
 
-// #331 write-doc's first draft of a plan (its prompt: "the first draft of the plan of `<item>`"): a plan
-// DocModel's lint accepts, with two steps in its Order of work, so a simulated plan's sign-off lists
-// several issues. No `# ` heading: the item keeps the title its earlier documents give it.
-function mockPlanDraft(prompt) {
-  const m = /first draft of the plan of `([^`]+)`/.exec(String(prompt ?? ''));
-  if (!m) return null;
-  const date = new Date().toISOString().slice(0, 10);
-  const doc = (link, sections) => ['---', `item: ${m[1]}`, 'stage: plan', 'status: draft', `date: ${date}`, link, '---', '',
-    ...sections.flatMap(([title, ...body]) => [`## ${title}`, '', ...body, '']), ''].join('\n');
-  return {
-    source_text: doc('translation: plan.pt-BR.md', [
-      ['Files that change', '- src/feature.js (simulated)'],
-      ['Order of work', '1. Add the feature (simulated).', '2. Show it on the screen (simulated).'],
-      ['Risks', 'None found (simulated).'],
-      ['Proof', 'The unit tests (simulated).'],
-    ]),
-    translation_text: doc('source: plan.md', [
-      ['Arquivos que mudam', '- src/feature.js (simulado)'],
-      ['Ordem do trabalho', '1. Adicionar a funcionalidade (simulado).', '2. Mostrá-la na tela (simulado).'],
-      ['Riscos', 'Nenhum encontrado (simulado).'],
-      ['Prova', 'Os testes unitários (simulado).'],
-    ]),
-  };
-}
-
-// #331 write-doc's file_issues (its prompt: "file one issue per step"): one issue per step of
-// mockPlanDraft's Order of work, titled as the prompt asks. Number 0: the sign-off's service numbers a
-// simulated run's issues after the project's highest (packages/engine/fronts/plan/channels/plan-signoff.js).
-function mockFiledIssues(prompt) {
-  const text = String(prompt ?? '');
-  if (!/file one issue per step/.test(text)) return null;
-  const title = /the title "(.*): <the step's short name>"/.exec(text)?.[1] || 'Plan';
-  const filed = ['Add the feature', 'Show it on the screen'].map((step) => ({ action: 'created', number: 0, url: '', title: `${title}: ${step}` }));
-  return { filed, summary: `Filed ${filed.length} issues, one per step of the plan (simulated).` };
-}
-
 // The project map's cartographer (#372) without mockSequences.city_plan: one district that takes
 // every file, so the plan passes the validation of any repository
 const MOCK_CITY_PLAN = {
@@ -797,14 +762,13 @@ const MOCK_CITY_PLAN = {
 };
 
 // A schema's mock answer; its `city_plan` (#372) is mockSequences.city_plan[visit - 1] (the last
-// one repeats), else MOCK_CITY_PLAN
+// one repeats), else MOCK_CITY_PLAN; a plan's draft and filed issues come from mock-plan.js (#331)
 function mockAnswer(h) {
   // #79: the E2E hook of a CI step that opened no pull request (simulation.e2eCiNoPr)
   const noPr = String(h.stepId ?? '').split(':')[0] === 'ci' && h.schema?.properties?.pr_url ? e2eCiNoPr() : null;
   if (noPr) return noPr;
   const out = mockValue(h.schema, '', h);
-  if (out && typeof out === 'object' && 'source_text' in out) Object.assign(out, mockPlanDraft(h.prompt));
-  if (out && typeof out === 'object' && Array.isArray(out.filed)) Object.assign(out, mockFiledIssues(h.prompt));
+  applyMockPlan(out, h.prompt);
   if (!out || typeof out !== 'object' || !('city_plan' in out)) return out;
   const plans = Array.isArray(h.sequences?.city_plan) && h.sequences.city_plan.length ? h.sequences.city_plan : [MOCK_CITY_PLAN];
   return { ...out, city_plan: structuredClone(plans[Math.min(h.visit - 1, plans.length - 1)]) };
