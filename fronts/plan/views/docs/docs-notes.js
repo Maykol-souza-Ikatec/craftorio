@@ -1,3 +1,4 @@
+// @ts-check
 // Documents screen (#329, views/docs/docs.js): the reviewer's open notes in the editor. create(ctx) → { bySection,
 // render, apply, applyAll, onNote, changed }: render draws the verdict (#docs-verdict) and the open notes grouped by
 // section with the rubric checks (#docs-notes) from DocsReview's markup; bySection(o, list) → { [shown section id]: n }
