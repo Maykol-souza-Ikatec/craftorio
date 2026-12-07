@@ -180,7 +180,7 @@
       box.innerHTML = o.queue.length || open ? queueHtml(o.queue, { send: sendOf(o), open, editing: o.queueEditing }) : '';
       const input = field();
       if (input && typing != null) input.value = typing;
-      input?.focus();
+      input?.focus({ preventScroll: true });
     }
     /** @param {any} o */
     function closeDrawer(o) {
