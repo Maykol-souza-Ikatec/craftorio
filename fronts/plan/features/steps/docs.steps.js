@@ -1933,36 +1933,9 @@ async function recordDecisionTexts(page) {
   });
 }
 
-// #333 "at least N": the interview's skipped and unanswered questions (their number is the writer's, 4 to 6 asked)
-Then(/^the section pane shows (at least )?(\d+) decision cards?, each with its options, the recommended one marked "([^"]*)", and "([^"]*)" for a free text$/, async ({ e2e }, atLeast, count, recommended, other) => {
-  const cards = decisionCards(e2e.window);
-  let n = Number(count);
-  if (atLeast) {
-    await expect(cards.nth(n - 1)).toBeVisible({ timeout: RUN_TIMEOUT });
-    n = await cards.count();
-  } else {
-    await expect(cards).toHaveCount(n, { timeout: RUN_TIMEOUT });
-  }
-  for (let i = 0; i < n; i++) {
-    const card = cards.nth(i);
-    await expect(card).toBeVisible();
-    await expect(card).toHaveAttribute('data-docs-decision', /^D\d+$/);
-    await expect(card).not.toHaveAttribute('data-answered', 'true');
-    const options = card.getByTestId('docs-decision-option');
-    expect(await options.count(), `the options of card ${i + 1}`).toBeGreaterThanOrEqual(2);
-    const marked = options.and(card.locator('[data-recommended="true"]'));
-    await expect(marked, `card ${i + 1} marks one recommended option`).toHaveCount(1);
-    await expect(marked).toContainText(recommended);
-    await expect(card.getByTestId('docs-decision-other')).toContainText(other);
-    await expect(chosenIn(card), `card ${i + 1} has no answer yet`).toHaveCount(0);
-  }
-});
-
-// #374 one card at a time: the focused decision's card alone (aria-current="true"), still without an answer; each
-// option reads its short label (docs-decision-option-label: the option's first clause, capitalised), its full text on
-// demand in its tooltip (title, on the option or on its label: the whole option, starting with the label's words)
-Then('the section pane shows only the decision card {string}, its options by their short labels {string}, each with its full text on demand, the recommended one marked {string}, and {string} for a free text', async ({ e2e }, label, labels, recommended, other) => {
-  const page = e2e.window;
+// #374 one card at a time: the focused decision's card alone (aria-current="true"), labelled as `label` (a string or a
+// pattern), still without an answer → the card, for the step's own checks of its options
+async function focusedDecisionCard(page, label) {
   const cards = decisionCards(page);
   await expect(cards, 'one decision card at a time').toHaveCount(1, { timeout: RUN_TIMEOUT });
   const card = cards.first();
@@ -1970,6 +1943,31 @@ Then('the section pane shows only the decision card {string}, its options by the
   await expect(card).toHaveAttribute('data-docs-decision', label, { timeout: RUN_TIMEOUT });
   await expect(card).toHaveAttribute('aria-current', 'true');
   await expect(card).not.toHaveAttribute('data-answered', 'true');
+  return card;
+}
+
+// the card's one option marked recommended, its free-text "Other" and no answer chosen yet
+async function expectDecisionCardChoices(card, name, recommended, other) {
+  const marked = card.getByTestId('docs-decision-option').and(card.locator('[data-recommended="true"]'));
+  await expect(marked, `${name} marks one recommended option`).toHaveCount(1);
+  await expect(marked).toContainText(recommended);
+  await expect(card.getByTestId('docs-decision-other')).toContainText(other);
+  await expect(chosenIn(card), `${name} has no answer yet`).toHaveCount(0);
+}
+
+// #333 the interview's skipped and unanswered questions are open decisions (their number is the writer's, 4 to 6
+// asked); since #374 the pane shows the focused one alone, whatever its label, with at least two options
+Then('the section pane shows one decision card at a time, with its options, the recommended one marked {string}, and {string} for a free text', async ({ e2e }, recommended, other) => {
+  const card = await focusedDecisionCard(e2e.window, /^D\d+$/);
+  expect(await card.getByTestId('docs-decision-option').count(), 'the options of the decision card').toBeGreaterThanOrEqual(2);
+  await expectDecisionCardChoices(card, 'the decision card', recommended, other);
+});
+
+// #374 one card at a time: the focused decision's card alone (aria-current="true"), still without an answer; each
+// option reads its short label (docs-decision-option-label: the option's first clause, capitalised), its full text on
+// demand in its tooltip (title, on the option or on its label: the whole option, starting with the label's words)
+Then('the section pane shows only the decision card {string}, its options by their short labels {string}, each with its full text on demand, the recommended one marked {string}, and {string} for a free text', async ({ e2e }, label, labels, recommended, other) => {
+  const card = await focusedDecisionCard(e2e.window, label);
   const expected = listOf(labels);
   const options = card.getByTestId('docs-decision-option');
   await expect(options, `the options of ${label}`).toHaveCount(expected.length);
@@ -1980,11 +1978,7 @@ Then('the section pane shows only the decision card {string}, its options by the
     const full = (await option.getAttribute('title')) || (await shown.getAttribute('title')) || '';
     expect(full.toLowerCase(), `the full text of "${short}" on demand`).toContain(short.toLowerCase());
   }
-  const marked = options.and(card.locator('[data-recommended="true"]'));
-  await expect(marked, `${label} marks one recommended option`).toHaveCount(1);
-  await expect(marked).toContainText(recommended);
-  await expect(card.getByTestId('docs-decision-other')).toContainText(other);
-  await expect(chosenIn(card), `${label} has no answer yet`).toHaveCount(0);
+  await expectDecisionCardChoices(card, label, recommended, other);
 });
 
 // #374 the section list's decision rows: one docs-decision-row per open decision ("D1 · to decide"), shown; the decided

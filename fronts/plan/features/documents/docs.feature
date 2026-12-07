@@ -684,14 +684,16 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # "Answer more questions" reopens the first unanswered question (the skipped 2nd), its new answer kept across a visit
   # to the list, "Done, go ahead and write" ending on the "Draft ready" card again. Not here: a failed request (the
   # simulated writer has no switch to fail it; the unit contract covers resume after a failure).
-  # Budget (#333): scenarios 20 → 21 (this new path: no scenario walks an interview) and step definitions 116 → 124
-  # (126 in round 1, lowered to 124 in round 2: "write my own answer" merged into the interview's controls, "my own
+  # Budget (#333): scenarios 20 → 21 (this new path: no scenario walks an interview) and step definitions 121 → 130
+  # after the rebase on #376 (116 → 124 before it; 126 in round 1, lowered to 124 in round 2: "write my own answer" merged into the interview's controls, "my own
   # answer kept" into the question card; "answer more questions" is one more control of the same definition):
   # the way to start chosen in the composer, the understanding card (restated / rewritten), the correction, the
   # interview's controls (confirm, the recommended option, answer and continue, back, skip, write now, open the draft:
   # one definition), the question card and the draft beside it (+6); review round 1 (+2 left of +4): the new item reopened from its card (no existing step opens a dated new item) and the
-  # "Draft ready" card (frame C7c); the composer's preselected interview, "with no interview" and "at least N decision
-  # cards" are merged into the existing composer, editor-opens and decision-card definitions
+  # "Draft ready" card (frame C7c); the composer's preselected interview, "with no interview" are merged into
+  # the existing composer and editor-opens definitions; after the rebase on #376 (+1) the skipped questions' "one
+  # decision card at a time" is its own definition again: #374 had rewritten the decision-card step for a known label and
+  # its short option labels, which the interview's writer-made decisions do not have (the shared checks are one helper)
   @issue-333
   Scenario: A new intent started with the interview has its understanding adjusted and confirmed, asks one question per card while the answers form the draft beside it, a skipped question becoming an open decision, until I tell the writer to write
     Given the app is open
@@ -751,7 +753,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I open the draft to review in the interview
     Then the writer drafts the intent with the section "Problem"
     When I open the section "Open questions" from the section list
-    Then the section pane shows at least 1 decision card, each with its options, the recommended one marked "Recommended", and "Other" for a free text
+    Then the section pane shows one decision card at a time, with its options, the recommended one marked "Recommended", and "Other" for a free text
 
   # #308: the repository's .craftorio/project.yaml names where its documents live (docs: { repo, folder }); when that
   # repository is not a project of the workspace, the Documents screen says so and offers to add it (projects:create
