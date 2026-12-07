@@ -1708,7 +1708,7 @@ Then('the writer gets the {int} answers in one request, the decision {string} an
 //   docs-writer-queue         the writer's queue: its header button (aria-expanded) opens it over the drawer and
 //                             collapses it back to the panel it was opened from; its send control (a button named
 //                             Send / Apply…), enabled once the run allows it (at the edit gate)
-//   docs-queue-item           one queued request (its text), with docs-queue-item-section (its section's name) and
+//   docs-queue-item           one queued request (its text, data-docs-queue-id="<id>"), with docs-queue-item-section (its section's name) and
 //                             docs-queue-item-passage (the selected passage, may be cut); an "Edit" button (the
 //                             request becomes a textbox, Enter saves) and a "Remove" button
 //   docs-run-moment           the run's moment, data-moment="first-draft|applying|reviewing|merging|filing-issues",
@@ -1784,8 +1784,12 @@ Then(/^the writer's queue (holds|no longer holds) "([^"]*)"(?: on the section "(
 });
 
 When(/^I (edit|remove) the queued request "([^"]*)"(?: to "([^"]*)")?$/, async ({ e2e }, action, request, text) => {
-  const row = queueItem(e2e.window, request);
-  await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  const found = queueItem(e2e.window, request);
+  await expect(found).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  // pinned by its id before "Edit": once the text becomes an input's value, a filter on the text no longer matches
+  const id = await found.getAttribute('data-docs-queue-id');
+  expect(id, `the queued request "${request}" has its data-docs-queue-id`).toBeTruthy();
+  const row = queueOf(e2e.window).locator(`[data-testid="docs-queue-item"][data-docs-queue-id="${id}"]`);
   if (action === 'remove') {
     await row.getByRole('button', { name: /remove/i }).click();
     return;
