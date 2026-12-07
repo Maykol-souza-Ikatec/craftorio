@@ -441,6 +441,7 @@ steps:
       Write your own draft of the {{ inputs.document }} of `{{ inputs.item }}`: {{ steps.scope.output.summary }}
       {% if inputs.prompt %}The owner's notes: {{ inputs.prompt }}{% endif %}
       {% if steps.evidence.output %}Screenshots: {{ steps.evidence.output.message }}{% endif %}
+      {% if steps.interview_answers.output %}The owner's interview (skipped questions become Open questions with your recommendation): {{ steps.interview_answers.output.feedback }}{% endif %}
       Follow your skill's sections. Answer ONLY with the Markdown document (English, with its
       front matter: item, stage, status: draft, date), no comments before it.
 
@@ -459,6 +460,10 @@ steps:
       a safe middle ground, and resolve what they disagree on (an assumption or a **Recommended:** line).
       {% else %}Write the first draft of the {{ inputs.document }} of `{{ inputs.item }}`: {{ steps.scope.output.summary }}
       {% if steps.evidence.output %}Screenshots: {{ steps.evidence.output.message }}{% endif %}{% endif %}
+      {% if steps.interview_answers.output %}The owner went through a short interview before this draft (#333): {{ steps.interview_answers.output.feedback }}
+      Build the draft on that confirmed understanding and those answers. Every question skipped or left unanswered goes
+      to Open questions as a decision: `**D<n>. <the question>**`, then `**Recommended:** <your recommended option>`,
+      then `- Alternatives: <the other options>`.{% endif %}
       Answer with `source_text` (the whole English document, with its front matter: item, stage,
       status: draft, date), `translation_text` (the same document in Português (Brasil), the same
       headings order and the same **R1.** / **D1.** labels) and `reply` (one sentence to the owner).
