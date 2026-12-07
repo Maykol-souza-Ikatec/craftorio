@@ -25,6 +25,10 @@
 // - an accepted plan with no run: #369's preview of the issues to create (opened from its card) replaces the document
 //   like the gate's (`#docs-editor-body` hidden); once its issues are filed, the done state read from the record
 //   (`signoff-done`, on reopen) keeps the accepted plan readable: `#docs-editor-body` shown.
+// - (review 3) the plan's sign-off at the writer's `edit` gate (#366, choices with accept): with nothing left on the text
+//   the preview replaces the document as at `approval`; a writer's change to review (`docs-change-review`), the writer's
+//   drawer opened by Back to editing (data-docs-gate="revise") or open decisions (`docs-decision-card`) keep
+//   `#docs-editor-body` shown.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
@@ -232,6 +236,50 @@ test('#376 an accepted plan whose issues were filed: the done state read from th
   await open(app, FILED, 'plan');
   assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-done"'), '', 'no done state read from the record');
   assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the accepted plan (#docs-editor-body) is hidden behind the done state');
+});
+
+// ---- review 3 of #376: the plan's sign-off at the writer's edit gate (#366) ------------------------------------
+// After #366 the plan comes out of the writer already reviewed and is signed off at the `edit` gate (its accept), not
+// only at `approval`. The preview takes the document's place there only when nothing is left to do on the text: a
+// writer's change to review (the note applied), the writer's drawer opened with Back to editing, or open decisions
+// keep the document in view (never an empty area).
+const EDIT = { type: 'approval.requested', approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' }, choices: ['accept', 'review_again', 'stop'] };
+const PLAN_FILE = `docs/work/${PLANNED}/plan.md`;
+const PLAN_MD_AFTER = PLAN_MD.replace('3. Docs and version', '3. Docs, changelog and version');
+const atPlanEditGate = async (over = {}) => { const app = await documents('pt-BR', over); await open(app, PLANNED, 'plan', [REVIEW, EDIT]); return app; };
+
+test('#376 (edit gate) nothing left on the text: the preview takes the document\'s place, as at the approval gate', async () => {
+  const app = await atPlanEditGate();
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-preview"'), '', 'no plan sign-off (signoff-preview) at the edit gate');
+  assert.equal(isHidden(app.el('#docs-editor-body')), true, 'the document (#docs-editor-body) is still shown beside the sign-off');
+});
+
+test('#376 (edit gate) the note applied, the writer\'s change to review: the document stays in view with the change\'s card', async () => {
+  const CHANGE = { commit: 'c1aaaaaaaa', messageId: 'req-1', subject: 'Apply the review note: name the changelog.', files: [PLAN_FILE], undone: false };
+  const app = await atPlanEditGate({
+    listDocChanges: async () => ({ changes: [CHANGE], unreviewed: ['c1aaaaaaaa'], base: 'abc123' }),
+    readDocAt: async (_p, item, d, commit) => ({ item, doc: d, commit, file: PLAN_FILE, before: PLAN_MD, after: PLAN_MD_AFTER, translation: null }),
+    readDoc: async (p, item, d) => (item === PLANNED && d === 'plan' ? { ...(await readDoc(p, item, d)), source: { file: PLAN_FILE, markdown: PLAN_MD_AFTER } } : readDoc(p, item, d)),
+  });
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="docs-change-review"'), '', 'no card of the writer\'s change to review (docs-change-review)');
+  assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the document (#docs-editor-body) is hidden while a writer\'s change waits for review');
+});
+
+test('#376 (edit gate) Back to editing opens the writer\'s drawer: the document is in view, never the empty area', async () => {
+  const app = await atPlanEditGate();
+  await app.click('#docs-editor', { dataset: { docsGate: 'revise' } });
+  await app.settle(20);
+  assert.equal(app.el('#docs-writer-drawer').hidden === false, true, 'the writer\'s drawer did not open (precondition)');
+  assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the document (#docs-editor-body) is hidden while the writer\'s drawer is open');
+});
+
+test('#376 (edit gate) open decisions and no open note: their cards stay in view with the document', async () => {
+  const DECIDE = '# Plan: Resumo do mês\n\n## Open questions\n\n**D1. Export format**\n- **Recommended:** CSV.\n- Alternative: `JSON`.\n\n## Order of work\n\n1. Summary calculations\n';
+  const app = await atPlanEditGate({
+    readDoc: async (p, item, d) => (item === PLANNED && d === 'plan' ? { ...(await readDoc(p, item, d)), source: { file: PLAN_FILE, markdown: DECIDE } } : readDoc(p, item, d)),
+  });
+  assert.notEqual(fragment(pageHtml(app), 'data-testid="docs-decision-card"'), '', 'no open decision card (docs-decision-card)');
+  assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the document (#docs-editor-body) is hidden while decisions are open');
 });
 
 // ---- 8. skipped documents in the stepper ------------------------------------------------------------------

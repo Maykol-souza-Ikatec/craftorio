@@ -209,8 +209,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # gate) runs the second review; with no change since, the sign-off is the only next step
   # #376: the signed-off spec no longer offers the old "Create epic and phase issues" / "Start the Build" cards; its
   # next step is "Write the plan", whose sign-off is the one accept that files the issues
-  @issue-647 @issue-696 @issue-325 @issue-329 @issue-369 @issue-366
-  @issue-647 @issue-696 @issue-325 @issue-329 @issue-369 @issue-376
+  @issue-647 @issue-696 @issue-325 @issue-329 @issue-369 @issue-366 @issue-376
   Scenario: The spec of an accepted intent comes out of the writer already reviewed, its note applied and reviewed again, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
@@ -249,6 +248,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #329: the review's note is open first, so the next step is to apply it; discarded, the plan's sign-off is next
   # #369: the card opens the spec; "Write the plan" is the editor's primary action
   # #366: the plan comes out already reviewed (no "Send to review"), its note open with the draft
+  # (review 3 of #376) the plan's note is applied (the spec's walk above discards one): the writer's change is
+  # reviewed first, then the sign-off takes the document's place at the edit gate (assumed: the simulated writer's
+  # change reads "Simulated note on the draft." for the plan as for the spec)
   # #376: the sign-off follows frame C5b. The preview takes the document's place under its heading (the section pane
   # is not shown meanwhile); the band reads the review's score and verdict in one line ("nota <score> · <verdict>",
   # the frame's "nota 9,7 · Pronto para aceitar"; the simulated reviewer's first review scores 5.5, "Needs changes",
@@ -258,8 +260,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # Build"; between the click and the done state a "Creating the issues…" line with its progress (recorded as it
   # changes, from the click on); done reads "Plan accepted · N issues created" (#331's "Plano aceito · N issues
   # criadas"). The English texts of the new lines are assumed (the pt-BR ones are the frame's).
-  @issue-331 @issue-329 @issue-369 @issue-366
-  @issue-331 @issue-329 @issue-369 @issue-376
+  @issue-331 @issue-329 @issue-369 @issue-366 @issue-376
   Scenario: A plan's sign-off lists the issues it creates, their epic and the roadmap stage before the click, then shows them created and puts them on the roadmap
     Given the app is open
     And the roadmap is running as a simulation
@@ -270,7 +271,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I click the document's primary action
     Then the writer drafts the plan with the section "Order of work"
     And the document's primary action reads "Apply 1 note"
-    When I choose "Discard" on the review note
+    When I choose "Apply" on the review note
+    Then the review shows no open note
+    And the changes by request show the change "Simulated note on the draft."
+    When I answer "Looks good" to the change under review
     Then the sign-off lists the issues the accept will create, each with its title and its labels
     And the sign-off shows in place of the document, under the heading "When you accept, these issues will be created", its band reading "score 5.5 · Needs changes"
     And the sign-off writes the issues in "English", offering the languages "Portuguese, English" in that order
