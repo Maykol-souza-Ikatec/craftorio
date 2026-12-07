@@ -21,7 +21,8 @@
 //   doc-unreviewed-count           the count of unreviewed changes
 //   doc-send-to-review             "Send to review" (ends the human_edit step); #325 it is the next step bar's
 //                                  docs-next-step when it is the person's next step (see the #325 block below)
-//   doc-gate-accept                the approval gate's button: "Accept intent" or "Sign off spec"
+//   doc-gate-accept                the approval gate's button: "Accept intent" or "Sign off spec" (#329 the sign-off
+//                                  is the next step bar's docs-next-step once no review note is open)
 //   doc-status                     the document's status ("Draft", "Accepted", "Signed off")
 //   doc-folder                     (#264) the editor head's folder of the document, under its title
 //                                  ("docs/work/<item>/", or the project's own documents folder)
@@ -276,13 +277,19 @@ When('I send the document to review', async ({ e2e }) => {
     ? next : editor(page).getByRole('button', { name: SEND_TO_REVIEW }).first();
   await expect(send).toHaveAccessibleName(SEND_TO_REVIEW);
   await send.click();
-  // the simulated reviewer runs, then the approval gate waits for the person
-  await expect(editor(page).getByTestId('doc-gate-accept')).toBeEnabled({ timeout: RUN_TIMEOUT });
+  // the simulated reviewer runs, then the approval gate waits for the person: #329 the review's verdict is shown and
+  // the next step bar's button is the person's again (the next note's action, or the sign-off), no longer Send to review
+  await expect(reviewVerdict(page)).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(primaryAction(page)).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await expect(primaryAction(page)).not.toHaveAccessibleName(SEND_TO_REVIEW, { timeout: RUN_TIMEOUT });
 });
 
-// #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists
+// #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists.
+// #329 the big sign-off panel over the document is gone: the accept is the next step bar's filled button (the gate's
+// doc-gate-accept is still found when there is no bar's button, e.g. inside a plan's sign-off preview)
 When('I choose {string} at the approval gate', async ({ e2e }, label) => {
-  const gate = editor(e2e.window).getByTestId('doc-gate-accept');
+  const bar = primaryAction(e2e.window);
+  const gate = (await bar.count()) ? bar : editor(e2e.window).getByTestId('doc-gate-accept');
   const listed = /\bN\b/.test(label) ? await editor(e2e.window).getByTestId('signoff-preview').getByTestId('signoff-issue').count() : 0;
   const action = listed ? label.replace(/\bN\b/g, String(listed)) : label;
   await expect(gate).toHaveAccessibleName(action);
@@ -392,13 +399,10 @@ Then('no issue was filed and no build was started', async ({ e2e }) => {
 // Assumes the data-testids of the #671 contract: doc-stepper with six doc-step (aria-current="step" on the
 // open one); doc-toolbar (tabs by role, doc-lang-en, doc-lang-pt, doc-versions, doc-send-to-review);
 // doc-writer-panel (doc-apply-now, doc-queue, doc-attach-image; #325 inside the writer's drawer, the outline
-// doc-toc replaced by the section list); doc-review-score, doc-review-note
-// (doc-note-apply, -edit, -dismiss); doc-signoff with doc-signoff-frontmatter, doc-signoff-next and
-// doc-gate-accept / doc-gate-revise / doc-gate-cancel. The list and the New item panel of #671 were redrawn by
-// #319 (its block below).
+// doc-toc replaced by the section list). The review's score and notes and the sign-off panel of mock-4/5 were redrawn
+// by #329 (its block below). The list and the New item panel of #671 were redrawn by #319 (its block below).
 
 const listOf = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
-const signoff = (page) => editor(page).getByTestId('doc-signoff');
 
 // a toggle is on: a checkbox checked, or a button aria-pressed / a radio aria-checked
 const isOn = (control) => control.evaluate((el) => (el.matches('input') ? el.checked
@@ -471,16 +475,79 @@ Then('the editor looks like the baseline {string}', async ({ e2e }, name) => {
   await expect(editor(e2e.window)).toHaveScreenshot(name);
 });
 
-Then('the review shows its score out of 10', async ({ e2e }) => {
-  await expect(editor(e2e.window).getByTestId('doc-review-score')).toHaveText(/^\s*\d+(\.\d+)?\s*\/\s*10\s*$/, { timeout: RUN_TIMEOUT });
+// ---- #329: the review's verdict and its open notes pinned to the sections ---------------------------------
+// The reviewer's note was loose text in an amber band, under a big sign-off panel over the document (#671 mock-4/5).
+// Assumes these data-testids (the developer adds them, fronts/plan/views/docs/; the unit tests use the same):
+//   docs-review-verdict    the review's score as its own element, data-quality="good|acceptable|weak" (good >= 9
+//                          "Ready to accept", acceptable >= 7 "Good · with caveats", weak < 7 "Needs changes"), its
+//                          text the score ("5.5 / 10") and the verdict in words; coloured by its quality (green, blue,
+//                          red), never amber
+//   docs-review-notes      the open notes, apart from the verdict; each docs-review-note with data-docs-section (the
+//                          id of the section it is pinned to, the section list's data-docs-section; "general" for a
+//                          note that names no section of the document, e.g. an old review's, shown under "General"),
+//                          its text docs-note-text and its buttons docs-note-apply ("Apply": sent to the writer, the
+//                          note leaves the open notes), docs-note-edit ("Edit": its text in the writer's drawer, to
+//                          rework before it is sent) and docs-note-discard ("Discard": the note leaves the open notes,
+//                          after a "Confirm discard" when the note asks for an optional reason)
+//   docs-section-notes     in a docs-section-item, the count of the section's open notes (none or 0 when it has none)
+// The next step bar (#325): with open notes its one filled button is the next note action ("Apply 1 note"); with none
+// open it is the sign-off ("Accept intent", "Sign off spec", "Accept plan"). The big sign-off panel is gone.
+// The simulated reviewer (packages/engine/engine/providers.js MOCK_SEQUENCES.score) scores 5.5 at the first review,
+// 7 at the second and 8.6 after, each with one major note whose anchor names no section ("General"): a good verdict
+// (>= 9), a note pinned to a section and a section's count above 0 are covered by the unit tests.
+const reviewVerdict = (page) => editor(page).getByTestId('docs-review-verdict');
+const openNotes = (page) => editor(page).getByTestId('docs-review-notes').getByTestId('docs-review-note');
+const NOTE_ACTIONS = { Apply: 'docs-note-apply', Edit: 'docs-note-edit', Discard: 'docs-note-discard' };
+// the hue (0-360) of each quality's colour; amber (hue 30-60) is never one of them
+const QUALITY_HUES = { good: [90, 170], acceptable: [200, 260], weak: [-20, 20] };
+
+// the saturated hues of an element's text, border and background colours ("rgb(a)" strings)
+const huesOf = (el) => {
+  const s = getComputedStyle(el);
+  return [s.color, s.borderTopColor, s.borderLeftColor, s.backgroundColor, s.outlineColor].map((c) => {
+    const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || '');
+    if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return null;
+    const [r, g, b] = [m[1], m[2], m[3]].map((x) => Number(x) / 255);
+    const max = Math.max(r, g, b);
+    const d = max - Math.min(r, g, b);
+    if (d < 0.2) return null; // grey, white, black: not a quality's colour
+    let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+    return h > 180 ? h - 360 : h < -180 ? h + 360 : h;
+  }).filter((h) => h !== null);
+};
+
+// "good" | "acceptable" | "weak"; the score as the scenario writes it ("7" also reads "7.0")
+Then('the review verdict reads {string} out of 10 and {string}, coloured as {string}', async ({ e2e }, score, words, quality) => {
+  expect(QUALITY_HUES[quality], `"${quality}" is a quality of the review`).toBeTruthy();
+  const verdict = reviewVerdict(e2e.window);
+  await expect(verdict).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(verdict).toHaveAttribute('data-quality', quality, { timeout: RUN_TIMEOUT });
+  await expect(verdict).toContainText(new RegExp(`(^|[^\\d.])${escapeRe(score)}(\\.0)?\\s*/\\s*10(\\D|$)`));
+  await expect(verdict).toContainText(words);
+  const hues = await verdict.evaluate(huesOf);
+  const [from, to] = QUALITY_HUES[quality];
+  expect(hues.some((h) => h >= from && h <= to), `the verdict is coloured as "${quality}" (hues ${hues.join(', ')})`).toBe(true);
+  expect(hues.some((h) => h >= 30 && h <= 60), 'the verdict is never amber').toBe(false);
 });
 
-const NOTE_ACTIONS = { Apply: 'doc-note-apply', Edit: 'doc-note-edit', Dismiss: 'doc-note-dismiss' };
+// "no open note" or N open notes; "under <section>": each pinned to that section (its id, read from the section list),
+// or to "General" (data-docs-section="general") for the notes that name no section of the document
+Then(/^the review shows (no|\d+) open notes?(?: under "([^"]*)")?$/, async ({ e2e }, count, section) => {
+  const page = e2e.window;
+  const n = count === 'no' ? 0 : Number(count);
+  await expect(openNotes(page), 'the open notes').toHaveCount(n, { timeout: RUN_TIMEOUT });
+  if (!n || !section) return;
+  const id = /^general$/i.test(section) ? 'general' : await sectionItem(page, section).first().getAttribute('data-docs-section');
+  expect(id, `the section "${section}" has an id in the section list`).toBeTruthy();
+  for (let i = 0; i < n; i++) await expect(openNotes(page).nth(i)).toHaveAttribute('data-docs-section', id);
+  await expect(editor(page).getByTestId('docs-review-notes'), `the notes are shown under "${section}"`).toContainText(section);
+});
 
 Then('a review note offers {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
-  const note = editor(e2e.window).getByTestId('doc-review-note').first();
-  await expect(note).toBeVisible();
-  await expect(note).toContainText('#');
+  const note = openNotes(e2e.window).first();
+  await expect(note).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(note.getByTestId('docs-note-text')).toHaveText(/\S/);
   for (const name of [a, b, c]) {
     const button = NOTE_ACTIONS[name] ? note.getByTestId(NOTE_ACTIONS[name]) : note.getByRole('button', { name, exact: true });
     await expect(button).toHaveAccessibleName(name);
@@ -488,38 +555,24 @@ Then('a review note offers {string}, {string} and {string}', async ({ e2e }, a, 
   }
 });
 
-Then('the sign-off panel is headed {string}', async ({ e2e }, title) => {
-  await expect(signoff(e2e.window)).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(signoff(e2e.window).getByRole('heading', { name: new RegExp(`^\\s*${escapeRe(title)}\\b`) })).toBeVisible();
+Then('the section {string} shows {int} open note(s) in the section list', async ({ e2e }, section, n) => {
+  await expect(sectionItem(e2e.window, section)).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expectCount(sectionItem(e2e.window, section).getByTestId('docs-section-notes'), n, `the open notes of "${section}"`);
 });
 
-Then('the sign-off panel shows the front matter after sign-off {string}', async ({ e2e }, text) => {
-  const panel = signoff(e2e.window);
-  await expect(panel.getByText('Front matter after sign-off', { exact: true })).toBeVisible();
-  await expect(panel.getByTestId('doc-signoff-frontmatter')).toContainText(text);
-});
-
-Then('the sign-off panel proposes {string} and {string}', async ({ e2e }, a, b) => {
-  const next = signoff(e2e.window).getByTestId('doc-signoff-next');
-  for (const name of [a, b]) await expect(next.filter({ hasText: name })).toHaveCount(1);
-});
-
-const GATE_BUTTONS = { 'Sign off spec': 'doc-gate-accept', 'Back to editing': 'doc-gate-revise', Stop: 'doc-gate-cancel' };
-
-Then('the sign-off panel offers {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
-  const panel = signoff(e2e.window);
-  for (const name of [a, b, c]) {
-    const button = GATE_BUTTONS[name] ? panel.getByTestId(GATE_BUTTONS[name]) : panel.getByRole('button', { name, exact: true });
-    await expect(button).toHaveAccessibleName(name);
-    await expect(button).toBeEnabled();
-  }
-});
-
-// the front matter's date is the day of the run: masked so the baseline holds on any day
-Then('the sign-off panel looks like the baseline {string}', async ({ e2e }, name) => {
-  const panel = signoff(e2e.window);
-  await fitToBaseline(panel, name);
-  await expect(panel).toHaveScreenshot(name, { mask: [panel.getByTestId('doc-signoff-frontmatter')] });
+// "Apply" | "Edit" | "Discard" on the first open note; its text is kept for "with the review note's text"
+When('I choose {string} on the review note', async ({ e2e }, action) => {
+  expect(NOTE_ACTIONS[action], `"${action}" is a review note's action`).toBeTruthy();
+  const note = openNotes(e2e.window).first();
+  await expect(note).toBeVisible({ timeout: RUN_TIMEOUT });
+  e2e.docNoteText = ((await note.getByTestId('docs-note-text').textContent()) || '').trim();
+  const button = note.getByTestId(NOTE_ACTIONS[action]);
+  await expect(button).toBeEnabled();
+  await button.click();
+  if (action !== 'Discard') return;
+  // the discard may ask for an optional reason first, then "Confirm discard"
+  const confirm = note.getByRole('button', { name: /confirm/i });
+  if (await confirm.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await confirm.click();
 });
 
 // ---- #696: a long title cut with an ellipsis (mock-2) ----------------------------------------------------
@@ -1090,9 +1143,15 @@ Then('the section {string} is shown in the section list as {string}', async ({ e
 
 // open: shown at the bottom, compact (at most half the window); closed: hidden. #326 "with the passage of the
 // change": "Ask for an adjustment" opened it with the change's passage as the selection (its chip), ready for a request
-Then(/^the writer's drawer is (open|closed)( with the passage of the change)?$/, async ({ e2e }, state, withPassage) => {
+// #329 "with the review note's text": "Edit" on a review note opened it with the note's text in the request box, to
+// rework before it is sent
+Then(/^the writer's drawer is (open|closed)( with the passage of the change| with the review note's text)?$/, async ({ e2e }, state, withWhat) => {
   const page = e2e.window;
-  if (withPassage) {
+  if (withWhat && /review note/.test(withWhat)) {
+    expect(e2e.docNoteText, 'a review note was edited before').toBeTruthy();
+    await expect(drawer(page)).toBeVisible({ timeout: RUN_TIMEOUT });
+    await expect(chat(page).getByTestId('agent-chat-input'), 'the note\'s text is in the request box').toHaveValue(new RegExp(escapeRe(e2e.docNoteText)));
+  } else if (withWhat) {
     await expect(drawer(page)).toBeVisible({ timeout: RUN_TIMEOUT });
     await expect(editor(page).getByTestId('doc-selection-chip'), 'the change\'s passage is the selection').toBeVisible();
     await expect(chat(page).getByTestId('agent-chat-input')).toBeEnabled({ timeout: RUN_TIMEOUT });

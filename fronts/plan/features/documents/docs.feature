@@ -16,7 +16,11 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #326: the section pane reviews the writer's changes one at a time, named in plain words with "1 of N", before
   # and after as text with only the changed words marked; the section list and the next step bar count the changes
   # left; "Looks good" moves the focus to the next change (both requests touch the section Problem / Problema)
-  @smoke @issue-647 @issue-319 @issue-325 @issue-326
+  # #329: the review's score is its own element coloured by quality with its verdict in words (the simulated reviewer
+  # scores 5.5 at its first review: weak, "Needs changes"); its one note names no section, so it sits under "General",
+  # and the section list counts no open note in Problema; while a note is open the next step is to apply it, and once
+  # it is discarded the sign-off "Accept intent" is the next step bar's filled button (the sign-off panel is gone)
+  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-329
   Scenario: A new item's intent is drafted, changed on a selected passage, reviewed and accepted
     Given the app is open
     When I open "Documents" in the sidebar
@@ -57,7 +61,14 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the section "Problema" shows 0 changes left to review in the section list
     And the next step bar says 0 changes are left to review before sending the document to review
     When I send the document to review
-    Then the document's primary action reads "Accept intent"
+    Then the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    And the review shows 1 open note under "General"
+    And a review note offers "Apply", "Edit" and "Discard"
+    And the section "Problema" shows 0 open notes in the section list
+    And the document's primary action reads "Apply 1 note"
+    When I choose "Discard" on the review note
+    Then the review shows no open note
+    And the document's primary action reads "Accept intent"
     When I choose "Accept intent" at the approval gate
     Then the document is shown as "Accepted"
 
@@ -84,7 +95,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
 
   # journey (#220): the spec's editor toolbar, then the spec sent to review and signed off
   # #325: "Send to review" left the toolbar's right end (#696) for the next step bar, its only filled button
-  @issue-647 @issue-696 @issue-325
+  # #329: "Apply" sends the reviewer's note to the writer (the request "Simulated note on the draft.", the simulated
+  # reviewer's note) and takes the document back to the edit; the second review scores 7: acceptable, "Good · with
+  # caveats"; its note discarded, "Sign off spec" is the next step
+  @issue-647 @issue-696 @issue-325 @issue-329
   Scenario: The spec of an accepted intent is written with Send to review as its next step, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
@@ -93,7 +107,16 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the writer drafts the spec with the section "Requirements"
     And the document's primary action reads "Send to review"
     When I send the document to review
-    And I choose "Sign off spec" at the approval gate
+    Then the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    When I choose "Apply" on the review note
+    Then the review shows no open note
+    And the changes by request show the change "Simulated note on the draft."
+    When I send the document to review
+    Then the review verdict reads "7" out of 10 and "Good · with caveats", coloured as "acceptable"
+    And the review shows 1 open note under "General"
+    When I choose "Discard" on the review note
+    Then the document's primary action reads "Sign off spec"
+    When I choose "Sign off spec" at the approval gate
     Then the document is shown as "Signed off"
     And the document offers "Create epic and phase issues" and "Start the Build"
     And no issue was filed and no build was started
@@ -106,7 +129,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # the issues enter after the current stage and nothing starts by itself. Done: the issues with their numbers, the
   # epic's link and "Put on the roadmap" when left out, then "In stage K of the Roadmap" and "Open the Roadmap".
   # Not merged into the spec's walk above: the plan is a third document written on top of the signed-off spec.
-  @issue-331
+  # #329: the review's note is open first, so the next step is to apply it; discarded, the plan's sign-off is next
+  @issue-331 @issue-329
   Scenario: A plan's sign-off lists the issues it creates, their epic and the roadmap stage before the click, then shows them created and puts them on the roadmap
     Given the app is open
     And the roadmap is running as a simulation
@@ -115,6 +139,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I choose "Write the plan" on the item "Export runs as CSV"
     Then the writer drafts the plan with the section "Order of work"
     When I send the document to review
+    Then the document's primary action reads "Apply 1 note"
+    When I choose "Discard" on the review note
     Then the sign-off lists the issues the accept will create, each with its title and its labels
     And the sign-off writes the issues in "English", with "Portuguese" to choose instead
     And the sign-off links the issues to "new epic: Export runs as CSV"
@@ -176,21 +202,27 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the writer panel offers "Apply now", "Queue" and "Attach image"
     And the editor looks like the baseline "671-editor.png"
 
-  @issue-671 @visual
-  Scenario: After the review, the sign-off gate shows the front matter to come and the next steps
+  # #329: the big sign-off panel over the document (baseline 671-signoff.png, mock-5) is gone: after the review the
+  # editor shows the verdict coloured by quality, the open notes apart, pinned to their sections ("General" for the
+  # simulated note, which names no section), and the next step bar; the new baseline is taken on purpose
+  # (npm run test:e2e:update -- --grep @issue-329). "Edit" puts the note's text in the writer's drawer to rework.
+  @issue-671 @issue-329 @visual
+  Scenario: After the review, the verdict and the open notes pinned to their sections lead the next step, and a note is edited in the writer's drawer
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
     And I choose "Write the spec" on the item "Export runs as CSV"
     Then the writer drafts the spec with the section "Requirements"
     When I send the document to review
-    Then the review shows its score out of 10
-    And a review note offers "Apply", "Edit" and "Dismiss"
-    And the sign-off panel is headed "Sign off required"
-    And the sign-off panel shows the front matter after sign-off "status: draft → signed off"
-    And the sign-off panel proposes "Create epic and phase issues" and "Start the Build"
-    And the sign-off panel offers "Sign off spec", "Back to editing" and "Stop"
-    And the sign-off panel looks like the baseline "671-signoff.png"
+    Then the review verdict reads "5.5" out of 10 and "Needs changes", coloured as "weak"
+    And the review shows 1 open note under "General"
+    And a review note offers "Apply", "Edit" and "Discard"
+    And the section "Requirements" shows 0 open notes in the section list
+    And the document's primary action reads "Apply 1 note"
+    And the editor looks like the baseline "329-review.png"
+    When I choose "Edit" on the review note
+    Then the writer's drawer is open with the review note's text
+    And the review shows no open note
 
   # #696: a list row was one line, "Title · Plan ✓ · Design" (mock-1); the editor's toolbar ends with Send to
   # review, after Versions (mock-2). #319: the row became a card (frozen mockup documentos-proposta@2026-12-06): its
