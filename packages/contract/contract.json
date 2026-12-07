@@ -1,5 +1,5 @@
 {
- "hash": "218314de4c96",
+ "hash": "9ea4c40ea838",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -6577,6 +6577,17 @@
           {
            "type": "string",
            "maxLength": 20
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "execution": {
+         "oneOf": [
+          {
+           "type": "string",
+           "maxLength": 10
           },
           {
            "type": "null"

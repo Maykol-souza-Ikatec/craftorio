@@ -1,7 +1,8 @@
 // @ts-check
 // #331 Plan sign-off (design frame C5b): what the Documents screen chose at a plan's approval gate, and what it
 // finished once write-doc's file_issues step (workflows/write-doc.yaml) filed the plan's issues.
-// - docs:signoff-choose { runId, choices: { epic: { id } | { title }, stage: 'new' | 'next' | 'none', language } }:
+// - docs:signoff-choose { runId, choices: { epic: { id } | { title }, stage: 'new' | 'next' | 'none', language,
+//   execution?: 'each' | 'together' (#376 the plan's recommendation: one roadmap item per issue or one for all) } }:
 //   kept in <runDir>/plan-signoff.json before the accept (docs.js answerGate), with the run's project and item;
 //   nothing else is written;
 // - at file_issues' end (the run's event, whether the screen is open or not; a failed visit's event is ignored, the
@@ -36,7 +37,8 @@ const { args, nullable, OBJECT, PROJECT_ID, RUN_ID, shape, text } = schemas;
 
 const FILE = 'plan-signoff.json';
 const SIMULATED_REPO = 'https://github.com/simulated/repository';
-const CHOICES = shape({ epic: OBJECT, stage: text(10), language: nullable(text(20)) }, ['epic', 'stage']);
+const CHOICES = shape({ epic: OBJECT, stage: text(10), language: nullable(text(20)), execution: nullable(text(10)) }, ['epic', 'stage']);
+const executionOf = (choices) => choices?.execution || 'each'; // #376 an older record has none: one item per issue
 
 const brief = (issues) => (issues || []).map(({ number, url, title }) => ({ number, url, title }));
 
@@ -81,10 +83,10 @@ module.exports = (ctx) => {
     const done = record.result?.epic || null;
     try {
       const res = done
-        ? { epic: done, stage: choices.stage === 'none' ? null : signoff.placeOnRoadmap({ roadmapDir: ctx.ws.backlog, projectId, issues: filed, stage: choices.stage, workflow: workflowOf(projectId) }) }
+        ? { epic: done, stage: choices.stage === 'none' ? null : signoff.placeOnRoadmap({ roadmapDir: ctx.ws.backlog, projectId, issues: filed, stage: choices.stage, workflow: workflowOf(projectId), execution: executionOf(choices) }) }
         : await signoff.placePlanIssues({
           roadmapDir: ctx.ws.backlog, projectId, platform: to.platform, repo: to.repo, issues: filed, epic: record.epicChoice,
-          epics: to.epics, stage: choices.stage, workflow: workflowOf(projectId), epicDir: runDir(runId),
+          epics: to.epics, stage: choices.stage, workflow: workflowOf(projectId), epicDir: runDir(runId), execution: executionOf(choices),
           issuesLanguage: choices.language || Language.issuesLanguage(workspace.readSettings(ctx.ws)), ...(to.exec ? { exec: to.exec } : {}),
         });
       const { error, ...kept } = record;
@@ -131,8 +133,10 @@ module.exports = (ctx) => {
       schema: { params: args({ runId: RUN_ID, choices: CHOICES }, ['runId', 'choices']), result: OBJECT },
       fn: ({ runId, choices }) => {
         if (!signoff.STAGES.includes(choices.stage)) throw clientError(`Unknown roadmap stage choice "${choices.stage}".`);
+        const execution = executionOf(choices);
+        if (!signoff.EXECUTIONS.includes(execution)) throw clientError(`Unknown execution mode "${execution}".`);
         const r = ctx.active?.get?.(runId);
-        return write(runId, { projectId: r?.projectId || null, item: r?.inputs?.item || null, runId, choices: { epic: choices.epic, stage: choices.stage, language: choices.language || null } });
+        return write(runId, { projectId: r?.projectId || null, item: r?.inputs?.item || null, runId, choices: { epic: choices.epic, stage: choices.stage, language: choices.language || null, execution } });
       },
     },
     // the sign-off's record: the choices and, once the issues were filed, the issues, their epic and stage
@@ -160,7 +164,7 @@ module.exports = (ctx) => {
         if (!record?.result) throw clientError('The plan\'s issues are not filed yet.');
         if (record.error && record.filed) return track(runId, placement(projectId, runId, record));
         if (record.result.stage) return record;
-        const stage = signoff.placeOnRoadmap({ roadmapDir: ctx.ws.backlog, projectId, issues: record.result.created, stage: 'new', workflow: workflowOf(projectId) });
+        const stage = signoff.placeOnRoadmap({ roadmapDir: ctx.ws.backlog, projectId, issues: record.result.created, stage: 'new', workflow: workflowOf(projectId), execution: executionOf(record.choices) });
         return write(runId, { ...record, choices: { ...record.choices, stage: 'new' }, result: { ...record.result, stage } });
       },
     },

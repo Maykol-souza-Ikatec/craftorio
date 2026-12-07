@@ -32,7 +32,7 @@
       <details class="docs-gate-details" data-testid="doc-gate-details">
         <summary class="small muted">${t('docs.signoff_details')}</summary>
         ${message ? `<p class="muted small docs-gate-message" title="${esc(message)}">${esc(message)}</p>` : ''}
-        <code class="docs-signoff-fm-line" data-testid="doc-signoff-frontmatter">${fm}</code>
+        <code class="docs-gate-fm-line" data-testid="doc-gate-frontmatter">${fm}</code>
       </details>
       <button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>
       <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>`; // i18n-ignore
@@ -176,7 +176,8 @@
 
   // #325 the editor's frame: the section list (with the review) on the left, the section
   // pane (toolbar, #326 the change to review, #327 the open decisions' cards, reader iframe, #362 the changes by request
-  // and the Diff page of the git view, mocks, previous / next) on the right, the writer's drawer (closed) and
+  // and the Diff page of the git view, mocks, previous / next) on the right, #376 the plan's sign-off box (takes the
+  // body's place, docs.js), the writer's drawer (closed) and
   // the foot with the drawer's button and the next step bar (#docs-gate); docs.js fills each box
   const editorHtml = () => `
     <div id="docs-editor-area" class="hidden">
@@ -201,6 +202,7 @@
             <div id="docs-section-nav" class="docs-section-nav"></div>
           </section>
         </div>
+        <div id="docs-signoff-box" class="docs-signoff-box" hidden></div>
         <section id="docs-writer-drawer" class="docs-writer-drawer" data-testid="docs-writer-drawer" aria-label="${t('docs.writer')}" hidden>
           <div class="docs-writer" data-testid="doc-writer-panel">
             <div id="docs-writer-head" class="docs-writer-head" data-testid="docs-writer-head"></div>

@@ -16,17 +16,32 @@
 // Pure part (Node and page): suggestEpic({ item, epics }), preview({ issues, language, epic, stage, roadmap }),
 // done({ created, epic, stage }), steps({ source, translation, title }), stepName(step): a step's short name, as the
 // issue's title carries it (fronts/plan/test/docs-signoff-331.test.js).
+// #376 frame C5b: the preview replaces the document's area (docs.js) under the heading "When you accept, these issues
+// will be created", the review's score band over it ("score 9.7 · Ready to accept", scoreBand(score)), Português first
+// in the language toggle and chosen by default for a pt-BR interface (defaultLanguage(uiLang, settings)), each row
+// saying "will be created" / "will not be created: <why>" with the repository (preview's heading, languages, repo
+// and rows' status; repoName(url) → "owner/name"); between the accept and the done state, "Creating the issues…" with
+// its progress and each row's state (creating({ issues, language, created })); the accept sends the execution mode
+// the plan recommends (executionMode({ source, translation }) → 'together' for one PR for all, else 'each').
 // Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), feedback(o, choice), click(el), filed(o), request(o) };
-// ctx: { docs, render, error, showView, refresh? } (refresh: the list read again once the issues were filed).
+// ctx: { docs, render, error, showView, refresh?, repo? } (refresh: the list read again once the issues were filed;
+// repo: the project's repository URL).
 // The engine side: packages/engine/fronts/plan/channels/plan-signoff.js (docs:signoff-choose, docs:plan-signoff,
-// docs:place-issues). Uses app.js globals (esc, t), DocModel and RoadmapModel. Browser: window.DocsSignoff.
+// docs:place-issues). Uses app.js globals (esc, t), DocModel and RoadmapModel; I18n, Platforms and DocsReview when
+// loaded. Browser: window.DocsSignoff.
 (function (root) {
   'use strict';
 
   const g = root;
   const ORDER = ['## Order of work', '## Ordem do trabalho'];
   const DEFAULT_LABELS = ['enhancement']; // the label write-doc's file_issues applies (workflows/write-doc.yaml)
-  const LANGS = [['en', 'docs.signoff_lang_en'], ['pt-BR', 'docs.signoff_lang_pt']];
+  const LANGS = [['pt-BR', 'docs.signoff_lang_pt'], ['en', 'docs.signoff_lang_en']]; // #376 Português first (C5b)
+  const VERDICT = { good: 'docs.verdict_good', acceptable: 'docs.verdict_acceptable', weak: 'docs.verdict_weak' }; // docs-review.js's
+  // #376 a plan that recommends one PR for all its steps (its English source or its pt-BR translation)
+  const TOGETHER = [
+    /\b(?:one|a single)\s+(?:PR|pull request)\b(?!\s+(?:per|each|for each)\b)/i,
+    /\bn?um\s+(?:PR\s+só|só\s+PR|único\s+PR|PR\s+para\s+(?:todos|tudo))/i,
+  ];
   const POLL_MS = 1500;
   const POLL_MAX = 400; // 10 minutes: the merge and the filer's turn after the accept
 
@@ -113,14 +128,32 @@
     return t(stage === 'none' ? 'docs.signoff_accept_create' : 'docs.signoff_accept_roadmap', { count });
   }
 
-  function preview({ issues, language, epic, stage, roadmap }) {
-    const rows = (issues || []).map((s) => ({ title: s.titles?.[language] || s.titles?.en || '', labels: s.labels || [], skipped: !!s.skip, skip: s.skip || '' }));
+  // #376 the repository the issues go to, as "owner/name" (the platform adapters' parseRepoUrl in the page)
+  function repoName(url) {
+    const s = String(url ?? '').trim();
+    if (!s) return '';
+    const parsed = g.Platforms?.parseRepoUrl?.(s);
+    if (parsed?.path) return parsed.path;
+    return /[:/]([^/:]+\/[^/]+?)(?:\.git)?\/?$/.exec(s)?.[1] || '';
+  }
+
+  // #376 a step's row: its title in the chosen language, whether it will be created (a skipped one says why)
+  const rowsOf = (issues, language) => (issues || []).map((s) => ({
+    title: s.titles?.[language] || s.titles?.en || '', labels: s.labels || [], skipped: !!s.skip, skip: s.skip || '',
+    status: s.skip ? t('docs.signoff_row_wont', { why: s.skip }) : t('docs.signoff_row_will'),
+  }));
+
+  function preview({ issues, language, epic, stage, roadmap, repo }) {
+    const rows = rowsOf(issues, language);
     const count = rows.filter((r) => !r.skipped).length;
     const running = roadmap?.state === 'running';
     let stageNote = t('docs.signoff_note_none');
     if (stage !== 'none') stageNote = running ? t('docs.signoff_note_running') : t('docs.signoff_note_stage');
     return {
       count,
+      heading: t('docs.signoff_heading'),
+      languages: LANGS.map(([id, key]) => ({ id, label: t(key), on: id === language })),
+      repo: repoName(repo),
       rows,
       epicLabel: epic?.isNew === false ? epicRef(epic) : t('docs.signoff_epic_new', { title: epic?.title || '' }),
       stageOptions: stageOptions(roadmap, stage),
@@ -139,25 +172,95 @@
     };
   }
 
+  // #376 between the accept and the issues created: the progress and each row's state (the skipped ones keep why)
+  function creating({ issues, language, created }) {
+    const rows = rowsOf(issues, language);
+    const count = rows.filter((r) => !r.skipped).length;
+    const made = Math.max(0, Math.min(count, Number(created) || 0));
+    let k = -1;
+    const stateOf = (r) => {
+      if (r.skipped) return r.status;
+      k += 1;
+      if (k < made) return t('docs.signoff_row_created');
+      return t(k === made ? 'docs.signoff_row_creating' : 'docs.signoff_row_queued');
+    };
+    return {
+      heading: t('docs.signoff_creating'),
+      count,
+      created: made,
+      progress: t('docs.signoff_progress', { created: made, count }),
+      rows: rows.map((r) => ({ title: r.title, skipped: r.skipped, status: stateOf(r) })),
+    };
+  }
+
+  // #376 the reviewer's score band; the quality rule of DocsReview.quality (docs-review.js), which this module's
+  // Node / sandbox callers do not load
+  function quality(score) {
+    if (g.DocsReview?.quality) return g.DocsReview.quality(score);
+    if (score === null || score === undefined || score === '' || !Number.isFinite(Number(score))) return null;
+    if (Number(score) >= 9) return 'good';
+    return Number(score) >= 7 ? 'acceptable' : 'weak';
+  }
+  function scoreBand(score) {
+    const q = quality(score);
+    if (!q) return null;
+    const shown = g.I18n?.formatNumber ? g.I18n.formatNumber(Number(score)) : String(score);
+    const verdict = t(VERDICT[q]);
+    return { score: shown, verdict, label: t('docs.signoff_score', { score: shown, verdict }) };
+  }
+
+  // #376 the issues' language selected when the sign-off opens: an explicit setting, else the interface's
+  function defaultLanguage(uiLang, settings) {
+    const set = settings?.language?.issues;
+    if (set === 'en' || set === 'pt-BR') return set;
+    return /^pt/i.test(String(uiLang || '')) ? 'pt-BR' : 'en';
+  }
+
+  // #376 'together' when the plan recommends one PR for all its steps, else 'each' (one execution per issue)
+  /** @param {{ source?: string, translation?: string }} [plan] */
+  const executionMode = ({ source, translation } = {}) => ([source, translation].some((md) => TOGETHER.some((re) => re.test(String(md ?? '')))) ? 'together' : 'each');
+
   // ---- page part ---------------------------------------------------------------------------------
 
   const labelsHtml = (labels) => labels.map((l) => `<span class="badge" data-testid="signoff-issue-label">${esc(l)}</span>`).join(''); // i18n-ignore
   const group = (testid, aria, opts, attr) => `<div class="seg" role="group" data-testid="${testid}" aria-label="${esc(aria)}">${opts.map((o) => `
     <button type="button" class="${o.on ? 'active' : ''}" aria-pressed="${o.on ? 'true' : 'false'}" ${attr}="${esc(o.id)}">${esc(o.label)}</button>`).join('')}</div>`; // i18n-ignore
 
-  function previewHtml(v, s) {
-    const langs = LANGS.map(([id, key]) => ({ id, label: t(key), on: id === s.language }));
+  // #376 C5b: the review's score band over the heading (none without a score)
+  const scoreHtml = (score) => {
+    const b = scoreBand(score);
+    return b ? `<p class="docs-plan-signoff-score" data-testid="signoff-score" data-quality="${esc(quality(score))}">${esc(b.label)}</p>` : ''; // i18n-ignore
+  };
+  const repoHtml = (repo) => (repo ? `<span class="mono muted small docs-plan-signoff-repo" data-testid="signoff-row-repo" title="${esc(repo)}">${esc(repo)}</span>` : ''); // i18n-ignore
+  const stateHtml = (r, extra = '') => `<span class="small docs-plan-signoff-state${r.skipped ? ' muted' : ''}${extra}" data-testid="signoff-row-state">${esc(r.status)}</span>`; // i18n-ignore
+
+  function previewHtml(v, s, score) {
     return `
       <section class="docs-plan-signoff" data-testid="signoff-preview" aria-label="${esc(t('docs.signoff_title'))}">
-        <div class="docs-plan-signoff-head"><b>${t('docs.signoff_title')}</b><span class="muted small">${t('docs.signoff_help')}</span></div>
-        <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_write_in')}</span>${group('signoff-language', t('docs.signoff_language'), langs, 'data-docs-signoff-lang')}</div>
+        ${scoreHtml(score)}
+        <div class="docs-plan-signoff-head"><h2 class="docs-plan-signoff-heading">${esc(v.heading)}</h2><span class="muted small">${t('docs.signoff_help')}</span></div>
+        <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_write_in')}</span>${group('signoff-language', t('docs.signoff_language'), v.languages, 'data-docs-signoff-lang')}</div>
         <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_epic')}</span><b data-testid="signoff-epic" title="${esc(v.epicLabel)}">${esc(v.epicLabel)}</b>
           <span class="muted small">· ${t('docs.signoff_roadmap')}</span>${group('signoff-stage', t('docs.signoff_stage_group'), v.stageOptions, 'data-docs-signoff-stage')}</div>
         <p class="muted small" data-testid="signoff-stage-note">${esc(v.stageNote)}</p>
         <ol class="docs-plan-signoff-rows">${v.rows.map((r, k) => `
           <li class="docs-plan-signoff-row${r.skipped ? ' skipped' : ''}"${r.skipped ? '' : ' data-testid="signoff-issue"'}>
             <span class="mono muted small">${k + 1}</span><span class="docs-plan-signoff-title" data-testid="signoff-issue-title" title="${esc(r.title)}">${esc(r.title)}</span>
-            ${r.skipped ? `<span class="muted small">${esc(r.skip)}</span>` : labelsHtml(r.labels)}
+            ${r.skipped ? '' : labelsHtml(r.labels)}${repoHtml(v.repo)}${stateHtml(r)}
+          </li>`).join('')}</ol>
+      </section>`; // i18n-ignore
+  }
+
+  // #376 between the accept and the done state: "Creating the issues…", its progress bar and each row's state
+  function creatingHtml(v, repo) {
+    return `
+      <section class="docs-plan-signoff" data-testid="signoff-creating" aria-label="${esc(t('docs.signoff_title'))}" aria-busy="true">
+        <div class="docs-plan-signoff-head"><h2 class="docs-plan-signoff-heading">${esc(v.heading)}</h2><span class="muted small" data-testid="signoff-progress">${esc(v.progress)}</span></div>
+        <div class="docs-plan-signoff-bar" role="progressbar" aria-label="${esc(v.heading)}" aria-valuemin="0" aria-valuemax="${v.count}" aria-valuenow="${v.created}"><span style="width:${v.count ? Math.round((100 * v.created) / v.count) : 0}%"></span></div>
+        <ol class="docs-plan-signoff-rows">${v.rows.map((r, k) => `
+          <li class="docs-plan-signoff-row${r.skipped ? ' skipped' : ''}">
+            <span class="mono muted small">${k + 1}</span><span class="docs-plan-signoff-title" title="${esc(r.title)}">${esc(r.title)}</span>
+            ${repoHtml(repo)}${stateHtml(r)}
           </li>`).join('')}</ol>
       </section>`; // i18n-ignore
   }
@@ -186,11 +289,8 @@
     // the open plan's sign-off: its choices and what it read (epics, roadmap), by item; the record after the accept
     let s = null;
     let timer = null;
-    const issuesLanguage = () => {
-      const settings = typeof state !== 'undefined' ? state.settings : null; // app.js's
-      const lang = g.Language?.issuesLanguage?.(settings || {});
-      return lang === 'pt-BR' ? 'pt-BR' : 'en';
-    };
+    // #376 Português for a pt-BR interface unless the settings name the issues' language
+    const issuesLanguage = () => defaultLanguage(g.I18n?.getLanguage?.(), typeof state !== 'undefined' ? state.settings : null); // app.js's state
     // #366 the edit gate signs off too (it opens after the review)
     const isPlanGate = (o) => o?.doc === 'plan' && !!o.gate && !g.DocsPrimary.yesNoGate(o.gate);
     // #369 an accepted plan with no run on it whose issues are still to create (opened from its card): its sign-off
@@ -237,12 +337,15 @@
     // the sign-off's state for the open document; null when it has none
     // kept by item and run: another run's sign-off of the same plan starts afresh; once its run ended the done
     // state stays (read from the run's record when the screen opens the plan again)
+    // #376 accepted on this run (choose) and the issues not there yet, the run still going: the creating state stays
+    // once the gate is answered (docs.js clears o.gate, so the preview's own rule no longer holds)
+    const creatingNow = (o) => !!(s?.runId && s.item === o?.item && !s.record?.result && s.record?.live !== false && (!o.runId || s.runId === o.runId));
     function stateOf(o) {
       if (!o || o.doc !== 'plan') return null;
       const run = o.runId || null;
       // #369 the plan's data read since (its status): the preview of a plan to create replaces the record-only state
       const kept = s?.item === o.item && (s.openRun === run || (!run && s.record)) && (s.preview === shown(o) || !!s.record?.result);
-      if (!kept) {
+      if (!kept && !creatingNow(o)) {
         if (shown(o)) load(o);
         else if (!run) loadRecord(o);
         else return null;
@@ -250,18 +353,22 @@
       return s;
     }
 
+    const issuesOf = (o) => steps({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown, title: titleOf(o) });
     function current(o) {
       const st = stateOf(o);
       if (!st?.ready || !shown(o)) return null;
-      const issues = steps({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown, title: titleOf(o) });
-      return preview({ issues, language: st.language, epic: st.epic, stage: st.stage, roadmap: st.roadmap });
+      return preview({ issues: issuesOf(o), language: st.language, epic: st.epic, stage: st.stage, roadmap: st.roadmap, repo: ctx.repo?.() });
     }
 
     function html(o) {
       const st = stateOf(o);
       if (st?.record?.result) return doneHtml(st.record, st.busy);
+      if (st && creatingNow(o)) { // #376 accepted, the issues on their way: never an empty area
+        const v = creating({ issues: issuesOf(o), language: st.language, created: st.record?.filed?.length || 0 });
+        return creatingHtml(v, repoName(ctx.repo?.()));
+      }
       const v = current(o);
-      return v ? previewHtml(v, st) : '';
+      return v ? previewHtml(v, st, o.score) : '';
     }
 
     // the record read again until file_issues filed the issues (or failed placing them); stops when the run
@@ -286,7 +393,8 @@
       const st = stateOf(o);
       if (!st?.ready || !o.runId) return null;
       const epic = st.epic?.isNew === false ? { id: st.epic.id } : { title: st.epic?.title || titleOf(o) };
-      await api.choosePlanSignoff(o.runId, { epic, stage: st.stage, language: st.language });
+      const execution = executionMode({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown }); // #376
+      await api.choosePlanSignoff(o.runId, { epic, stage: st.stage, language: st.language, execution });
       st.runId = o.runId;
       poll();
       return st.language;
@@ -366,8 +474,13 @@
 
   g.DocsSignoff = {
     create,
+    creating,
+    defaultLanguage,
     done,
+    executionMode,
     preview,
+    repoName,
+    scoreBand,
     stepName,
     steps,
     suggestEpic,

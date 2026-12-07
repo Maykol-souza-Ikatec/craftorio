@@ -397,7 +397,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-gate-details summary { cursor: pointer; }
 .docs-gate-details summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
-.docs-signoff-fm-line { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.docs-gate-fm-line { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .docs-fm-new { color: var(--green); }
 /* #331 a plan's sign-off (design C5b): the issues it creates, their epic and roadmap stage, then the issues created */
 .docs-plan-signoff { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; padding: 16px 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
@@ -409,6 +409,23 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-plan-signoff-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
 .docs-plan-signoff-row.skipped .docs-plan-signoff-title { color: var(--muted); text-decoration: line-through; }
 .docs-plan-signoff-title { flex: 1 1 auto; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* #376 frame C5b: the sign-off takes the document's area (the body hidden), its score band, heading, rows' state and repo */
+.docs-editor-body[hidden] { display: none; }
+.docs-signoff-box { flex: 1; min-height: 0; overflow: auto; }
+.docs-signoff-box[hidden] { display: none; }
+.docs-signoff-box .docs-plan-signoff { margin-bottom: 0; }
+.docs-plan-signoff-score { align-self: flex-start; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.docs-plan-signoff-score[data-quality="good"] { color: var(--green); border-color: var(--green); }
+.docs-plan-signoff-score[data-quality="acceptable"] { color: var(--yellow); border-color: var(--yellow); }
+.docs-plan-signoff-score[data-quality="weak"] { color: var(--red); border-color: var(--red); }
+.docs-plan-signoff-heading { margin: 0; font-size: 15px; font-weight: 600; }
+.docs-plan-signoff-repo { flex-shrink: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-plan-signoff-state { flex-shrink: 0; color: var(--green); white-space: nowrap; }
+.docs-plan-signoff-state.muted { color: var(--muted); }
+.docs-plan-signoff-bar { height: 6px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.docs-plan-signoff-bar > span { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
+@media (prefers-reduced-motion: reduce) { .docs-plan-signoff-bar > span { transition: none; } }
+.docs-step.skipped { color: var(--muted); border-style: dashed; }
 @media (max-width: 1100px) {
   .docs-editor-body { grid-template-columns: 200px minmax(0, 1fr); }
 }

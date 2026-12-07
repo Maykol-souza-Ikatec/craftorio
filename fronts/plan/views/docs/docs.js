@@ -10,10 +10,9 @@
 // images too), and each request is a writer turn of the run's human_edit gate (run:request-edit)
 // whose answer the service swaps into the source and its translation, one commit per request
 // (docs:apply-request). The changes by request list those commits with their unreviewed queue (Mark
-// reviewed, Undo this change); #366 the edit gate opens after the review (verdict "before your changes" once the text changed, Review again beside the sign-off), whose Accept intent / Sign off spec commits the front matter (docs:accept) before it answers the gate. A signed-off
-// spec offers Create epic and phase issues (its list row too: the Backlog's Product Owner proposes them
-// with their mockup coverage, #670) and Start the Build (the Roadmap): nothing is filed or started
-// before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
+// reviewed, Undo this change); #366 the edit gate opens after the review (verdict "before your changes" once the text changed, Review again beside the sign-off), whose Accept intent / Sign off spec commits the front matter (docs:accept) before it answers the gate. #376 frame C5b: a plan's
+// sign-off (DocsSignoff: preview, creating, done) takes the document's place (renderSignoff) and the next step bar
+// holds its one accept; nothing is filed before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
 // #182 a new item (New item, writeDocForCard) is docs/work/<today>-<name>/ (DocModel.datedItem); docs-sort orders the list.
 // #671 the screens follow the spec's mockups (craftorio-docs intents/2026-10-31-write-doc/images/): the list rows show their
 // SDLC stage chain (#319: one centred column, the New item composer on top, docs-new-item.js (DocsNewItem), and the
@@ -55,7 +54,7 @@
 (() => {
   const FILE = 'write-doc.yaml';
   const slugOf = (title) => window.DocModel.itemName(title); // read when called: the module may load later
-  const { SDLC, acceptedStatus, docFile, fileName, itemFolder, signedOff, statusBadge, statusLabel, stepOfDoc } = window.DocsList;
+  const { SDLC, acceptedStatus, docFile, fileName, itemFolder, statusBadge, statusLabel, stepOfDoc } = window.DocsList;
 
   // open: the document in the editor { item, doc, data (docs:read), runId, base (the commit the
   // run started from, docs:changes'), gate (the run's waiting approval.requested), changes,
@@ -68,6 +67,7 @@
   const docs = { projectId: null, items: [], intents: [], view: 'items', sort: 'oldest', filter: 'all', seq: 0, open: null, chat: null, busy: false, early: [] };
 
   const projectFolder = () => (state.projects || []).find((p) => p.id === docs.projectId)?.folder || null;
+  const projectRepo = () => (state.projects || []).find((p) => p.id === docs.projectId)?.repo || null; // #376 the sign-off's rows
   const listError = (msg) => { $('#docs-list-error').textContent = msg || ''; };
   const editorError = (msg) => { const p = $('#docs-editor-error'); if (p) p.textContent = msg || ''; };
 
@@ -298,11 +298,19 @@
     const title = it?.title || o.title || window.DocModel.itemLabel(o.item);
     const current = stepOfDoc(o.doc);
     const has = (doc) => doc && (doc === 'maintain' ? !!it?.maintain : (it?.docs || []).some((d) => d.doc === doc));
+    // #376 an earlier intent or spec the item never had is skipped (the list's track rule, doc-item-state.js), not done
+    const stateAt = (s, i) => {
+      if (i === current) return 'current';
+      if (i > current) return 'pending';
+      return ['intent', 'spec'].includes(s.doc) && !has(s.doc) ? 'skipped' : 'done';
+    };
     const steps = SDLC.map((s, i) => {
       const cur = i === current;
-      const name = `<span class="docs-step-num">${i + 1}</span><span class="docs-step-text"><b>${s.name()}</b><span class="mono small">${s.file}</span></span>`; // #261 the status sits in the title bar, so no step grows
+      const st = stateAt(s, i);
+      const skipped = st === 'skipped' ? `<span class="muted small docs-step-skipped">${t('docs.legend_skipped')}</span>` : '';
+      const name = `<span class="docs-step-num">${i + 1}</span><span class="docs-step-text"><b>${s.name()}</b><span class="mono small">${s.file}</span>${skipped}</span>`; // #261 the status sits in the title bar, so no step grows
       const inner = !cur && has(s.doc) ? `<button type="button" class="docs-step-open" data-docs-step-open="${s.doc}">${name}</button>` : name;
-      return `<li class="docs-step${cur ? ' current' : ''}${i < current ? ' done' : ''}" data-testid="doc-step"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
+      return `<li class="docs-step${cur ? ' current' : ''}${st === 'done' || st === 'skipped' ? ` ${st}` : ''}" data-testid="doc-step" data-state="${st}"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
     }).join('<li class="docs-step-arrow" aria-hidden="true">→</li>'); // i18n-ignore
     const version = `${esc(docFile(o.doc))} · v${versionOf(o)}${o.gate?.edit ? ` · ${t('docs.pill_editing')}` : ''}`; // i18n-ignore
     const folder = itemFolder(it, o.item, o.data?.source?.file); // #264 the documents' real folder
@@ -340,7 +348,7 @@
     pendingBySection: (o) => review.pendingBySection(o), notesBySection: (o, list) => notes.bySection(o, list), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c) }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m), chooseSection, renderSections, showTab: (tab) => showTab(tab) }); // #327, #374 a decision's row
-  const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
+  const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh(), repo: projectRepo }); // #331 a plan's issues
   const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError, stale: (o) => DocsChanges.changedSince(liveChanges(o), o.reviewedChanges), readOnly: (o) => language.readOnly(o) }); // #329; #366 stale: changed since the verdict; #332
   const run = DocsRun.create({ docs, render: () => renderGate() }); // #328 the run's moments
   const language = DocsLanguage.create({ docs, liveChanges, renderToolbar, settings: () => (typeof state !== 'undefined' ? state.settings : null), // #332
@@ -650,6 +658,15 @@
     return hint;
   }
 
+  // #376 frame C5b: a plan's sign-off (preview, creating, done) takes the document's place, the body hidden meanwhile
+  function renderSignoff(o) {
+    const html = signoff.html(o);
+    const box = $('#docs-signoff-box');
+    if (box) { box.innerHTML = html; box.hidden = !html; }
+    const body = $('#docs-editor-body');
+    if (body) body.hidden = !!html;
+  }
+
   function renderGate() {
     const o = docs.open;
     const box = $('#docs-gate');
@@ -684,10 +701,6 @@
       html = ''; // #650 the Monitor and the Night watch write it, no writer run
     } else if (DocsPrimary.atLastStage(o, docs.items)) {
       html = `<p class="muted small" data-testid="doc-last-stage">${t('docs.last_stage')}</p>`; // #263
-    } else if (o.doc === 'spec' && signedOff(status)) {
-      html = `
-        <button type="button" class="btn" data-docs-next="backlog">${t('docs.create_epic_and_phase_issues')}</button>
-        <button type="button" class="btn" data-docs-next="roadmap">${t('docs.start_the_build')}</button>`;
     } else if (o.starting || o.runId) {
       note = moment ? '' : t('docs.the_writer_is_working'); // #325 the bar's status line says it; #328 the run's moment when known
     } else if (status !== acceptedStatus(o.doc)) {
@@ -698,7 +711,8 @@
     const readOnly = language.readOnly(o);
     let primary = DocsPrimary.primaryAction(o, docs.items, { left: review.remaining(), next: review.next() });
     if (readOnly) { primary = primary && { ...primary, disabled: true, why: readOnly, secondary: null }; html = ''; inBar = ''; note = readOnly; }
-    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(primary, note, review.remaining(), inBar, readOnly ? '' : moment)}`; // i18n-ignore
+    renderSignoff(o);
+    box.innerHTML = `<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(primary, note, review.remaining(), inBar, readOnly ? '' : moment)}`; // i18n-ignore
     language.lockToggle(o, $('#docs-writer-toggle'));
     renderToolbar();
     renderChip();
@@ -782,9 +796,6 @@
     if (el('[data-docs-stop]')) return stopRun();
     if (signoff.click(el)) return undefined; // #331 the issues' language, the roadmap stage, the done state's buttons
     if (el('[data-docs-start]')) return startWriter();
-    const next = el('[data-docs-next]');
-    if (next?.dataset.docsNext === 'backlog') return fileIssues(o);
-    if (next) return showView(next.dataset.docsNext);
     const tab = el('[data-docs-tab]');
     if (tab) return showTab(tab.dataset.docsTab);
     if (language.click(el, o)) return undefined; // #332 the More menu, View the original / Back

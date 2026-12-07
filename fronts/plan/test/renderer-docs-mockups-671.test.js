@@ -321,7 +321,7 @@ test('#671 the sign-off gate: the accept is the next step, Back to editing and S
   const html = allMarkup(app);
   assert.equal(fragment(html, 'doc-signoff'), '', 'the sign-off panel is still drawn over the spec');
   assert.equal(fragments(html, 'doc-gate-accept').length, 0, 'the accept is repeated outside the next step bar');
-  assert.match(text(fragment(fragment(html, 'doc-gate-details'), 'doc-signoff-frontmatter')), /status: draft\s*→\s*signed off/);
+  assert.match(text(fragment(fragment(html, 'doc-gate-details'), 'doc-gate-frontmatter')), /status: draft\s*→\s*signed off/);
   const revise = fragment(html, 'doc-gate-revise');
   assert.equal(revise.includes('data-docs-gate="revise"'), true, 'Back to editing does not answer revise');
   assert.equal(text(revise), 'Back to editing');
