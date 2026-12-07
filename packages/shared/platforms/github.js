@@ -241,6 +241,9 @@
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`, '--merge', ...(admin ? ['--admin'] : []), ...(deleteBranch ? ['--delete-branch'] : [])]),
     requestCloseCommand: (t) => cmd(['pr', 'close', String(t.id), '--repo', `${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['run', 'view', String(t.id), '--repo', `${t.host}/${t.repo}`, '--json', 'status,conclusion,url,name']),
+    // #397: a failed job's log (its failed steps, plain text) and the re-run of a run's failed jobs; t: the PR's target
+    jobLogCommand: (t, jobId) => cmd(['run', 'view', '--job', String(jobId), '--repo', `${t.host}/${t.repo}`, '--log-failed']),
+    runRerunCommand: (t, runId) => cmd(['run', 'rerun', String(runId), '--failed', '--repo', `${t.host}/${t.repo}`]),
     // #812: the open PRs of a repository (the PRs screen), each with what its card shows
     // #225: state open (the default) | merged | closed (without the merged ones: is:unmerged) | all; search: gh's
     // search query (pullSearchTerms). gh has no offset: a page further down is read with a higher limit.

@@ -33,6 +33,8 @@ const PROBE_WHAT = {
   workflow_run: 'the CI run',
   pr_mergeable: 'whether the PR/MR can be merged',
 };
+// #397: the pr_checks states that hand a failure over to the agent (after them, only a change of the PR/MR calls it again)
+const CHECK_FAILURES = ['failed', 'runner_failed'];
 // A PR/MR with no check yet is polled this long after the agent's last turn, then the agent is called (`wait.grace`; #184: only with a PR trigger, ciRunsOnPrs).
 const DEFAULT_WAIT_GRACE = '10m';
 // Instructions in the style of Claude Code's /goal and /loop. The engine is what actually
@@ -179,7 +181,9 @@ const methods = {
       this.emitEvent('log', { level: 'warn', message: `${step.id}: wait.${key} does not match the output schema (${errs.join('; ')}); calling the agent` });
       return null;
     };
-    if (state === 'pending' || state === 'unchanged') action = 'poll';
+    // #397: a check failed while others run (failing): its log is not served yet, wait for the whole CI run
+    if (state === 'pending' || state === 'unchanged' || state === 'failing') action = 'poll';
+    else if (state === 'runner_failed') action = await this.rerunFailedJobs(step, st, r);
     else if (state === 'none') ({ action, output } = this.noCheckYet(w, st, grace, finishWith)); // #184
     else if (state === 'passed' && w.output) output = finishWith('output');
     // CI cannot run at all (the Actions quota ran out): no agent turn or fix round helps
@@ -187,13 +191,15 @@ const methods = {
     if (output) action = 'output';
     action = this.afterRestack(st, this.holdForStackParent(step, st, action, r), r, state);
     if (state === 'none' && action === 'agent') r.detail = `${r.detail}, ${grace} after your last turn`;
+    // #397: the failure handed over is the baseline; the agent is called again only when the PR/MR changes
+    if (action === 'agent' && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
     st.probePolls = (st.probePolls || 0) + 1;
     this.emitEvent('step.probe', {
       step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls,
     });
     if (state === 'error') this.emitEvent('log', { level: 'warn', kind: 'probe_error', step_id: step.id, message: `${step.id}: ${r.detail}; calling the agent instead` });
 
-    if (action === 'poll') {
+    if (action === 'poll' || action === 'rerun') {
       stats.polls++;
       let next = await this.loopWait(step, st.output, { probed: true });
       if (this.exhausted?.target === next && this.wf.steps.find((s) => s.id === next)?.type !== 'human_approval') next = await this.superviseExhausted(step, st, next);
@@ -395,11 +401,44 @@ const methods = {
   },
 
   // pr_changes: news = the PR/MR differs from what the agent saw at the end of its last turn
+  // #397 pr_checks: news = a failure other than the one last handed over (st.probeBaseline, set by pollStep); any
+  // other fingerprint drops the baseline (a re-run or a new commit started), so the next failure is news again
   comparedWithLastTurn(w, st, r) {
+    if (w.probe === 'pr_checks' && st.probeBaseline && r.fingerprint !== undefined) {
+      if (r.fingerprint !== st.probeBaseline) st.probeBaseline = null;
+      else if (CHECK_FAILURES.includes(r.state)) {
+        r.detail = `the same failure as the one already handed over, nothing changed since (${r.detail})`;
+        return 'unchanged';
+      }
+      return r.state;
+    }
     if (w.probe !== 'pr_changes' || r.fingerprint === undefined || ['merged', 'closed', 'error'].includes(r.state)) return r.state;
     if (st.probeBaseline && r.fingerprint === st.probeBaseline) return 'unchanged';
     r.detail = st.probeBaseline ? `the PR/MR changed since your last turn (${r.detail})` : `the PR/MR could not be compared with your last turn (${r.detail})`;
     return 'changed';
+  },
+
+  // #397 pr_checks `runner_failed`: the engine re-runs the failed jobs itself (r.reruns, gh run rerun --failed), once
+  // per head commit and step visit → 'rerun' (keep waiting); a second runner failure, or a re-run that cannot start,
+  // → 'agent'. A simulated run's machine runs nothing.
+  async rerunFailedJobs(step, st, r) {
+    const key = r.head || 'head';
+    if (st.runnerRerun === key || !r.reruns?.length) {
+      r.detail = `${r.detail}; the engine already re-ran the failed jobs once`;
+      return 'agent';
+    }
+    st.runnerRerun = key;
+    for (const c of r.reruns) {
+      const shown = [c.cli, ...c.args].join(' ');
+      const res = await this.machine.prCommand(c);
+      this.emitEvent('log', { level: res.exit_code ? 'warn' : 'info', step_id: step.id, message: `${step.id}: ${shown} (runner failure, not the code)${res.exit_code ? `: failed (${String(res.output || '').split('\n')[0]})` : ''}` });
+      if (res.exit_code) {
+        r.detail = `${r.detail}; the engine could not re-run the failed jobs (${shown}: ${String(res.output || '').split('\n')[0]})`;
+        return 'agent';
+      }
+    }
+    r.detail = `${r.detail}; the engine re-ran the failed jobs and keeps waiting`;
+    return 'rerun';
   },
 
   // #738 the parent PR/MR pollStep waits for first (wait.parent), '' once it merged or when none
@@ -524,10 +563,12 @@ const methods = {
   },
 
   // After an agent turn of a `wait:` step: the grace period for "no check yet" starts again, and
-  // pr_changes records what the agent saw, so only a later change calls it again.
+  // pr_changes records what the agent saw, so only a later change calls it again; pr_checks keeps the failure
+  // it handed over (#397: pollStep's baseline), so the same failure does not call the agent again.
   async afterAgentTurn(step, st) {
     st.lastAgentAt = Date.now();
     st.probePolls = 0;
+    if (step.wait.probe === 'pr_checks') return;
     st.probeBaseline = null;
     if (step.wait.probe !== 'pr_changes') return;
     const target = render(step.wait.target, { ...this.ctx, output: st.output }).trim();
