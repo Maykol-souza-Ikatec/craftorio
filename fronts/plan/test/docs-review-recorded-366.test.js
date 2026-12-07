@@ -115,12 +115,12 @@ test('#366 DocsChanges.recorded shows a verdict once per visit and gives the com
   assert.deepEqual(DocsChanges.recorded(undefined, {}), { show: null, reviewed: null });
 });
 
-test('#366 a run at the edit gate after the review is draft-reviewed, its sign-off first; a run started before #366 keeps its states', () => {
+test('#366 a run at the edit gate after the review is draft-reviewed, its card only opens it (#369); a run started before #366 keeps its states', () => {
   const docs = [{ doc: 'intent', file: 'docs/work/x/intent.md', status: 'draft' }];
   const at = (doc, gate, review) => DocModel.itemState({ item: 'x', docs, runId: 'r1', runDoc: doc, runStatus: 'waiting', runStep: 'edit', gate, review });
   const intent = at('intent', { step: 'edit', signoff: true }, { score: 8, notes: 2 });
-  assert.deepEqual([intent.state, intent.filter, intent.actions, intent.stages.intent.key], ['draft-reviewed', 'you', ['accept', 'edit'], 'draft_reviewed']);
-  assert.deepEqual(at('spec', { step: 'edit', signoff: true }, { score: 8, notes: 0 }).actions, ['signoff', 'edit']);
+  assert.deepEqual([intent.state, intent.filter, intent.actions, intent.stages.intent.key], ['draft-reviewed', 'you', ['edit'], 'draft_reviewed']);
+  assert.deepEqual(at('spec', { step: 'edit', signoff: true }, { score: 8, notes: 0 }).actions, ['edit']);
   assert.equal(at('intent', { step: 'edit' }, { score: 6, notes: 3 }).state, 'sent-back');
   assert.equal(at('intent', { step: 'edit' }).state, 'draft-ready');
 });

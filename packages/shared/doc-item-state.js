@@ -92,8 +92,9 @@
     if (it.runStatus !== 'waiting') return undefined;
     const gate = it.gate?.step || it.runStep;
     if (gate === 'edit') {
-      // #366 the edit gate opens after the review: the person edits with the notes, then signs off
-      if (it.gate?.signoff) return result('draft-reviewed', track(it, at, stage('waiting', 'draft_reviewed')), 'you', [doc === 'spec' ? 'signoff' : 'accept', 'edit', ...(doc === 'spec' && it.mockups > 0 ? ['view-mockup'] : [])]);
+      // #366 the edit gate opens after the review: the person edits with the notes, then signs off inside the
+      // document; #369 the card only opens it
+      if (it.gate?.signoff) return result('draft-reviewed', track(it, at, stage('waiting', 'draft_reviewed')), 'you', ['edit', ...(doc === 'spec' && it.mockups > 0 ? ['view-mockup'] : [])]);
       if (it.review) return result('sent-back', track(it, at, stage('waiting', 'sent_back')), 'you', ['open-notes']);
       // #369 the card opens the draft; Send for review runs inside the document
       return result('draft-ready', track(it, at, stage('waiting', 'draft_ready')), 'you', ['edit']);
