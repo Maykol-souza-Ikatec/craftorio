@@ -166,6 +166,7 @@ async function open({ args, click, js, pause }) {
 }
 
 module.exports = {
+  demoDocs, // #346 the Mockups editor's document picker lists the same items (views/mockups.js)
   modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off', 'decisions', 'writer', 'queue', 'moment-draft', 'moment-applying', 'moment-reviewing', 'moment-merging'],
   open,
   seed,

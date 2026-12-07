@@ -224,7 +224,13 @@
   // with its own document (intent, spec, plan) the item never had is skipped, not done: the list's track rule
   // (doc-item-state.js); build and shipped have none
   function stepper(current, has) {
-    const stateAt = (s, i) => (i === current ? 'current' : i > current ? 'pending' : s.doc && !has(s.doc) ? 'skipped' : 'done');
+    // one state per line: the roadmap's done/skipped set lives only in roadmap-model.js (#349's scan)
+    const stateAt = (s, i) => {
+      if (i === current) return 'current';
+      if (i > current) return 'pending';
+      if (s.doc && !has(s.doc)) return 'skipped';
+      return 'done';
+    };
     return window.DocsList.SDLC.map((s, i) => {
       const cur = i === current;
       const st = stateAt(s, i);

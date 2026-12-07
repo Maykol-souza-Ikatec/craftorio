@@ -197,6 +197,8 @@ const AGENTS_WINDOW_AGENTS = ['oracle', 'product-owner', 'supervisor'];
 //   open(page)       opens the screen (default: its menu entry, .nav-item[data-view=<view>]); page:
 //                    { args, click, grab, js, pause, project, run, runDirs, win }
 //   afterOpen(page)  then sets what is on the screen (a tab, a mode, a drawer), after the --oracle states
+//   secondWindow(args)  true when open/afterOpen opened a window of its own (#346 the Mockups editor): that
+//                    window is captured instead of the main one, the --click options applied inside it
 const VIEWS_DIR = path.join(__dirname, 'screenshot', 'views');
 // #394: the seed modules of a folder, keyed by view name (a test passes a folder of its own)
 const loadViews = (dir) => Object.fromEntries(fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort()
@@ -516,16 +518,23 @@ function main() {
     win.setMinimumSize(400, 300);
     win.setContentSize(...args.size);
     win.webContents.on('console-message', (ev) => { if (ev.level === 'error') console.log(`[renderer:error] ${ev.message}`); });
-    // #263: the Agents window (opened from the main window with --agents-window) is the one captured
-    win.webContents.once('did-finish-load', () => (win.webContents.getURL().includes('window=agents') ? captureAgentsWindow(win) : capture(win)).catch(fail));
+    // #263: the Agents window (opened from the main window with --agents-window) is the one captured;
+    // #346: so is the Mockups editor window (opened by a view whose secondWindow(args) says so)
+    win.webContents.once('did-finish-load', () => {
+      const url = win.webContents.getURL();
+      const ready = url.includes('window=agents') ? '[data-testid="agents-rail"] [data-agent]'
+        : url.includes('window=mockup') ? '[data-testid="mockups-next-step"]' : null;
+      (ready ? captureSecondWindow(win, ready) : capture(win)).catch(fail);
+    });
   });
 
-  // The Agents window on its agent (#263): its rail and pane once loaded, the clicks, then the capture
-  async function captureAgentsWindow(win) {
+  // A second window (#263 the Agents window on its agent, #346 the Mockups editor): its `ready` element once
+  // loaded, the clicks, then the capture
+  async function captureSecondWindow(win, ready) {
     const js = (code) => win.webContents.executeJavaScript(`(async () => { ${code} })()`);
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    await js(`for (let i = 0; i < 100 && !document.querySelector('[data-testid="agents-rail"] [data-agent]'); i++) await new Promise((r) => setTimeout(r, 100));`);
-    await pause(1500); // the page's first load, the agent's history
+    await js(`for (let i = 0; i < 100 && !document.querySelector(${JSON.stringify(ready)}); i++) await new Promise((r) => setTimeout(r, 100));`);
+    await pause(1500); // the page's first load, the agent's history, the editor's canvas
     for (const sel of args.clicks) {
       if (typeof sel === 'string') await js(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('nothing matches ' + ${JSON.stringify(sel)}); el.click();`);
       else await typeIn(win, sel);
@@ -652,8 +661,10 @@ function main() {
     }
     // then what the view sets on its screen: a tab, a mode, a drawer
     if (view.afterOpen && !labLocked) await view.afterOpen(page);
-    // #263: the Agents window on its agent, captured by captureAgentsWindow (the clicks apply there)
+    // #263: the Agents window on its agent, captured by captureSecondWindow (the clicks apply there)
     if (args.agentsWindow) { await js(`await api.openAgentsWindow({ agent: ${JSON.stringify(args.agentsWindow)} })`); return; }
+    // #346: a view that opened a window of its own (the Mockups editor) has it captured instead, same way
+    if (view.secondWindow?.(args)) return;
     for (const sel of args.clicks) { await (typeof sel === 'string' ? click(sel) : typeIn(win, sel)); await pause(500); }
     for (const sel of args.contexts) { await context(sel); await pause(500); }
     for (const p of args.presses) { await press(p); await pause(500); }

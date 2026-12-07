@@ -14,7 +14,8 @@
 // and the developer, and skip the test steps (the change reported as not tested: no test command).
 // #116 `checkDeveloperCommit`: a writing `develop` step (#130: or refactor.yaml's `refactor`, templates.js
 // DEVELOPER_STEPS) that leaves the worktree detached or with uncommitted changes fails at once; otherwise its
-// output carries the worktree's real branch.
+// output carries the worktree's real branch. #396 `branchDeveloperCommits`: a detached worktree whose HEAD holds
+// the developer's commits is put on the run's branch first, so that step passes on its first visit.
 // #188 `ensureRunBranch`: before a step or a delegation whose text reads `run_branch` (the PR steps), the worktree is
 // put on a named branch (run/<run id> when detached) and ctx.run_branch names it.
 // The git operations themselves are packages/engine/engine/worktree.js.
@@ -635,6 +636,24 @@ const methods = {
     return undefined;
   },
 
+  // #396: a detached worktree whose HEAD holds commits made since the run's start point (the developer committed
+  // where it stood: fix.yaml's prompt never reads run_branch, so prepareRunBranch did not run) is put on the run's
+  // branch (run/<run id>, worktree.js runBranch) at that HEAD, instead of failing the step and wasting a turn. The
+  // branch, or null: no start point known, nothing committed since it, or a git error (the detached cause stays).
+  async branchDeveloperCommits(wt) {
+    if (!wt.commit) return null;
+    try {
+      const ahead = Number(await git(['rev-list', '--count', `${wt.commit}..HEAD`], wt.dir));
+      if (!(ahead > 0)) return null;
+      const branch = await runBranch({ dir: wt.dir, runId: this.runId });
+      this.emitEvent('log', { level: 'info', message: `worktree: the developer committed on a detached HEAD; the run's work is now on branch ${branch}` });
+      return branch;
+    } catch (e) {
+      this.emitEvent('log', { level: 'warn', message: `worktree: could not put the developer's commits on a branch (${String(e?.message || e).split('\n')[0]})` });
+      return null;
+    }
+  },
+
   // #116: after a writing `develop` step (#130: or `refactor`), the run's worktree must be on a branch with everything committed (a
   // sandboxed CLI that could not commit, or an agent that forgot, failed only at the merge before). Returns the
   // output with the worktree's real branch (never the agent's free text); throws "The developer did not commit:
@@ -646,7 +665,7 @@ const methods = {
     const agent = { ...(this.wf.defaults || {}), ...(this.wf.agents?.[step.agent] || {}) };
     const caps = capabilities.merge(agent.capabilities, step.capabilities);
     if (caps && !capabilities.writes(caps)) return output;
-    const branch = await currentBranch(wt.dir);
+    const branch = await currentBranch(wt.dir) || await methods.branchDeveloperCommits.call(this, wt);
     let cause = null;
     let shown = null;
     if (!branch) {

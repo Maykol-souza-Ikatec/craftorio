@@ -85,6 +85,42 @@ test('#329 (b) a translation uses the same {placeholders} as its English text', 
   }
 });
 
+// #346: JSON.parse keeps the last of two equal keys, so a repeated key silently drops a text. The raw
+// file is scanned: each top-level key (depth 1, outside strings) is counted.
+function repeatedKeys(text) {
+  const seen = new Map();
+  let depth = 0;
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      if (depth === 1 && expectKey) {
+        const key = JSON.parse(text.slice(i, j + 1));
+        seen.set(key, (seen.get(key) || 0) + 1);
+        expectKey = false;
+      }
+      i = j;
+    } else if (c === '{' || c === '[') { depth++; expectKey = depth === 1; }
+    else if (c === '}' || c === ']') depth--;
+    else if (c === ',' && depth === 1) expectKey = true;
+  }
+  return [...seen].filter(([, n]) => n > 1).map(([k]) => k).sort();
+}
+
+test('#346 the repeated-key rule itself: a key twice at the top is reported, the same name inside a plural or a value is not', () => {
+  assert.deepEqual(repeatedKeys('{\n  "a.b": "x",\n  "c": "y",\n  "a.b": "z"\n}'), ['a.b']);
+  assert.deepEqual(repeatedKeys('{\n  "n": { "one": "1", "other": "{n}" },\n  "one": "\\"one\\": no",\n  "m": { "one": "x", "other": "y" }\n}'), []);
+});
+
+test('#346 no catalog repeats a key (JSON.parse would keep only the last text)', () => {
+  for (const f of catalogFiles()) {
+    const repeated = repeatedKeys(fs.readFileSync(path.join(CATALOGS, f), 'utf8'));
+    assert.deepEqual(repeated, [], `${f} repeats keys:\n${repeated.join('\n')}`);
+  }
+});
+
 // #437: a status pill's label (status_pill.status_*) of any language fits a pill on one line: at most
 // STATUS_LABEL_MAX characters, so pt-BR reads as short as English ("Rodando", not "Em execução").
 const STATUS_LABEL_MAX = 16;
