@@ -272,13 +272,7 @@
       };
       window.Menu.place(menu, anchor);
       // bound once the click that opened it is over (it must not count as a click outside)
-      const opened = { bound: /** @type {{ close: () => void } | null} */ (null), close() { this.bound?.close(); } };
-      ed.menu = opened;
-      setTimeout(() => {
-        if (ed.menu !== opened) return;
-        opened.bound = window.Menu.bindMenu(menu, { anchor, onPick: (/** @type {string} */ id) => { closeMore(); picks[id]?.(); }, onClose: () => closeMore() });
-        /** @type {HTMLElement | null | undefined} */ (menu?.querySelector?.(window.Menu.ENTRY))?.focus?.({ preventScroll: true });
-      }, 0);
+      ed.menu = window.Menu.bindLater(menu, { anchor, onPick: (/** @type {string} */ id) => { closeMore(); picks[id]?.(); }, onClose: () => closeMore() }, (/** @type {any} */ opened) => ed.menu === opened);
     }
     function closeMore() {
       ed.menu?.close();

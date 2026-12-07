@@ -108,8 +108,9 @@
 
   // the open notes apart, grouped under their section's title (sections: DocsSections.split's, `general` last);
   // `index(n)` the note's index in o.notes; `canApply`: a run to send a note to; `why` a disabled Apply's reason;
-  // `shown` the sections as the page shows them (the translation's in PT), matched by index for the group titles
-  function notesHtml({ notes, sections, shown = sections, doc, index, canApply = true, why = '' }) {
+  // `shown` the sections as the page shows them (the translation's in PT), matched by index for the group titles;
+  // `locked` (#332) why no note can be acted on (the read-only original): Apply, Edit and Discard off, saying it
+  function notesHtml({ notes, sections, shown = sections, doc, index, canApply = true, why = '', locked = '' }) {
     if (!notes.length) return '';
     const grouped = group(notes, sections, doc);
     const order = [...(sections || []).map((s) => s.id).filter((id) => grouped[id]), ...(grouped[GENERAL] ? [GENERAL] : [])];
@@ -118,7 +119,8 @@
       const k = sections.findIndex((x) => x.id === id);
       return shown?.[k]?.title || sections[k]?.title || t('docs.section_intro');
     };
-    const off = canApply ? '' : ` disabled title="${esc(why)}"`;
+    const lock = locked ? ` disabled title="${esc(locked)}"` : '';
+    const off = lock || (canApply ? '' : ` disabled title="${esc(why)}"`);
     const note = (id, n) => {
       const i = index(n);
       return `
@@ -127,15 +129,15 @@
           <p class="docs-note-text" data-testid="docs-note-text">${esc(n.text)}</p>
           <div class="row docs-note-actions">
             <button type="button" class="btn sm" data-testid="docs-note-apply" data-docs-note-apply="${i}"${off}>${t('docs.apply')}</button>
-            <button type="button" class="btn sm ghost" data-testid="docs-note-edit" data-docs-note-edit="${i}">${t('docs.edit')}</button>
-            <button type="button" class="btn sm ghost" data-testid="docs-note-discard" data-docs-note-dismiss="${i}">${t('docs.discard')}</button>
+            <button type="button" class="btn sm ghost" data-testid="docs-note-edit" data-docs-note-edit="${i}"${lock}>${t('docs.edit')}</button>
+            <button type="button" class="btn sm ghost" data-testid="docs-note-discard" data-docs-note-dismiss="${i}"${lock}>${t('docs.discard')}</button>
           </div>
         </li>`;
     };
     return `
       <div class="docs-review-notes" data-testid="docs-review-notes">
         <div class="docs-section-head"><h3>${t('docs.review_notes')}</h3><span class="muted small">${esc(openText(notes.length))}</span></div>
-        ${canApply ? '' : `<p class="muted small" data-testid="doc-note-apply-why">${esc(why)}</p>`}
+        ${canApply && !locked ? '' : `<p class="muted small" data-testid="doc-note-apply-why">${esc(locked || why)}</p>`}
         ${order.map((id) => `
         <section class="docs-review-group" data-docs-notes-group="${esc(id)}">
           <h4 class="docs-review-group-title" title="${esc(titleOf(id))}">${esc(titleOf(id))}</h4>

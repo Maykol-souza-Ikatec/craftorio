@@ -10,7 +10,8 @@
 // edit gate, the rest handed back (listed again, or kept for this document's next opening, restore(o)): a note is
 // never lost nor sent to another document. A queued note is no longer open (DocsReview.open).
 // ctx: docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer,
-// sendFromView, answerGate, yesNoGate, editorError, stale(o) (#366 the text changed since the verdict). Uses app.js globals ($, t, showToast). Browser: window.DocsNotes.
+// sendFromView, answerGate, yesNoGate, editorError, stale(o) (#366 the text changed since the verdict), readOnly(o) (#332
+// why nothing writes on the original: the notes' buttons off). Uses app.js globals ($, t, showToast). Browser: window.DocsNotes.
 (function (root) {
   'use strict';
 
@@ -42,7 +43,7 @@
         band.classList.toggle('hidden', !verdict);
         band.innerHTML = verdict;
       }
-      const notes = root.DocsReview.notesHtml({ notes: open, sections: sourceSections(o), shown: ctx.sectionsOf(o), doc: o.doc, index: (n) => o.notes.indexOf(n), canApply: !!o.runId, why: t('docs.the_writer_is_not_waiting') });
+      const notes = root.DocsReview.notesHtml({ notes: open, sections: sourceSections(o), shown: ctx.sectionsOf(o), doc: o.doc, index: (n) => o.notes.indexOf(n), canApply: !!o.runId, why: t('docs.the_writer_is_not_waiting'), locked: ctx.readOnly?.(o) || '' }); // #332 locked: the read-only original
       const html = `${notes}${root.DocsPanels.review({ checks: o.checks })}`;
       box.classList.toggle('hidden', !html);
       box.innerHTML = html;

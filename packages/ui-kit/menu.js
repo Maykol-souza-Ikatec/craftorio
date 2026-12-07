@@ -18,6 +18,7 @@
 //   #131: a scroll that can move the anchor (the document or a container of the anchor) calls onClose('scroll'), a
 //   resize of the window onClose('resize'): a placed menu does not follow its button. The keys keep the focused entry
 //   inside a cut menu's own scroll.
+// - bindLater(menuEl, opts, isCurrent) (#332): bindMenu deferred past the opening click, the first entry focused.
 // - place(menuEl, anchorEl, { gap }) (#131): puts an open menu in the window (position: fixed, the rule of
 //   run-list.js's placePopover): below its anchor, right-aligned with it, above it when there is no room below,
 //   never under the app's header (header.topbar) nor past the window's bottom; when neither side has room, the larger
@@ -124,6 +125,19 @@
     return { close };
   }
 
+  // bindLater(menuEl, opts, isCurrent) → { close() } (#332): bindMenu(menuEl, opts) once the click that opened the menu
+  // is over (it must not count as a click outside), then its first entry focused; nothing is bound when the handle was
+  // closed meanwhile or isCurrent(handle) is false by then (the screen replaced or closed the menu)
+  function bindLater(menu, opts, isCurrent = () => true) {
+    const opened = { bound: null, closed: false, close() { this.closed = true; this.bound?.close(); } };
+    setTimeout(() => {
+      if (opened.closed || !isCurrent(opened)) return;
+      opened.bound = bindMenu(menu, opts);
+      menu?.querySelector?.(ENTRY)?.focus?.({ preventScroll: true });
+    }, 0);
+    return opened;
+  }
+
   const EDGE = 6; // px kept free at the window's edges (run-list.js's POP_EDGE)
   function place(menu, anchor, { gap = 4 } = {}) {
     if (!menu || !anchor?.getBoundingClientRect) return;
@@ -150,6 +164,7 @@
 
   const api = {
     ENTRY,
+    bindLater,
     bindMenu,
     menuHtml,
     place,

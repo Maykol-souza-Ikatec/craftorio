@@ -266,7 +266,7 @@
       o.base = o.base || ch.base || null;
       const rec = DocsChanges.recorded(o.reviewVisit, ch); // #366 the verdict kept (a document opened after its review), the commits it read
       if (rec.show) { o.reviewVisit = rec.show.visit; showReview(o, rec.show.output); } o.reviewedChanges = rec.reviewed || o.reviewedChanges;
-      if (!o.original) o.lang = o.data?.translation ? language.preferred() : 'en'; // #332 no pt-BR text yet: the English one
+      if (!o.original || !language.more(o)) { o.original = false; o.lang = o.data?.translation ? language.preferred() : 'en'; } // #332 no pt-BR text yet: the English one; the preference changed, no original to show
     } catch (e) { editorError(errMsg(e)); }
     renderEditor();
   }
@@ -341,10 +341,10 @@
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c) }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
-  const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError, stale: (o) => DocsChanges.changedSince(liveChanges(o), o.reviewedChanges) }); // #329; #366 stale: changed since the verdict
+  const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError, stale: (o) => DocsChanges.changedSince(liveChanges(o), o.reviewedChanges), readOnly: (o) => language.readOnly(o) }); // #329; #366 stale: changed since the verdict; #332
   const run = DocsRun.create({ docs, render: () => renderGate() }); // #328 the run's moments
   const language = DocsLanguage.create({ docs, liveChanges, renderToolbar, settings: () => (typeof state !== 'undefined' ? state.settings : null), // #332
-    redraw: (on) => { if (on) setDrawer(false); renderSections(); review.render(); decisions.render(); renderChip(); renderReader(); renderGate(); } });
+    redraw: (on) => { if (on) setDrawer(false); renderSections(); review.render(); decisions.render(); renderChip(); renderReader(); renderNotes(); renderDiff(); renderGate(); } });
   const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, syncMode: () => syncMode(), applyQueue: () => applyQueue(), refreshChat: () => docs.chat?.refresh?.() }); // #328
 
   // #671 the toolbar of mock-2: the view tabs, the Markdown source and Versions; #332 the More menu with the original,
@@ -613,7 +613,7 @@
       file: fileName((c.files || []).find((f) => /\.md$/.test(f) && !/\.pt-BR\.md$/.test(f)) || docFile(o.doc)),
       subject: c.subject,
       commit: c.commit,
-      canUndo: !!o.runId,
+      canUndo: !!o.runId && !o.original, // #332 the read-only original: no Undo, no Mark reviewed
       unreviewed: toReviewIds(o).includes(c.commit),
       diff: o.diffs[c.commit],
     });
@@ -761,6 +761,7 @@
     const o = docs.open;
     if (el('[data-docs-back]')) return closeDoc();
     if (!o) return undefined;
+    if (language.blocks(el, o)) return undefined; // #332 on the read-only original nothing writes
     // #329 a note's Apply / Edit / Discard first: the note itself carries data-docs-section (the section it is pinned to)
     for (const action of ['apply', 'edit', 'dismiss']) {
       const note = el(`[data-docs-note-${action}]`);
@@ -768,11 +769,10 @@
     }
     const section = el('[data-docs-section]'); // #325 a section item, a previous / next link
     if (section) return chooseSection(section.dataset.docsSection);
-    if (el('[data-docs-writer-toggle]')) return o.original ? undefined : setDrawer(!drawerOpen()); // #332 read-only original
+    if (el('[data-docs-writer-toggle]')) return setDrawer(!drawerOpen());
     if (el('[data-docs-unselect]')) { o.selection = null; renderChip(); return docs.chat?.refresh?.(); }
-    const undo = el('[data-docs-undo]');
+    const undo = el('[data-docs-undo]'), reviewed = el('[data-docs-reviewed]');
     if (undo) return undoChange(undo.dataset.docsUndo);
-    const reviewed = el('[data-docs-reviewed]');
     if (reviewed) return markReviewed(reviewed.dataset.docsReviewed);
     const adjust = el('[data-docs-adjust]'); // #326 Ask for an adjustment
     if (adjust) return review.adjust(adjust.dataset.docsAdjust);

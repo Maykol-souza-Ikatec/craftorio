@@ -2759,6 +2759,8 @@
   "docs.item_epic": "Epic {ref}",
   "docs.item_issue": "Issue {ref}",
   "docs.items": "Items",
+  "docs.language_name_en": "English",
+  "docs.language_name_pt": "Português (Brasil)",
   "docs.last_stage": "Last stage: nothing is left to write for this item here.",
   "docs.later_phase": "Comes in a later phase",
   "docs.lead": "Each item goes from the idea to the release: intent, spec, plan, build and release. You approve each stage; the documents live in {folder}/.",

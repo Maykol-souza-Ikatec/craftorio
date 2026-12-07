@@ -3,17 +3,20 @@
 // (Settings › General › Language › Documents, settings.language.documents; unset or "Same as the interface", the
 // interface's), the other language following unseen. The editor shows one language ('pt': the pt-BR translation,
 // 'en': the English source); the English original opens read-only from the toolbar's discreet More menu (Menu.menuHtml,
-// bound with Menu.bindMenu once the click that opened it is over, as mockups-shell.js does) and its banner's Back
-// returns to the preferred language; on the original nothing writes (the next step and the writer's drawer are off,
-// saying why). A lag line (C6b) when the latest change touched the source and not the shown translation.
+// bound with Menu.bindLater) and its banner's Back returns to the preferred language; on the original nothing writes
+// (the next step, the writer's drawer, a note's Apply / Edit / Discard and a change's Undo / Mark reviewed are off,
+// saying why; blocks(el, o) refuses their clicks). The languages are named in the interface's words (i18n
+// docs.language_name_*). A lag line (C6b) when a live change touched the source and not the shown translation.
 // create({ docs, liveChanges, settings, redraw, renderToolbar }) → { preferred, more, lag, bindMore, show, click, readOnly,
-// lockToggle }. Uses app.js globals (t) and window.Language, window.I18n, window.Menu.
+// blocks, lockToggle }. Uses app.js globals (t) and window.Language, window.I18n, window.Menu.
 // Browser: window.DocsLanguage.
 (function (root) {
   'use strict';
 
   /** @type {Record<string, any>} */
   const g = /** @type {Record<string, any>} */ (/** @type {unknown} */ (root)); // the page's window or Node's globalThis
+  // the controls that write, off on the original (frame C6)
+  const WRITES = '[data-docs-note-apply], [data-docs-note-edit], [data-docs-note-dismiss], [data-docs-undo], [data-docs-reviewed], [data-docs-writer-toggle]';
 
   /**
    * @typedef {(sel: string) => any} Find
@@ -31,15 +34,15 @@
     }
     // the More menu and the original's banner: only while the document shows in Português (Brasil), its original being
     // the English source ({ mine, original }: the languages' names; null: nothing to offer)
+    // the names in the interface's own words (frame C6: "inglês", "português" in pt-BR)
     /** @param {any} o */
     const more = (o) => (preferred() === 'pt' && o.data?.translation
-      ? { mine: g.Language.labelOf('pt-BR'), original: g.Language.labelOf('en') } : null);
-    // (frame C6b) the shown translation is behind: the latest change touched the source and not its translation
+      ? { mine: t('docs.language_name_pt'), original: t('docs.language_name_en') } : null);
+    // (frame C6b) the shown translation is behind: a live change touched the source and not its translation
     /** @param {any} o */
     function lag(o) {
       if (o.lang !== 'pt' || o.original || !o.data?.translation?.file) return false;
-      const files = liveChanges(o).at(-1)?.files;
-      return Array.isArray(files) && files.includes(o.data.source?.file) && !files.includes(o.data.translation.file);
+      return liveChanges(o).some((c) => Array.isArray(c.files) && c.files.includes(o.data.source?.file) && !c.files.includes(o.data.translation.file));
     }
 
     // after the toolbar is drawn: the open menu's binding, deferred so the opening click does not count as outside
@@ -48,13 +51,8 @@
       moreMenu?.close(); moreMenu = null;
       const pop = o.moreOpen ? box.querySelector?.('[data-docs-more-pop]') : null;
       if (!pop) return;
-      const opened = { bound: /** @type {{ close: () => void } | null} */ (null), close() { this.bound?.close(); } };
+      const opened = g.Menu.bindLater(pop, { anchor: () => box.querySelector('[data-docs-more]'), onClose: () => { if (docs.open === o && moreMenu === opened) { o.moreOpen = false; renderToolbar(); } } }, (/** @type {any} */ h) => moreMenu === h);
       moreMenu = opened;
-      setTimeout(() => {
-        if (moreMenu !== opened) return;
-        opened.bound = g.Menu.bindMenu(pop, { anchor: () => box.querySelector('[data-docs-more]'), onClose: () => { if (docs.open === o && moreMenu === opened) { o.moreOpen = false; renderToolbar(); } } });
-        pop.querySelector?.(g.Menu.ENTRY)?.focus?.({ preventScroll: true });
-      }, 0);
     }
 
     // the original (the English source) read-only, then back to the document in the preferred language
@@ -77,7 +75,11 @@
 
     // on the original: why nothing writes ('' otherwise)
     /** @param {any} o */
-    const readOnly = (o) => (o.original ? t('docs.original_step_why', { language: g.Language.labelOf('en') }) : '');
+    const readOnly = (o) => (o.original ? t('docs.original_step_why', { language: t('docs.language_name_en') }) : '');
+    // on the original, a click on a control that writes (a note's Apply / Edit / Discard, a change's Undo / Mark
+    // reviewed, the writer's drawer toggle) does nothing: true when it is one of them
+    /** @param {Find} el @param {any} o */
+    const blocks = (el, o) => !!o.original && !!el(WRITES);
     /** @param {any} o @param {any} toggle */
     function lockToggle(o, toggle) {
       if (!toggle) return;
@@ -86,7 +88,7 @@
       if (why) toggle.setAttribute?.('title', why); else toggle.removeAttribute?.('title');
     }
 
-    return { bindMore, click, lag, lockToggle, more, preferred, readOnly, show };
+    return { bindMore, blocks, click, lag, lockToggle, more, preferred, readOnly, show };
   }
 
   g.DocsLanguage = { create };
