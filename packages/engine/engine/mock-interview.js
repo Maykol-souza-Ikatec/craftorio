@@ -6,14 +6,15 @@
 // Open questions holding open decisions (**D<n>.**, **Recommended:**, - Alternatives:) the decision cards read.
 // Applied by providers.js mockAnswer.
 
-/** @type {Array<[string, string, string, string[]]>} id, question, why, option labels (the first recommended) */
+/** @type {Array<[string, string, string, string[], string]>} id, question, why, option labels (the first
+ * recommended), the intent's section the answer goes to (the draft beside the interview) */
 const QUESTIONS = [
-  ['scope', 'Which runs go into the export?', 'The runs list already filters by project.', ['The selected project only', 'Every project']],
-  ['format', 'Which columns does the file hold?', 'A run record has many fields; most are technical.', ['Title, status, cost and dates', 'Every field of the record']],
-  ['where', 'Where does the export start?', 'The runs screen has a toolbar with room for one more action.', ['A button in the runs toolbar', 'A menu item in Settings']],
-  ['period', 'Which period does it cover?', 'The runs index keeps every run since the workspace was created.', ['The filter shown on the screen', 'Always every run', 'The last 30 days']],
-  ['cost', 'How is the cost written?', 'Costs are stored in dollars with four decimals.', ['Dollars with two decimals', 'The raw value']],
-  ['name', 'How is the file named?', 'Other exports name their file after the screen and the day.', ['runs-<date>.csv', 'Ask every time']],
+  ['scope', 'Which runs go into the export?', 'The runs list already filters by project.', ['The selected project only', 'Every project'], 'affected'],
+  ['format', 'Which columns does the file hold?', 'A run record has many fields; most are technical.', ['Title, status, cost and dates', 'Every field of the record'], 'outcome'],
+  ['where', 'Where does the export start?', 'The runs screen has a toolbar with room for one more action.', ['A button in the runs toolbar', 'A menu item in Settings'], 'outcome'],
+  ['period', 'Which period does it cover?', 'The runs index keeps every run since the workspace was created.', ['The filter shown on the screen', 'Always every run', 'The last 30 days'], 'constraints'],
+  ['cost', 'How is the cost written?', 'Costs are stored in dollars with four decimals.', ['Dollars with two decimals', 'The raw value'], 'constraints'],
+  ['name', 'How is the file named?', 'Other exports name their file after the screen and the day.', ['runs-<date>.csv', 'Ask every time'], 'outcome'],
 ];
 
 const UNDERSTANDING = [
@@ -23,8 +24,8 @@ const UNDERSTANDING = [
 
 // write-doc's interview: the understanding of this visit (the last one repeats) and the six questions
 function mockInterview(visit) {
-  const questions = QUESTIONS.map(([id, q, why, labels]) => ({
-    id, q, why, options: labels.map((label, i) => ({ id: `${id}-${i + 1}`, label, recommended: i === 0 })),
+  const questions = QUESTIONS.map(([id, q, why, labels, section]) => ({
+    id, q, why, section, options: labels.map((label, i) => ({ id: `${id}-${i + 1}`, label, recommended: i === 0 })),
   }));
   return { understanding: UNDERSTANDING[Math.min(Math.max(1, visit || 1), UNDERSTANDING.length) - 1], questions };
 }

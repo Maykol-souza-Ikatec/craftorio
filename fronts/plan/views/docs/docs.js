@@ -756,7 +756,7 @@
     const mode = el('[data-docs-mode]');
     if (mode) { o.mode = mode.dataset.docsMode === 'queue' ? 'queue' : 'now'; syncMode(); docs.chat?.refresh?.(); return true; }
     if (el('[data-docs-attach]')) { $('#docs-attach-file')?.click(); return true; }
-    return writer.click(el, o); // #328 the drawer's ×, the queue, the selection's Apply now / Queue
+    return interview.click(el) || writer.click(el, o); // #333 the interview's next step; #328 the drawer's ×, the queue, the selection's Apply now / Queue
   }
 
   function onEditorClick(e) {

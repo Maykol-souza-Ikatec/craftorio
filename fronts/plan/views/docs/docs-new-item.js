@@ -235,5 +235,6 @@
     onRunEvent,
     pinned: () => c.pinned,
     render,
+    setIdea: (item, idea) => { c.ideas[item] = String(idea || ''); }, // #333 an item's idea (the screenshot demo's)
   };
 })();

@@ -386,7 +386,8 @@ steps:
       Answer with `understanding` (the idea restated in two or three plain sentences, what changes and what stays) and
       `questions`: 4 to 6 short questions whose answers the code cannot give, each with `id` (a short slug), `q` (the
       question), `why` (one sentence: what you read in the code that makes you ask) and `options` (2 or 3, each with
-      `id`, `label` and `recommended`: exactly one recommended, the one you would choose).
+      `id`, `label` and `recommended`: exactly one recommended, the one you would choose), and optionally `section`,
+      the intent's section the answer belongs to (problem, outcome, affected or constraints).
     output_schema:
       type: object
       required: [understanding, questions]
@@ -401,6 +402,7 @@ steps:
               id:  { type: string }
               q:   { type: string }
               why: { type: string }
+              section: { type: string, enum: [problem, outcome, affected, constraints] }
               options:
                 type: array
                 items:

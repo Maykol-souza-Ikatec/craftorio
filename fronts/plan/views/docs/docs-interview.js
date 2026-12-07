@@ -385,10 +385,51 @@
       const which = el?.dataset?.docsInterviewText;
       if (!o?.interview || !which) return;
       o.interview.ui[which] = el.value;
-      const send = /** @type {HTMLButtonElement | null} */ ($(which === 'other' ? '[data-docs-interview="other-send"]' : '[data-docs-interview="correction-send"]'));
+      ctx.renderGate(); // the bar's next step follows the text (off while empty)
+      const send = /** @type {HTMLButtonElement | null} */ (which === 'correction' ? $('[data-docs-interview="correction-send"]') : null);
       if (!send) return;
       send.disabled = !el.value.trim();
-      send.title = send.disabled ? t(which === 'other' ? 'docs.interview_write_your_answer' : 'docs.interview_write_what_to_adjust') : '';
+      send.title = send.disabled ? t('docs.interview_write_what_to_adjust') : '';
+    }
+
+    // "Done, go ahead and write" (the card's, or the bar's on the last question): the gate's `write` answer
+    /** @param {any} o */
+    function write(o) {
+      const iv = o.interview;
+      const text = feedback(iv.s);
+      iv.s = finish(iv.s);
+      respond(o, 'write', text);
+    }
+
+    // one action of the card or of the bar's next step; false when it is not the interview's
+    /** @param {any} o @param {string} action */
+    function act(o, action) {
+      const iv = o.interview;
+      const ui = iv.ui;
+      const focus = (/** @type {string} */ sel) => /** @type {HTMLElement | null} */ ($(sel))?.focus?.();
+      if (action === 'confirm') { iv.s = confirm(iv.s); ui.fixing = false; }
+      else if (action === 'adjust') { ui.fixing = !ui.fixing; render(o); focus('[data-docs-interview-text="correction"]'); return true; }
+      else if (action === 'correction-send') {
+        const text = String(ui.correction || '').trim();
+        if (!text) return true;
+        iv.s = adjust(iv.s, text); ui.fixing = false; ui.correction = ''; ui.adjusted = true;
+        respond(o, 'adjust', text);
+      } else if (action === 'other') { ui.otherOpen = true; render(o); focus('[data-docs-interview-text="other"]'); return true; }
+      else if (action === 'answer-next') {
+        const last = iv.s.index >= iv.s.questions.length - 1;
+        const q = current(iv.s);
+        const other = String(ui.other || '').trim();
+        if (ui.otherOpen && other) iv.s = answer(iv.s, { other });
+        else if (q && q.id in iv.s.answers) iv.s = next(iv.s, { index: Math.min(iv.s.index + 1, iv.s.questions.length) });
+        else if (q) return true; // nothing chosen: the button is off
+        ui.otherOpen = false; ui.other = '';
+        if (last) write(o);
+      } else if (action === 'back') iv.s = back(iv.s);
+      else if (action === 'skip') iv.s = skip(iv.s);
+      else if (action === 'done') write(o);
+      else return false;
+      render(o);
+      return true;
     }
 
     /** @param {Event} e */
@@ -399,39 +440,34 @@
       if (!iv?.s) return;
       const option = at('[data-docs-interview-option]');
       const go = at('[data-docs-interview-go]');
-      const action = at('[data-docs-interview]')?.dataset.docsInterview;
-      const ui = iv.ui;
-      const focus = (/** @type {string} */ sel) => /** @type {HTMLElement | null} */ ($(sel))?.focus?.();
-      if (option) { iv.s = answer(iv.s, option.dataset.docsInterviewOption || ''); ui.otherOpen = false; ui.other = ''; }
-      else if (go) iv.s = { ...iv.s, index: Math.max(0, Math.min(Number(go.dataset.docsInterviewGo) || 0, iv.s.questions.length - 1)) };
-      else if (action === 'confirm') { iv.s = confirm(iv.s); ui.fixing = false; }
-      else if (action === 'adjust') { ui.fixing = !ui.fixing; render(o); return focus('[data-docs-interview-text="correction"]'); }
-      else if (action === 'correction-send') {
-        const text = String(ui.correction || '').trim();
-        if (!text) return undefined;
-        iv.s = adjust(iv.s, text); ui.fixing = false; ui.correction = '';
-        respond(o, 'adjust', text);
-      } else if (action === 'other') { ui.otherOpen = true; render(o); return focus('[data-docs-interview-text="other"]'); }
-      else if (action === 'other-send') {
-        const text = String(ui.other || '').trim();
-        if (!text) return undefined;
-        iv.s = answer(iv.s, { other: text }); ui.otherOpen = false; ui.other = '';
-      } else if (action === 'back') iv.s = back(iv.s);
-      else if (action === 'skip') iv.s = skip(iv.s);
-      else if (action === 'done') { const text = feedback(iv.s); iv.s = finish(iv.s); respond(o, 'write', text); }
-      else return undefined;
-      render(o);
-      return undefined;
+      if (option) { iv.s = answer(iv.s, option.dataset.docsInterviewOption || ''); iv.ui.otherOpen = false; iv.ui.other = ''; render(o); }
+      else if (go) { iv.s = { ...iv.s, index: Math.max(0, Math.min(Number(go.dataset.docsInterviewGo) || 0, iv.s.questions.length - 1)) }; render(o); }
+      else act(o, at('[data-docs-interview]')?.dataset.docsInterview || '');
     }
 
-    // the next step bar while the interview asks (otherwise docs.js's own, `fallback`)
+    // the bar's next step (docs.js's editor click, before its own primary): true when it was the interview's
+    /** @param {(sel: string) => HTMLElement | null} el */
+    function click(el) {
+      const btn = el('[data-docs-interview-next]');
+      const o = ctx.docs.open;
+      if (!btn || !o?.interview?.s) return false;
+      if (!(/** @type {HTMLButtonElement} */ (btn)).disabled) act(o, btn.dataset.docsInterviewNext || '');
+      return true;
+    }
+
+    // the next step bar while the interview asks (otherwise docs.js's own, `fallback`): frame C7b's one filled step
     /** @param {any} o @param {string} fallback */
     function bar(o, fallback) {
-      const text = o?.interview ? hint(o.interview.s) : '';
-      return text ? g.DocsPanels.nextStepBar(null, text) : fallback;
+      const iv = o?.interview;
+      if (!iv) return fallback;
+      const n = nextOf(iv.s, iv.ui);
+      const text = n ? (n.disabled ? n.why : n.hint) : hint(iv.s);
+      if (!n && !text) return fallback;
+      const btn = n ? `<button type="button" id="docs-next-step" class="btn primary docs-primary" data-testid="docs-next-step" data-docs-interview-next="${esc(n.action)}"${n.disabled ? off(n.why) : ''}>${esc(n.label)}</button>` : ''; // i18n-ignore
+      return g.DocsPanels.nextStepBar(null, text, 0, btn);
     }
 
-    return { bar, event, render };
+    return { bar, click, event, render };
   }
 
   g.DocsInterview = { ...pure, boxHtml, controller, draftHtml, hint };
