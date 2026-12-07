@@ -646,12 +646,12 @@
     return hint;
   }
 
-  // #376 frame C5b: a plan's sign-off takes the document's place (DocsSignoff.render); at a gate only once the accept is
-  // the next step: an open note or decision, a writer's change to review, a request in flight or the writer's drawer
-  // (Back to editing) keep the document in view
-  const textLeft = (o) => !!o.requesting || drawerOpen() || review.remaining() > 0 || DocsDecisions.parse(o.data?.source?.markdown || '').length > 0
+  // #376 frame C5b: a plan's sign-off takes the document's place (DocsSignoff.render); the writer's drawer and the read-only original (#332) always
+  // keep the document in view (kept), and at a gate an open note or decision, a writer's change to review or a request in flight (textLeft)
+  const kept = (o) => drawerOpen() || !!language.readOnly(o);
+  const textLeft = (o) => kept(o) || !!o.requesting || review.remaining() > 0 || DocsDecisions.parse(o.data?.source?.markdown || '').length > 0
     || DocsPrimary.primaryAction(o, docs.items, { left: review.remaining(), next: review.next() })?.action !== 'accept';
-  const renderSignoff = (o) => signoff.render(o, textLeft);
+  const renderSignoff = (o) => signoff.render(o, textLeft, kept);
 
   function renderGate() {
     const o = docs.open;
@@ -711,7 +711,7 @@
     const g = o?.gate;
     if (!g || o.answering || o.requesting) return;
     if (choice === 'revise' && g.edit) { setDrawer(true); return; } // #366 the edit gate has no revise: Back to editing opens the writer
-    o.answering = true;
+    o.answering = true; if (choice === 'accept' && drawerOpen()) setDrawer(false); // (review of #376) the accept closes the writer's drawer: "Creating the issues…" in view
     decisions.render(); renderGate(); // #322 its answers off, with the reason, while this one is on its way
     const yesNo = yesNoGate(g);
     try {
