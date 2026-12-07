@@ -564,7 +564,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # skipped) shows them on the editor's stepper as skipped, not done. With the interface switched to Português (Brasil)
   # the plan's sign-off reads the frame's texts: its heading, "Português" first and chosen, then "Inglês", and each row
   # "será criada" or "não será criada: <why>" with the repository's name.
-  # Budget (#376): scenarios 19 (none added, this scenario and the #331 one extended) and step definitions 111 → 118:
+  # Budget (#376): scenarios 20 (none added by #376, this scenario and the #331 one extended) and step definitions
+  # 116 → 121 after the rebase on #332/#374 (8 definitions added, 3 removed against main):
   # the preview in the document's place with its band, the one accept, the creating line, a row's state with its
   # repository, the stepper's skipped stages, and Settings' "I open the ... settings tab" and "I choose ... as the ...
   # language" (reused from features/steps, new to this suite); the issues' language order replaces #331's language
