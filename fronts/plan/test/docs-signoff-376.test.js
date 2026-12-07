@@ -33,8 +33,10 @@
 // executionMode({ source, translation }) → 'together' by default (#331 on main: every filed issue goes in ONE roadmap
 //   item, one run, one PR), and when the plan recommends one PR for all its steps. 'each' only when the plan (its
 //   source or its pt-BR translation), read sentence by sentence (a sentence ends at ".", ";" or a line break):
-//   - explicitly splits the work into separate PRs: a sentence naming a PR that splits it (EN "per", "each"; PT "por",
-//     "cada": "One PR per front", "Each step ships as one PR", "Um PR por passo");
+//   - explicitly splits the work into separate PRs: a sentence where the PRs follow the parts of the work ("One PR per
+//     front", "one PR each", "Each step ships as one PR", "Ship the steps as separate PRs", "Um PR por passo", "Cada
+//     passo vira um PR", "PRs separados por passo"); a "per"/"each"/"por"/"cada" that does not split the PRs ("The PR
+//     closes each issue", "O PR é revisado por duas pessoas", "Tudo em um PR, revisado por duas pessoas") is not one;
 //   - or turns down the one PR for all: a sentence naming one PR for all of it (EN "one PR" / "a single PR" / "one
 //     pull request"; PT "um PR" / "um PR só" / "um único PR"; with EN "for all", "everything", "all (the) steps"; PT
 //     "todos", "tudo") that rejects it (EN "rejected", "not", "instead of", "alternative", "avoid"; PT "rejeitad…",
@@ -268,6 +270,15 @@ test('#376 executionMode: separate PRs recommended explicitly → "each"', () =>
   assert.equal(executionMode({ source: planWith('Each step ships as one PR.') }), 'each');
   assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Um PR por passo.') }), 'each');
   assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Cada passo vira um PR.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Ship the steps as separate PRs.') }), 'each');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('PRs separados por passo.') }), 'each');
+});
+
+test('#376 executionMode: "per"/"each"/"por"/"cada" in a PR sentence that does not split the work → "together" (review of #376)', () => {
+  const executionMode = fn(load('pt-BR'), 'executionMode');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('O PR é revisado por duas pessoas.') }), 'together');
+  assert.equal(executionMode({ source: planWith('The PR closes each issue.') }), 'together');
+  assert.equal(executionMode({ source: planWith('Nothing about it.'), translation: planWith('Tudo em um PR, revisado por duas pessoas.') }), 'together');
 });
 
 test('#376 executionMode: nothing said about PRs, an empty plan or one PR for a single part → "together" (#331\'s one item)', () => {
