@@ -9,6 +9,8 @@ const os = require('os');
 const path = require('path');
 const { ghPrState, mergeableState, runnerFailure, withRunnerFailure } = require('../engine/probes');
 const { WorkflowRun } = require('../engine/workflow');
+const github = require('@craftorio/shared/platforms/github');
+const pullDetail = require('../domains/run/pull-detail');
 
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = process.env.CRAFTORIO_MOCK_DELAY_SCALE || '0.05';
 
@@ -50,7 +52,7 @@ test('runnerFailure: runner errors match, code failures do not (#397)', () => {
 
 test('withRunnerFailure: every failed job with a runner error → runner_failed with the re-run; else failed (#397)', async () => {
   const p = pr([check('db', 'COMPLETED', 'FAILURE', 7), check('front', 'COMPLETED', 'SUCCESS', 8)]);
-  const r = await withRunnerFailure(ghPrState(p), p, target, async (job) => (job === '7' ? RUNNER_LOG : ''));
+  const r = await withRunnerFailure(ghPrState(p), p, target, async (ids) => (ids.run === '123' && ids.job === '7' ? RUNNER_LOG : ''));
   assert.equal(r.state, 'runner_failed');
   assert.match(r.detail, /db: .*container networking/);
   assert.deepEqual(r.reruns, [{ cli: 'gh', args: ['run', 'rerun', '123', '--failed', '--repo', 'github.com/acme/app'] }]);
@@ -60,6 +62,15 @@ test('withRunnerFailure: every failed job with a runner error → runner_failed 
   assert.equal(unreadable.state, 'failed');
   const running = pr([check('db', 'COMPLETED', 'FAILURE', 7), check('front', 'IN_PROGRESS', '', 8)]);
   assert.equal((await withRunnerFailure(ghPrState(running), running, target, async () => RUNNER_LOG)).state, 'failing', 'no log is read before the run ends');
+});
+
+test('the GitHub adapter has one definition of a check\'s run and job, its log and its re-run (#397)', () => {
+  const ids = github.checkRunOf('https://github.com/acme/app/actions/runs/123/job/7');
+  assert.deepEqual(ids, { run: '123', job: '7' });
+  assert.equal(github.checkRunOf('https://ci.example.com/build/1'), null);
+  assert.deepEqual(github.jobLogCommand(target, ids), { cli: 'gh', args: ['run', 'view', '123', '--job', '7', '--log-failed', '--repo', 'github.com/acme/app'] });
+  assert.deepEqual(github.runRerunCommand(target, '123'), { cli: 'gh', args: ['run', 'rerun', '123', '--failed', '--repo', 'github.com/acme/app'] });
+  assert.equal(pullDetail.checkRunOf, github.checkRunOf, 'the PR detail reads the adapter\'s, not a copy');
 });
 
 // test/fixtures/wait.yaml with mock agents and the given pr_checks answers (in order, the last one repeats)
@@ -132,4 +143,19 @@ test('wait: a runner failure is re-run once by the engine, a second one reaches 
   assert.equal(logs.length, 1, 'one re-run');
   assert.equal(turns('ci'), 3, 'no agent turn for the first runner failure');
   assert.equal(turns('dev'), 1, 'the second failure is delegated');
+});
+
+test('wait: the same runner failure read again right after the re-run is not handed over (#397)', { timeout: 60000 }, async (t) => {
+  const reruns = [{ cli: 'gh', args: ['run', 'rerun', '123', '--failed', '--repo', 'github.com/acme/app'] }];
+  const runner = (fingerprint) => ({ state: 'runner_failed', detail: 'runner failure, not the code (db: failed to set up container networking)', fingerprint, head: 'abc', reruns });
+  const { finished, turns, probes } = await runCi(t, [
+    runner('R1'),
+    runner('R1'), // GitHub has not queued the job again yet
+    { state: 'pending', detail: '1 of 2 checks still running', fingerprint: 'P2', head: 'abc' },
+    { state: 'passed', detail: 'all 2 checks passed', fingerprint: 'Y', head: 'abc' },
+  ], ['pending']);
+  assert.equal(finished.status, 'success', finished.error);
+  assert.deepEqual(probes, ['runner_failed:rerun', 'unchanged:poll', 'pending:poll', 'passed:output']);
+  assert.equal(turns('ci'), 1, 'only the first turn (the push)');
+  assert.equal(turns('dev'), 0);
 });

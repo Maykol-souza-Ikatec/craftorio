@@ -89,28 +89,25 @@ function runnerFailure(log) {
   const line = String(log || '').split(/\r?\n/).find((l) => RUNNER_FAILURES.some((re) => re.test(l)));
   return line ? line.trim().slice(0, 300) : null;
 }
-// the failed Actions jobs of a `gh pr view` rollup → [{ name, runId, jobId }] (a commit status has no job)
+// the failed Actions jobs of a `gh pr view` rollup → [{ name, ids: { run, job } | null }] (a commit status has no job)
 function ghFailedJobs(pr) {
-  return (pr.statusCheckRollup || []).filter((c) => ghCheckBucket(c) === 'fail').map((c) => {
-    const m = /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(String(c.detailsUrl || ''));
-    return { name: checkName(c), runId: m?.[1] || null, jobId: m?.[2] || null };
-  });
+  return (pr.statusCheckRollup || []).filter((c) => ghCheckBucket(c) === 'fail').map((c) => ({ name: checkName(c), ids: github.checkRunOf(c.detailsUrl) }));
 }
 // #397 pr_checks `failed` (every check done): when the log of EVERY failed job shows a runner failure, the state is
 // `runner_failed` with `reruns` (the { cli, args } re-running each run's failed jobs) and the engine re-runs them once.
-// readLog(jobId) → the job's log text; a log that cannot be read leaves the state `failed` (the agent reads it).
+// readLog({ run, job }) → the job's log text; a log that cannot be read leaves the state `failed` (the agent reads it).
 async function withRunnerFailure(result, pr, t, readLog) {
   if (result.state !== 'failed') return result;
   const jobs = ghFailedJobs(pr);
-  if (!jobs.length || jobs.some((j) => !j.jobId)) return result;
+  if (!jobs.length || jobs.some((j) => !j.ids)) return result;
   const seen = [];
   for (const j of jobs) {
     let line = null;
-    try { line = runnerFailure(await readLog(j.jobId)); } catch { /* unreadable: not a known runner failure */ }
+    try { line = runnerFailure(await readLog(j.ids)); } catch { /* unreadable: not a known runner failure */ }
     if (!line) return result;
     seen.push(`${j.name}: ${line}`);
   }
-  const runs = [...new Set(jobs.map((j) => j.runId))];
+  const runs = [...new Set(jobs.map((j) => j.ids.run))];
   return { ...result, state: 'runner_failed', detail: `runner failure, not the code (${seen.join('; ')})`, reruns: runs.map((id) => github.runRerunCommand(t, id)) };
 }
 
@@ -220,7 +217,7 @@ async function runProbe({ probe, target, cwd, signal, quota }) {
   const read = (c) => run(c.cli, c.args, { cwd, signal });
   if (t.kind === 'run') return RUN_STATES[p.id](await read(p.runViewCommand(t)));
   const fields = probe === 'pr_changes' ? `${GH_PR_FIELDS},reviewDecision,comments,reviews` : GH_PR_FIELDS;
-  const readLog = (jobId) => { const c = p.jobLogCommand(t, jobId); return run(c.cli, c.args, { cwd, signal, text: true }); };
+  const readLog = (ids) => { const c = p.jobLogCommand(t, ids); return run(c.cli, c.args, { cwd, signal, text: true }); };
   return REQUEST_PROBES[p.id](await read(p.requestViewCommand(t, fields)), { probe, t, quota, readLog });
 }
 

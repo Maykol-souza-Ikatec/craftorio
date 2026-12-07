@@ -214,8 +214,9 @@ const methods = {
     if (output) action = 'output';
     action = this.afterRestack(st, this.holdForStackParent(step, st, action, r), r, state);
     if (state === 'none' && action === 'agent') r.detail = `${r.detail}, ${grace} after your last turn`;
-    // #397: the failure handed over is the baseline; the agent is called again only when the PR/MR changes
-    if (action === 'agent' && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
+    // #397: the failure handed over (or re-run: GitHub may still show it failed on the next poll) is the baseline;
+    // the agent is called again only when the PR/MR changes
+    if (['agent', 'rerun'].includes(action) && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
     return { action, output };
   },
 

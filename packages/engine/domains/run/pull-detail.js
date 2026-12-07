@@ -184,11 +184,8 @@ function durationOf(c, bucket) {
   return Number.isNaN(start) || Number.isNaN(end) || end < start ? null : Math.round((end - start) / 1000);
 }
 
-// #229: a check's link → its workflow run and job ({ run, job }), or null (a commit status, another CI)
-function checkRunOf(url) {
-  const m = /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(String(url || ''));
-  return m ? { run: m[1], job: m[2] } : null;
-}
+// #229: a check's link → its workflow run and job ({ run, job }), or null: the GitHub adapter's (#397: one copy)
+const { checkRunOf } = github;
 
 // #229: a `gh run view --log-failed` line whole: job, step and time before its text
 const PREFIXED = /^[^\t]*\t[^\t]*\t\d{4}-\d\d-\d\dT/;
@@ -249,8 +246,8 @@ async function readCheckLog(t, check, run) {
   if (t?.platform && resolvePlatform(t.platform).id === gitlab.id) return readJobLog(t, check, run);
   const ids = checkRunOf(check.url);
   if (!ids || !run) return null;
-  const args = ['run', 'view', ids.run, '--job', ids.job, '--log-failed', '--repo', `${t.host}/${t.repo}`];
-  const r = await Promise.resolve().then(() => run(github.cli, args)).catch(() => null);
+  const c = github.jobLogCommand(t, ids);
+  const r = await Promise.resolve().then(() => run(c.cli, c.args)).catch(() => null);
   return r && Number(r.exit_code) === 0 ? logExcerpt(r.output) : null;
 }
 
