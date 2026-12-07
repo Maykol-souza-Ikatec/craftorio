@@ -168,11 +168,14 @@ const intentMd = (slug, title, lang, status = 'accepted', decisions = false) => 
 
 // #319: New item is the composer on top of the list (it was the #671 side panel): the idea, the title (the
 // suggestion overwritten with the given one), start; #364 the new item's editor opens at once
+// #333 the intent starts with the interview by default: this step is the direct path ("Write directly", frame C7a),
+// the writer drafting at once from the idea; the interview is the #333 scenario's
 When('I start a new item {string}', async ({ e2e }, title) => {
   const c = composer(e2e.window);
   await expect(c).toHaveAttribute('data-moment', 'idea', { timeout: RUN_TIMEOUT });
   await c.getByTestId('docs-new-idea').fill(title);
   await c.getByTestId('docs-new-title').fill(title);
+  await chooseHow(c, 'write directly');
   await c.getByTestId('docs-new-start').click();
   await expect(editor(e2e.window)).toBeVisible({ timeout: RUN_TIMEOUT });
 });
@@ -1118,7 +1121,9 @@ const FILTERS = { All: 'all', 'Needs you': 'you', 'In progress': 'running', Ship
 const countIn = async (locator) => Number(((await locator.textContent()) || '').match(/\d+/)?.[0]);
 const centreX = (b) => b.x + b.width / 2;
 
-Then('the New item composer sits on top of the list with the start choices {string}, {string} chosen, and its {string} button disabled with no idea', async ({ e2e }, choices, chosen, start) => {
+// #333 ", and offers to start with an interview or to write directly, the interview chosen": the intent's two ways to
+// start (frame C7a), radios, the interview preselected (recommended)
+Then(/^the New item composer sits on top of the list with the start choices "([^"]*)", "([^"]*)" chosen, and its "([^"]*)" button disabled with no idea(, and offers to start with an interview or to write directly, the interview chosen)?$/, async ({ e2e }, choices, chosen, start, how) => {
   const page = e2e.window;
   const c = composer(page);
   await expect(c).toBeVisible({ timeout: RUN_TIMEOUT });
@@ -1142,6 +1147,14 @@ Then('the New item composer sits on top of the list with the start choices {stri
   const button = c.getByTestId('docs-new-start');
   await expect(button).toHaveAccessibleName(start);
   await expect(button).toBeDisabled();
+  if (!how) return;
+  const [talk, direct] = [HOW.interview, HOW.direct].map((id) => c.getByTestId(id));
+  for (const radio of [talk, direct]) {
+    await expect(radio).toBeVisible();
+    await expect(radio).toHaveAttribute('role', 'radio');
+  }
+  await expect(talk, 'the interview is preselected').toHaveAttribute('aria-checked', 'true');
+  await expect(direct).toHaveAttribute('aria-checked', 'false');
 });
 
 When('I type the idea {string} in the New item composer', async ({ e2e }, idea) => {
@@ -1165,12 +1178,14 @@ When('I start the new item from the composer', async ({ e2e }) => {
 });
 
 // #364 starting a document opens it: its editor, the list hidden, its title in the title bar
-Then('the editor opens on the {word} of {string}', async ({ e2e }, stage, title) => {
+// #333 ", with no interview": written directly, no interview card is shown (docs-interview)
+Then(/^the editor opens on the (\w+) of "([^"]*)"(, with no interview)?$/, async ({ e2e }, stage, title, direct) => {
   const page = e2e.window;
   await expect(editor(page)).toBeVisible({ timeout: RUN_TIMEOUT });
   await expect(editor(page)).toHaveAttribute('data-stage', stage);
   await expect(page.getByTestId('doc-titlebar')).toContainText(title);
   await expect(composer(page)).toBeHidden();
+  if (direct) await expect(interview(page), 'no interview when written directly').toHaveCount(0);
 });
 
 // #364 "Create another" checked: the list stays, the composer open and empty for the next item, its choices kept
@@ -1918,6 +1933,31 @@ async function recordDecisionTexts(page) {
   });
 }
 
+// #333 "at least N": the interview's skipped and unanswered questions (their number is the writer's, 4 to 6 asked)
+Then(/^the section pane shows (at least )?(\d+) decision cards?, each with its options, the recommended one marked "([^"]*)", and "([^"]*)" for a free text$/, async ({ e2e }, atLeast, count, recommended, other) => {
+  const cards = decisionCards(e2e.window);
+  let n = Number(count);
+  if (atLeast) {
+    await expect(cards.nth(n - 1)).toBeVisible({ timeout: RUN_TIMEOUT });
+    n = await cards.count();
+  } else {
+    await expect(cards).toHaveCount(n, { timeout: RUN_TIMEOUT });
+  }
+  for (let i = 0; i < n; i++) {
+    const card = cards.nth(i);
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('data-docs-decision', /^D\d+$/);
+    await expect(card).not.toHaveAttribute('data-answered', 'true');
+    const options = card.getByTestId('docs-decision-option');
+    expect(await options.count(), `the options of card ${i + 1}`).toBeGreaterThanOrEqual(2);
+    const marked = options.and(card.locator('[data-recommended="true"]'));
+    await expect(marked, `card ${i + 1} marks one recommended option`).toHaveCount(1);
+    await expect(marked).toContainText(recommended);
+    await expect(card.getByTestId('docs-decision-other')).toContainText(other);
+    await expect(chosenIn(card), `card ${i + 1} has no answer yet`).toHaveCount(0);
+  }
+});
+
 // #374 one card at a time: the focused decision's card alone (aria-current="true"), still without an answer; each
 // option reads its short label (docs-decision-option-label: the option's first clause, capitalised), its full text on
 // demand in its tooltip (title, on the option or on its label: the whole option, starting with the label's words)
@@ -2174,4 +2214,123 @@ Given(/^the demo project has (\d+) past writer runs that recorded their first dr
       status: 'succeeded', started_at: iso(start), finished_at: iso(t), duration_ms: t - start,
     }, null, 2));
   }
+});
+
+// ---- #333 the interview before an intent's draft (frozen frames craftorio-docs assets/issues/editor-redesign/C7a,
+// C7b, C7c) ----------------------------------------------------------------------------------------------------------
+// New item › Intent starts with the interview (preselected, recommended) or writes directly. The interview's first card
+// restates the idea; "Adjust" sends a correction and the writer rewrites the whole understanding; only "It's right"
+// opens the questions, one per card (4 to 6), each with its options (one recommended), "Other", back, skip and "Done,
+// go ahead and write" at any time. Each answer enters the draft beside it at once; a skipped question becomes an open
+// decision with the writer's recommendation. The understanding and the questions come from the simulated writer: the
+// steps read their shape (a text, options, one recommended), never their words.
+// Assumes these data-testids (the developer adds them; contract shared with the unit tests):
+//   docs-new-how-interview, docs-new-how-direct   in docs-new-item: role="radio", aria-checked (the interview preselected)
+//   docs-interview                 the interview; inside it:
+//   docs-interview-understanding   the "I understood it like this: …" card's text
+//   docs-interview-confirm         "It's right" (opens the questions); docs-interview-adjust "Adjust"
+//   docs-interview-correction      the textarea "What did I get wrong?", docs-interview-correction-send its send
+//   docs-interview-question        the question card's question; docs-interview-progress "Question N of ~6"
+//   docs-interview-option          an option (aria-pressed / aria-checked once chosen), data-recommended="true" on the
+//                                  recommended one; docs-interview-other "Other"
+//   docs-interview-back, docs-interview-skip, docs-interview-done   "← Back", "Skip this one", "Done, go ahead and write"
+//   docs-interview-draft           the draft forming beside it; docs-interview-draft-line one line, data-tag="answered"
+//                                  (an answer) or "open" (a skipped question, an open decision)
+// Assumption (frame C7a's "Answer and continue" has no test id in the contract): choosing an option answers the
+// question, its line enters the draft at once and the next question opens.
+const HOW = { interview: 'docs-new-how-interview', direct: 'docs-new-how-direct' };
+const interview = (page) => page.getByTestId('docs-interview');
+const INTERVIEW_ACTIONS = {
+  'confirm the understanding': 'docs-interview-confirm',
+  'go back to the previous question': 'docs-interview-back',
+  'skip the question': 'docs-interview-skip',
+  'tell the writer to write now': 'docs-interview-done',
+};
+
+// a click only when the way to start is not chosen yet (the composer keeps its choices between items)
+async function chooseHow(c, how) {
+  const radio = c.getByTestId(how === 'write directly' ? HOW.direct : HOW.interview);
+  await expect(radio).toBeVisible({ timeout: RUN_TIMEOUT });
+  if ((await radio.getAttribute('aria-checked')) !== 'true') await radio.click();
+  await expect(radio).toHaveAttribute('aria-checked', 'true');
+}
+
+When(/^I choose to (start with an interview|write directly) in the New item composer$/, async ({ e2e }, how) => {
+  await chooseHow(composer(e2e.window), how);
+});
+
+// "rewrites its whole understanding": after a correction, the card's text is another one (the writer rewrote it all)
+Then(/^the interview (restates my idea|rewrites its whole understanding) and asks whether it understood it right, with no question yet$/, async ({ e2e }, how) => {
+  const box = interview(e2e.window);
+  await expect(box).toBeVisible({ timeout: RUN_TIMEOUT });
+  const card = box.getByTestId('docs-interview-understanding');
+  await expect(card).not.toHaveText(/^\s*$/, { timeout: TURN_TIMEOUT });
+  if (how !== 'restates my idea') {
+    const before = e2e.interviewUnderstanding;
+    expect(before, 'the first understanding was read').toBeTruthy();
+    await expect.poll(async () => normalised(await card.textContent()),
+      { message: 'the writer rewrote the whole understanding', timeout: TURN_TIMEOUT }).not.toBe(before);
+  }
+  await expect(box.getByTestId('docs-interview-confirm')).toBeEnabled({ timeout: TURN_TIMEOUT });
+  await expect(box.getByTestId('docs-interview-adjust')).toBeEnabled();
+  e2e.interviewUnderstanding = normalised(await card.textContent());
+  await expect(box.getByTestId('docs-interview-correction'), 'the correction box is closed').toBeHidden();
+  await expect(box.getByTestId('docs-interview-question'), 'no question before the understanding is confirmed').toHaveCount(0);
+});
+
+When('I adjust the interview\'s understanding with {string}', async ({ e2e }, text) => {
+  const box = interview(e2e.window);
+  await box.getByTestId('docs-interview-adjust').click();
+  const input = box.getByTestId('docs-interview-correction');
+  await expect(input).toBeVisible();
+  await input.fill(text);
+  await box.getByTestId('docs-interview-correction-send').click();
+});
+
+When(/^I (confirm the understanding|choose the recommended option|go back to the previous question|skip the question|tell the writer to write now) in the interview$/, async ({ e2e }, action) => {
+  const box = interview(e2e.window);
+  const target = action === 'choose the recommended option'
+    ? box.getByTestId('docs-interview-option').and(box.locator('[data-recommended="true"]'))
+    : box.getByTestId(INTERVIEW_ACTIONS[action]);
+  await expect(target).toHaveCount(1, { timeout: TURN_TIMEOUT });
+  await expect(target).toBeEnabled({ timeout: TURN_TIMEOUT });
+  await target.click();
+});
+
+// one question per card: "Question N of ~T", its text (the same one when I come back to it), at least two options with
+// one recommended, "Other", back (waiting on the first question), skip and "Done, go ahead and write"; ", its answer
+// kept": the option chosen before is still chosen
+Then(/^the interview asks the question (\d+) of about (\d+), with its options, the recommended one marked, and a free answer(, its answer kept)?$/, async ({ e2e }, num, total, kept) => {
+  const box = interview(e2e.window);
+  const n = Number(num);
+  await expect(box.getByTestId('docs-interview-progress')).toContainText(new RegExp(`\\b${n}\\b\\D+~?\\s*${total}\\b`), { timeout: TURN_TIMEOUT });
+  const question = box.getByTestId('docs-interview-question');
+  await expect(question).toHaveCount(1);
+  await expect(question).not.toHaveText(/^\s*$/);
+  const text = normalised(await question.textContent());
+  const asked = (e2e.interviewQuestions ||= {});
+  if (asked[n]) expect(text, `question ${n} is the same question when I come back to it`).toBe(asked[n]);
+  asked[n] = text;
+  const options = box.getByTestId('docs-interview-option');
+  expect(await options.count(), `the options of question ${n}`).toBeGreaterThanOrEqual(2);
+  const marked = options.and(box.locator('[data-recommended="true"]'));
+  await expect(marked, 'one option is marked recommended').toHaveCount(1);
+  await expect(box.getByTestId('docs-interview-other')).toBeVisible();
+  expect(await isOn(marked), kept ? 'the answer given before is kept' : 'no answer chosen yet').toBe(!!kept);
+  const back = box.getByTestId('docs-interview-back');
+  await expect(back).toBeVisible();
+  if (n === 1) await expect(back, 'nothing to go back to on the first question').toBeDisabled();
+  else await expect(back).toBeEnabled();
+  await expect(box.getByTestId('docs-interview-skip')).toBeEnabled();
+  await expect(box.getByTestId('docs-interview-done')).toBeEnabled();
+});
+
+// the draft forming beside the interview: an answered question is a line of the text, a skipped one an open decision
+Then('the draft beside the interview holds {int} answered line(s) and {int} open decision(s)', async ({ e2e }, answered, open) => {
+  const draft = interview(e2e.window).getByTestId('docs-interview-draft');
+  await expect(draft).toBeVisible();
+  const lines = (tag) => draft.getByTestId('docs-interview-draft-line').and(draft.locator(`[data-tag="${tag}"]`));
+  await expect(lines('answered')).toHaveCount(answered, { timeout: TURN_TIMEOUT });
+  await expect(lines('open')).toHaveCount(open, { timeout: TURN_TIMEOUT });
+  for (const line of await lines('answered').all()) await expect(line, 'an answer enters the text').not.toHaveText(/^\s*$/);
 });
