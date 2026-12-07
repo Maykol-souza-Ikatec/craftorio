@@ -42,6 +42,8 @@
 
   // Whether the MR conflicts with its target branch
   const pullConflict = (m) => !!m.has_conflicts || m.detailed_merge_status === 'conflict';
+  // #402: whether the MR is behind its target branch (it needs a rebase)
+  const pullBehind = (m) => String(m.detailed_merge_status || m.merge_status || '').toLowerCase() === 'need_rebase';
 
   // The state the lists show (run-pr.js PR_STATES): merged | closed | draft | conflict | failing | pending | ready | open.
   // The merge status: detailed_merge_status (GitLab 15.6+), merge_status before it.
@@ -103,6 +105,7 @@
     GL_PENDING,
     asksForChanges,
     notePlace,
+    pullBehind,
     pullCi,
     pullConflict,
     pullPipeline,

@@ -9,12 +9,16 @@
 //   reason_key, action?, rerun_jobs?, failure_log?, failure_class? }. Wakes on: a job finished failed with its log
 //   and no job running (#397: a failure whose log is not there yet, or with jobs still running, is pending), a
 //   conflict that appears, a new review comment / change request, the base moved with the PR behind. The same event
-//   never wakes twice (keys in the memory); a new head starts over (the agent's fix: wait for its checks).
+//   never wakes twice (keys in the memory); a new head starts over (the agent's fix: wait for its checks), and so do
+//   jobs that run again on the same head (a re-run). A failed job's log still missing once every job finished is
+//   waited for a few polls, then the agent is woken saying it could not be read (a commit status, an external CI).
 //   An infrastructure failure (classifyFailure) is re-run once per head and job (action 'rerun'), no agent.
+// - failedJob(job): whether a snapshot job failed (probes.js reads these jobs' logs).
 // - classifyFailure(log) → infra | code | unknown (the ci step's failure_class).
 // - githubSnapshot({ pr, logs }) / gitlabSnapshot({ mr, jobs, discussions, logs }): the platforms' JSON → snapshot.
 // - prWatchMethods.watchPr: pollStep's decision for a probe result with a snapshot (mixed into the run's methods;
-//   run/wait-probe.js probeAction calls it, #397's bare-state reading decides without a snapshot).
+//   run/wait-probe.js probeAction calls it, #397's bare-state reading decides without a snapshot): a PR merged
+//   during the wait finishes the step with wait.output, a closed one goes to the agent.
 
 'use strict';
 
@@ -45,13 +49,18 @@ function classifyFailure(log) {
 }
 
 const FAILED = ['failure', 'cancelled'];
+// a snapshot job that failed (the one copy of the rule: probes.js prSnapshot reads these jobs' logs)
+const failedJob = (/** @type {any} */ j) => FAILED.includes(j?.conclusion);
 const plural = (/** @type {number} */ n, /** @type {string} */ word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// polls with every job finished and a failed job's log still missing before the agent is woken without it (a commit
+// status or an external CI has no log the watcher can read; an expired log never comes)
+const LOG_WAIT_POLLS = 3;
 
 /** @param {any} snap */
 function ciOf(snap) {
   const jobs = Array.isArray(snap.jobs) ? snap.jobs : [];
   const running = jobs.filter((j) => j.status !== 'completed');
-  const failed = jobs.filter((j) => j.status === 'completed' && FAILED.includes(j.conclusion));
+  const failed = jobs.filter((j) => j.status === 'completed' && failedJob(j));
   return { jobs, running, failed, noLog: failed.filter((j) => !j.log_available) };
 }
 
@@ -69,7 +78,10 @@ function ciWaiting(ci, newHead) {
   return { status: 'passed', reason: `all ${plural(jobs.length, 'check')} passed`, reason_key: null };
 }
 
-const failureLog = (/** @type {any[]} */ jobs) => jobs.map((j) => `${j.name}:\n${String(j.log || '').trim()}`).join('\n\n');
+/** @param {any[]} jobs */
+const failureLog = (jobs) => jobs.map((j) => (j.log_available
+  ? `${j.name}:\n${String(j.log || '').trim()}`
+  : `${j.name}: the log could not be read (a commit status, an external CI or an expired log)${j.url ? `: ${j.url}` : ''}`)).join('\n\n');
 
 // what the watcher keeps between polls; a new head (the agent's fix) starts the CI and conflict keys over
 /** @param {any} prev @param {any} snap @param {boolean} newHead */
@@ -77,6 +89,7 @@ function memoryOf(prev, snap, newHead) {
   return {
     head: snap.head || null,
     ci_woken: newHead ? null : prev?.ci_woken ?? null,
+    no_log: newHead ? null : prev?.no_log ?? null,
     rerun: newHead ? [] : prev?.rerun || [],
     conflict_woken: snap.conflict ? (newHead ? null : prev?.conflict_woken ?? null) : null,
     behind_woken: prev?.behind_woken ?? null,
@@ -93,11 +106,23 @@ function conflictEvent(mem, snap, events) {
 }
 
 // failed jobs with their logs and nothing running: an infrastructure failure is re-run once (out.action 'rerun'),
-// otherwise it wakes once per head and set of failed jobs
+// otherwise it wakes once per head, run of the jobs and set of failed jobs. A log still missing once every job
+// finished is waited for LOG_WAIT_POLLS polls, then the agent is woken without it.
 /** @param {any} mem @param {ReturnType<typeof ciOf>} ci @param {any[]} events @param {any} out */
 function ciEvent(mem, ci, events, out) {
-  if (ci.running.length || !ci.failed.length || ci.noLog.length) return;
+  if (ci.running.length) {
+    // the jobs run again on the same head (a re-run on the platform, after the gate): their next failure is new
+    if (mem.ci_woken && mem.ci_woken.startsWith(`${mem.head}:`)) mem.ci_woken = null;
+    mem.no_log = null;
+    return;
+  }
+  if (!ci.failed.length) return;
   const key = `${mem.head}:${ci.failed.map((j) => j.name).sort().join(',')}`;
+  if (ci.noLog.length) {
+    const polls = mem.no_log?.key === key ? mem.no_log.polls + 1 : 1;
+    mem.no_log = { key, polls };
+    if (polls < LOG_WAIT_POLLS) return;
+  }
   const classes = ci.failed.map((j) => classifyFailure(j.log));
   const infra = classes.every((c) => c === 'infra');
   const toRerun = infra ? ci.failed.filter((j) => !mem.rerun.includes(j.name)) : [];
@@ -110,7 +135,8 @@ function ciEvent(mem, ci, events, out) {
   mem.ci_woken = key;
   const failureClass = infra ? 'infra' : classes.includes('code') ? 'code' : 'unknown';
   const names = ci.failed.map((j) => j.name);
-  events.push({ kind: 'ci_failed', head: mem.head, jobs: names, failure_class: failureClass, why: `${names.join(', ')} failed${infra ? ' again after a re-run (infrastructure)' : ''}` });
+  const noLog = ci.noLog.length ? ` (no log could be read for ${ci.noLog.map((j) => j.name).join(', ')})` : '';
+  events.push({ kind: 'ci_failed', head: mem.head, jobs: names, failure_class: failureClass, why: `${names.join(', ')} failed${infra ? ' again after a re-run (infrastructure)' : ''}${noLog}` });
   Object.assign(out, { failure_log: failureLog(ci.failed), failure_class: failureClass });
 }
 
@@ -199,8 +225,8 @@ function githubSnapshot({ pr, logs = {} }) {
   });
   const comments = [
     ...(pr.comments || []).map((/** @type {any} */ c) => ({ id: String(c.id), author: c.author?.login || '?', body: String(c.body || ''), kind: 'comment' })),
-    // a review with neither text nor a decision (an approval with no comment) needs no answer
-    ...(pr.reviews || []).filter((/** @type {any} */ r) => r.state === 'CHANGES_REQUESTED' || String(r.body || '').trim())
+    // a COMMENTED review with an empty body carries inline comments on the diff; an approval with no text needs no answer
+    ...(pr.reviews || []).filter((/** @type {any} */ r) => ['CHANGES_REQUESTED', 'COMMENTED'].includes(r.state) || String(r.body || '').trim())
       .map((/** @type {any} */ r) => ({ id: String(r.id), author: r.author?.login || '?', body: String(r.body || ''), kind: r.state === 'CHANGES_REQUESTED' ? 'changes_requested' : 'review' })),
   ];
   const s = lower(pr.state);
@@ -208,20 +234,23 @@ function githubSnapshot({ pr, logs = {} }) {
     state: s === 'merged' ? 'merged' : s === 'closed' ? 'closed' : 'open',
     head: pr.headRefOid || null,
     base: { ref: pr.baseRefName || null, head: pr.baseRefOid || null },
-    behind: String(pr.mergeStateStatus || '').toUpperCase() === 'BEHIND',
-    conflict: pr.mergeable === 'CONFLICTING' || String(pr.mergeStateStatus || '').toUpperCase() === 'DIRTY',
+    behind: github.pullBehind(pr),
+    conflict: github.pullConflict(pr),
     jobs,
     comments,
   };
 }
 
-// a GitLab job's status → the snapshot's status / conclusion (the adapter's bucket decides failed / passed)
-/** @param {string} status */
-function glJobState(status) {
-  const s = lower(status);
+// a GitLab job → the snapshot's status / conclusion (the adapter's bucket decides failed / passed). A failed job
+// allowed to fail does not fail the pipeline (skipped); a manual job that blocks the pipeline (allow_failure false)
+// waits for someone (queued), it is not a green pipeline.
+/** @param {any} j */
+function glJobState(j) {
+  const s = lower(j.status);
   const bucket = gitlab.jobBucket(s);
-  if (bucket === 'fail') return { status: 'completed', conclusion: s === 'failed' ? 'failure' : 'cancelled' };
+  if (bucket === 'fail') return { status: 'completed', conclusion: j.allow_failure ? 'skipped' : s === 'failed' ? 'failure' : 'cancelled' };
   if (bucket === 'pass') return { status: 'completed', conclusion: 'success' };
+  if (s === 'manual' && j.allow_failure === false) return { status: 'queued', conclusion: null };
   if (bucket === 'skipping') return { status: 'completed', conclusion: 'skipped' };
   return { status: s === 'running' ? 'in_progress' : 'queued', conclusion: null };
 }
@@ -230,23 +259,25 @@ function glJobState(status) {
 /** @param {{ mr: any, jobs?: any[], discussions?: any[], logs?: any }} input */
 function gitlabSnapshot({ mr, jobs = [], discussions = [], logs = {} }) {
   const s = lower(mr.state);
-  const merge = lower(mr.detailed_merge_status || mr.merge_status);
   return {
     state: s === 'merged' ? 'merged' : s === 'closed' ? 'closed' : 'open',
     head: mr.sha || null,
     base: { ref: mr.target_branch || null, head: mr.diff_refs?.start_sha || null },
-    behind: merge === 'need_rebase',
-    conflict: !!mr.has_conflicts || merge === 'conflict',
+    behind: gitlab.pullBehind(mr),
+    conflict: gitlab.pullConflict(mr),
     jobs: (jobs || []).filter((j) => j && typeof j === 'object').map((j) => {
       const name = String(j.name || '?');
-      const st = glJobState(j.status);
-      return { id: j.id, name, url: String(j.web_url || ''), ...st, ...(st.conclusion === 'failure' || st.conclusion === 'cancelled' ? logOf(logs, name) : { log_available: false, log: null }) };
+      const st = glJobState(j);
+      return { id: j.id, name, url: String(j.web_url || ''), ...st, ...(failedJob(st) ? logOf(logs, name) : { log_available: false, log: null }) };
     }),
     comments: (discussions || []).flatMap((d) => (Array.isArray(d?.notes) ? d.notes : []))
       .filter((n) => n && !n.system)
       .map((n) => ({ id: String(n.id), author: n.author?.username || '?', body: String(n.body || ''), kind: 'comment' })),
   };
 }
+
+// the bare states that only mean "wait" (the watcher's own reading decides)
+const QUIET_STATES = ['none', 'pending', 'unchanged'];
 
 // The run's method (mixed into run/transitions.js methods, `this` the run): pollStep's decision for a probe result
 // with a snapshot → { action: poll | agent | output, output }. The memory lives on the step's state (st.prWatch:
@@ -273,18 +304,32 @@ const prWatchMethods = {
       const output = infra ? finishWith('infra_output') : null;
       return { action: output ? 'output' : 'agent', output };
     }
-    if (seen.status === 'passed' && w.output) {
-      const output = finishWith('output');
+    // merged while CI ran (auto-merge, a manual merge): the step is done, the PR monitor ends the run; closed without
+    // merge: the agent decides, as without the watcher
+    if (seen.status === 'merged' || seen.status === 'closed') {
+      const output = seen.status === 'merged' && w.output ? finishWith('output') : null;
       return { action: output ? 'output' : 'agent', output };
+    }
+    if (seen.status === 'passed') {
+      // the platform agrees (a GitLab pipeline with a job allowed to fail is green)
+      if (r.state === 'passed' && w.output) {
+        const output = finishWith('output');
+        return { action: output ? 'output' : 'agent', output };
+      }
+      // the jobs look green but the platform does not say passed (a pipeline waiting on a manual job): the agent
+      if (!QUIET_STATES.includes(r.state)) return { action: 'agent', output: null };
     }
     // #184: no check on the head commit yet: the grace (or wait.no_trigger_output) still decides
     if (r.state === 'none') return this.noCheckYet(w, st, grace, finishWith);
+    // a state the snapshot does not show (unknown: a manual pipeline, someone has to act): the agent, as before
+    if (r.state === 'unknown') return { action: 'agent', output: null };
     return { action: 'poll', output: null };
   },
 };
 
 module.exports = {
   classifyFailure,
+  failedJob,
   githubSnapshot,
   gitlabSnapshot,
   observe,

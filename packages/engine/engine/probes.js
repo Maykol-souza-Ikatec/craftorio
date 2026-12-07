@@ -30,6 +30,7 @@ const {
 } = require('./check-logs');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
 const {
+  failedJob,
   githubSnapshot,
   gitlabSnapshot,
 } = require('./pr-watcher');
@@ -129,7 +130,7 @@ function mergeableState(r, { mergeState, glStatus } = {}) {
   if (['merged', 'closed', 'conflict', 'failed', 'pending'].includes(r.state)) return { state: r.state, detail: r.detail, head: r.head };
   const ms = String(mergeState || '').toUpperCase();
   const gl = String(glStatus || '').toLowerCase();
-  if (ms === 'BEHIND' || gl === 'need_rebase') return { state: 'behind', detail: 'the branch is behind its base and the base requires it up to date', head: r.head };
+  if (github.pullBehind({ mergeStateStatus: ms }) || gitlab.pullBehind({ detailed_merge_status: gl })) return { state: 'behind', detail: 'the branch is behind its base and the base requires it up to date', head: r.head };
   if (ms === 'BLOCKED' || ['not_approved', 'discussions_not_resolved', 'blocked_status', 'requested_changes'].includes(gl)) {
     return { state: 'blocked', detail: `the merge is blocked by the base's protection (${ms || gl})`, head: r.head };
   }
@@ -213,20 +214,37 @@ async function withQuota(result, t, quota) {
   return message ? { ...result, state: 'quota_exhausted', detail: message } : result;
 }
 
-// #402: a CLI's text output (a job's log or trace) → { exit_code, output (its end) }; never throws
-function runText(cmd, args, { cwd, signal, timeout = 60000 }) {
+// a CLI's text output (#402: a job's log or trace; machine-actions.js prCommand: a merge, a close, a re-run) →
+// { exit_code, output (its last `keep` characters) }; never throws. The platform tokens pass (#470); a failed check's
+// log may be megabytes (#229): a large buffer, not execFile's 1 MB
+function runText(cmd, args, { cwd, signal, timeout = 60000, keep = 8000 } = {}) {
   const { file } = resolveCommand(cmd) || {};
   if (!file) return Promise.resolve({ exit_code: 127, output: `${cmd} is not installed` });
   return new Promise((resolve) => {
     execShim(file, args, { cwd, signal, timeout, windowsHide: true, env: childEnv(process.env, { platforms: PLATFORM_CLIS }), maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      resolve({ exit_code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, output: `${stdout}${stderr}`.trim().slice(-8000) });
+      resolve({ exit_code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, output: `${stdout}${stderr}`.trim().slice(-keep) });
     });
   });
 }
 
+// #402: the failed jobs' logs already read, by head and job (a finished job's log does not change; a re-run is a new
+// job URL): the watcher polls every minute while a handed failure waits for the agent's push
+const LOG_CACHE = new Map();
+const LOG_CACHE_MAX = 100;
+async function cachedLog(t, head, j, text) {
+  const key = `${t.host}/${t.repo}#${t.id}@${head}:${j.url || j.name}`;
+  if (LOG_CACHE.has(key)) return LOG_CACHE.get(key);
+  const log = await readCheckLog(t, { url: j.url }, text);
+  if (log) {
+    LOG_CACHE.set(key, log);
+    if (LOG_CACHE.size > LOG_CACHE_MAX) LOG_CACHE.delete(LOG_CACHE.keys().next().value);
+  }
+  return log;
+}
+
 // #402: pr_checks' snapshot for the PR watcher (pr-watcher.js): the PR/MR's JSON, the jobs (GitLab: the head
-// pipeline's), the MR's discussions and, once no job runs, the failed jobs' logs. null when the jobs cannot be read
-// (the bare state decides, as before).
+// pipeline's), the MR's discussions and, once no job runs, the failed jobs' logs (read together, kept by head and
+// job). null when the jobs cannot be read (the bare state decides, as before).
 async function prSnapshot(p, t, raw, { read, cwd, signal }) {
   try {
     let build = (logs) => githubSnapshot({ pr: raw, logs });
@@ -237,12 +255,11 @@ async function prSnapshot(p, t, raw, { read, cwd, signal }) {
       build = (logs) => gitlabSnapshot({ mr: raw, jobs: Array.isArray(jobs) ? jobs : [], discussions: Array.isArray(discussions) ? discussions : [], logs });
     }
     const first = build({});
-    const failed = first.jobs.filter((j) => j.conclusion === 'failure' || j.conclusion === 'cancelled');
+    const failed = first.jobs.filter(failedJob);
     if (!failed.length || first.jobs.some((j) => j.status !== 'completed')) return first;
     const text = (cli, args) => runText(cli, args, { cwd, signal });
-    const logs = {};
-    for (const j of failed) logs[j.name] = await readCheckLog(t, { url: j.url }, text);
-    return build(logs);
+    const logs = await Promise.all(failed.map((j) => cachedLog(t, first.head, j, text)));
+    return build(Object.fromEntries(failed.map((j, i) => [j.name, logs[i]])));
   } catch {
     return null;
   }
@@ -312,6 +329,7 @@ module.exports = {
   RUNNER_FAILURES,
   runnerFailure,
   runProbe,
+  runText,
   withQuota,
   withRunnerFailure,
 };

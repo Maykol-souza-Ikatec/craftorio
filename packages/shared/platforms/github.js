@@ -66,6 +66,8 @@
 
   // Whether the PR conflicts with its base
   const pullConflict = (p) => p.mergeable === 'CONFLICTING' || p.mergeStateStatus === 'DIRTY';
+  // #402: whether the PR is behind its base (the base protection wants it up to date)
+  const pullBehind = (p) => String(p.mergeStateStatus || '').toUpperCase() === 'BEHIND';
 
   // The state the lists show (run-pr.js PR_STATES): merged | closed | draft | conflict | failing | pending | ready | open
   function pullState(p, ci = pullCi(p), conflict = pullConflict(p)) {
@@ -138,10 +140,13 @@
     GH_FAILED,
     GH_PASSED,
     checkBucket,
+    pullBehind,
     pullCi,
     pullConflict,
     pullReview,
     pullState,
+    // #402: re-run a GitHub Actions run's failed jobs (the PR watcher's infra re-run, the PRs screen's rerun)
+    runRerunCommand: (t, run) => cmd(['run', 'rerun', String(run), '--failed', '--repo', `${t.host}/${t.repo}`]),
     // the collaborator permissions that may push (#811 run-pr.js: a PR comment's author; triggers.js: a comment's author)
     WRITE_PERMISSIONS: ['admin', 'maintain', 'write'],
     // `gh api` → { permission } of `login` on the repository (an error, 404, for a stranger)
