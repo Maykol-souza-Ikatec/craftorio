@@ -707,7 +707,8 @@ Then('the Mockups screen warns that the kit\'s components could not be mapped an
 // a screen with its first draft, marked as being drawn by a designer run (live or failed)
 function seedDrawnScreen(e2e, title, status) {
   const workspace = path.join(e2e.scratch, 'workspace');
-  const { slug } = mockups().createScreen(workspace, e2e.project.id, { title, html: '', source: { kind: 'prompt' } });
+  // a screen being drawn for the first time has no version yet (the real flow writes only its meta, #192); a failed one keeps its draft
+  const { slug } = mockups().createScreen(workspace, e2e.project.id, { title, html: status === 'failed' ? '' : null, source: { kind: 'prompt' } });
   expect(slug).toBeTruthy();
   const run = seedRun(e2e, 'mockup-generate', { mockup_dir: mockups().projectDir(workspace, e2e.project.id), mockup_slug: slug, title, mode: 'generate' },
     status === 'failed' ? { status: 'failed', error: 'The designer stopped: the model answered no html' } : {});
@@ -1404,7 +1405,7 @@ Then('the mockup editor shows the versions strip at the bottom with {string} and
   await expect(strip).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expectBottomDrawer(win, strip, 'versions strip');
   // its versions side by side, in a row
-  const versionCard = (label) => strip.getByTestId('mockups-version').filter({ hasText: new RegExp(`\\b${escapeRe(label)}\\b`) }).first();
+  const versionCard = (label) => strip.getByTestId('mockups-version').filter({ has: win.locator('strong').filter({ hasText: new RegExp(`^\\s*${escapeRe(label)}\\s*$`) }) }).first();
   await expect(versionCard(newer)).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(versionCard(older)).toBeVisible();
   const a = await versionCard(newer).boundingBox();
