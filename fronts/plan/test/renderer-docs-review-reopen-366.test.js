@@ -15,7 +15,7 @@ const EDIT_GATE = {
 };
 
 // changes: docs:changes' commits; reviewed: the ones the recorded review read
-async function reopened({ changes, reviewed }) {
+async function reopened({ changes, reviewed, output = OUTPUT }) {
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
@@ -23,7 +23,7 @@ async function reopened({ changes, reviewed }) {
       getSettings: async () => ({ lastProject: 'p1' }),
       listDocItems: async () => [{ item: ITEM, stage: 'intent', docs: [{ doc: 'intent', file: `docs/work/${ITEM}/intent.md`, status: 'draft', translation: null }] }],
       readDoc: async (_p, item, doc) => ({ item, doc, status: 'draft', source: { file: `docs/work/${item}/${doc}.md`, markdown: '# Doc\n\n## Problem\n\nText.\n' }, translation: null }),
-      listDocChanges: async () => ({ changes, unreviewed: [], base: 'abc123', review: { visit: 1, output: OUTPUT, reviewed } }),
+      listDocChanges: async () => ({ changes, unreviewed: [], base: 'abc123', review: { visit: 1, output, reviewed } }),
       acceptDoc: async () => ({}),
       resolveApproval: async () => ({}),
     },
@@ -41,7 +41,7 @@ async function reopened({ changes, reviewed }) {
 }
 
 const html = (app, sel) => String(app.el(sel).innerHTML || '');
-const markup = (app) => ['#docs-toolbar-box', '#docs-gate', '#docs-editor-head', '#docs-notes'].map((s) => html(app, s)).join('\n');
+const markup = (app) => ['#docs-toolbar-box', '#docs-gate', '#docs-editor-head', '#docs-verdict', '#docs-notes'].map((s) => html(app, s)).join('\n');
 // the visible labels of the elements whose open tag carries `mark`
 function labelsOf(source, mark) {
   const out = [];
@@ -56,26 +56,36 @@ function labelsOf(source, mark) {
 
 test('#366 a document reopened at the edit gate shows the recorded verdict: its score and the note pinned to its section', async () => {
   const app = await reopened({ changes: [{ commit: 'c1', subject: 'Shorten the problem' }], reviewed: ['c1'] });
+  // with #329 the verdict is drawn in #docs-verdict ("7 / 10"), the notes grouped by the section they are pinned to
+  const verdict = html(app, '#docs-verdict');
+  assert.match(verdict, /data-testid="docs-review-verdict"/);
+  assert.match(text(verdict), /(^|[^\d.])7(\.0)?\s*\/\s*10/, 'the score 7 / 10 is not shown');
   const notes = html(app, '#docs-notes');
-  assert.match(notes, /data-testid="doc-review-score"/);
-  assert.equal(text(notes).includes('7'), true, 'the score 7 is not shown');
   assert.equal(text(notes).includes('Name who exports the file.'), true, 'the note is not shown');
-  assert.match(notes, /intent-problem/, 'the note is not pinned to its section');
+  assert.match(notes, /data-docs-notes-group="problem"/, 'the note is not grouped under its section');
+  assert.match(notes, /data-docs-section="problem"/, 'the note is not pinned to its section');
+  // the note is still open: with #329 applying it is the next step
+  assert.deepEqual(labelsOf(markup(app), 'data-docs-primary'), ['Apply 1 note']);
 });
 
+// the assertions on the sign-off use a review whose note is no longer open (with an open note the next step is "Apply 1 note")
+const NO_NOTES = { ...OUTPUT, notes: [] };
+
 test('#366 reopened with no change since the review: the sign-off is the primary, no "before your changes", no Review again', async () => {
-  const app = await reopened({ changes: [{ commit: 'c1', subject: 'Shorten the problem' }], reviewed: ['c1'] });
+  const app = await reopened({ changes: [{ commit: 'c1', subject: 'Shorten the problem' }], reviewed: ['c1'], output: NO_NOTES });
   const marker = app.sandbox.I18n.t('docs.review_before_changes');
+  assert.match(html(app, '#docs-verdict'), /data-testid="docs-review-verdict"/);
   assert.deepEqual(labelsOf(markup(app), 'data-docs-primary'), ['Accept intent']);
   assert.equal(markup(app).includes(marker), false);
   assert.equal(labelsOf(markup(app), 'data-docs-gate="review_again"').length, 0);
 });
 
 test('#366 reopened after a note applied since the review (a commit the reviewer did not read): "before your changes" and Review again beside the sign-off', async () => {
-  const app = await reopened({ changes: [{ commit: 'c1', subject: 'Shorten the problem' }, { commit: 'c2', subject: 'Name who exports the file' }], reviewed: ['c1'] });
+  const app = await reopened({ changes: [{ commit: 'c1', subject: 'Shorten the problem' }, { commit: 'c2', subject: 'Name who exports the file' }], reviewed: ['c1'], output: NO_NOTES });
   const marker = app.sandbox.I18n.t('docs.review_before_changes');
-  assert.equal(markup(app).includes(marker), true, `"${marker}" not shown`);
-  assert.match(markup(app), /data-testid="docs-review-stale"/);
+  const verdict = html(app, '#docs-verdict');
+  assert.equal(verdict.includes(marker), true, `"${marker}" not shown in the verdict`);
+  assert.match(verdict, /data-testid="docs-review-stale"/);
   assert.deepEqual(labelsOf(markup(app), 'data-docs-primary'), ['Accept intent']);
   assert.deepEqual(labelsOf(markup(app), 'data-docs-gate="review_again"'), ['Review again']);
 });

@@ -257,8 +257,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #325: the outline column became the section list, "Send to review" the next step bar's button and the writer
   # panel a drawer opened by its button; the baseline 671-editor.png shows the old 3-column editor and is taken again
   # on purpose for the new layout (npm run test:e2e:update -- --grep @issue-325)
-  # #366: the spec opens already reviewed, the sign-off as its next step instead of "Send to review"; the baseline
-  # 671-editor.png is taken again on purpose (npm run test:e2e:update -- --grep @issue-366)
+  # #366: the spec opens already reviewed, no "Send to review"; with #329 the simulated reviewer leaves 1 open note, so
+  # the next step is "Apply 1 note" (the sign-off once no note is open). The baseline 671-editor.png still shows the
+  # editor before #366 and must be taken again on purpose (npm run test:e2e:update -- --grep @issue-366)
   @issue-671 @issue-325 @issue-366 @visual
   Scenario: The editor shows the item's six stages, the section list, the toolbar, the next step and the writer's drawer
     Given the app is open in the dark theme
@@ -271,7 +272,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
     And the toolbar offers the tabs "One at a time", "Whole document" and "Compare versions"
     And the toolbar switches the language between "EN" and "PT"
-    And the document's primary action reads "Sign off spec", with no "Send to review" beside it
+    And the document's primary action reads "Apply 1 note", with no "Send to review" beside it
     When I open the writer's drawer
     Then the writer panel offers "Apply now", "Queue" and "Attach image"
     And the editor looks like the baseline "671-editor.png"
