@@ -21,8 +21,9 @@ const mergeQueue = require('../merge-queue');
 const { restackOnBase, restackOnParent } = require('../worktree');
 const { evalExpr, render, transitionEnd } = require('./templates');
 const { isLooping, loopConfig, parseDuration } = require('./load');
-const { decisionKey, validateSchema } = require('./outputs');
+const { decisionKey } = require('./outputs');
 const { prFixMethods } = require('./pr-fix');
+const { waitProbeMethods } = require('./wait-probe');
 
 // `wait:` on a /loop step: between the agent's turns the engine checks the PR/MR or the CI run
 // itself (packages/engine/engine/probes.js) and calls the agent only on news. What each probe watches, for
@@ -33,10 +34,6 @@ const PROBE_WHAT = {
   workflow_run: 'the CI run',
   pr_mergeable: 'whether the PR/MR can be merged',
 };
-// #397: the pr_checks states that hand a failure over to the agent (after them, only a change of the PR/MR calls it again)
-const CHECK_FAILURES = ['failed', 'runner_failed'];
-// A PR/MR with no check yet is polled this long after the agent's last turn, then the agent is called (`wait.grace`; #184: only with a PR trigger, ciRunsOnPrs).
-const DEFAULT_WAIT_GRACE = '10m';
 // Instructions in the style of Claude Code's /goal and /loop. The engine is what actually
 // repeats the step and enforces the limits; the agent only needs to know the contract.
 function goalLoopInstructions(step, st, scope) {
@@ -186,38 +183,6 @@ const methods = {
     stats.agent_calls++;
     st.probeNews = { detail: r.detail || state, polls: st.probePolls };
     return null;
-  },
-
-  // What pollStep does with the probe's (compared) state → { action: poll | rerun | output | agent, output }.
-  // `output`: the agent's last output with wait.output / infra_output / no_trigger_output over it, validated.
-  async probeAction(step, st, r, state) {
-    const w = step.wait;
-    const grace = w.grace ?? DEFAULT_WAIT_GRACE;
-    let action = 'agent';
-    let output = null;
-    // the agent's last output with the given fields over it (templates see `probe`: { state, detail })
-    const finishWith = (key) => {
-      const scope = { ...this.ctx, output: st.output, probe: { state, detail: r.detail || state } };
-      const out = { ...st.output, ...Object.fromEntries(Object.entries(w[key]).map(([k, v]) => [k, typeof v === 'string' ? render(v, scope) : v])) };
-      const errs = validateSchema(out, step.output_schema);
-      if (!errs.length) return out;
-      this.emitEvent('log', { level: 'warn', message: `${step.id}: wait.${key} does not match the output schema (${errs.join('; ')}); calling the agent` });
-      return null;
-    };
-    // #397: a check failed while others run (failing): its log is not served yet, wait for the whole CI run
-    if (state === 'pending' || state === 'unchanged' || state === 'failing') action = 'poll';
-    else if (state === 'runner_failed') action = await this.rerunFailedJobs(step, st, r);
-    else if (state === 'none') ({ action, output } = this.noCheckYet(w, st, grace, finishWith)); // #184
-    else if (state === 'passed' && w.output) output = finishWith('output');
-    // CI cannot run at all (the Actions quota ran out): no agent turn or fix round helps
-    else if (state === 'quota_exhausted' && w.infra_output) output = finishWith('infra_output');
-    if (output) action = 'output';
-    action = this.afterRestack(st, this.holdForStackParent(step, st, action, r), r, state);
-    if (state === 'none' && action === 'agent') r.detail = `${r.detail}, ${grace} after your last turn`;
-    // #397: the failure handed over (or re-run: GitHub may still show it failed on the next poll) is the baseline;
-    // the agent is called again only when the PR/MR changes
-    if (['agent', 'rerun'].includes(action) && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
-    return { action, output };
   },
 
   // pollStep with nothing for the agent: wait the /loop interval and check again (the /loop limit may end it)
@@ -410,47 +375,6 @@ const methods = {
       stats.errors++;
       return { state: 'error', detail: `${what} (${e.message})` };
     }
-  },
-
-  // pr_changes: news = the PR/MR differs from what the agent saw at the end of its last turn
-  // #397 pr_checks: news = a failure other than the one last handed over (st.probeBaseline, set by pollStep); any
-  // other fingerprint drops the baseline (a re-run or a new commit started), so the next failure is news again
-  comparedWithLastTurn(w, st, r) {
-    if (w.probe === 'pr_checks' && st.probeBaseline && r.fingerprint !== undefined) {
-      if (r.fingerprint !== st.probeBaseline) st.probeBaseline = null;
-      else if (CHECK_FAILURES.includes(r.state)) {
-        r.detail = `the same failure as the one already handed over, nothing changed since (${r.detail})`;
-        return 'unchanged';
-      }
-      return r.state;
-    }
-    if (w.probe !== 'pr_changes' || r.fingerprint === undefined || ['merged', 'closed', 'error'].includes(r.state)) return r.state;
-    if (st.probeBaseline && r.fingerprint === st.probeBaseline) return 'unchanged';
-    r.detail = st.probeBaseline ? `the PR/MR changed since your last turn (${r.detail})` : `the PR/MR could not be compared with your last turn (${r.detail})`;
-    return 'changed';
-  },
-
-  // #397 pr_checks `runner_failed`: the engine re-runs the failed jobs itself (r.reruns, gh run rerun --failed), once
-  // per head commit and step visit → 'rerun' (keep waiting); a second runner failure, or a re-run that cannot start,
-  // → 'agent'. A simulated run's machine runs nothing.
-  async rerunFailedJobs(step, st, r) {
-    const key = r.head || 'head';
-    if (st.runnerRerun === key || !r.reruns?.length) {
-      r.detail = `${r.detail}; the engine already re-ran the failed jobs once`;
-      return 'agent';
-    }
-    st.runnerRerun = key;
-    for (const c of r.reruns) {
-      const shown = [c.cli, ...c.args].join(' ');
-      const res = await this.machine.prCommand(c);
-      this.emitEvent('log', { level: res.exit_code ? 'warn' : 'info', step_id: step.id, message: `${step.id}: ${shown} (runner failure, not the code)${res.exit_code ? `: failed (${String(res.output || '').split('\n')[0]})` : ''}` });
-      if (res.exit_code) {
-        r.detail = `${r.detail}; the engine could not re-run the failed jobs (${shown}: ${String(res.output || '').split('\n')[0]})`;
-        return 'agent';
-      }
-    }
-    r.detail = `${r.detail}; the engine re-ran the failed jobs and keeps waiting`;
-    return 'rerun';
   },
 
   // #738 the parent PR/MR pollStep waits for first (wait.parent), '' once it merged or when none
@@ -810,8 +734,9 @@ const methods = {
 ${r.stderr || r.stdout}`.slice(0, 1500));
   },
 };
-// #811: the fix rounds from the PR monitor live in pr-fix.js, #184 the CI trigger read in ../ci-triggers.js (after the literal: `this` stays the run's in each)
-Object.assign(methods, prFixMethods, ciTriggerMethods);
+// #811: the fix rounds from the PR monitor live in pr-fix.js, #184 the CI trigger read in ../ci-triggers.js, #397 what a
+// `wait:` probe's state means in wait-probe.js (after the literal: `this` stays the run's in each)
+Object.assign(methods, prFixMethods, ciTriggerMethods, waitProbeMethods);
 
 // #809: how often the PR monitor reads its PR/MR: about once a minute, every 5 minutes once nothing
 // changed for a day (a PR waiting for days is not read 1440 times a day)

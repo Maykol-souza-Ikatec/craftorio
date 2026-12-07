@@ -187,6 +187,7 @@ const CHECKED = [
   'packages/engine/engine/run/test-requests.js',
   'packages/engine/engine/run/transitions.js',
   'packages/engine/engine/run/turns.js',
+  'packages/engine/engine/run/wait-probe.js',
   'packages/engine/engine/secret-scan.js',
   'packages/engine/engine/suite-counts.js',
   'packages/engine/engine/suite-environment.js',
