@@ -145,7 +145,7 @@ function readAgent(dir, id) {
 
 // ---- workflow agents (#68) ----------------------------------------------------------------
 // The agents defined inline in each workflow's YAML (`agents:`), read from the files on disk (the
-// same source as Workflows › Definitions, so edited and custom workflows show what they define).
+// same source as Workflows › Catalog, so edited and custom workflows show what they define).
 // Read-only here, like the supervisor: only their look is saved, in
 // agents/workflows/<workflow file>/<agent>.json (a subfolder, so it never lists as a user agent).
 // Their id is `workflow:<file>:<agent>`: names repeat across workflows (reviewer, verifier).
@@ -324,7 +324,7 @@ function saveAgent(dir, id, data, { workflowsDir } = {}) {
 
 /** Path of the file to move to the trash; the built-in agents can't be removed. */
 function agentPathForRemoval(dir, id) {
-  if (String(id).startsWith('workflow:')) throw new Error('A workflow agent belongs to its workflow: change it in Workflows › Definitions.');
+  if (String(id).startsWith('workflow:')) throw new Error('A workflow agent belongs to its workflow: change it in Workflows › Catalog.');
   if (isSystem(id)) throw new Error(`The ${SYSTEM[path.basename(String(id))].name} is part of the platform and can't be removed.`);
   const file = agentFile(dir, id);
   if (!fs.existsSync(file)) throw new Error(`Agent not found: ${id}`);
