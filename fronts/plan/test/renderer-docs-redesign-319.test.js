@@ -48,7 +48,8 @@ const accepted = (item) => [doc(item, 'intent', 'accepted'), doc(item, 'spec', '
 const ISSUES = [{ number: 14 }, { number: 15 }, { number: 16 }];
 // [item, expected state, filter group, expected actions, the item]
 const CARDS = [
-  ['2026-12-01-exportar-para-csv', 'draft-ready', 'you', ['edit', 'send-review'], { title: 'Exportar para CSV', summary: 'Baixar as despesas do mês como planilha.', docs: [doc('2026-12-01-exportar-para-csv', 'intent', 'draft')], runId: 'r2', runDoc: 'intent', runStatus: 'waiting', runStep: 'edit', gate: { step: 'edit' } }],
+  // #369 the draft's card only opens it: Send for review runs inside the document
+  ['2026-12-01-exportar-para-csv', 'draft-ready', 'you', ['edit'], { title: 'Exportar para CSV', summary: 'Baixar as despesas do mês como planilha.', docs: [doc('2026-12-01-exportar-para-csv', 'intent', 'draft')], runId: 'r2', runDoc: 'intent', runStatus: 'waiting', runStep: 'edit', gate: { step: 'edit' } }],
   ['2026-12-01-importar-extrato', 'awaiting-accept', 'you', ['accept', 'back-to-edit'], { title: 'Importar extrato do banco', summary: 'Trazer as despesas de um arquivo OFX do banco.', docs: [doc('2026-12-01-importar-extrato', 'intent', 'draft')], runId: 'r4', runDoc: 'intent', runStatus: 'waiting', runStep: 'approval', gate: { step: 'approval' }, review: { score: 8.5, notes: 2 } }],
   ['2026-12-01-relatorio-anual', 'spec-writing', 'running', ['view-progress'], { title: 'Relatório anual', stage: 'spec', docs: [], runId: 'r7', runDoc: 'spec', runStatus: 'running', runStep: 'draft' }],
   ['2026-12-01-resumo-do-mes', 'building', 'running', ['open-run'], { title: 'Resumo do mês', docs: accepted('2026-12-01-resumo-do-mes'), issues: ISSUES, roadmap: true, build: { runId: 'b1', status: 'running', steps: { done: 2, total: 4 } } }],

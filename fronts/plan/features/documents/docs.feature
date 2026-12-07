@@ -330,13 +330,27 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the item "Export runs as CSV" does not offer "Create epic and phase issues"
     And the item "Export runs as CSV" links to the issue "#629"
 
-  @issue-12
-  Scenario: An item with a signed-off spec, no plan and no issue still offers to write the plan and to create its issues
+  # #369: a card opens its document and never runs a step from the list (owner's decision): the #12 walk of an item
+  # with no issue (it offered "Create epic and phase issues" on the card) now checks that no card offers it, a signed-off
+  # spec's included. An accepted plan with no issue (state plan-ready) has one filled button, "Open the plan", its line
+  # saying in words what comes next; the plan opens on its #331 sign-off (the issues, their epic, the roadmap stage).
+  # Budget (#369): none raised; the seed's "accepted plan" merged into the signed-off spec's seed, and the new card step
+  # replaces "the item ... offers ... and ...", which only this scenario used.
+  @issue-12 @issue-369
+  Scenario: An item whose plan is accepted with no issue opens the plan on its sign-off from its card, and no card creates issues itself
     Given the app is open
-    And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and no issue
+    And the demo project's repository has the item "Archive old runs" with a signed-off spec and no issue
+    And the demo project's repository has the item "Export runs as CSV" with an accepted plan and no issue
     When I open "Documents" in the sidebar
-    Then the item "Export runs as CSV" offers "Write the plan" and "Create epic and phase issues"
+    Then the item "Archive old runs" does not offer "Create epic and phase issues"
+    And the item "Export runs as CSV" does not offer "Create epic and phase issues"
     And the item "Export runs as CSV" links to no issue
+    And the item "Export runs as CSV" has one button, "Open the plan", filled, and its line says "Next: create the issues and put them on the roadmap"
+    When I choose "Open the plan" on the item "Export runs as CSV"
+    Then the document's stages are "Intent, Spec, Plan, Build, Shipped, Maintain" with "Plan" open
+    And the sign-off lists the issues the accept will create, each with its title and its labels
+    And the sign-off links the issues to "new epic: Export runs as CSV"
+    And the sign-off puts the issues in the roadmap stage "new", offering "next open" and "Don't put on the roadmap now"
 
   # #319: the stages are the card's five-stage track (Intent, Spec, Plan, Build, Shipped), no longer the SDLC chain
   @issue-12 @issue-319

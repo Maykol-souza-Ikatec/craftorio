@@ -121,10 +121,12 @@ test('#12 "epic #628" alone names the epic once in the row\'s link', () => {
   assert.equal((text.match(/#628/g) || []).length, 1, `link text: ${text}`);
 });
 
-test('#12 an open issue keeps Write the plan; a closed phase of an open epic is not Done', () => {
+// #369 the next step (Write the plan) runs inside the document: the card keeps its filled button, opening the spec
+const nextStep = (html) => /<button\b[^>]*\bclass="[^"]*\bprimary\b[^"]*"/.test(html) && !/data-testid="docs-item-done"/.test(html);
+test('#12 an open issue keeps its next step; a closed phase of an open epic is not Done', () => {
   const L = loadDocsList();
-  assert.match(String(L.itemsHtml([specOnly('#636', { issueState: 'open' })], 'p1')), /data-action="write-plan"/);
+  assert.equal(nextStep(String(L.itemsHtml([specOnly('#636', { issueState: 'open' })], 'p1'))), true);
   const phase = specOnly('#629 (phase 1 of epic #628)', { issueState: 'closed', epicState: 'open' });
   assert.equal(L.isDone(phase), false);
-  assert.match(String(L.itemsHtml([phase], 'p1')), /data-action="write-plan"/);
+  assert.equal(nextStep(String(L.itemsHtml([phase], 'p1'))), true);
 });

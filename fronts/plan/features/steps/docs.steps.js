@@ -713,8 +713,9 @@ Given('the demo project\'s repository has the item {string} with a signed-off sp
   seedItem(e2e, title, ['intent', 'spec'], issue);
 });
 
-Given('the demo project\'s repository has the item {string} with a signed-off spec and no issue', async ({ e2e }, title) => {
-  seedItem(e2e, title, ['intent', 'spec'], null);
+// #369 "an accepted plan": the intent, the signed-off spec and the accepted plan (its Order of work, two steps)
+Given(/^the demo project's repository has the item "([^"]*)" with (a signed-off spec|an accepted plan) and no issue$/, async ({ e2e }, title, last) => {
+  seedItem(e2e, title, last === 'an accepted plan' ? ['intent', 'spec', 'plan'] : ['intent', 'spec'], null);
 });
 
 Given('the demo project\'s repository has the item {string} built and tested, its test passed', async ({ e2e }, title) => {
@@ -727,10 +728,17 @@ Then('the item {string} does not offer {string}', async ({ e2e }, title, action)
   await expect(row.getByRole('button', { name: action, exact: true })).toHaveCount(0);
 });
 
-Then('the item {string} offers {string} and {string}', async ({ e2e }, title, first, second) => {
+// #369: the card's only action is its filled button (class "primary", docs-list.js), which opens the document; its line
+// (docs-item-detail) says in words what comes next, with no second button for it
+Then('the item {string} has one button, {string}, filled, and its line says {string}', async ({ e2e }, title, label, line) => {
   const row = item(e2e.window, title);
   await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
-  for (const name of [first, second]) await expect(row.getByRole('button', { name, exact: true })).toBeEnabled();
+  const actions = row.locator('button[data-action]');
+  await expect(actions, 'the card has one action').toHaveCount(1);
+  const button = row.getByRole('button', { name: label, exact: true });
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveClass(/\bprimary\b/);
+  await expect(row.getByTestId('docs-item-detail')).toContainText(line);
 });
 
 Then('the item {string} links to the issue {string}', async ({ e2e }, title, issue) => {

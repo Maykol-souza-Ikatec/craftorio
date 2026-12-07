@@ -144,9 +144,12 @@ test('#12 an item with only an accepted intent shows no create-issues button', (
   assert.deepEqual([row !== '', row.includes('data-action="create-issues"')], [true, false]);
 });
 
-test('#12 control: a signed-off spec with no plan and no issue keeps "Write the plan" and "Create epic and phase issues"', (t) => {
+// #369 the card opens the document, the next step (write the plan, create the issues) runs inside it
+test('#12 control: a signed-off spec with no plan and no issue keeps one button, opening the spec, and no step', (t) => {
   const row = rowOf(render(t), 'offline-mode');
-  assert.deepEqual([row.includes('data-action="write-plan"'), row.includes('data-action="create-issues"')], [true, true]);
+  const buttons = [...row.slice(row.indexOf('docs-item-actions')).matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)].map((m) => visibleText(m[1]).trim());
+  assert.deepEqual([row.includes('data-action="create-issues"'), buttons.length], [false, 1], `buttons: ${buttons.join(' | ')}`);
+  assert.match(buttons[0] || '', /^Open\b/);
 });
 
 test('#12 guard: no "Write the plan" on an item whose plan already exists', (t) => {

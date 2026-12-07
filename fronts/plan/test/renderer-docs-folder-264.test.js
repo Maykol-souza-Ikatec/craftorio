@@ -89,9 +89,22 @@ test('#264 Create epic and phase issues from the editor names the spec under int
   assert.equal(app.asks[0].includes('docs/work/'), false, app.asks[0]);
 });
 
-test('#264 Create epic and phase issues from the list names the spec under intents/', async () => {
+// #369 the card's filled button opens the document (it asks nothing itself); the request made inside it names the
+// spec read from intents/
+test('#264 the card opens the spec under intents/ and the request made inside it names that spec', async () => {
   const app = await documents('intents');
-  await app.click('#docs-list', { dataset: { action: 'create-issues', item: ITEM } }); // #319: the card's action button (data-action)
+  const card = String(app.el('#docs-list').innerHTML || '');
+  const area = card.slice(card.indexOf('docs-item-actions'));
+  const primary = /<button\b[^>]*\bclass="[^"]*\bprimary\b[^"]*"[^>]*>/.exec(area)?.[0] || '';
+  assert.notEqual(primary, '', 'the card has no filled button');
+  const dataset = {};
+  for (const m of primary.matchAll(/\bdata-([\w-]+)="([^"]*)"/g)) dataset[m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = m[2];
+  await app.click('#docs-list', { dataset });
+  await app.settle(10);
+  assert.deepEqual(app.asks, [], 'the card asked the Product Owner itself');
+  const reads = app.callsTo('readDoc').map(([, item, d]) => `${item}/${d}`);
+  assert.equal(reads.includes(`${ITEM}/spec`), true, `readDoc calls: ${reads.join(', ')}`);
+  await app.click('#docs-editor', { dataset: { docsNext: 'backlog' } });
   await app.settle(10);
   assert.equal(app.asks.length, 1, `asks: ${JSON.stringify(app.asks)}`);
   assert.equal(app.asks[0].includes(`intents/${ITEM}/spec.md`), true, app.asks[0]);

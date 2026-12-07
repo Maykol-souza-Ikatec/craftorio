@@ -73,7 +73,7 @@ const CODE = { d: 'done', r: 'running', w: 'waiting', f: 'failed', t: 'pending',
 const track = (codes) => [...codes].map((c) => CODE[c]).join(' ');
 const CASES = [
   ['intent-writing', 'rtttt', false, 'running', ['view-progress'], 'Escrevendo o intent'],
-  ['draft-ready', 'wtttt', true, 'you', ['edit', 'send-review'], 'Rascunho pronto (Abrir e editar, Enviar para revisão)'],
+  ['draft-ready', 'wtttt', true, 'you', ['edit'], 'Rascunho pronto (Abrir e editar; #369 Enviar para revisão no documento)'],
   ['in-review', 'rtttt', false, 'running', ['view-draft'], 'Em revisão'],
   ['awaiting-accept', 'wtttt', true, 'you', ['accept', 'back-to-edit'], 'Aguarda seu aceite (Aceitar intenção, Voltar para a edição)'],
   ['sent-back', 'wtttt', true, 'you', ['open-notes'], 'Devolvido para edição (Abrir as notas)'],
@@ -100,6 +100,22 @@ for (const [key, codes, waits, filter, actions, card] of CASES) {
     assert.deepEqual(s.actions, actions);
   });
 }
+
+// #369 the card opens the document, the next step runs inside it: one action, never a step run from the list
+test('#369 itemState: a plan accepted with no issues, a signed-off spec and a draft at its edit gate name one action, no step', () => {
+  const STEPS = ['create-issues', 'send-review', 'write-plan'];
+  const items = {
+    'plan-ready': { item: '2026-12-06-offline', title: 'Offline', docs: planAccepted('2026-12-06-offline') },
+    'spec-signed-off': { item: '2026-12-06-csv', title: 'CSV', docs: planAccepted('2026-12-06-csv').slice(0, 2) },
+    'draft-ready': ITEMS['draft-ready'],
+  };
+  for (const [key, it] of Object.entries(items)) {
+    const s = plain(DocModel.itemState(plain(it)));
+    assert.equal(s.state, key);
+    assert.deepEqual(s.actions.filter((a) => STEPS.includes(a)), [], `${key} actions: ${s.actions.join(', ')}`);
+    assert.equal(s.actions.length, 1, `${key} actions: ${s.actions.join(', ')}`);
+  }
+});
 
 test('#319 itemState: an item started at the spec has its intent stage skipped (dashed), not pending or done', () => {
   assert.equal(typeof DocModel.itemState, 'function', 'DocModel.itemState is not exported');
