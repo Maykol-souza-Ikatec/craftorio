@@ -69,6 +69,7 @@ var api;
 /** @type {PageFunction} */ var builderContext;
 /** @type {PageObject} */ var ChainPicker;
 /** @type {PageObject} */ var CurrentProject;
+/** @type {PageObject} */ var DocsList;
 /** @type {PageObject} */ var Estimates;
 /** @type {PageObject} */ var FileView;
 /** @type {PageObject} */ var GateOracle;

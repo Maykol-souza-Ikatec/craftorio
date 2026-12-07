@@ -202,10 +202,10 @@
     // keyboard user stays on it from the document to the screen to the chips
     const FOCUS_KEYS = ['mockupsLinkDoc', 'mockupsLinkScreen', 'mockupsLinkReq', 'mockupsLinkClose'];
     function focusedKey(/** @type {any} */ host) {
-      const at = window.document?.activeElement;
+      const at = /** @type {HTMLElement | null} */ (window.document?.activeElement);
       if (!at || !host.contains?.(at)) return null;
       const key = FOCUS_KEYS.find((k) => at.dataset?.[k] !== undefined);
-      return key ? { key, value: at.dataset[key] } : null;
+      return key ? { key, value: at.dataset[key] || '' } : null;
     }
     function refocus(/** @type {any} */ host, /** @type {{ key: string, value: string } | null} */ was) {
       if (!was) return;
