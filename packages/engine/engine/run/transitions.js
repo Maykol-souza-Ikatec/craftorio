@@ -23,11 +23,11 @@ const { evalExpr, render, transitionEnd } = require('./templates');
 const { isLooping, loopConfig, parseDuration } = require('./load');
 const { decisionKey } = require('./outputs');
 const { prFixMethods } = require('./pr-fix');
+const { prAutoMergeMethods } = require('./pr-auto-merge');
 const { waitProbeMethods } = require('./wait-probe');
 
-// `wait:` on a /loop step: between the agent's turns the engine checks the PR/MR or the CI run
-// itself (packages/engine/engine/probes.js) and calls the agent only on news. What each probe watches, for
-// the agent's prompt:
+// `wait:` on a /loop step: between the agent's turns the engine checks the PR/MR or the CI run itself
+// (packages/engine/engine/probes.js) and calls the agent only on news. What each probe watches, for the agent's prompt:
 const PROBE_WHAT = {
   pr_checks: 'the PR/MR checks and mergeability',
   pr_changes: 'the PR/MR (new commits, comments, reviews, checks, mergeability)',
@@ -321,7 +321,7 @@ const methods = {
     this.prMonitorError = null;
     const card = this.notePrMonitorRead(r, base);
     if (this.prFix?.phase === 'sent') await this.prFixOutcome(step, r, base);
-    return r.state === 'merged' || r.state === 'closed' ? this.endPrMonitor(step, st, r, card, target, t0) : null;
+    return r.state === 'merged' || r.state === 'closed' ? this.endPrMonitor(step, st, r, card, target, t0) : this.autoMergeStep(step, st, r, card, base, target, t0); // #422
   },
 
   // #809: a read that worked → the card it gives, emitted as `pr.monitor` when it changed (else every 10 minutes)
@@ -358,7 +358,7 @@ const methods = {
     const said = `The pull/merge request ${target} was closed without merging${this.prClosedBy ? `: closed from the app (${this.prClosedBy})` : ''}.`;
     if (closed) this.emitEvent('log', { level: 'warn', step_id: step.id, message: said }); // #810: closed from the app says who
     const commit = closed ? null : this.prMergedCommit || r.mergedCommit || null;
-    const output = (st.output = { state: r.state, detail: card.detail, url: target, ...(commit ? { commit } : {}), ...(closed && this.prClosedBy ? { closed_by: this.prClosedBy } : {}) });
+    const output = (st.output = { state: r.state, detail: card.detail, url: target, ...(commit ? { commit } : {}), ...(closed && this.prClosedBy ? { closed_by: this.prClosedBy } : {}), ...(card.auto_merge ? { auto_merge: closed ? card.auto_merge : { state: 'merged' } } : {}) });
     const next = await this.finishStep(step, st, output, { ...this.ctx, output }, t0);
     if (closed && this.endStatus?.status === 'failed') this.endStatus.message = said;
     return next;
@@ -734,9 +734,10 @@ const methods = {
 ${r.stderr || r.stdout}`.slice(0, 1500));
   },
 };
-// #811: the fix rounds from the PR monitor live in pr-fix.js, #184 the CI trigger read in ../ci-triggers.js, #397 what a
-// `wait:` probe's state means in wait-probe.js (after the literal: `this` stays the run's in each)
-Object.assign(methods, prFixMethods, ciTriggerMethods, waitProbeMethods);
+// #811: the fix rounds from the PR monitor live in pr-fix.js, #422 its auto-merge in pr-auto-merge.js, #184 the CI
+// trigger read in ../ci-triggers.js, #397 what a `wait:` probe's state means in wait-probe.js (after the literal:
+// `this` stays the run's in each)
+Object.assign(methods, prFixMethods, prAutoMergeMethods, ciTriggerMethods, waitProbeMethods);
 
 // #809: how often the PR monitor reads its PR/MR: about once a minute, every 5 minutes once nothing
 // changed for a day (a PR waiting for days is not read 1440 times a day)
@@ -764,8 +765,8 @@ function prMonitorSeed(events, stepId) {
     const seen = monitorSeen(ev);
     if (seen !== seed.prMonitorSeen) seed.prMonitorChangedAt = Date.parse(ev.ts) || undefined;
     seed.prMonitorSeen = seen;
-    const { state, detail, checked_at: checkedAt, ci, review, conflicts, comments, result, merge_options: mergeOptions, head, requests } = ev;
-    seed.prMonitorCard = { state, detail, checked_at: checkedAt, ci, review, conflicts, comments, result, ...(mergeOptions ? { merge_options: mergeOptions } : {}), ...(head ? { head } : {}), ...(requests ? { requests } : {}) };
+    const { state, detail, checked_at: checkedAt, ci, review, conflicts, comments, result, merge_options: mergeOptions, head, requests, auto_merge: autoMerge } = ev; // #422: and the auto-merge's state
+    seed.prMonitorCard = { state, detail, checked_at: checkedAt, ci, review, conflicts, comments, result, ...(mergeOptions ? { merge_options: mergeOptions } : {}), ...(head ? { head } : {}), ...(requests ? { requests } : {}), ...(autoMerge ? { auto_merge: autoMerge } : {}) };
   }
   return seed;
 }

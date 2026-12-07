@@ -1,0 +1,63 @@
+// #422, #810: what blocks a PR/MR's merge and what the run's auto-merge does about it, one rule for the app's
+// Merge (packages/engine/domains/run/run-pr.js re-exports these) and the PR monitor (packages/engine/engine/run/
+// pr-auto-merge.js, which may not require the domains):
+// - mergeBlockers(card): the codes of what blocks the merge, in order (draft, ci_failed, ci_running, ci_manual,
+//   changes_requested, approvals_missing, conflict; protection: open with none of them, a branch rule blocks it;
+//   unknown). Unanswered comments do not block by themselves: the platform's state says when a rule makes them block;
+// - BLOCKER_WORDS[code](card): each code in the engine's English words, with its details (failed jobs, reviewers);
+// - autoMergeDecision(card, { enabled, require_review_score, reviewScore, nativeAutoMerge, pending }) → { action,
+//   reason? }: 'off' (disabled), 'resolve' (a conflict with the base: #402 / resolve), 'cancel' (CI failed while a
+//   native auto-merge is pending), 'wait' (any other blocker, or the review score below the bar / not there yet),
+//   'merge'. Never a bypass: a branch rule or a missing approval waits like a running CI.
+
+(function (root) {
+  'use strict';
+
+  const BLOCKER_WORDS = {
+    draft: () => 'draft',
+    ci_failed: ({ ci }) => `CI failed${ci?.failed?.length ? ` (${ci.failed.join(', ')})` : ''}`,
+    ci_running: () => 'CI running',
+    ci_manual: () => 'CI waits for a manual job',
+    changes_requested: ({ review }) => `changes requested${review?.by?.length ? ` by ${review.by.join(', ')}` : ''}`,
+    approvals_missing: () => 'approvals missing',
+    conflict: () => 'conflict with the base',
+    protection: () => 'a branch protection rule',
+    unknown: (card) => card.detail || 'an unknown state',
+  };
+
+  function mergeBlockers(card) {
+    const b = [];
+    const { ci = {}, review = {}, conflicts = {} } = card || {};
+    if (card?.state === 'draft') b.push('draft');
+    if (ci.status === 'failed' || card?.state === 'failing') b.push('ci_failed');
+    if (ci.status === 'running' || (card?.state === 'pending' && ci.status !== 'failed')) b.push('ci_running');
+    if (ci.status === 'manual') b.push('ci_manual');
+    if (review.status === 'changes_requested') b.push('changes_requested');
+    if (review.status === 'required') b.push('approvals_missing');
+    if (conflicts.status === 'base' || card?.state === 'conflict') b.push('conflict');
+    if (!b.length && card?.state !== 'ready') b.push(card?.state === 'open' ? 'protection' : 'unknown');
+    return [...new Set(b)];
+  }
+
+  function autoMergeDecision(card, { enabled, require_review_score: bar, reviewScore, nativeAutoMerge = false, pending = false } = {}) {
+    if (!enabled) return { action: 'off' };
+    const words = { ci: {}, review: {}, conflicts: {}, ...card };
+    const codes = mergeBlockers(card);
+    if (codes.includes('conflict')) return { action: 'resolve', reason: BLOCKER_WORDS.conflict(words) };
+    if (codes.includes('ci_failed') && nativeAutoMerge && pending) return { action: 'cancel', reason: BLOCKER_WORDS.ci_failed(words) };
+    if (codes.length) return { action: 'wait', reason: codes.map((c) => BLOCKER_WORDS[c](words)).join(', ') };
+    if (typeof bar === 'number' && Number.isFinite(bar)) {
+      if (typeof reviewScore !== 'number') return { action: 'wait', reason: `waiting for Craftorio's review score (at least ${bar})` };
+      if (reviewScore < bar) return { action: 'wait', reason: `review score ${reviewScore} is below ${bar}` };
+    }
+    return { action: 'merge' };
+  }
+
+  const api = {
+    BLOCKER_WORDS,
+    autoMergeDecision,
+    mergeBlockers,
+  };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.PrAutoMerge = api;
+})(typeof window !== 'undefined' ? window : globalThis);

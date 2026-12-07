@@ -831,7 +831,8 @@ function prMonitorProbe(ctx, getRun) {
     if (a.probe !== 'pr_monitor') return run.machine.probe(a);
     const card = simulated ? await run.machine.probe(a) : await runPr.fetchPrMonitor({ url: a.target }, reader ? { reader } : {});
     const rights = await prRights(ctx, run, a.target);
-    return { ...card, merge_options: runPr.mergeOptions(card, { ...rights, fork: run.ctx?.inputs?.mode === 'fork' }) };
+    // #422: native_auto_merge, the repository has the platform's own auto-merge on (the same read as the rights)
+    return { ...card, merge_options: runPr.mergeOptions(card, { ...rights, fork: run.ctx?.inputs?.mode === 'fork' }), ...(rights.nativeAutoMerge ? { native_auto_merge: true } : {}) };
   };
 }
 
