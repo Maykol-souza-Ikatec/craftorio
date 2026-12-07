@@ -155,9 +155,8 @@
     docs.busy = true;
     listError('');
     try {
-      // creating: its run writes the skeleton, the first read has nothing yet
-      await openDoc(item, doc, null, { creating: true });
-      Object.assign(docs.open, { title: title || item, writers });
+      await openDoc(item, doc, null, { creating: true }); // creating: its run writes the skeleton, the first read has nothing yet
+      Object.assign(docs.open, { title: title || docs.open.title || item, writers });
       await startWriter();
       refresh();
     } catch (e) {
@@ -208,7 +207,8 @@
     docs.open = {
       item, doc, data: null, runId: runId || null, creating, base: null, gate: null, changes: [], unreviewed: [], notes: [], checks: [], messages: [], selection: null, problems: [],
       tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
-      section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null,
+      section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null, // #369 any document opened from its card keeps its item's title (its sign-off, its epic)
+      title: (docs.intents || []).find((i) => i.item === item)?.title || docs.items.find((i) => i.item === item)?.title || undefined,
     };
     notes.restore(docs.open); // #329 the notes a request in flight could not send once this document was left
     $('#docs-list-area').classList.add('hidden');
