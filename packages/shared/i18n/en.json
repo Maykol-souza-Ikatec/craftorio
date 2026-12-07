@@ -2846,7 +2846,6 @@
   "docs.review": "Review",
   "docs.review_notes": "Reviewer's notes",
   "docs.review_score": "{score} / 10",
-  "docs.reviewer": "Reviewer",
   "docs.run_detail_applying": "Each passage stays marked until its change arrives; the rest stays readable.",
   "docs.run_detail_filing_issues": "The accepted plan becomes the epic and its phase issues.",
   "docs.run_detail_first_draft": "The document stays locked until the draft arrives.",

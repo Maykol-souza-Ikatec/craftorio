@@ -150,9 +150,9 @@ test('#328 run.interrupted ends the followed run: no moment, a review note can n
   const ts = new Date().toISOString();
   await openSpec(app, [{ ts, type: 'step.started', step_id: 'review', visit: 1 }, REVIEW, { ts, type: 'run.interrupted' }]);
   assert.equal(fragments(allMarkup(app), 'docs-run-moment').length, 0, 'a moment after the run ended');
-  const note = fragment(allMarkup(app), 'doc-review-note');
+  const note = fragment(allMarkup(app), 'docs-review-note');
   assert.equal(note === '', false, 'the note left with the run');
-  assert.equal(openTag(fragment(note, 'doc-note-apply')).includes('disabled'), true, openTag(fragment(note, 'doc-note-apply')));
+  assert.equal(openTag(fragment(note, 'docs-note-apply')).includes('disabled'), true, openTag(fragment(note, 'docs-note-apply')));
 });
 
 // two past write-doc runs of the project: a real one whose first draft took 4 min, a simulated one of 2 s

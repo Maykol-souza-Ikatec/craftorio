@@ -2846,7 +2846,6 @@
   "docs.review": "Revisão",
   "docs.review_notes": "Notas do revisor",
   "docs.review_score": "{score} / 10",
-  "docs.reviewer": "Revisor",
   "docs.run_detail_applying": "Cada trecho fica marcado até a mudança chegar; o resto continua legível.",
   "docs.run_detail_filing_issues": "O plano aceito vira o épico e as issues de cada fase.",
   "docs.run_detail_first_draft": "O documento fica bloqueado até o rascunho chegar.",
