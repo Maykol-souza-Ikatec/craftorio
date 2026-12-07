@@ -272,23 +272,10 @@
     return `${String(text || '').replace(/\s+$/, '')}\n\n${blocks.join('\n\n')}${tail}`;
   }
 
+  // the pure part: Node's exports, and the page's DocsDecisions with it (below)
+  const pure = { acceptAll, batch, decided, keepDecisions, label, labels, nextOpen, openBySection, parse, recordState, subject, target, valid, whyParams };
   if (typeof module === 'object' && module.exports) {
-    module.exports = {
-      acceptAll,
-      batch,
-      decided,
-      keepDecisions,
-      label,
-      labels,
-      nextOpen,
-      openBySection,
-      parse,
-      recordState,
-      subject,
-      target,
-      valid,
-      whyParams,
-    };
+    module.exports = pure;
     return;
   }
 
@@ -603,23 +590,5 @@
     return { acceptRecommendation, click, flush, record, render };
   }
 
-  g.DocsDecisions = {
-    acceptAll,
-    batch,
-    cardsHtml,
-    create,
-    decided,
-    keepDecisions,
-    label,
-    labels,
-    nextOpen,
-    openBySection,
-    parse,
-    recordState,
-    recordingText,
-    subject,
-    target,
-    valid,
-    whyParams,
-  };
+  g.DocsDecisions = { ...pure, cardsHtml, create, recordingText };
 })(typeof window !== 'undefined' ? window : globalThis);

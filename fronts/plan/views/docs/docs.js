@@ -40,8 +40,7 @@
 // disabled control has a title saying what it waits for. #326 the writer's changes reviewed one at a time in the section pane (docs-changes.js, DocsChanges).
 // #362 frame C1: the tabs One at a time / Whole document / Compare versions (the git view, with the changes by request),
 // the review's step filled in the bar while changes are left (reviewNext), Send to review waiting until none is.
-// #327 the open decisions as option cards in the section pane, every answer recorded in one writer pass (docs-decisions.js, DocsDecisions).
-// #374 frame C2: one card at a time, its rows in the section list, "Accept the recommendation" as the next step, a partial set recorded.
+// #327 the open decisions as option cards in the section pane, every answer recorded in one writer pass (docs-decisions.js, DocsDecisions); #374 frame C2: one card at a time, its rows in the section list, "Accept the recommendation" as the next step, a partial set recorded.
 // #331 a plan's sign-off previews its issues, epic and roadmap stage, then shows them created (docs-signoff.js, DocsSignoff). #369 a card only opens its document (docs-card-actions.js); the next step is in front here.
 // #364 an item started from the composer opens in the editor at once (unless its "Create another" is checked); the list
 // shown, its items' runs redraw their cards (onRunEvent).
