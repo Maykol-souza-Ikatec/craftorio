@@ -138,6 +138,7 @@ const CHECKED = [
   'packages/engine/engine/issue-labels.js',
   'packages/engine/engine/light-path.js',
   'packages/engine/engine/measure-step.js',
+  'packages/engine/engine/mock-plan.js',
   'packages/engine/engine/output-lines.js',
   'packages/engine/engine/package-script.js',
   'packages/engine/engine/project-instructions.js',

@@ -1,3 +1,4 @@
+// @ts-check
 // The simulated provider's plan answers (#331), apart from providers.js (code-health.md, 'File size
 // ratchet'): write-doc's first draft of a plan with two steps, and file_issues filing one issue per
 // step, so a simulated plan's sign-off lists several issues. Applied by providers.js mockAnswer.
