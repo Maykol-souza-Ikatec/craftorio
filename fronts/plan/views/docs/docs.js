@@ -324,10 +324,11 @@
   // ---- #325 the sections and the writer's drawer (docs-section-view.js) ----------------------------
   const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer } = DocsSectionView.create({
     docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar, // i18n-ignore
-    pendingBySection: (o) => review.pendingBySection(o), notesBySection, renderReview: () => { review.render(); decisions.render(); renderGate(); } });
+    pendingBySection: (o) => review.pendingBySection(o), notesBySection: (o, list) => notes.bySection(o, list), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
+  const notes = DocsNotes.create({ docs, outline, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError }); // #329
 
   // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
@@ -608,123 +609,9 @@
     try { await api.markDocReviewed(o.runId, commit); o.focusReview = true; await reload(); } catch (e) { editorError(errMsg(e)); }
   }
 
-  // ---- the review (#671: mock-4; #329 the verdict and the notes pinned to the sections, docs-review.js) -------------
-  // the open notes (a note applied at the approval gate waits, queued, for the writer: no longer open)
-  const openNotes = (o) => (o?.notes || []).filter((n) => !n.queued);
-  const sourceSections = (o) => DocsSections.split(o?.data?.source?.markdown || '');
-  // #329 { [shown section id]: n } the open notes pinned to each section (grouped on the source, matched by index in PT)
-  function notesBySection(o, list) {
-    const src = sourceSections(o);
-    const counts = DocsReview.counts(DocsReview.group(openNotes(o), src, o.doc));
-    const out = {};
-    list.forEach((s, k) => { if (counts[src[k]?.id]) out[s.id] = counts[src[k].id]; });
-    return out;
-  }
-
-  // the verdict (the score coloured by quality, in words) above the document, the open notes grouped by section and the
-  // rubric checks in the left column
-  function renderNotes() {
-    const o = docs.open;
-    const box = $('#docs-notes');
-    const band = $('#docs-verdict');
-    if (!o || !box) return;
-    const open = openNotes(o);
-    if (band) {
-      const verdict = DocsReview.verdictHtml({ score: o.score, open: open.length });
-      band.classList.toggle('hidden', !verdict);
-      band.innerHTML = verdict;
-    }
-    const notes = DocsReview.notesHtml({ notes: open, sections: sourceSections(o), doc: o.doc, index: (n) => o.notes.indexOf(n), canApply: !!o.runId, why: t('docs.the_writer_is_not_waiting') });
-    const html = `${notes}${DocsPanels.review({ checks: o.checks })}`;
-    box.classList.toggle('hidden', !html);
-    box.innerHTML = html;
-  }
-
-  // the selection a review note points to: the first block of its section, its quote when it is there; #329 a note
-  // pinned by a requirement's section (DocsReview), else (General) the document's first section with text
-  function noteSelection(n) {
-    const o = docs.open;
-    const md = o?.data?.source?.markdown;
-    const list = outline(md || '', o?.doc);
-    const pinned = sourceSections(o).find((s) => s.id === DocsReview.sectionOf(n.anchor, sourceSections(o), o?.doc));
-    const sec = list.find((s) => matchesNote(s, o.doc, n.anchor))
-      || (pinned && list.find((s) => s.first && s.first.start >= pinned.start && s.first.start <= pinned.end && s.blocks.some((b) => b.heading === null)))
-      || list.find((s) => s.blocks.some((b) => b.heading === null));
-    if (!sec) return null;
-    const b = sec.blocks.find((x) => x.heading === null) || sec.first;
-    const text = md.split('\n').slice(b.start - 1, b.end).join('\n');
-    return { file: o.data.source.file, src: `${b.start}-${b.end}`, text: n.quote && text.includes(n.quote) ? n.quote : text, title: sec.title || sec.text };
-  }
-
-  const noteRequest = (n) => `Apply the review note on #${noteKey(n.anchor)}: ${n.text}`;
-
-  // #329 the bar's "Apply N notes": every open note to the writer (at the approval gate, back to editing first: they
-  // are sent once the writer waits again, onRunEvent)
-  async function applyNotes() {
-    const o = docs.open;
-    const list = openNotes(o);
-    if (!list.length || !o.runId || !o.gate) return undefined;
-    if (o.gate.edit) { for (const n of list) await applyNote(n); return undefined; }
-    for (const n of list) { n.queued = true; o.pendingNotes.push(n); }
-    notesChanged();
-    if (!yesNoGate(o.gate)) await answerGate('revise');
-    return undefined;
-  }
-
-  // the list of notes redrawn, and the sign-off's open notes pill with it
-  function notesChanged() {
-    renderNotes();
-    renderSections();
-    if (docs.open?.gate) renderGate();
-  }
-
-  // Apply: the note as a request (at the approval gate, back to editing first: the note stays, queued,
-  // until the writer has answered it); Edit: the note in the text box to rework; Dismiss: the note
-  // leaves the list
-  async function onNote(action, i) {
-    const o = docs.open;
-    const n = o?.notes[i];
-    if (!n || n.queued) return;
-    if (action === 'apply') {
-      if (o.gate?.edit) return applyNote(n);
-      if (!o.runId) return undefined;
-      n.queued = true;
-      o.pendingNotes.push(n);
-      notesChanged();
-      if (o.gate && !yesNoGate(o.gate)) await answerGate('revise');
-      return undefined;
-    }
-    const at = o.notes.indexOf(n);
-    o.notes = o.notes.filter((x) => x !== n);
-    if (action === 'dismiss') { // #329 Discard: Undo puts the note back at its place
-      showToast(t('docs.note_discarded'), n.text, null, null, { action: { label: t('common.undo'), run: () => {
-        if (docs.open !== o || o.notes.includes(n)) return;
-        o.notes = [...o.notes.slice(0, at), n, ...o.notes.slice(at)];
-        notesChanged();
-      } } });
-    }
-    if (action === 'edit') {
-      o.selection = noteSelection(n);
-      setDrawer(true); // #325 the text box is in the drawer, closed by default
-      if (docs.chat?.input) { docs.chat.input.value = n.text; docs.chat.input.focus?.(); }
-      renderChip();
-      if (o.gate && !o.gate.edit && !yesNoGate(o.gate)) await answerGate('revise');
-    }
-    return notesChanged();
-  }
-
-  // a note sent as a request: it leaves the list once the writer's change is in, else it stays with the error
-  async function applyNote(n) {
-    const o = docs.open;
-    o.mode = 'now';
-    o.selection = noteSelection(n);
-    renderChip();
-    const res = await sendFromView(noteRequest(n));
-    n.queued = false;
-    if (res?.ok === false) editorError(res.error);
-    else o.notes = o.notes.filter((x) => x !== n);
-    notesChanged();
-  }
+  // ---- the review (#671: mock-4; #329 the verdict and the notes pinned to the sections: docs-notes.js, docs-review.js)
+  const renderNotes = () => notes.render();
+  const applyNote = (n) => notes.apply(n);
 
   // ---- the gates ----------------------------------------------------------------------------------
   // #671 the sign-off panel of mock-5: the review and unreviewed pills, the front matter the gate
@@ -746,6 +633,7 @@
     o.signoffAccept = signoff.acceptLabel(o); // #331 a plan's accept names its issues and the roadmap stage
     o.signoffFiled = signoff.filed(o); // #331 its issues filed at sign-off: the last stage, no "Create the issues"
     let html = '';
+    let inBar = ''; // #329 C5a: Back to editing, Stop and the details sit in the one next step bar
     let note = ''; // #325 the next step bar's status line when the step is not off
     // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)
     const wait = o.requesting || o.answering ? ` disabled title="${esc(t('docs.primary_wait_request'))}"` : '';
@@ -763,7 +651,7 @@
     } else if (g) {
       // #329 no sign-off panel over the document: the accept is the bar's, Back to editing / Stop secondary
       if (wait) note = t('docs.primary_wait_request');
-      html = DocsPanels.gateAnswers({ from: o.data?.status, to: acceptedStatus(o.doc), message: g.message, wait });
+      inBar = DocsPanels.gateAnswers({ from: o.data?.status, to: acceptedStatus(o.doc), message: g.message, wait });
     } else if (o.doc === 'maintain') {
       html = ''; // #650 the Monitor and the Night watch write it, no writer run
     } else if (DocsPrimary.atLastStage(o, docs.items)) {
@@ -777,7 +665,7 @@
     } else if (status !== acceptedStatus(o.doc)) {
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
-    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining())}`; // i18n-ignore
+    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining(), inBar)}`; // i18n-ignore
     renderToolbar();
     renderQueue();
     renderChip();
@@ -806,7 +694,7 @@
 
   // #263 what the primary action does (DocsPrimary.click)
   const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
-    record: () => decisions.record(), applyNotes, accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
+    record: () => decisions.record(), applyNotes: () => notes.applyAll(), accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
   async function stopRun() {
@@ -845,7 +733,7 @@
     // #329 a note's Apply / Edit / Discard first: the note itself carries data-docs-section (the section it is pinned to)
     for (const action of ['apply', 'edit', 'dismiss']) {
       const note = el(`[data-docs-note-${action}]`);
-      if (note) return onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
+      if (note) return notes.onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
     }
     const section = el('[data-docs-section]'); // #325 a section item, a previous / next link
     if (section) return chooseSection(section.dataset.docsSection);

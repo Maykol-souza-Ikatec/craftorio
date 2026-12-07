@@ -345,7 +345,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-section-item:has(.docs-section-pending):has(.docs-section-notes) { padding-right: 60px; }
 .docs-section-notes { position: absolute; top: 6px; right: 8px; }
 .docs-section-pending + .docs-section-notes { right: 36px; }
-.docs-gate-details { flex: 1 1 auto; min-width: 0; }
+.docs-gate-details { flex: 0 1 auto; min-width: 0; max-width: 40%; }
 .docs-gate-details summary { cursor: pointer; }
 .docs-gate-details summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 

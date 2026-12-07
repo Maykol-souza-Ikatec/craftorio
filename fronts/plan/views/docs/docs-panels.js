@@ -110,13 +110,16 @@
   // the right, always in the same place
   // #326 `remaining`: the writer's changes still to review, said before the next step (nothing when none)
   const remainingText = (n) => t(n === 1 ? 'docs.changes_remaining_one' : 'docs.changes_remaining', { count: n });
-  function nextStepBar(primary, note = '', remaining = 0) {
+  // #329 `secondaries`: the gate's secondary answers (gateAnswers: details, Back to editing, Stop) in the same bar,
+  // before the one filled next step (frame C5a)
+  function nextStepBar(primary, note = '', remaining = 0, secondaries = '') {
     const status = primary?.disabled ? primary.why || '' : note;
     const left = remaining > 0 ? remainingText(remaining) : '';
     return `
       <div id="docs-next-step-bar" class="docs-next-step-bar" data-testid="docs-next-step-bar">
         <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${esc(status)}</p>
         ${left ? `<span id="docs-changes-remaining" class="badge warn docs-changes-remaining" data-testid="docs-changes-remaining">${esc(left)}</span>` : ''}
+        ${secondaries}
         ${primaryButton(primary)}
       </div>`; // i18n-ignore
   }

@@ -1,7 +1,7 @@
 // @ts-check
 // Documents screen (#326, views/docs/docs.js): the writer's changes reviewed one at a time in the section pane, on
 // the sections layout of #325 (design C1). Pure part (Node and page): kindOf(change) → 'note' | 'option' | 'request'
-// from the request's subject (docs.js's noteRequest, #327's "Record the chosen option for …"); items({ changes,
+// from the request's subject (docs-notes.js's request, #327's "Record the chosen option for …"); items({ changes,
 // unreviewed, reads }) → one item per live change and per `##` section it touched (DocsSections.split of the source
 // before the change and at it, read with docs:read-at), oldest first, with the changed passage (the paragraphs that
 // differ) and reviewed (not in toReview); pending(items) → { [section id]: n }; toReview(changes, unreviewed) → the
