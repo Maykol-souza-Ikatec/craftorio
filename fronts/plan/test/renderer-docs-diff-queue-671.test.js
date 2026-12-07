@@ -2,8 +2,8 @@
 // docs-panels.js) in the renderer harness (packages/ui-kit/test/renderer-app-harness.js) with a fake
 // window.api: the Diff tab of a change (read at the change, docs:read-at: reading, error, touched and
 // unchanged sections, no section), a change card opening it, the review notes' Apply / Edit / Dismiss
-// (sent as a request at the edit gate, queued at the approval gate, off without a run, the sign-off's
-// pill redrawn) and the writer's queue (a request that fails stays queued with its error).
+// (sent as a request at the edit gate, queued at the approval gate, off without a run, #329 the verdict's
+// open notes redrawn) and the writer's queue (a request that fails stays queued with its error).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
@@ -203,14 +203,14 @@ test('#671 Apply sends a review note to the writer at the edit gate and the note
   assert.equal(calls[0][1], 'a3');
   assert.equal(String(calls[0][2]).startsWith('Request: Apply the review note on #r1: Name the offline case.'), true, String(calls[0][2]).slice(0, 80));
   assert.equal(app.callsTo('applyDocRequest').length, 1);
-  assert.equal(fragments(allMarkup(app), 'doc-review-note').length, 0);
+  assert.equal(fragments(allMarkup(app), 'docs-review-note').length, 0);
 });
 
 test('#671 a review note the writer fails to apply stays in the list with the error', async () => {
   const app = await editorApp({ requestEdit: async () => { throw new Error('The writer stopped'); } });
   await openSpec(app, [REVIEW, EDIT_GATE]);
   await clickIn(app, 'data-docs-note-apply', '0');
-  assert.equal(fragments(allMarkup(app), 'doc-review-note').length, 1);
+  assert.equal(fragments(allMarkup(app), 'docs-review-note').length, 1);
   assert.equal(boxText(app, '#docs-editor-error').includes('The writer stopped'), true, boxText(app, '#docs-editor-error'));
   assert.equal(app.callsTo('applyDocRequest').length, 0);
 });
@@ -219,33 +219,34 @@ test('#671 Apply at the approval gate queues the note, goes back to editing and 
   const app = await editorApp({ requestEdit: async () => WRITER_TURN });
   await openSpec(app, [REVIEW, APPROVAL_GATE]);
   await clickIn(app, 'data-docs-note-apply', '0');
-  const note = fragment(allMarkup(app), 'doc-review-note');
-  assert.equal(text(fragment(note, 'doc-note-queued')), 'queued');
-  assert.equal(openTag(fragment(note, 'doc-note-apply')).includes('disabled'), true, 'a queued note can be applied again');
+  // #329 a queued note is no longer open: it leaves the list and the verdict's count until the writer answers it
+  assert.equal(fragments(allMarkup(app), 'docs-review-note').length, 0);
+  assert.equal(text(fragment(allMarkup(app), 'docs-review-open')), 'No open note');
   assert.deepEqual(app.callsTo('resolveApproval').map((a) => [a[0], a[1]]), [['a7', 'revise']]);
   assert.equal(app.callsTo('requestEdit').length, 0);
   await app.run(`DocsActions.follow('r1', ${JSON.stringify([EDIT_GATE])})`);
   await app.settle(10);
   assert.equal(app.callsTo('requestEdit').length, 1);
   assert.equal(app.callsTo('requestEdit')[0][1], 'a3');
-  assert.equal(fragments(allMarkup(app), 'doc-review-note').length, 0);
+  assert.equal(fragments(allMarkup(app), 'docs-review-note').length, 0);
 });
 
 test('#671 Apply is off when no run is followed', async () => {
   const app = await editorApp();
   await openSpec(app, [REVIEW, { type: 'run.finished' }]);
-  const note = fragment(allMarkup(app), 'doc-review-note');
+  const note = fragment(allMarkup(app), 'docs-review-note');
   assert.equal(note === '', false, 'the note left with the run');
-  assert.equal(openTag(fragment(note, 'doc-note-apply')).includes('disabled'), true, openTag(fragment(note, 'doc-note-apply')));
+  assert.equal(openTag(fragment(note, 'docs-note-apply')).includes('disabled'), true, openTag(fragment(note, 'docs-note-apply')));
 });
 
-test('#671 Dismiss takes the note out of the list and out of the sign-off pill', async () => {
+// #329 the open notes' count is the verdict's (docs-review-open), the sign-off panel is gone
+test('#671 Dismiss takes the note out of the list and out of the verdict\'s open notes', async () => {
   const app = await editorApp();
   await openSpec(app, [REVIEW, APPROVAL_GATE]);
-  assert.match(text(fragment(allMarkup(app), 'doc-signoff-review')), /\b1 open note\b/);
+  assert.match(text(fragment(allMarkup(app), 'docs-review-open')), /\b1 open note\b/);
   await clickIn(app, 'data-docs-note-dismiss', '0');
-  assert.equal(fragments(allMarkup(app), 'doc-review-note').length, 0);
-  assert.doesNotMatch(text(fragment(allMarkup(app), 'doc-signoff-review')), /\b1 open note\b/);
+  assert.equal(fragments(allMarkup(app), 'docs-review-note').length, 0);
+  assert.doesNotMatch(text(fragment(allMarkup(app), 'docs-review-open')), /\b1 open note\b/);
   assert.equal(app.callsTo('resolveApproval').length, 0);
 });
 
@@ -254,7 +255,7 @@ test('#671 Edit puts the note in the text box and takes it out of the list', asy
   await openSpec(app, [REVIEW, EDIT_GATE]);
   await clickIn(app, 'data-docs-note-edit', '0');
   assert.equal(app.el('[data-testid="agent-chat-input"]').value, 'Name the offline case.');
-  assert.equal(fragments(allMarkup(app), 'doc-review-note').length, 0);
+  assert.equal(fragments(allMarkup(app), 'docs-review-note').length, 0);
   assert.equal(text(fragment(allMarkup(app), 'doc-selection-chip')).includes('Documents screen'), true);
 });
 

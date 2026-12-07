@@ -2,7 +2,7 @@
 // (craftorio-docs intents/2026-10-31-write-doc/images/): the editor's toolbar (mock-2), the review with its rubric checks
 // and anchored notes (mock-4) and the sign-off gate (mock-5). Markup only, from the values docs.js
 // passes (#319: the New item side panel became the composer of docs-new-item.js); #263 the toolbar's one highlighted
-// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). #325 the editor's frame (editorHtml), its section list and links, the next step bar; #326 the section pane's change review box (docs-changes.js), each section's changes still to review and the bar's count. Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
+// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). #325 the editor's frame (editorHtml), its section list and links, the next step bar; #326 the section pane's change review box (docs-changes.js), each section's changes still to review and the bar's count. #329 the review keeps only its rubric checks (the verdict and the notes are docs-review.js's); an intent's or a spec's approval gate has no sign-off panel (gateAnswers: Back to editing, Stop and a collapsed Details), only a plan's keeps it (#331). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
 (() => {
   // #322 a disabled control says what it waits for: ' disabled title="…"' ('' when enabled)
   const off = (why) => ` disabled title="${esc(why)}"`;

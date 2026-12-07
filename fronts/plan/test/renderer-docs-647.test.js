@@ -134,7 +134,8 @@ test('#647 the approval gate restored without its choices still offers sign off 
   await app.click('#docs-list', { dataset: { item: 'write-doc', docsOpen: 'spec', run: 'r1' } });
   await app.settle(10);
   const html = gateHtml(app);
-  assert.equal(html.includes('data-testid="doc-gate-accept"'), true, 'no sign-off button');
+  // #329 the sign-off is the next step bar's filled button, not repeated in the gate
+  assert.match(html, /data-testid="docs-next-step"[^>]*data-docs-gate="accept"|data-docs-gate="accept"[^>]*data-testid="docs-next-step"/, 'no sign-off button');
   assert.equal(html.includes('data-docs-gate="revise"'), true, 'no back-to-the-edit button');
   assert.equal(html.includes('doc-gate-retry'), false);
   await app.click('#docs-editor', { dataset: { docsGate: 'accept' } });

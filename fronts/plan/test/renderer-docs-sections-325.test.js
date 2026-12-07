@@ -391,7 +391,7 @@ test('#325 every disabled control of the editor has a title saying what it waits
 test('#325 a review note\'s Apply off without a run says why in visible text, not only in its title', async () => {
   const app = await editorApp();
   await openSpec(app, [REVIEW, { type: 'run.finished' }]);
-  const apply = controls(app).find((c) => c.attrs['data-testid'] === 'doc-note-apply');
+  const apply = controls(app).find((c) => c.attrs['data-testid'] === 'docs-note-apply'); // #329 the notes' own testids (docs-review.js)
   assert.equal(apply ? isDisabled(apply) : null, true, 'Apply is not off without a run');
   assert.deepEqual(hiddenReasons(app), []);
 });
@@ -416,7 +416,7 @@ test('#325 a gate answer that fails turns the gate buttons and the next step bac
   const GATE_IDS =['doc-gate-accept', 'doc-gate-revise', 'doc-gate-cancel', 'doc-gate-retry', 'doc-gate-stop'];
   const fail = async () => { throw new Error('the answer failed'); };
   const cases = [
-    { name: 'acceptDoc rejects at the sign-off gate', events: [SIGNOFF_GATE], choice: 'accept', api: { acceptDoc: fail }, shown: ['doc-gate-accept', 'doc-gate-revise', 'doc-gate-cancel'] },
+    { name: 'acceptDoc rejects at the sign-off gate', events: [SIGNOFF_GATE], choice: 'accept', api: { acceptDoc: fail }, shown: ['doc-gate-revise', 'doc-gate-cancel'] }, // #329 the accept is only the next step's
     { name: 'resolveApproval rejects at the merge gate', events: [MERGE_GATE], choice: 'yes', api: { resolveApproval: fail }, shown: ['doc-gate-retry', 'doc-gate-stop'] },
   ];
   for (const c of cases) {

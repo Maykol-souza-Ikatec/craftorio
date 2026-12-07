@@ -842,6 +842,11 @@
     const o = docs.open;
     if (el('[data-docs-back]')) return closeDoc();
     if (!o) return undefined;
+    // #329 a note's Apply / Edit / Discard first: the note itself carries data-docs-section (the section it is pinned to)
+    for (const action of ['apply', 'edit', 'dismiss']) {
+      const note = el(`[data-docs-note-${action}]`);
+      if (note) return onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
+    }
     const section = el('[data-docs-section]'); // #325 a section item, a previous / next link
     if (section) return chooseSection(section.dataset.docsSection);
     if (el('[data-docs-writer-toggle]')) return setDrawer(!drawerOpen());
@@ -873,10 +878,6 @@
       return openDoc(o.item, doc, DocsList.runOf(it, doc));
     }
     if (onWriterClick(el, o)) return undefined;
-    for (const action of ['apply', 'edit', 'dismiss']) {
-      const note = el(`[data-docs-note-${action}]`);
-      if (note) return onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
-    }
     const change = el('[data-docs-change]');
     if (change) { o.changeOpen = change.dataset.docsChange; o.tab = 'diff'; o.selection = null; renderToolbar(); review.render(); decisions.render(); renderGate(); renderChip(); return renderChanges(); }
     return undefined;

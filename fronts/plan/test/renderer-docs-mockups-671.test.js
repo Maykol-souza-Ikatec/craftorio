@@ -284,45 +284,43 @@ test('#671 the detail of the first unreviewed change shows its versions, file, U
 });
 
 // ---- mock-4: review with anchored notes ----------------------------------------------------------
+// #329 the score is the verdict (coloured by quality, in words) and the notes are grouped by section, an
+// anchor matching no section under General
 test('#671 the review shows its score, its rubric checks and each note anchored with its quote and actions', async () => {
   const app = await editorApp();
   await openSpec(app, [REVIEW]);
   const html = allMarkup(app);
-  assert.equal(text(fragment(html, 'doc-review-score')), '8.4 / 10');
+  const verdict = fragment(html, 'docs-review-verdict');
+  assert.equal(verdict.slice(0, verdict.indexOf('>')).includes('data-quality="acceptable"'), true, verdict.slice(0, 200));
+  assert.match(text(verdict), /8\.4 \/ 10\s*Good · with caveats\s*1 open note/);
   const checks = fragments(html, 'doc-review-check').map(text);
   assert.equal(checks.length, 2, 'not two rubric checks');
   assert.equal(checks[0].includes('Every decision has options and a recommendation') && /\bpass\b/.test(checks[0]), true, checks[0]);
   assert.equal(checks[1].includes('Costs say what is estimated') && /\bnote\b/.test(checks[1]), true, checks[1]);
-  const note = fragment(html, 'doc-review-note');
+  const notes = fragment(html, 'docs-review-notes');
+  assert.equal(text(notes).includes('General'), true, text(notes));
+  const note = fragment(notes, 'docs-review-note');
   const nt = text(note);
-  for (const s of ['#costs', 'Reviewer', 'about $1–2', 'Say which figures come from the estimate.']) {
+  for (const s of ['about $1–2', 'Say which figures come from the estimate.']) {
     assert.equal(nt.includes(s), true, `the note has no "${s}": ${nt}`);
   }
-  assert.equal(text(fragment(note, 'doc-note-apply')), 'Apply');
-  assert.equal(text(fragment(note, 'doc-note-edit')), 'Edit');
-  assert.equal(text(fragment(note, 'doc-note-dismiss')), 'Dismiss');
+  assert.equal(text(fragment(note, 'docs-note-apply')), 'Apply');
+  assert.equal(text(fragment(note, 'docs-note-edit')), 'Edit');
+  assert.equal(text(fragment(note, 'docs-note-discard')), 'Discard');
 });
 
-// ---- mock-5: the sign-off gate --------------------------------------------------------------------
-test('#671 the sign-off gate shows the review and unreviewed pills, the front matter after sign-off, the next steps and its buttons', async () => {
+// ---- mock-5: the sign-off gate; #329 (frame C5a) no panel over the document ------------------------
+test('#671 the sign-off gate: the accept is the next step, Back to editing and Stop secondary, the front matter in Details', async () => {
   const app = await editorApp({ listDocChanges: async () => ({ ...CHANGES, unreviewed: ['c1aaaaaaaa', 'c2bbbbbbbb'] }) });
   await openSpec(app, [REVIEW, APPROVAL_GATE]);
   const html = allMarkup(app);
-  const panel = fragment(html, 'doc-signoff');
-  assert.match(text(panel), /Sign off required\s*·\s*spec\.md/);
-  assert.match(text(fragment(panel, 'doc-signoff-review')), /review\s*8\.4\s*\/\s*10\s*·\s*1\s+open notes?/);
-  assert.match(text(fragment(panel, 'doc-signoff-unreviewed')), /2 unreviewed changes/);
-  assert.match(text(fragment(panel, 'doc-signoff-frontmatter')), /status: draft\s*→\s*signed off/);
-  const next = fragments(panel, 'doc-signoff-next').map(text).join(' | ');
-  for (const s of ['Create epic and phase issues', 'The Product Owner proposes an epic and one sub-issue per phase of the spec; you review before anything is filed.',
-    'Start the Build', 'The feature workflow drafts plan.md; it stays a draft until the engineer accepts it, before any code.']) {
-    assert.equal(next.includes(s), true, `the next steps have no "${s}"`);
-  }
-  assert.equal(text(fragment(panel, 'doc-gate-accept')), 'Sign off spec');
-  const revise = fragment(panel, 'doc-gate-revise');
+  assert.equal(fragment(html, 'doc-signoff'), '', 'the sign-off panel is still drawn over the spec');
+  assert.equal(fragments(html, 'doc-gate-accept').length, 0, 'the accept is repeated outside the next step bar');
+  assert.match(text(fragment(fragment(html, 'doc-gate-details'), 'doc-signoff-frontmatter')), /status: draft\s*→\s*signed off/);
+  const revise = fragment(html, 'doc-gate-revise');
   assert.equal(revise.includes('data-docs-gate="revise"'), true, 'Back to editing does not answer revise');
   assert.equal(text(revise), 'Back to editing');
-  assert.equal(text(fragment(panel, 'doc-gate-cancel')), 'Stop');
+  assert.equal(text(fragment(html, 'doc-gate-cancel')), 'Stop');
 });
 
 test('#671 Sign off spec still accepts the document before it answers accept', async () => {
