@@ -467,23 +467,29 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the item "Modular monolith" shows the date "11/29/2026"
 
   # #319: New item is the composer on top of the list (frozen mockup documentos-proposta@2026-12-06): one idea box,
-  # the title suggested with its dated folder under it, the start button naming what it does, disabled with no idea;
-  # while the writer works the composer shows its four steps and Stop, the item already first in the list; then the
-  # draft is ready ("Open and review", "New item") and its card waits for me at its Intent stage. Opening the draft
-  # in the editor stays in the @smoke #647 scenario ("I start a new item" walks the composer up to "Open and review").
-  # Turns of a few seconds: at the default speed the writer reaches its edit gate in milliseconds and the
-  # "writing" moment is gone before its steps and Stop are checked.
-  @issue-182 @issue-319
-  Scenario: A new item started from the composer on top of the Documents screen gets a folder with today's date, is drafted and waits for me on its card
-    Given the app is open with simulated turns of a few seconds
+  # the title suggested with its dated folder under it, the start button naming what it does, disabled with no idea.
+  # #364 (owner, 2026-12-06): with "Create another" checked the person stays on the list and the composer stays open
+  # and empty (the idea and the title cleared, the start and the box kept), the item started listed first; unchecked,
+  # starting a document opens it: the new item's editor at once, where the writer's draft arrives; back on the list
+  # (the sidebar's Documents) its card waits for me at its Intent stage.
+  @issue-182 @issue-319 @issue-364
+  Scenario: A new item started from the composer gets a folder with today's date and opens in the editor, unless "Create another" keeps the composer open for the next one
+    Given the app is open
     When I open "Documents" in the sidebar
     Then the New item composer sits on top of the list with the start choices "Intent, Spec, Plan", "Intent" chosen, and its "Write the intent" button disabled with no idea
-    When I type the idea "Keyboard shortcuts" in the New item composer
+    When I turn on "Create another" in the New item panel
+    And I type the idea "Dark mode" in the New item composer
+    And I start the new item from the composer
+    Then the New item composer stays open and empty, with "Intent" chosen and "Create another" still turned on
+    And the item "Dark mode" is listed first
+    When I turn off "Create another" in the New item panel
+    And I type the idea "Keyboard shortcuts" in the New item composer
     Then the New item composer suggests the title "Keyboard shortcuts", in a folder of today's date
     When I start the new item from the composer
-    Then the composer shows the writer's four steps and Stop, with the item "Keyboard shortcuts" first in the list
-    And the composer says the draft of "Keyboard shortcuts" is ready and offers "Open and review" and "New item"
-    And the new item "Keyboard shortcuts" is listed with today's date
+    Then the editor opens on the intent of "Keyboard shortcuts"
+    And the writer drafts the intent with the section "Problem"
+    When I open "Documents" in the sidebar
+    Then the new item "Keyboard shortcuts" is listed with today's date
     And the item "Keyboard shortcuts" shows "Intent" as "waiting for me" on its track
     And the item "Keyboard shortcuts" shows its title, its summary, its date, its badge, its five stages and its actions
 

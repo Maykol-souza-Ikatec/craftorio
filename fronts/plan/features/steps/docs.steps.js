@@ -5,7 +5,7 @@
 // the writer's draft, its turns and the review come from the mock provider.
 //
 // Assumes these data-testids (the developer adds them; skills/ui-conventions):
-//   docs-new-item                  (#319) the New item composer on top of the list, data-moment="idea|writing|ready"
+//   docs-new-item                  (#319) the New item composer on top of the list, data-moment="idea" (#364 docs-new-another)
 //                                  (see the #319 block below for its controls)
 //   docs-item-card                 (#319) an item's card in the list, data-item (its folder) and data-state; its
 //                                  title (docs-item-title), its actions as buttons named by their label
@@ -161,15 +161,14 @@ const intentMd = (slug, title, lang, status = 'accepted', decisions = false) => 
 // ---- the Documents screen ---------------------------------------------------------------------------
 
 // #319: New item is the composer on top of the list (it was the #671 side panel): the idea, the title (the
-// suggestion overwritten with the given one), start; once the draft is ready, "Open and review" opens it in the editor
+// suggestion overwritten with the given one), start; #364 the new item's editor opens at once
 When('I start a new item {string}', async ({ e2e }, title) => {
   const c = composer(e2e.window);
   await expect(c).toHaveAttribute('data-moment', 'idea', { timeout: RUN_TIMEOUT });
   await c.getByTestId('docs-new-idea').fill(title);
   await c.getByTestId('docs-new-title').fill(title);
   await c.getByTestId('docs-new-start').click();
-  await expect(c).toHaveAttribute('data-moment', 'ready', { timeout: RUN_TIMEOUT });
-  await c.getByRole('button', { name: 'Open and review', exact: true }).click();
+  await expect(editor(e2e.window)).toBeVisible({ timeout: RUN_TIMEOUT });
 });
 
 Given('the demo project\'s repository has the item {string} with an accepted intent', async ({ e2e }, title) => {
@@ -450,7 +449,8 @@ const isOn = (control) => control.evaluate((el) => (el.matches('input') ? el.che
   : el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true'));
 
 // #648 / #319: the controls of the New item composer the discovery suite turns on, by their label
-const NEW_ITEM_FIELDS = { 'Several writers': 'docs-new-writers' };
+// #364 "Create another" (a checkbox) keeps the composer open after a start
+const NEW_ITEM_FIELDS = { 'Create another': 'docs-new-another', 'Several writers': 'docs-new-writers' };
 
 // #319: the New item panel became the composer on top of the list, always shown (nothing to open)
 When('I open the New item panel', async ({ e2e }) => {
@@ -459,12 +459,14 @@ When('I open the New item panel', async ({ e2e }) => {
   await expect(c).toHaveAttribute('data-moment', 'idea');
 });
 
-// #648: "Several writers" (Arena mode) is no longer disabled; #319 it may be a toggle button (aria-pressed)
-When('I turn on {string} in the New item panel', async ({ e2e }, label) => {
+// #648: "Several writers" (Arena mode) is no longer disabled; #319 it may be a toggle button (aria-pressed);
+// #364 "Create another" is a checkbox, turned off again in the same journey
+When(/^I turn (on|off) "([^"]*)" in the New item panel$/, async ({ e2e }, how, label) => {
   const control = composer(e2e.window).getByTestId(NEW_ITEM_FIELDS[label]);
+  const on = how === 'on';
   await expect(control).toBeEnabled();
-  if (!(await isOn(control))) await control.click();
-  await expect.poll(() => isOn(control), { message: `"${label}" is on` }).toBe(true);
+  if ((await isOn(control)) !== on) await control.click();
+  await expect.poll(() => isOn(control), { message: `"${label}" is ${how}` }).toBe(on);
 });
 
 Then('the New item panel has {string} turned on', async ({ e2e }, label) => {
@@ -982,15 +984,13 @@ Then('the item {string} is listed after the item {string}', async ({ e2e }, late
 // ---- #319: the Documents screen redesign (frozen mockup documentos-proposta@2026-12-06) -------------------------
 // One centred column: the New item composer on top (no side panel), then the items' cards. Assumes (the developer
 // adds them):
-//   docs-new-item       the composer, data-moment="idea" (asking the idea), "writing" (the writer works), "ready"
-//                       (the draft is ready: its title, the time taken, the open decisions, "Open and review" and
-//                       "New item" as buttons named by their label)
+//   docs-new-item       the composer, data-moment="idea" (#364 its only moment: starting opens the new item's editor,
+//                       unless docs-new-another, the "Create another" checkbox, is checked)
 //   docs-new-idea       its idea text box; docs-new-title its title (an input, the suggestion editable);
 //                       docs-new-folder the folder under it, its text "docs/work/<YYYY-MM-DD>-<slug>/"
 //   [data-docs-start="intent|spec|plan"]  the three start choices, the chosen one aria-pressed="true" (or
 //                       aria-checked="true" as a radio), its name in its text
 //   docs-new-start      the start button, named by what it does ("Write the intent"), disabled with no idea
-//   docs-new-step       one of the writer's four steps while writing; a progressbar (role) and a "Stop" button
 //   docs-item-card      an item's card, data-item (its folder) and data-state; inside it docs-item-title,
 //                       docs-item-summary (its summary line), docs-item-date, docs-item-badge (the state badge),
 //                       five [data-stage="intent|spec|plan|build|shipped"] in that order with data-status one of
@@ -1051,21 +1051,31 @@ When('I start the new item from the composer', async ({ e2e }) => {
   await composer(e2e.window).getByTestId('docs-new-start').click();
 });
 
-Then('the composer shows the writer\'s four steps and Stop, with the item {string} first in the list', async ({ e2e }, title) => {
+// #364 starting a document opens it: its editor, the list hidden, its title in the title bar
+Then('the editor opens on the {word} of {string}', async ({ e2e }, stage, title) => {
   const page = e2e.window;
-  const c = composer(page);
-  await expect(c).toHaveAttribute('data-moment', 'writing', { timeout: RUN_TIMEOUT });
-  await expect(c.getByTestId('docs-new-step')).toHaveCount(4);
-  await expect(c.getByRole('progressbar')).toBeVisible();
-  await expect(c.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
-  await expect(page.getByTestId(CARD).first().getByTestId('docs-item-title')).toContainText(title);
+  await expect(editor(page)).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(editor(page)).toHaveAttribute('data-stage', stage);
+  await expect(page.getByTestId('doc-titlebar')).toContainText(title);
+  await expect(composer(page)).toBeHidden();
 });
 
-Then('the composer says the draft of {string} is ready and offers {string} and {string}', async ({ e2e }, title, first, second) => {
-  const c = composer(e2e.window);
-  await expect(c).toHaveAttribute('data-moment', 'ready', { timeout: RUN_TIMEOUT });
-  await expect(c).toContainText(title);
-  for (const name of [first, second]) await expect(c.getByRole('button', { name, exact: true })).toBeEnabled();
+// #364 "Create another" checked: the list stays, the composer open and empty for the next item, its choices kept
+Then('the New item composer stays open and empty, with {string} chosen and {string} still turned on', async ({ e2e }, chosen, label) => {
+  const page = e2e.window;
+  const c = composer(page);
+  await expect(c).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(c).toHaveAttribute('data-moment', 'idea');
+  await expect(editor(page)).toBeHidden();
+  await expect(c.getByTestId('docs-new-idea')).toHaveValue('');
+  await expect(c.getByTestId('docs-new-title')).toHaveValue('');
+  await expect.poll(() => isOn(c.locator(`[data-docs-start="${chosen.toLowerCase()}"]`)), { message: `"${chosen}" is the chosen start` }).toBe(true);
+  await expect.poll(() => isOn(c.getByTestId(NEW_ITEM_FIELDS[label])), { message: `"${label}" is on` }).toBe(true);
+  await expect(c.getByTestId('docs-new-idea')).toBeFocused();
+});
+
+Then('the item {string} is listed first', async ({ e2e }, title) => {
+  await expect(e2e.window.getByTestId(CARD).first().getByTestId('docs-item-title')).toContainText(title, { timeout: RUN_TIMEOUT });
 });
 
 // "Intent" or "Intent, Spec, Plan, Build" as "done" | "working" | "waiting for me" | "failed" | "to do" | "skipped";

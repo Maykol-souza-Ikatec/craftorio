@@ -4,27 +4,24 @@
 // window.api, in pt-BR (the frozen mockup documentos-proposta@2026-12-06 gives the exact copy).
 //
 // The contract (the developer renders exactly these):
-// Composer (moment 1 "idea", 2 "writing", 3 "ready"):
-// - root `#docs-new-item` (data-testid="docs-new-item"), its `data-moment` = idea | writing | ready: drawn in the
-//   view's markup or set on the element (dataset.moment / setAttribute) whenever the moment changes; moments 2 and
-//   3 are drawn as `#docs-new-item`'s innerHTML. The composer is hidden (class `hidden` on #docs-new-item) while
+// Composer (#364: only its moment 1 "idea" is left; the writer's progress and the draft are the editor's):
+// - root `#docs-new-item` (data-testid="docs-new-item"), its `data-moment` = idea: drawn in the view's markup or set
+//   on the element (dataset.moment / setAttribute). The composer is hidden (class `hidden` on #docs-new-item) while
 //   the documents repository is missing (#308).
 // - every composer control has id == data-testid: `#docs-new-idea` (textarea), `#docs-new-title` (input, the
 //   suggested editable title, read through .value), `#docs-new-folder` (docs/work/<YYYY-MM-DD>-<slug>/, its
 //   .textContent), `#docs-new-start-help` (the line describing the chosen start, .textContent),
 //   `#docs-new-estimate` (time and cost, .textContent), `#docs-new-start` (the button: .textContent its label,
 //   .disabled set by the code, true without an idea), `#docs-new-screen-add` (+ Tela de referência),
-//   `#docs-new-writers` (Vários writers, a toggle button; on: write-doc's `writers` "3"), `#docs-new-stop`,
-//   `#docs-new-open` (Abrir e revisar), `#docs-new-again` (Novo item);
+//   `#docs-new-writers` (Vários writers, a toggle button; on: write-doc's `writers` "3"), #364 `#docs-new-another`
+//   (Criar outro, a checkbox);
 // - chips `[data-testid="docs-new-chip"]` carrying their idea in `data-idea`; start choices
-//   `[data-docs-start="intent"|"spec"|"plan"]`; steps `[data-testid="docs-new-step"]` with `data-status` =
-//   done | current | pending (the first step, reading the code, is done once the run's `evidence` step finished);
+//   `[data-docs-start="intent"|"spec"|"plan"]`;
 // - the composer reacts to `input` events of its fields and to clicks, wired on the control itself (by its #id /
 //   [data-…] selector) or delegated from `#docs-new-item`, `#docs-list-area` or `#view-docs` (e.target.dataset).
 // - Start calls window.api.startRun({ file: 'write-doc.yaml', inputs: { item: <today>-<slug of title>, document:
-//   intent | spec | plan, title, prompt: <the idea>, writers? } }) and stays on the list (no editor opens); the
-//   run's events (api.onEvent) move the composer; the draft at the run's edit gate is moment 3. Stop calls
-//   window.api.stopRun(runId) (after confirmDialog).
+//   intent | spec | plan, title, prompt: <the idea>, writers? } }) and opens the new item's editor (#364), unless
+//   Criar outro is checked: then it stays on the list, the new item first, its card following the run's events.
 // List:
 // - cards in `#docs-list`'s innerHTML: `[data-testid="docs-item-card"]` with `data-item` and `data-state` (the ids
 //   of DocModel.itemState, packages/shared/test/doc-item-state-319.test.js), class `waits` when the item waits for
@@ -314,60 +311,25 @@ test('#319 the keyboard focus stays on "Vários writers" and goes to the idea af
   assert.deepEqual(focused, ['docs-new-writers', 'docs-new-idea']);
 });
 
-// ---- moment 2: while the writer works ---------------------------------------------------------------
-test('#319 moment 2: four steps, Stop, the screen stays usable (no editor) and the new item is the first card', async () => {
+// ---- after starting (#364: the writing and ready moments became the editor, renderer-docs-start-opens-364.test.js) --
+test('#319 #364 starting opens the new item\'s intent in the editor', async () => {
   const app = await writing();
-  assert.equal(moment(app), 'writing');
-  const html = composerHtml(app);
-  assert.equal(elementsWith(html, 'data-testid="docs-new-step"').length, 4);
-  assert.equal(html.includes('data-testid="docs-new-stop"'), true, 'no Stop');
-  assert.match(text(html), /Pode continuar usando a tela/);
-  assert.equal(app.el('#docs-list-area').classList.contains('hidden'), false, 'the editor took the screen');
-  assert.equal(cards(app)[0]?.item, app.ctx.started?.item, 'the new item is not the first card');
-});
-
-test('#319 moment 2 follows the run: reading the code is done once the evidence step finished', async () => {
-  const app = await writing();
-  await emit(app, { type: 'step.started', step_id: 'scope' });
-  await emit(app, { type: 'step.finished', step_id: 'evidence' });
-  await emit(app, { type: 'step.started', step_id: 'draft' });
-  const steps = elementsWith(composerHtml(app), 'data-testid="docs-new-step"').map((s) => attrsOf(s)['data-status'] || '');
-  assert.equal(steps[0], 'done', `steps: ${steps.join(', ')}`);
-});
-
-test('#319 Stop stops the writer\'s run', async () => {
-  const app = await writing();
-  await press(app, '#docs-new-stop', { testid: 'docs-new-stop' });
-  assert.deepEqual(app.callsTo('stopRun').map((a) => a[0]), [RUN]);
-});
-
-// ---- moment 3: draft ready --------------------------------------------------------------------------
-async function ready() {
-  const app = await writing();
-  await emit(app, { type: 'step.finished', step_id: 'draft', output: {} });
-  assert.notEqual(app.ctx.started, null, 'Start did not start the writer (no startRun)');
-  Object.assign(app.ctx.started, { runStatus: 'waiting', runStep: 'edit', gate: { step: 'edit' } });
-  await emit(app, { type: 'approval.requested', approval_id: 'a1', step_id: 'edit', edit: { agent: 'writer' } });
-  return app;
-}
-
-test('#319 moment 3: the draft is ready with its title, "Abrir e revisar" opens it and "Novo item"', async () => {
-  const app = await ready();
-  assert.equal(moment(app), 'ready');
-  const html = composerHtml(app);
-  assert.equal(text(fragment(html, 'data-testid="docs-new-open"')), 'Abrir e revisar');
-  assert.equal(text(fragment(html, 'data-testid="docs-new-again"')), 'Novo item');
-  assert.equal(text(html).includes(app.ctx.started.title), true, 'the title is not shown');
-  await press(app, '#docs-new-open', { testid: 'docs-new-open' });
+  assert.equal(app.el('#docs-list-area').classList.contains('hidden'), true, 'the person stays on the list');
   const reads = app.callsTo('readDoc').map(([, item, d]) => `${item}/${d}`);
   assert.equal(reads.includes(`${app.ctx.started.item}/intent`), true, JSON.stringify(reads));
 });
 
-test('#319 "Novo item" goes back to moment 1 with an empty idea', async () => {
-  const app = await ready();
-  await press(app, '#docs-new-again', { testid: 'docs-new-again' });
+test('#319 #364 with "Criar outro" checked the screen stays usable, the new item is the first card and follows its run', async () => {
+  const app = await documents();
+  await app.click('#docs-new-another', { checked: true, dataset: { testid: 'docs-new-another' }, within: COMPOSER_CHAIN });
+  await type(app, 'docs-new-idea', IDEA);
+  await startIt(app);
   assert.equal(moment(app), 'idea');
-  assert.equal(String(app.el('#docs-new-idea').value || ''), '');
+  assert.equal(app.el('#docs-list-area').classList.contains('hidden'), false, 'the editor took the screen');
+  assert.equal(cards(app)[0]?.item, app.ctx.started?.item, 'the new item is not the first card');
+  Object.assign(app.ctx.started, { runStatus: 'waiting', runStep: 'edit', gate: { step: 'edit' } });
+  await emit(app, { type: 'approval.requested', approval_id: 'a1', step_id: 'edit', edit: { agent: 'writer' } });
+  assert.equal(cards(app)[0]?.state, 'draft-ready', `the card did not follow its run: ${cards(app)[0]?.state}`);
 });
 
 // ---- the cards --------------------------------------------------------------------------------------

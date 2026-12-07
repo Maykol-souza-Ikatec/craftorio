@@ -1,19 +1,18 @@
-/* global api, $, esc, t, confirmDialog, errMsg */
+/* global api, $, esc, t, errMsg */
 // #319 Documents screen (views/docs/docs.js): the New item composer on top of the list (frozen mockup
-// documentos-proposta@2026-12-06), in three moments drawn into #docs-new-item (data-moment):
-// - idea: "What is the idea?" with one large box, three example chips that fill it, the title suggested from the idea
-//   (#363 a few words summing it up, suggest(); editable) with its dated folder under it (<folder>/<today>-<slug>/, DocModel.localDay/itemName), where to start
-//   (Intent recommended, Spec, Plan) with one line about the chosen one, "+ Reference screen" (a later phase, disabled)
-//   and "Several writers" (write-doc's Arena mode, #648: writers "3", 2 to 5 once on), the estimate (time and cost) of the chosen
-//   start and the button that names what it does, disabled without an idea;
-// - writing: the write-doc run's four steps (reading the code once its `evidence` step finished, the problem while it
-//   drafts, the result, the open decisions), a progress bar and Stop (confirmDialog, runs:stop); the screen stays
-//   usable and the new item is pinned first in the list (pinned());
-// - ready: at the run's edit gate, the title, the time it took, the open decisions the draft recommends, "Open and
-//   review" (the editor, at the gate) and "New item" (back to the idea).
-// Start goes through docs.js's runWriter (hooks.start), the list is read again (hooks.changed), the editor opens
-// with hooks.open. Uses app.js globals (api, $, esc, t, confirmDialog, errMsg), DocModel and I18n. Browser:
-// window.DocsNewItem.
+// documentos-proposta@2026-12-06), drawn into #docs-new-item (data-moment="idea"): "What is the idea?" with one large
+// box, three example chips that fill it, the title suggested from the idea (#363 a few words summing it up, suggest();
+// editable) with its dated folder under it (<folder>/<today>-<slug>/, DocModel.localDay/itemName), where to start
+// (Intent recommended, Spec, Plan) with one line about the chosen one, "+ Reference screen" (a later phase, disabled)
+// and "Several writers" (write-doc's Arena mode, #648: writers "3", 2 to 5 once on), the estimate (time and cost) of the
+// chosen start, #364 the "Create another" checkbox and the button that names what it does, disabled without an idea.
+// #364 (owner, 2026-12-06) starting a document opens it: the new item's editor at once (hooks.open, the writer working
+// there until its draft arrives); with "Create another" checked the person stays on the list and the composer stays
+// open and empty (the idea and the title cleared, the start kept) for the next item. The box keeps its choice for the
+// app's session (this module's state), so several items in a row keep it checked; the last item started is pinned
+// first in the list (pinned()).
+// Start goes through docs.js's runWriter (hooks.start), the list is read again (hooks.changed). Uses app.js globals
+// ($, esc, t, errMsg), DocModel and I18n. Browser: window.DocsNewItem.
 (() => {
   const STARTS = ['intent', 'spec', 'plan'];
   // #648 Several writers: write-doc's Arena mode, two to five writers (three by default, as the old side panel)
@@ -21,13 +20,10 @@
   const SEVERAL_WRITERS = '3';
   // a first draft's time (minutes) and cost (US$) per start (spec.md, Points of attention › Cost)
   const ESTIMATES = { intent: [2, 3, 0.3, 1], spec: [4, 6, 1, 3], plan: [3, 5, 0.5, 2] };
-  // write-doc has no progress finer than its steps: scope/evidence → reading the code, draft → the problem, the draft
-  // finished → the result done and the open decisions current, the edit gate → moment 3
-  const STEPS = ['reading', 'problem', 'result', 'decisions'];
   const CHIPS = [1, 2, 3];
-  const ended = (type) => (window.DocsRun?.RUN_ENDED || []).includes(type);
-  // the composer's state: moment, the idea and title typed, the start chosen, the run it follows
-  const c = { moment: 'idea', idea: '', title: '', titleEdited: false, start: 'intent', writers: false, writerCount: SEVERAL_WRITERS, busy: false, error: '', runId: null, item: null, doc: 'intent', step: 0, startedAt: 0, took: 0, decisions: null, early: [] };
+  // the composer's state: the idea and title typed, the start chosen, #364 another (Create another), busy while the
+  // run starts with the run's first events kept in early (the editor replays them), pinned the last item started
+  const c = { idea: '', title: '', titleEdited: false, start: 'intent', writers: false, writerCount: SEVERAL_WRITERS, another: false, busy: false, error: '', early: [], pinned: null };
   let hooks = { start: async () => null, changed: async () => {}, open: async () => {}, folder: () => 'docs/work', items: () => [] };
 
   const root = () => $('#docs-new-item');
@@ -95,62 +91,23 @@
           </div>
           <div class="docs-new-go">
             <span id="docs-new-estimate" class="docs-new-estimate" data-testid="docs-new-estimate">${esc(estimate(c.start))}</span>
+            <label class="docs-new-another" title="${esc(t('docs.new_create_another_help'))}"><input type="checkbox" id="docs-new-another" data-testid="docs-new-another"${c.another ? ' checked' : ''} />${t('docs.new_create_another')}</label>
             <button type="button" id="docs-new-start" class="btn primary docs-new-big" data-testid="docs-new-start"${c.idea.trim() && !c.busy ? '' : ' disabled'}>${t(`docs.new_write_${c.start}`)}</button>
           </div>
         </div>`;
   }
 
-  function writingHtml() {
-    const status = (i) => (i < c.step ? 'done' : i === c.step ? 'current' : 'pending');
-    const pct = Math.round((c.step / STEPS.length) * 100);
-    return `
-        <div class="docs-new-row">
-          <div class="docs-new-what">
-            <p class="docs-new-eyebrow">${t(`docs.new_writing_${c.doc}`)}</p>
-            <h2 class="docs-new-name" title="${esc(c.title)}">${esc(c.title)}</h2>
-          </div>
-          <button type="button" id="docs-new-stop" class="btn" data-testid="docs-new-stop">${t('docs.stop')}</button>
-        </div>
-        <div class="docs-new-bar" role="progressbar" aria-label="${esc(t(`docs.new_writing_${c.doc}`))}" aria-valuemin="0" aria-valuemax="${STEPS.length}" aria-valuenow="${c.step}"><i style="width:${pct}%"></i></div>
-        <ol class="docs-new-steps">${STEPS.map((s, i) => `
-          <li class="docs-new-step ${status(i)}" data-testid="docs-new-step" data-status="${status(i)}"><span class="docs-new-dot" aria-hidden="true">${status(i) === 'done' ? '✓' : i + 1}</span><span>${t(`docs.new_step_${s}`)}<span class="sr-only"> · ${t(`docs.new_step_${status(i)}`)}</span></span></li>`).join('')}</ol>
-        <p id="docs-new-error" class="error small" role="alert">${esc(c.error)}</p>
-        <p class="muted small docs-new-meanwhile">${t('docs.new_meanwhile')}</p>`;
-  }
-
-  function tookText(ms) {
-    const total = Math.max(1, Math.round(ms / 1000));
-    const min = Math.floor(total / 60);
-    return min ? t('docs.new_took_min', { min, s: total % 60 }) : t('docs.new_took_s', { s: total });
-  }
-
-  function readyHtml() {
-    const open = c.decisions === null ? '' : `<p class="muted docs-new-decisions">${t(c.decisions === 1 ? 'docs.new_decisions_one' : 'docs.new_decisions', { count: c.decisions })}</p>`;
-    return `
-        <div class="docs-new-row">
-          <div class="docs-new-what">
-            <p class="docs-new-eyebrow done">${t('docs.new_draft_ready', { took: tookText(c.took) })}</p>
-            <h2 class="docs-new-name" title="${esc(c.title)}">${esc(c.title)}</h2>
-            ${open}
-          </div>
-          <div class="docs-new-go">
-            <button type="button" id="docs-new-open" class="btn primary docs-new-big" data-testid="docs-new-open">${t('docs.new_open_and_review')}</button>
-            <button type="button" id="docs-new-again" class="btn docs-new-big" data-testid="docs-new-again">${t('docs.new_item')}</button>
-          </div>
-        </div>`;
-  }
-
-  // the moment drawn again (a moment change, the screen shown, the language)
+  // the composer drawn again (the screen shown, the language, an item started, a toggle)
   function render() {
     const el = root();
     if (!el) return;
-    el.dataset.moment = c.moment;
-    el.setAttribute('data-moment', c.moment);
-    el.innerHTML = c.moment === 'writing' ? writingHtml() : c.moment === 'ready' ? readyHtml() : ideaHtml();
-    if (c.moment === 'idea') sync();
+    el.dataset.moment = 'idea';
+    el.setAttribute('data-moment', 'idea');
+    el.innerHTML = ideaHtml();
+    sync();
   }
 
-  // moment 1's live parts, kept in step with what is typed (the boxes are never drawn again while typing)
+  // the composer's live parts, kept in step with what is typed (the boxes are never drawn again while typing)
   function sync() {
     const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
     const idea = $('#docs-new-idea');
@@ -181,11 +138,6 @@
     }
   }
 
-  function reset() {
-    Object.assign(c, { moment: 'idea', idea: '', title: '', titleEdited: false, start: 'intent', writers: false, writerCount: SEVERAL_WRITERS, busy: false, error: '', runId: null, item: null, step: 0, took: 0, decisions: null, early: [] });
-    render();
-  }
-
   async function start() {
     const name = model().itemName(title());
     if (!c.idea.trim() || c.busy) return;
@@ -202,49 +154,19 @@
       out = await hooks.start(req);
     } catch (e) { c.error = errMsg(e); }
     c.busy = false;
+    const events = c.early.splice(0).filter((x) => x.run_id === out?.runId);
     if (!out?.runId) { sync(); return; } // refused, or the owner kept an ended run's work
-    Object.assign(c, { moment: 'writing', runId: out.runId, item: req.item, doc: req.doc, title: req.title, step: 0, startedAt: Date.now(), decisions: null });
+    // #364 the composer empty again for the next item, the start and "Create another" kept
+    Object.assign(c, { idea: '', title: '', titleEdited: false, pinned: req.item });
     render();
+    if (!c.another) { await hooks.open(req.item, req.doc, out.runId, { creating: true, title: req.title, events }); return; }
     await hooks.changed();
-    for (const ev of c.early.splice(0).filter((x) => x.run_id === c.runId)) await onRunEvent(ev);
+    $('#docs-new-idea')?.focus?.();
   }
 
-  async function stop() {
-    if (!c.runId || !(await confirmDialog(t('docs.stop_the_run'), t('docs.stop_the_run_message'), t('docs.stop')))) return;
-    c.error = '';
-    try { await api.stopRun(c.runId); } catch (e) { c.error = errMsg(e); }
-    render();
-  }
-
-  // the followed run's events: its steps, its draft, its edit gate (moment 3), its end (also once the draft is ready:
-  // accepted or stopped from the card, the composer goes back to the idea and unpins the item)
-  async function onRunEvent(ev) {
-    if (!ev) return;
-    if (c.busy && !c.runId) { c.early.push(ev); return; }
-    if (!c.runId || ev.run_id !== c.runId) return;
-    if (c.moment === 'ready' && ended(ev.type)) { reset(); await hooks.changed(ev.run_id); return; }
-    if (c.moment !== 'writing') return;
-    const before = c.step;
-    if (ev.type === 'step.finished' && ev.step_id === 'evidence') c.step = Math.max(c.step, 1);
-    else if (ev.type === 'step.started' && ev.step_id === 'draft') c.step = Math.max(c.step, 1);
-    else if (ev.type === 'step.finished' && ev.step_id === 'draft') {
-      c.step = Math.max(c.step, 3);
-      const n = model().decisionCount(ev.output?.source_text);
-      if (n !== null) c.decisions = n;
-    } else if (ev.type === 'approval.requested' && ev.step_id === 'edit') {
-      Object.assign(c, { moment: 'ready', took: Date.now() - c.startedAt });
-      render();
-      await hooks.changed();
-      return;
-    } else if (ended(ev.type)) {
-      const runId = c.runId;
-      reset();
-      c.error = t('docs.new_writer_ended');
-      sync();
-      await hooks.changed(runId);
-      return;
-    }
-    if (c.step !== before) render();
+  // the run's first events, sent before startRun answers: kept for the editor that opens on it
+  function onRunEvent(ev) {
+    if (ev && c.busy) c.early.push(ev);
   }
 
   async function onClick(e) {
@@ -266,19 +188,15 @@
       render();
       return $(`[data-writer-count="${c.writerCount}"]`)?.focus?.();
     }
+    // #364 the box's own state after the click (a click on its label reaches the box too)
+    const another = at('#docs-new-another');
+    if (another) { c.another = !!another.checked; return undefined; }
     if (at('#docs-new-start')) return start();
-    if (at('#docs-new-stop')) return stop();
-    if (at('#docs-new-open')) {
-      const { item, doc, runId } = c;
-      reset();
-      return hooks.open(item, doc, runId);
-    }
-    if (at('#docs-new-again')) { reset(); return $('#docs-new-idea')?.focus?.(); }
     return undefined;
   }
 
-  // wires the composer once (docs.js's mount); `h` { start(req) → { runId }, changed(), open(item, doc, runId),
-  // folder() the documents folder, items() the listed items }
+  // wires the composer once (docs.js's mount); `h` { start(req) → { runId }, changed(), open(item, doc, runId,
+  // { creating, title, events }) the new item's editor, folder() the documents folder, items() the listed items }
   function mount(h) {
     hooks = { ...hooks, ...h };
     const el = root();
@@ -292,7 +210,7 @@
   window.DocsNewItem = {
     mount,
     onRunEvent,
-    pinned: () => c.item,
+    pinned: () => c.pinned,
     render,
   };
 })();

@@ -40,6 +40,8 @@
 // disabled control has a title saying what it waits for. #326 the writer's changes reviewed one at a time in the section pane (docs-changes.js, DocsChanges).
 // #327 the open decisions as option cards in the section pane, every answer recorded in one writer pass (docs-decisions.js, DocsDecisions).
 // #331 a plan's sign-off previews its issues, epic and roadmap stage, then shows them created (docs-signoff.js, DocsSignoff). #369 a card only opens its document (docs-card-actions.js); the next step is in front here.
+// #364 an item started from the composer opens in the editor at once (unless its "Create another" is checked); the list
+// shown, its items' runs redraw their cards (onRunEvent).
 // #329 the review's score as a verdict coloured by quality above the document, its open notes listed apart and pinned to
 // their sections (counted in the section list, "General" for an old review's), Apply / Edit / Discard each and "Apply N
 // notes" as the bar's next step while any is open (docs-review.js, DocsReview); an intent's or a spec's approval gate
@@ -760,8 +762,11 @@
   }
 
   // ---- the run's events ---------------------------------------------------------------------------
+  // #364 the list shown: a listed item's run moving (its step, its gate, its end) redraws its card
+  const LIST_EVENTS = ['step.started', 'step.finished', 'approval.requested', 'approval.resolved'];
   async function onRunEvent(ev) {
     const o = docs.open;
+    if (!o && ev && (LIST_EVENTS.includes(ev.type) || DocsRun.RUN_ENDED.includes(ev.type)) && docs.items.some((it) => it.runId === ev.run_id)) { await refresh(); return; }
     if (!o || !ev) return;
     if (o.starting && !o.runId) { docs.early.push(ev); return; }
     if (ev.run_id !== o.runId) return;
@@ -900,7 +905,13 @@
           return runWriter(docs.projectId, projectFolder(), req);
         },
         changed: () => refresh(),
-        open: (item, doc, runId) => openDoc(item, doc, runId),
+        // #364 the item just started opens at once: the writer working there until its draft arrives (as writeDocForCard)
+        open: async (item, doc, runId, { creating = false, title = '', events = [] } = {}) => {
+          await openDoc(item, doc, runId, { creating });
+          if (docs.open?.item !== item || docs.open.runId !== runId) return;
+          if (title) docs.open.title = title;
+          for (const ev of events) await onRunEvent(ev); // sent before startRun answered
+        },
         folder: () => docs.location?.folder || 'docs/work', // #259/#302 where the project's documents live
         items: () => docs.items,
       });

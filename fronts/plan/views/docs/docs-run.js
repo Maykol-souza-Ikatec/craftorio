@@ -11,7 +11,7 @@
 // label, its elapsed time and the usual duration (only when known); bandHtml → that moment and its detail line, the band
 // under the editor's header (#docs-run-band); hintText → the next step bar's plain "<moment> · usually takes ~X". Uses
 // app.js globals (esc, t).
-// RUN_ENDED: the events that end a run (the one list, read by docs.js and docs-new-item.js); a failed writer turn of
+// RUN_ENDED: the events that end a run (the one list, read by docs.js); a failed writer turn of
 // the edit gate (session.attempt_stopped) ends 'applying' without a duration; a real run's usual durations never read
 // simulated past runs.
 // Browser: window.DocsRun; Node: module.exports (RUN_ENDED, STEP_MOMENTS, current, duration, stretches, usual).
@@ -30,7 +30,7 @@
     review: 'reviewing',
     file_issues: 'filing-issues',
   };
-  // the events that end a run: nothing runs after them (docs.js and docs-new-item.js read DocsRun.RUN_ENDED too)
+  // the events that end a run: nothing runs after them (docs.js reads DocsRun.RUN_ENDED too)
   const RUN_ENDED = ['run.cancelled', 'run.failed', 'run.finished', 'run.interrupted', 'workflow.finished'];
   const ENDED = new Set(RUN_ENDED);
 
