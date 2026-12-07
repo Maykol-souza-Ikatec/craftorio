@@ -47,6 +47,111 @@
       const html = `${notes}${root.DocsPanels.review({ checks: o.checks })}`;
       box.classList.toggle('hidden', !html);
       box.innerHTML = html;
+      renderFloat();
+    }
+
+    // ---- demo 2026-12-07 (option B): the current section's open notes over the reader, their passages underlined;
+    // "Hide notes" / "Show notes" kept for the session (sessionStorage); the left list stays as it is
+    const HIDE_KEY = 'craftorio.docs.notesHidden';
+    const notesHidden = () => { try { return root.sessionStorage?.getItem(HIDE_KEY) === '1'; } catch { return false; } };
+    function toggleHidden() {
+      try { root.sessionStorage?.setItem(HIDE_KEY, notesHidden() ? '0' : '1'); } catch { /* no storage: nothing kept */ }
+      renderFloat();
+    }
+
+    // the open notes pinned to the section shown (matched by index in PT), [] outside "One at a time"
+    function sectionNotes(o) {
+      if (!o || o.tab !== 'edit' || o.source) return [];
+      const shown = ctx.sectionsOf(o);
+      if (!shown.length) return [];
+      const i = ctx.sectionAt ? ctx.sectionAt(o, shown) : Math.min(Math.max(0, o.section || 0), shown.length - 1);
+      const src = sourceSections(o);
+      if (!src[i]) return [];
+      return root.DocsReview.group(openNotes(o), src, o.doc)[src[i].id] || [];
+    }
+
+    function renderFloat() {
+      const o = docs.open;
+      const box = $('#docs-note-float');
+      const frame = $('#docs-reader');
+      if (!box) return;
+      // drawn again once the reader's page is in (the boxes above it drawn since, the passages to underline)
+      if (frame && !frame.dataset.noteFloat) { frame.dataset.noteFloat = '1'; frame.addEventListener('load', () => renderFloat()); }
+      const list = sectionNotes(o);
+      const visible = !!(o && frame && frame.offsetParent !== null && list.length);
+      box.classList.toggle('hidden', !visible);
+      if (!visible) { box.innerHTML = ''; markReader(); return; }
+      box.style.top = `${frame.offsetTop + 8}px`;
+      const hidden = notesHidden();
+      box.classList.toggle('collapsed', hidden);
+      const label = hidden ? `${t('docs.notes_show')} (${list.length})` : t('docs.notes_hide');
+      const toggle = `<button type="button" class="btn sm ghost docs-note-float-toggle" data-testid="docs-notes-toggle" data-docs-notes-toggle aria-pressed="${hidden}">${esc(label)}</button>`;
+      const title = hidden ? '' : `<b class="docs-note-float-title">${esc(t('docs.review_notes'))}</b><span class="muted small">${esc(root.DocsReview.openText(list.length))}</span>`;
+      const body = hidden ? '' : root.DocsReview.notesHtml({ notes: list, sections: sourceSections(o), shown: ctx.sectionsOf(o), doc: o.doc, index: (n) => o.notes.indexOf(n), canApply: !!o.runId, why: t('docs.the_writer_is_not_waiting'), locked: ctx.readOnly?.(o) || '' })
+        .replace(/data-testid="docs-/g, 'data-testid="docs-float-').replace(/data-testid="doc-/g, 'data-testid="docs-float-'); // the left list keeps the page's test ids
+      box.innerHTML = `<div class="docs-note-float-head">${title}${toggle}</div>${body}`; // i18n-ignore
+      // a view toggle (the read-only original too): handled here, not by the editor's clicks
+      box.querySelector('[data-docs-notes-toggle]')?.addEventListener('click', (e) => { e.stopPropagation(); toggleHidden(); });
+      markReader();
+    }
+
+    // the passages of the shown section's notes underlined in the reader (<mark class="note-ref">): a note's quote when
+    // it has one, else the block its anchor names (a requirement, a subheading); nothing while the notes are hidden
+    const REF_CSS = 'mark.note-ref{background:rgba(245,158,11,.14);color:inherit;text-decoration:underline wavy #f59e0b;text-decoration-thickness:1.5px;text-underline-offset:3px}'
+      + '.note-ref-block{text-decoration:underline wavy #f59e0b;text-decoration-thickness:1.5px;text-underline-offset:3px}'; // i18n-ignore
+    function markReader() {
+      let doc = null;
+      try { doc = $('#docs-reader')?.contentDocument; } catch { return; }
+      if (!doc?.body) return;
+      if (!doc.getElementById('note-ref-style')) {
+        const st = doc.createElement('style');
+        st.id = 'note-ref-style';
+        st.textContent = REF_CSS;
+        (doc.head || doc.body).appendChild(st);
+      }
+      doc.querySelectorAll('mark.note-ref').forEach((m) => {
+        const p = m.parentNode;
+        while (m.firstChild) p.insertBefore(m.firstChild, m);
+        p.removeChild(m);
+        p.normalize();
+      });
+      doc.querySelectorAll('.note-ref-block').forEach((el) => el.classList.remove('note-ref-block'));
+      const o = docs.open;
+      if (!o || notesHidden()) return;
+      for (const n of sectionNotes(o)) {
+        if (n.quote && wrapQuote(doc, String(n.quote).trim())) continue;
+        const a = ctx.noteKey(n.anchor).toLowerCase();
+        const el = a ? doc.getElementById(a) || doc.getElementById(`${o.doc}-${a}`) : null;
+        if (el && el.tagName !== 'H2') el.classList.add('note-ref-block'); // a section's own ## heading: nothing more precise
+      }
+    }
+
+    // the first block whose text holds `quote` (it may cross inline tags): each text node's part wrapped in a mark
+    function wrapQuote(doc, quote) {
+      if (!quote) return false;
+      for (const block of doc.querySelectorAll('[data-src]')) {
+        const nodes = [];
+        const walker = doc.createTreeWalker(block, 4); // NodeFilter.SHOW_TEXT
+        for (let x = walker.nextNode(); x; x = walker.nextNode()) nodes.push(x);
+        const at = nodes.map((x) => x.nodeValue).join('').indexOf(quote);
+        if (at < 0) continue;
+        const end = at + quote.length;
+        let pos = 0;
+        for (const x of nodes) {
+          const s = pos;
+          const e = pos + x.nodeValue.length;
+          pos = e;
+          if (e <= at || s >= end) continue;
+          const r = doc.createRange();
+          r.setStart(x, Math.max(at, s) - s);
+          r.setEnd(x, Math.min(end, e) - s);
+          const m = doc.createElement('mark');
+          m.className = 'note-ref';
+          r.surroundContents(m);
+        }
+        return true;
+      }
+      return false;
     }
 
     // the selection a review note points to: the first block of its section, its quote when it is there; a note
@@ -165,9 +270,12 @@
       applyEach,
       bySection,
       changed,
+      markReader,
       onNote,
       render,
+      renderFloat,
       restore,
+      toggleHidden,
     };
   }
 

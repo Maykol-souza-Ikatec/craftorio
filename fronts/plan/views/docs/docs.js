@@ -341,7 +341,7 @@
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c) }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m), chooseSection, renderSections, showTab: (tab) => showTab(tab) }); // #327, #374 a decision's row
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh() }); // #331 a plan's issues
-  const notes = DocsNotes.create({ docs, outline, sectionsOf, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError, stale: (o) => DocsChanges.changedSince(liveChanges(o), o.reviewedChanges), readOnly: (o) => language.readOnly(o) }); // #329; #366 stale: changed since the verdict; #332
+  const notes = DocsNotes.create({ docs, outline, sectionsOf, sectionAt, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError, stale: (o) => DocsChanges.changedSince(liveChanges(o), o.reviewedChanges), readOnly: (o) => language.readOnly(o) }); // #329; #366 stale: changed since the verdict; #332
   const run = DocsRun.create({ docs, render: () => renderGate() }); // #328 the run's moments
   const language = DocsLanguage.create({ docs, liveChanges, renderToolbar, settings: () => (typeof state !== 'undefined' ? state.settings : null), // #332
     redraw: (on) => { if (on) setDrawer(false); renderSections(); review.render(); decisions.render(); renderChip(); renderReader(); renderNotes(); renderDiff(); renderGate(); } });
@@ -372,7 +372,7 @@
     o.drawnChanges = JSON.stringify(changed);
     // #362 Whole document (the preview tab, frame C1): the whole text with the changes marked
     frame.srcdoc = DocsPage.html(shownMarkdown(o), { doc: o.doc, kicker: `${stepName(o.doc)} · ${docFile(o.doc)} · v${versionOf(o)}`, source: o.source, range: o.tab === 'preview' ? null : sec, changed }); // i18n-ignore
-    renderMocks();
+    renderMocks(); notes.renderFloat(); // demo 2026-12-07: the section's notes over the reader (docs-notes.js)
   }
 
   // #650 the document's ```html mock blocks, each running in its own opaque-origin frame (DocsPage.mockFrame);

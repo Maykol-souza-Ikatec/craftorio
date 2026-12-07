@@ -174,7 +174,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 /* #325 section list | section pane (toolbar, the section, its mocks, previous / next); in Diff the changes take the reader's place */
 .docs-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
 .docs-section-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.docs-section-pane { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.docs-section-pane { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; position: relative; }
 .docs-toolbar-box { min-width: 0; }
 .docs-reader { flex: 1 0 auto; width: 100%; min-height: 320px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .docs-diff { display: none; flex-direction: column; gap: 8px; min-width: 0; }
@@ -420,3 +420,12 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 /* demo 2026-12-07 (#384): with open decisions the card takes the section pane; the raw Open questions text is hidden */
 .docs-decision-box:not(:empty) { flex: 1 1 auto; min-height: 260px; }
 .docs-decision-box:not(:empty) ~ .docs-reader { display: none; }
+
+/* demo 2026-12-07 (option B): the shown section's open notes float over the reader's top (docs-notes.js renderFloat) */
+.docs-note-float { position: absolute; right: 16px; width: min(440px, calc(100% - 32px)); max-height: 45%; overflow-y: auto; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--amber, #f59e0b); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.docs-note-float.hidden, .docs-mode-diff .docs-note-float, .docs-decision-box:not(:empty) ~ .docs-note-float { display: none; }
+.docs-note-float.collapsed { width: auto; padding: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .25); }
+.docs-note-float-head { display: flex; align-items: center; gap: 8px; }
+.docs-note-float-title { font-size: 13px; }
+.docs-note-float-toggle { margin-left: auto; }
+.docs-note-float .docs-review-notes > .docs-section-head, .docs-note-float .docs-review-group-title { display: none; }

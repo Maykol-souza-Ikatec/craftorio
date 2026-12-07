@@ -195,6 +195,7 @@
             <div id="docs-change-box" class="docs-change-box"></div>
             <div id="docs-decision-box" class="docs-decision-box"></div>
             <iframe id="docs-reader" class="docs-reader" sandbox="allow-same-origin" title="${t('docs.the_document')}"></iframe>
+            <div id="docs-note-float" class="docs-note-float hidden" data-testid="docs-note-float" role="region" aria-label="${t('docs.review_notes')}"></div>
             <section id="docs-changes" class="docs-changes" data-testid="doc-changes"></section>
             <section id="docs-diff" class="docs-diff" data-testid="doc-diff" aria-label="${t('docs.diff')}"></section>
             <section id="docs-mocks" class="docs-mocks hidden" data-testid="doc-mocks" aria-label="${t('docs.mocks')}"></section>
