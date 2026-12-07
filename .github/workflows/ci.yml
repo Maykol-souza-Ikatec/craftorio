@@ -1,12 +1,15 @@
 name: CI
 
-# Runs only by hand (owner decision of 2026-10-31, docs/agents/decisions.md): the runs' own suites test
-# every change before it merges, and a release runs `npm test` on every OS in deploy.yml. Run it from
-# Actions › CI when a check of every OS is wanted before a release. Standard GitHub-hosted runners are
-# free for public repositories; a manual run tests every OS (scripts/ci-plan.js). The pull_request
-# plumbing below (the ci/tested status, the docs-only and macOS plans) stays for when PRs trigger it
-# again; a PR from a fork records no commit status (its token is read-only).
+# Runs on every pull request to main (owner decision of 2026-12-07: people outside the factory now open
+# PRs, and the factory's own run suites only cover the factory's changes) and by hand from Actions › CI
+# (every OS before a release). The factory's local merges push to main directly and do not run it; a
+# release still runs `npm test` on every OS in deploy.yml. Standard GitHub-hosted runners are free for
+# public repositories. The `test` job is the stable check name branch protection requires; a docs-only
+# PR plans no OS and is green without tests (scripts/ci-plan.js). A PR from a fork records no commit
+# status (its token is read-only), but its checks still run.
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 # A new push to a PR cancels the run of the previous commit.
