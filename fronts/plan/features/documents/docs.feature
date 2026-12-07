@@ -20,7 +20,12 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # scores 5.5 at its first review: weak, "Needs changes"); its one note names no section, so it sits under "General",
   # and the section list counts no open note in Problema; while a note is open the next step is to apply it, and once
   # it is discarded the sign-off "Accept intent" is the next step bar's filled button (the sign-off panel is gone)
-  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-329
+  # #328: the drawer's close control is an × at the top right of its header row, its tooltip "Close (Esc)" (the
+  # interface is in English here; "Fechar (Esc)" in pt-BR), and Esc closes it too (the #325 "Close the writer" button
+  # at the bottom left is gone: "I close the writer's drawer" clicks the ×); a selected passage, in the English text
+  # and in the pt-BR one, offers "Apply now" and "Queue" ("Aplicar agora" / "Fila" in pt-BR), and "I ask the writer"
+  # chooses "Apply now"
+  @smoke @issue-647 @issue-319 @issue-325 @issue-326 @issue-328 @issue-329
   Scenario: A new item's intent is drafted, changed on a selected passage, reviewed and accepted
     Given the app is open
     When I open "Documents" in the sidebar
@@ -31,13 +36,17 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the writer's drawer is closed
     And the editor fits a 1440×900 window, the page not scrolling as a whole and each panel scrolling inside
     When I open the writer's drawer
-    Then the writer's drawer is open
+    Then the writer's drawer is open, its close control an × at the top right of its header with the tooltip "Close (Esc)"
     And every disabled control of the editor says what it waits for, in its tooltip and in a visible line
     When I close the writer's drawer
     Then the writer's drawer is closed
     When I select a passage of the "Problem" section
     Then the writer's drawer is open
-    When I ask the writer "Say who exports the runs" about the selected passage
+    And the selected passage offers "Apply now" and "Queue"
+    When I press Escape
+    Then the writer's drawer is closed
+    When I select a passage of the "Problem" section
+    And I ask the writer "Say who exports the runs" about the selected passage
     Then the changes by request show the change "Say who exports the runs"
     And the document has 1 unreviewed change
     And the section "Problem" is shown in the section list as "with changes to review"
@@ -51,7 +60,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I open the "Edit" tab of the Documents screen
     And I switch the document to "PT"
     And I select a passage of the "Problema" section
-    And I ask the writer "Diga quem exporta as execuções" about the selected passage
+    Then the selected passage offers "Apply now" and "Queue"
+    When I ask the writer "Diga quem exporta as execuções" about the selected passage
     Then the changes by request show the change "Diga quem exporta as execuções"
     And the document has 2 unreviewed changes
     And the next step bar says 2 changes are left to review before sending the document to review
@@ -74,8 +84,12 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
 
   # #326: "Undo" on the change under review really reverts the passage's text (the #647 undo of the change list left
   # E2E, see below); "Ask for an adjustment" opens the writer's drawer with the change's passage, ready for a request
-  @screen-documents @issue-326
-  Scenario: A writer's change undone in the section pane brings the passage's text back, and another one is sent back to the writer for an adjustment
+  # #328: "Queue" on a selected passage puts the request in the writer's queue, each queued request showing its
+  # section and its passage; it is edited or removed before sending; the queue opens over the drawer and collapsing it
+  # brings back the panel it was opened from; at the edit gate the queue is sent by its send control (assumed: queueing
+  # does not expand the queue, its header button carries aria-expanded; a queued request is edited in place, Enter saves)
+  @screen-documents @issue-326 @issue-328
+  Scenario: A writer's change undone in the section pane brings the passage's text back, another one is sent back to the writer for an adjustment, and requests queued on their passages are edited, removed and sent
     Given the app is open
     When I open "Documents" in the sidebar
     And I start a new item "Export runs as CSV"
@@ -92,6 +106,23 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the writer's drawer is open with the passage of the change
     When I ask the writer "Name the owners who export them" about the selected passage
     Then the changes by request show the change "Name the owners who export them"
+    When I select a passage of the "Constraints" section
+    Then the selected passage offers "Apply now" and "Queue"
+    When I queue "Say which folder the file goes to" for the selected passage
+    Then the writer's queue holds "Say which folder the file goes to" on the section "Constraints", with its passage
+    When I select a passage of the "Proposed outcome" section
+    And I queue "Name the columns" for the selected passage
+    Then the writer's queue holds "Name the columns" on the section "Proposed outcome", with its passage
+    When I open the writer's queue
+    And I edit the queued request "Name the columns" to "Name the file's columns"
+    Then the writer's queue holds "Name the file's columns" on the section "Proposed outcome", with its passage
+    When I remove the queued request "Say which folder the file goes to"
+    Then the writer's queue no longer holds "Say which folder the file goes to"
+    When I collapse the writer's queue
+    Then the writer's drawer is open back on the panel the queue was opened from
+    When I send the writer's queue
+    Then the changes by request show the change "Name the file's columns"
+    And the writer's queue no longer holds "Name the file's columns"
 
   # journey (#220): the spec's editor toolbar, then the spec sent to review and signed off
   # #325: "Send to review" left the toolbar's right end (#696) for the next step bar, its only filled button
@@ -326,6 +357,47 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the document's primary action reads "Record 2 decisions"
     When I click the document's primary action
     Then the writer gets the 2 answers in one request, the decision "D2" answered "A tab"
+
+  # #328 (closes #320): a new path, a write-doc run followed through its moments (the editor said only "The writer is
+  # working"): first draft, requests being applied, reviewer reading, accept and merge, issue creation, each its own
+  # state with the time it has taken and the usual time of that moment, read from past runs' recorded events (seeded
+  # write-doc run folders, events.jsonl + summary.json) and left out when no past run recorded it (none filed issues).
+  # The live run is the plan of an item with a signed-off spec (only an accepted plan files issues), with slow simulated
+  # turns so a request can be queued while the reviewer reads; it is sent once the run is back at the edit (assumed:
+  # by the queue's send control, or on its own). The accept-and-merge moment lasts a moment (a local merge): its state is
+  # read from what the editor showed, recorded as it changed. One scenario, not an outline: every moment is the next one
+  # of the same run, an outline would start the app and repeat the walk once per moment.
+  # Budget (#328): scenarios 17 → 18 (this new path) and step definitions 95 → 102: the moment's state, the past runs'
+  # seed, the selection's Apply now / Queue, the queue's holds / no longer holds, its edit / remove, and "I press Escape"
+  # (inbox) and "the app is open with slow simulated turns" (build) reused; "I queue …", the queue's open / collapse /
+  # send, the × and the panel the queue was opened from merged into the existing ask, drawer and drawer-state steps.
+  # Rebased on #329 (18 scenarios, 106 step definitions on main): 19 scenarios and 111 step definitions, the #328
+  # drawer variants and #329's "with the review note's text" in one drawer-state step
+  @issue-328 @issue-320
+  Scenario: While the writer's run works, the editor shows each of its moments with the time taken and the usual time of past runs, and a request queued while the reviewer reads is sent once the run allows it
+    Given the app is open with slow simulated turns
+    And the demo project has 2 past writer runs that recorded their first draft in 4 minutes, a request applied in 2, the review in 3 and the accept and merge in 1, and no issue creation
+    And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and no issue
+    When I open "Documents" in the sidebar
+    And I choose "Write the plan" on the item "Export runs as CSV"
+    Then the writer's run shows the moment "first draft" with its elapsed time and the usual time of past runs, 4 min
+    And the writer drafts the plan with the section "Order of work"
+    When I select a passage of the "Order of work" section
+    And I ask the writer "Split the work in two steps" about the selected passage, and the writer starts applying it
+    Then the writer's run shows the moment "requests being applied" with its elapsed time and the usual time of past runs, 2 min
+    And the changes by request show the change "Split the work in two steps"
+    When I send the document to review, and the reviewer starts reading
+    Then the writer's run shows the moment "reviewer reading" with its elapsed time and the usual time of past runs, 3 min
+    When I select a passage of the "Risks" section
+    And I queue "Name the risk of a large file" for the selected passage
+    Then the writer's queue holds "Name the risk of a large file" on the section "Risks", with its passage
+    When I choose "Back to editing" at the approval gate
+    And I send the writer's queue
+    Then the changes by request show the change "Name the risk of a large file"
+    When I send the document to review
+    And I choose "Accept plan" at the approval gate
+    Then the writer's run shows the moment "accept and merge" with its elapsed time and the usual time of past runs, 1 min
+    And the writer's run shows the moment "issue creation" with its elapsed time and no usual time, no past run having recorded it
 
   # #12: a row reads the item's documents' `issue:` front matter: an item already filed links to its issue
   # instead of offering to file it again, and a built and tested item reads "Done" below the ones in progress

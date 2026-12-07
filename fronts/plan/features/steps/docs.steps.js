@@ -43,6 +43,7 @@ const { projectSettings, revealInProjectSettings } = require('../../../../featur
 const { fitToBaseline } = require('../../../../features/support/baseline-size');
 
 const RUN_TIMEOUT = 60000; // a simulated writer's or reviewer's turn
+const TURN_TIMEOUT = 120000; // #328 the same with slow simulated turns (run-pause.steps.js's TURN_TIMEOUT)
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const slugOf = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -246,16 +247,34 @@ When('I select a passage of the {string} section', async ({ e2e }, section) => {
   await expect(editor(page).getByTestId('doc-selection-chip')).toBeVisible();
 });
 
-When('I ask the writer {string} about the selected passage', async ({ e2e }, request) => {
+// #328 the selected passage offers "Apply now" and "Queue" (docs-selection-actions): asking the writer chooses Apply
+// now; "I queue … for the selected passage" chooses Queue and the request waits in the writer's queue (its passage
+// remembered for "the writer's queue holds …"); ", and the writer starts applying it" returns once the request is
+// sent, without waiting for the writer's reply (the run's moment is checked meanwhile)
+When(/^I (?:ask the writer "([^"]*)" about|queue "([^"]*)" for) the selected passage(, and the writer starts applying it)?$/, async ({ e2e }, asked, queued, starting) => {
   const page = e2e.window;
+  const request = queued || asked;
+  const actions = page.getByTestId('docs-selection-actions');
+  if (queued || await actions.isVisible()) {
+    const choice = actions.getByRole('button', { name: queued ? 'Queue' : 'Apply now', exact: true });
+    await expect(choice).toBeEnabled({ timeout: RUN_TIMEOUT });
+    await choice.click();
+  }
   const input = chat(page).getByTestId('agent-chat-input');
   await input.fill(request);
   const send = chat(page).getByTestId('agent-chat-send');
   await expect(send).toBeEnabled();
+  if (queued) {
+    e2e.queuedPassages = { ...e2e.queuedPassages, [request]: e2e.docBefore };
+    await send.click();
+    await expect(queueItem(page, request)).toHaveCount(1, { timeout: RUN_TIMEOUT });
+    return;
+  }
   const replies = chat(page).locator('[data-testid="agent-chat-message"][data-role="agent"]');
   const before = await replies.count();
   await send.click();
   await expect(chat(page).getByTestId('agent-chat-messages')).toContainText(request);
+  if (starting) return;
   // the writer's turn is over when its reply joins the conversation; Send stays off after a request
   // until a passage is selected again (the selection is used up by the change)
   await expect(replies).toHaveCount(before + 1, { timeout: RUN_TIMEOUT });
@@ -276,16 +295,24 @@ Then('the document has {int} unreviewed change(s)', async ({ e2e }, n) => {
 
 // ---- review and the gates ---------------------------------------------------------------------------
 
-When('I send the document to review', async ({ e2e }) => {
+// #328 ", and the reviewer starts reading": returns once the run is in its reviewer-reading moment, before the
+// review is over (a request can be queued meanwhile)
+When(/^I send the document to review(, and the reviewer starts reading)?$/, async ({ e2e }, reading) => {
   const page = e2e.window;
   e2e.docWorkBefore = workSnapshot(e2e);
   // #325 "Send to review" is the next step bar's button (docs-next-step) when it is the person's next step;
   // otherwise a button of the editor named so
   const next = page.getByTestId('docs-next-step-bar').getByTestId('docs-next-step');
+  await expect(next.or(editor(page).getByRole('button', { name: SEND_TO_REVIEW })).first()).toBeEnabled({ timeout: TURN_TIMEOUT });
   const send = (await next.count()) && SEND_TO_REVIEW.test(((await next.textContent()) || '').trim())
     ? next : editor(page).getByRole('button', { name: SEND_TO_REVIEW }).first();
   await expect(send).toHaveAccessibleName(SEND_TO_REVIEW);
+  if (reading) await recordRunMoments(page);
   await send.click();
+  if (reading) {
+    await expect.poll(() => seenMoment(page, 'reviewing'), { timeout: TURN_TIMEOUT, message: 'the run\'s reviewer-reading moment is shown' }).toBeTruthy();
+    return;
+  }
   // the simulated reviewer runs, then the approval gate waits for the person: #329 the review's verdict is shown and
   // the next step bar's button is the person's again (the next note's action, or the sign-off), no longer Send to review
   await expect(reviewVerdict(page)).toBeVisible({ timeout: RUN_TIMEOUT });
@@ -295,12 +322,15 @@ When('I send the document to review', async ({ e2e }) => {
 
 // #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists.
 // #329 the big sign-off panel over the document is gone: the accept is the next step bar's filled button (the gate's
-// doc-gate-accept is still found when there is no bar's button, e.g. inside a plan's sign-off preview)
+// doc-gate-accept is still found when there is no bar's button, e.g. inside a plan's sign-off preview).
+// #328 "Back to editing" is the gate's secondary answer (doc-gate-revise), once the reviewer has read
 When('I choose {string} at the approval gate', async ({ e2e }, label) => {
   const bar = primaryAction(e2e.window);
-  const gate = (await bar.count()) ? bar : editor(e2e.window).getByTestId('doc-gate-accept');
+  const gate = label === 'Back to editing' ? editor(e2e.window).getByTestId('doc-gate-revise')
+    : (await bar.count()) ? bar : editor(e2e.window).getByTestId('doc-gate-accept');
   const listed = /\bN\b/.test(label) ? await editor(e2e.window).getByTestId('signoff-preview').getByTestId('signoff-issue').count() : 0;
   const action = listed ? label.replace(/\bN\b/g, String(listed)) : label;
+  await expect(gate).toBeEnabled({ timeout: TURN_TIMEOUT });
   await expect(gate).toHaveAccessibleName(action);
   await gate.click();
 });
@@ -1163,14 +1193,37 @@ Then('the section {string} is shown in the section list as {string}', async ({ e
 // open: shown at the bottom, compact (at most half the window); closed: hidden. #326 "with the passage of the
 // change": "Ask for an adjustment" opened it with the change's passage as the selection (its chip), ready for a request
 // #329 "with the review note's text": "Edit" on a review note opened it with the note's text in the request box, to
-// rework before it is sent
-Then(/^the writer's drawer is (open|closed)( with the passage of the change| with the review note's text)?$/, async ({ e2e }, state, withWhat) => {
+// rework before it is sent.
+// #328 "back on the panel the queue was opened from": what the drawer showed before "I open the writer's queue" (its
+// chat, the run's moment) is shown again and the queue is collapsed; ", its close control an × …": the close control
+// (docs-writer-close) sits in the drawer's header row at its top right, reads ×, its tooltip the given text
+Then(/^the writer's drawer is (open|closed)(?:( with the passage of the change)|( with the review note's text)|( back on the panel the queue was opened from)|, its close control an × at the top right of its header with the tooltip "([^"]*)")?$/, async ({ e2e }, state, withPassage, withNote, back, tooltip) => {
   const page = e2e.window;
-  if (withWhat && /review note/.test(withWhat)) {
+  if (withNote) {
     expect(e2e.docNoteText, 'a review note was edited before').toBeTruthy();
     await expect(drawer(page)).toBeVisible({ timeout: RUN_TIMEOUT });
     await expect(chat(page).getByTestId('agent-chat-input'), 'the note\'s text is in the request box').toHaveValue(new RegExp(escapeRe(e2e.docNoteText)));
-  } else if (withWhat) {
+  }
+  if (back) {
+    expect(e2e.drawerPanel, 'the writer\'s queue was opened first').toBeTruthy();
+    await expect(queueToggle(page, true)).toHaveCount(0, { timeout: RUN_TIMEOUT });
+    await expect.poll(() => drawerPanel(page), { timeout: RUN_TIMEOUT, message: 'the drawer shows the panel the queue was opened from' }).toEqual(e2e.drawerPanel);
+  }
+  if (tooltip) {
+    const d = drawer(page);
+    await expect(d).toBeVisible({ timeout: RUN_TIMEOUT });
+    const close = d.getByTestId('docs-writer-close');
+    await expect(close).toBeVisible();
+    await expect(close).toHaveText(/^\s*[×✕]?\s*$/);
+    await expect(close).toHaveAttribute('title', tooltip);
+    const box = await boxOf(d, 'the writer\'s drawer');
+    const x = await boxOf(close, 'the drawer\'s close control');
+    expect(x.y - box.y, 'the close control is in the drawer\'s header row, at its top').toBeLessThanOrEqual(48);
+    expect(box.x + box.width - (x.x + x.width), 'the close control is at the drawer\'s right end').toBeLessThanOrEqual(48);
+    // the #325 "Close the writer" button at the bottom left is gone
+    await expect(page.getByRole('button', { name: /^close the writer$/i })).toHaveCount(0);
+  }
+  if (withPassage) {
     await expect(drawer(page)).toBeVisible({ timeout: RUN_TIMEOUT });
     await expect(editor(page).getByTestId('doc-selection-chip'), 'the change\'s passage is the selection').toBeVisible();
     await expect(chat(page).getByTestId('agent-chat-input')).toBeEnabled({ timeout: RUN_TIMEOUT });
@@ -1191,14 +1244,47 @@ Then(/^the writer's drawer is (open|closed)( with the passage of the change| wit
   expect(box.height, 'the drawer is compact').toBeLessThanOrEqual(view.height / 2);
 });
 
-When('I {word} the writer\'s drawer', async ({ e2e }, action) => {
-  expect(['open', 'close'], `"${action}" is open or close`).toContain(action);
+// open: the drawer's button (docs-writer-toggle); #328 close: the × of the drawer's header (docs-writer-close, the
+// #325 bottom-left "Close the writer" is gone). The writer's queue (docs-writer-queue): "open" / "collapse" its header
+// button (aria-expanded), what the drawer showed before remembered; "send" its send control once the run allows it
+// (enabled), or nothing when the queue went on its own
+When(/^I (open|close|collapse|send) the writer's (drawer|queue)$/, async ({ e2e }, action, what) => {
   const page = e2e.window;
-  const toggle = page.getByTestId('docs-writer-toggle');
-  await expect(toggle).toBeVisible({ timeout: RUN_TIMEOUT });
-  await toggle.click();
-  if (action === 'open') await expect(drawer(page)).toBeVisible();
-  else await expect(drawer(page)).toBeHidden();
+  if (what === 'drawer') {
+    expect(['open', 'close'], `"${action}" is open or close for the drawer`).toContain(action);
+    if (action === 'open') {
+      const toggle = page.getByTestId('docs-writer-toggle');
+      await expect(toggle).toBeVisible({ timeout: RUN_TIMEOUT });
+      await toggle.click();
+      await expect(drawer(page)).toBeVisible();
+      return;
+    }
+    const close = drawer(page).getByTestId('docs-writer-close');
+    await expect(close).toBeVisible({ timeout: RUN_TIMEOUT });
+    await close.click();
+    await expect(drawer(page)).toBeHidden();
+    return;
+  }
+  expect(['open', 'collapse', 'send'], `"${action}" is open, collapse or send for the queue`).toContain(action);
+  const queue = page.getByTestId('docs-writer-queue');
+  if (action === 'open') {
+    e2e.drawerPanel = await drawerPanel(page);
+    await expect(queueToggle(page, false)).toBeVisible({ timeout: RUN_TIMEOUT });
+    await queueToggle(page, false).click();
+    await expect(queueToggle(page, true)).toBeVisible();
+    await expect(queue.getByTestId('docs-queue-item').first()).toBeVisible();
+    return;
+  }
+  if (action === 'collapse') {
+    await expect(queueToggle(page, true)).toBeVisible({ timeout: RUN_TIMEOUT });
+    await queueToggle(page, true).click();
+    await expect(queueToggle(page, false)).toBeVisible();
+    return;
+  }
+  const send = queue.getByRole('button', { name: /\b(send|apply)\b/i }).first();
+  await expect.poll(async () => (await send.isEnabled({ timeout: 500 }).catch(() => false)) || (await queue.getByTestId('docs-queue-item').count()) === 0,
+    { timeout: TURN_TIMEOUT, message: 'the queue can be sent, or went on its own' }).toBe(true);
+  if (await queue.getByTestId('docs-queue-item').count()) await send.click();
 });
 
 // #322: every visible disabled control of the screen says what it waits for, in its tooltip and in a visible line;
@@ -1610,4 +1696,171 @@ Then('the writer gets the {int} answers in one request, the decision {string} an
   await expect(request).toContainText(new RegExp(`\\b${escapeRe(label)}\\b[\\s\\S]*${escapeRe(answer)}`, 'i'));
   await expect(agent, 'the writer answered in one pass').toHaveCount(before.agent + 1, { timeout: RUN_TIMEOUT });
   await expect(user, 'still one request').toHaveCount(before.user + 1);
+});
+
+// ---- #328: the writer's drawer with its queue in context, and the run's moments ---------------------------------
+// Assumes these data-testids (the developer adds them; the unit tests use the same):
+//   docs-writer-drawer        the writer's drawer (#325); docs-writer-close its close control in its header row, at
+//                             the top right: an icon ×, its tooltip (title) "Close (Esc)" ("Fechar (Esc)" in pt-BR);
+//                             Esc closes the drawer too
+//   docs-selection-actions    shown on a selected passage (English or pt-BR text): the buttons "Apply now" and "Queue"
+//                             ("Aplicar agora" / "Fila" in pt-BR)
+//   docs-writer-queue         the writer's queue: its header button (aria-expanded) opens it over the drawer and
+//                             collapses it back to the panel it was opened from; its send control (a button named
+//                             Send / Apply…), enabled once the run allows it (at the edit gate)
+//   docs-queue-item           one queued request (its text), with docs-queue-item-section (its section's name) and
+//                             docs-queue-item-passage (the selected passage, may be cut); an "Edit" button (the
+//                             request becomes a textbox, Enter saves) and a "Remove" button
+//   docs-run-moment           the run's moment, data-moment="first-draft|applying|reviewing|merging|filing-issues",
+//                             read from the run's recorded events; inside it docs-run-elapsed (the time it has taken)
+//                             and docs-run-usual (the usual time of that moment in past runs, absent when unknown)
+
+const queueOf = (page) => page.getByTestId('docs-writer-queue');
+const queueItem = (page, text) => queueOf(page).getByTestId('docs-queue-item').filter({ hasText: text });
+// the queue's header button, by its state (aria-expanded)
+const queueToggle = (page, expanded) => queueOf(page).locator(`[aria-expanded="${expanded}"]`).first();
+// what the drawer shows besides the queue: its chat's text box, the run's moment
+const drawerPanel = async (page) => ({
+  chat: await drawer(page).getByTestId('agent-chat-input').isVisible(),
+  moment: await page.getByTestId('docs-run-moment').first().isVisible(),
+});
+
+const MOMENTS = { 'first draft': 'first-draft', 'requests being applied': 'applying', 'reviewer reading': 'reviewing', 'accept and merge': 'merging', 'issue creation': 'filing-issues' };
+
+// Each moment the editor shows, recorded as it changes (a MutationObserver in the window): a moment as short as the
+// local merge after the accept is still read. Per moment, the elapsed time and the usual time it was shown with.
+async function recordRunMoments(page) {
+  await page.evaluate(() => {
+    if (window.e2eDocsRunMoments) return;
+    const seen = {};
+    window.e2eDocsRunMoments = seen;
+    const shown = (el) => !!el && el.getClientRects().length > 0 && !!el.textContent.trim();
+    const note = () => {
+      for (const el of document.querySelectorAll('[data-testid="docs-run-moment"]')) {
+        const id = el.getAttribute('data-moment');
+        if (!id || !el.getClientRects().length) continue;
+        const elapsed = el.querySelector('[data-testid="docs-run-elapsed"]');
+        const usual = el.querySelector('[data-testid="docs-run-usual"]');
+        const prev = seen[id] || { elapsed: '', usual: '' };
+        seen[id] = {
+          elapsed: shown(elapsed) ? elapsed.textContent.trim() : prev.elapsed,
+          usual: shown(usual) ? usual.textContent.trim() : prev.usual,
+        };
+      }
+    };
+    note();
+    new MutationObserver(note).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+}
+const seenMoment = (page, id) => page.evaluate((m) => (window.e2eDocsRunMoments || {})[m] || null, id);
+
+Then('the selected passage offers {string} and {string}', async ({ e2e }, first, second) => {
+  const actions = e2e.window.getByTestId('docs-selection-actions');
+  await expect(actions).toBeVisible({ timeout: RUN_TIMEOUT });
+  for (const label of [first, second]) {
+    const button = actions.getByRole('button', { name: label, exact: true });
+    await expect(button, `the selection offers "${label}"`).toBeVisible();
+    await expect(button).toBeEnabled();
+  }
+});
+
+// holds: the queued request with its section's name and its passage (the one selected when it was queued, maybe cut)
+Then(/^the writer's queue (holds|no longer holds) "([^"]*)"(?: on the section "([^"]*)", with its passage)?$/, async ({ e2e }, holds, request, section) => {
+  const page = e2e.window;
+  const row = queueItem(page, request);
+  if (holds !== 'holds') {
+    await expect(row, `"${request}" left the queue`).toHaveCount(0, { timeout: TURN_TIMEOUT });
+    return;
+  }
+  await expect(row, `"${request}" is queued`).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  if (!section) return;
+  await expect(row.getByTestId('docs-queue-item-section')).toContainText(section);
+  const passage = row.getByTestId('docs-queue-item-passage');
+  await expect(passage).toHaveText(/\S/);
+  const selected = normalised(e2e.queuedPassages?.[request]?.text);
+  expect(selected, `the passage "${request}" was queued with`).not.toBe('');
+  const shown = normalised(await passage.textContent()).replace(/[…"“”]/g, '').trim();
+  expect(selected.includes(shown.slice(0, 20)), `the queued passage "${shown}" is the selected one`).toBe(true);
+});
+
+When(/^I (edit|remove) the queued request "([^"]*)"(?: to "([^"]*)")?$/, async ({ e2e }, action, request, text) => {
+  const row = queueItem(e2e.window, request);
+  await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  if (action === 'remove') {
+    await row.getByRole('button', { name: /remove/i }).click();
+    return;
+  }
+  expect(text, 'the new text of the queued request').toBeTruthy();
+  await row.getByRole('button', { name: /^\s*edit\b/i }).click();
+  const field = row.getByRole('textbox');
+  await expect(field).toBeVisible();
+  await field.fill(text);
+  await field.press('Enter');
+  e2e.queuedPassages = { ...e2e.queuedPassages, [text]: e2e.queuedPassages?.[request] };
+  await expect(queueItem(e2e.window, text)).toHaveCount(1);
+});
+
+// the moment's state, its elapsed time and its usual time (from the seeded past runs: "4 min"), or none when no past
+// run recorded that moment; never "The writer is working" alone (#320)
+Then(/^the writer's run shows the moment "([^"]*)" with its elapsed time and (?:the usual time of past runs, (\d+) min|no usual time, no past run having recorded it)$/, async ({ e2e }, name, usual) => {
+  const id = MOMENTS[name];
+  expect(id, `"${name}" is a moment of the writer's run`).toBeTruthy();
+  const page = e2e.window;
+  await recordRunMoments(page);
+  const usualRe = usual ? new RegExp(`(^|\\D)${usual}(\\s*(min|m)\\b|:00\\b)`, 'i') : null;
+  await expect.poll(async () => {
+    const rec = await seenMoment(page, id);
+    return !!rec && /\d/.test(rec.elapsed) && (!usualRe || usualRe.test(rec.usual));
+  }, { timeout: TURN_TIMEOUT, message: `the moment "${name}" is shown with its elapsed time${usual ? ` and its usual ${usual} min` : ''}` }).toBe(true);
+  if (!usualRe) expect((await seenMoment(page, id)).usual, `no usual time for "${name}"`).toBe('');
+});
+
+// Past write-doc runs of the demo project, as the engine records them (events.jsonl and summary.json in the
+// workspace's runs folder, like sidebar-run-attempts.steps.js): the draft step, a request at the edit gate (the
+// writer's turn), the review step, the accept then the local merge; none files issues
+Given(/^the demo project has (\d+) past writer runs that recorded their first draft in (\d+) minutes, a request applied in (\d+), the review in (\d+) and the accept and merge in (\d+), and no issue creation$/, async ({ e2e }, n, draft, apply, review, merge) => {
+  const MIN = 6e4;
+  const DAY = 24 * 60 * MIN;
+  const iso = (t) => new Date(t).toISOString();
+  const stamp = (t) => iso(t).slice(0, 10).replace(/-/g, '');
+  const runs = path.join(e2e.scratch, 'workspace', 'runs');
+  for (let i = 1; i <= Number(n); i++) {
+    const start = Date.now() - (i + 1) * DAY;
+    const runId = `${stamp(start)}-10000${i}-write-doc-past-${i}`;
+    const item = `2026-09-0${i}-past-item-${i}`;
+    const inputs = { item, document: 'intent', title: `Past item ${i}` };
+    let t = start;
+    const at = (minutes) => { t += minutes * MIN; return iso(t); };
+    const turn = (step, turnNo, minutes) => [
+      { ts: iso(t), type: 'session.message_sent', session_id: `${step === 'review' ? 'reviewer' : 'writer'}-1`, turn: turnNo, step_id: step },
+      { ts: at(minutes), type: 'session.message_received', session_id: `${step === 'review' ? 'reviewer' : 'writer'}-1`, turn: turnNo, step_id: step },
+    ];
+    const events = [
+      { ts: iso(t), type: 'workflow.started', workflow: 'write-doc', file: 'write-doc.yaml', project_id: e2e.project.id, mock: false, inputs },
+      { ts: iso(t), type: 'step.started', step_id: 'draft', visit: 1, step_type: 'agent', agent: 'writer' },
+      ...turn('draft', 1, Number(draft)),
+      { ts: iso(t), type: 'step.finished', step_id: 'draft', visit: 1, duration_ms: Number(draft) * MIN },
+      { ts: iso(t), type: 'step.started', step_id: 'edit', visit: 1, step_type: 'human_edit', agent: 'writer' },
+      { ts: iso(t), type: 'approval.requested', approval_id: `${runId}-edit`, step_id: 'edit', choices: [{ id: 'send_to_review' }, { id: 'stop' }] },
+      ...turn('edit', 2, Number(apply)),
+      { ts: at(1), type: 'approval.resolved', approval_id: `${runId}-edit`, step_id: 'edit', choice: 'send_to_review', by: 'user' },
+      { ts: iso(t), type: 'step.finished', step_id: 'edit', visit: 1, duration_ms: (Number(apply) + 1) * MIN },
+      { ts: iso(t), type: 'step.started', step_id: 'review', visit: 1, step_type: 'agent', agent: 'reviewer' },
+      ...turn('review', 1, Number(review)),
+      { ts: iso(t), type: 'step.finished', step_id: 'review', visit: 1, duration_ms: Number(review) * MIN },
+      { ts: iso(t), type: 'step.started', step_id: 'approval', visit: 1, step_type: 'human_approval' },
+      { ts: iso(t), type: 'approval.requested', approval_id: `${runId}-approval`, step_id: 'approval', choices: [{ id: 'accept' }, { id: 'revise' }, { id: 'stop' }] },
+      { ts: at(2), type: 'approval.resolved', approval_id: `${runId}-approval`, step_id: 'approval', choice: 'accept', by: 'user' },
+      { ts: iso(t), type: 'step.finished', step_id: 'approval', visit: 1, duration_ms: 2 * MIN },
+      { ts: at(Number(merge)), type: 'worktree.merged', branch: `write-doc/${item}-intent-${runId}`, base: 'main', commit: `c0ffee${i}` },
+      { ts: iso(t), type: 'workflow.finished', status: 'succeeded' },
+    ];
+    const dir = path.join(runs, runId);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'events.jsonl'), `${events.map((e, k) => JSON.stringify({ seq: k + 1, run_id: runId, ...e })).join('\n')}\n`);
+    fs.writeFileSync(path.join(dir, 'summary.json'), JSON.stringify({
+      run_id: runId, workflow: 'write-doc', project_id: e2e.project.id, mock: false, sessions: [], inputs,
+      status: 'succeeded', started_at: iso(start), finished_at: iso(t), duration_ms: t - start,
+    }, null, 2));
+  }
 });
