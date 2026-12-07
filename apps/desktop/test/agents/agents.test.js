@@ -413,6 +413,17 @@ test('agentPathForRemoval refuses a workflow agent: it belongs to its workflow',
   assert.throws(() => agents.agentPathForRemoval(dir, id), /belongs to its workflow/);
 });
 
+// #386: the catalog is "Catalog" everywhere it is named, the engine's messages included
+test('agentPathForRemoval points a workflow agent to Workflows › Catalog, never "Definitions"', (t) => {
+  const dir = tmp(t);
+  const id = agents.workflowAgentId('write-doc.yaml', 'writer');
+  assert.throws(() => agents.agentPathForRemoval(dir, id), (err) => {
+    assert.match(err.message, /Workflows › Catalog/);
+    assert.doesNotMatch(err.message, /Definitions/);
+    return true;
+  });
+});
+
 test('editing a workflow file on disk is reflected in the next listAgents', (t) => {
   const dir = tmp(t);
   const workflowsDir = tmpWorkflows(t);
