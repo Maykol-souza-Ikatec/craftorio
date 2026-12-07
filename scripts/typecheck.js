@@ -58,6 +58,7 @@ const CHECKED = [
   'fronts/build/views/workflows/workflows-runs.js',
   'fronts/plan/views/docs/docs-changes.js',
   'fronts/plan/views/docs/docs-decisions.js',
+  'fronts/plan/views/docs/docs-language.js',
   'fronts/plan/views/docs/docs-notes.js',
   'fronts/plan/views/docs/docs-run.js',
   'fronts/plan/views/docs/docs-signoff.js',

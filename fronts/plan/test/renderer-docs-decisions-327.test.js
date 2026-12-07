@@ -53,13 +53,13 @@ const EDIT_GATE = { type: 'approval.requested', approval_id: 'a3', step_id: 'edi
 const WRITER_TURN = { output: { source_text: '**D1. Offline list?** **Chosen:** yes.\n\n**D2. Where the export lives**\n- **Chosen:** a button on the list.', translation_text: '**D1. Lista offline?** **Escolhido:** sim.\n\n**D2. Onde fica a exportação**\n- **Escolhido:** um botão na lista.', reply: 'Recorded.' } };
 
 // run: false → a draft no write-doc run is writing (no gate followed); api: overrides of the fake window.api
-async function withDecisions({ lang = 'en', run = true, api = {} } = {}) {
+async function withDecisions({ lang = 'en', run = true, api = {}, documents } = {}) {
   const state = { changes: [] };
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', ...(documents ? { language: { documents } } : {}) }), // #332 the document language
       listDocItems: async () => [{ item: ITEM, stage: 'design', ...(run ? { runId: 'r1', runDoc: 'spec' } : {}), docs: [
         { doc: 'intent', file: `docs/work/${ITEM}/intent.md`, status: 'accepted', translation: 'intent.pt-BR.md' },
         { doc: 'spec', file: `docs/work/${ITEM}/spec.md`, status: 'draft', translation: 'spec.pt-BR.md' },
@@ -268,10 +268,7 @@ test('#327 a document no run is writing: a writer run that ends before its edit 
 });
 
 test('#327 read in PT, the cards show the translation\'s questions and options; Record still sends the source\'s texts', async () => {
-  const app = await withDecisions();
-  clicks += 1;
-  await app.click(`#t-lang-${clicks}`, { dataset: { docsLang: 'pt', testid: 'doc-lang-pt' }, attrs: { 'data-docs-lang': 'pt', 'data-testid': 'doc-lang-pt' }, within: ['#docs-toolbar-box', '#docs-editor'] });
-  await app.settle(10);
+  const app = await withDecisions({ documents: 'pt-BR' }); // #332 read in PT: the Documents language preference
   const shown = cards(app).map((c) => c.text).join(' ');
   assert.deepEqual(['Onde fica a exportação', 'um botão na lista', 'Um item de menu', 'Uma tela separada'].filter((w) => !shown.includes(w)), [], shown);
   assert.equal(shown.includes('A menu entry'), false, shown);

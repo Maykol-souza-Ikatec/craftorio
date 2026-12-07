@@ -58,7 +58,7 @@ async function withChanges({ lang = 'en', shown } = {}) {
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', ...(shown ? { language: { documents: shown === 'pt' ? 'pt-BR' : 'en' } } : {}) }), // #332 the document language is a preference
       listDocItems: async () => [{ item: ITEM, stage: 'design', runId: 'r1', runDoc: 'spec', docs: [
         { doc: 'intent', file: `docs/work/${ITEM}/intent.md`, status: 'accepted', translation: 'intent.pt-BR.md' },
         { doc: 'spec', file: SPEC, status: 'draft', translation: 'spec.pt-BR.md' },
@@ -82,7 +82,6 @@ async function withChanges({ lang = 'en', shown } = {}) {
   await app.settle(10);
   await app.run(`DocsActions.follow('r1', ${JSON.stringify([EDIT_GATE])})`);
   await app.settle(10);
-  if (shown) await pressAttrs(app, { 'data-docs-lang': shown });
   return app;
 }
 
@@ -148,7 +147,6 @@ async function press(app, testid) {
 // ---- before / after in the language shown ------------------------------------------------------------------
 test('#362 with PT shown, the change\'s before and after are the pt-BR passage, not the English one', async () => {
   const app = await withChanges({ lang: 'pt-BR', shown: 'pt' });
-  assert.equal(attrsOf(byTestid(app, 'doc-lang-pt')[0] || '')['aria-pressed'], 'true', 'PT is not the language shown');
   assert.notEqual(review(app), '', 'no docs-change-review with PT shown');
   const before = inReview(app, 'docs-change-before');
   const after = inReview(app, 'docs-change-after');

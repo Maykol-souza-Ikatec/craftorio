@@ -88,12 +88,12 @@ const CHANGES = {
   base: 'abc123',
 };
 
-async function editorApp({ lang = 'en', status = 'draft', translated = true, api = {} } = {}) {
+async function editorApp({ lang = 'en', status = 'draft', translated = true, api = {}, documents } = {}) {
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', ...(documents ? { language: { documents } } : {}) }), // #332 the document language
       listDocItems: async () => [{ item: ITEM, stage: 'design', docs: [
         { doc: 'intent', file: `docs/work/${ITEM}/intent.md`, status: 'accepted', translation: 'intent.pt-BR.md' },
         { doc: 'spec', file: `docs/work/${ITEM}/spec.md`, status, translation: 'spec.pt-BR.md' },
@@ -479,9 +479,8 @@ test('#325 a passage selected on the English text opens the writer drawer with t
 });
 
 test('#325 a passage selected in the pt-BR text is a writer request about the English source\'s lines', async () => {
-  const app = await editorApp();
+  const app = await editorApp({ documents: 'pt-BR' }); // #332 the pt-BR text: the Documents language preference
   await openSpec(app, [EDIT_GATE]);
-  await clickIn(app, 'data-docs-lang', 'pt');
   await select(app, { src: '11-11', passage: 'desenha o documento', heading: 'Design' });
   assert.equal(chipText(app).includes('desenha o documento'), true, 'the pt-BR passage is not the writer\'s selection');
   await sendFromChat(app, 'Uma seção por vez.', () => app.callsTo('requestEdit').length > 0);
