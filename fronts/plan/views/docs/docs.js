@@ -463,7 +463,7 @@
     o.messages = [...o.messages, { role: 'user', text, ts: new Date().toISOString() }];
     // the gate waits for this request's commit: Review again and the sign-off are off until then
     o.requesting = true;
-    renderGate();
+    decisions.render(); renderGate(); // #374 the record button off, with its reason
     try {
       const images = await savedImages(attachments);
       const turn = await api.requestEdit(o.runId, o.gate.approval_id, prompt, images.length ? images : undefined);
@@ -484,7 +484,7 @@
       o.messages = o.messages.slice(0, -1);
       return { ok: false, error: errMsg(e) };
     } finally {
-      if (o.requesting) { o.requesting = false; renderGate(); }
+      if (o.requesting) { o.requesting = false; decisions.render(); renderGate(); }
     }
   }
 
@@ -713,7 +713,7 @@
     if (!g || o.answering || o.requesting) return;
     if (choice === 'revise' && g.edit) { setDrawer(true); return; } // #366 the edit gate has no revise: Back to editing opens the writer
     o.answering = true;
-    renderGate(); // #322 its answers off, with the reason, while this one is on its way
+    decisions.render(); renderGate(); // #322 its answers off, with the reason, while this one is on its way
     try {
       const yesNo = yesNoGate(g);
       // the SDLC gate: the front matter changes and commits before the run hears accept; #331 a plan's sign-off choices first
@@ -723,7 +723,7 @@
       await reload();
     } catch (e) { editorError(errMsg(e)); } finally {
       o.answering = false;
-      if (docs.open === o) renderGate(); // a failed answer gives the gate back (#322)
+      if (docs.open === o) { decisions.render(); renderGate(); } // a failed answer gives the gate back (#322)
     }
   }
 

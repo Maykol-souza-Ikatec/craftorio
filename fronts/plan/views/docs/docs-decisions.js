@@ -553,9 +553,10 @@
       if (o.gate?.edit && o.runId) { await send(o, o.answers); return; }
       if (o.runId || o.starting || o.gate) return;
       o.pendingDecisions = { answers: o.answers };
+      render(); // #374 the record button off, with its reason, while the writer starts
       await ctx.startWriter();
       // no run (no folder, startRun failed, the ended run's work kept): nothing waits for the answers
-      if (!o.runId && o.pendingDecisions) { o.pendingDecisions = null; ctx.renderGate(); }
+      if (!o.runId && o.pendingDecisions) { o.pendingDecisions = null; render(); ctx.renderGate(); }
     }
 
     // the writer waits at the edit gate: the answers recorded with no run are sent now
