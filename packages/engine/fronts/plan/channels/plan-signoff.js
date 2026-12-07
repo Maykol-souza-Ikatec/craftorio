@@ -38,7 +38,7 @@ const { args, nullable, OBJECT, PROJECT_ID, RUN_ID, shape, text } = schemas;
 const FILE = 'plan-signoff.json';
 const SIMULATED_REPO = 'https://github.com/simulated/repository';
 const CHOICES = shape({ epic: OBJECT, stage: text(10), language: nullable(text(20)), execution: nullable(text(10)) }, ['epic', 'stage']);
-const executionOf = (choices) => choices?.execution || 'each'; // #376 an older record has none: one item per issue
+const executionOf = (choices) => choices?.execution || 'together'; // #376 an older record has none: #331's one item for all
 
 const brief = (issues) => (issues || []).map(({ number, url, title }) => ({ number, url, title }));
 
