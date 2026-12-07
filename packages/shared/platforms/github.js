@@ -16,6 +16,8 @@
   const OWN_HOST = 'github.com';
   const ISSUE_FIELDS = 'number,title,state,labels,url,author,assignees,body,createdAt,updatedAt';
   const REQUEST_FIELDS = 'number,title,url,isDraft,body';
+  // #422: the merge methods a project's auto_merge may name (the first is the default)
+  const MERGE_METHODS = ['squash', 'merge', 'rebase'];
   // #812: the PRs screen's list, the fields of a PR card (run-pr.js fetchPrMonitor's) and of a stack (the branches)
   // #225: and what the list shows of any PR, merged and closed ones too (dates, size, who merged it). Not `commits`:
   // gh reads it as commits(first:100) with their authors, too heavy for a list of 100 (pullCommitsCommand counts them)
@@ -239,6 +241,11 @@
     // #810: the merge from the app is always a merge commit (never --squash / --rebase / --auto); admin ignores
     // the branch protection (the account's permission is checked before), deleteBranch the project's setting
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`, '--merge', ...(admin ? ['--admin'] : []), ...(deleteBranch ? ['--delete-branch'] : [])]),
+    // #422: the run's auto-merge, with the project's method (squash | merge | rebase, anything else a squash);
+    // native: the repository's own auto-merge (--auto, merges once the checks pass). Never --admin.
+    autoMergeCommand: (t, { method = 'squash', native = false } = {}) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`,
+      `--${MERGE_METHODS.includes(method) ? method : 'squash'}`, ...(native ? ['--auto'] : [])]),
+    cancelAutoMergeCommand: (t) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`, '--disable-auto']),
     requestCloseCommand: (t) => cmd(['pr', 'close', String(t.id), '--repo', `${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['run', 'view', String(t.id), '--repo', `${t.host}/${t.repo}`, '--json', 'status,conclusion,url,name']),
     // #229: a check's link → its Actions run and job ({ run, job }), or null (a commit status, another CI)
@@ -340,6 +347,8 @@
     // #810: whether the account may merge from the app (unknown: yes, the platform refuses otherwise) and
     // bypass the branch protection (`--admin`: a repository admin)
     parseMergeRights: (info) => ({ canMerge: info?.permissions?.push !== false, canBypass: info?.permissions?.admin === true }),
+    // #422: the repository has GitHub's own auto-merge turned on (Settings › Allow auto-merge)
+    parseAutoMergeAllowed: (info) => info?.allow_auto_merge === true,
     userCommand: () => cmd(['api', 'user']),
     parseUser: (info) => info?.login,
     // the repository info is a fork of the repository `name` (owner/repo)

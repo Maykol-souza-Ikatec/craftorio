@@ -326,7 +326,8 @@ async function readMergeRights(pr, { reader = readJson } = {}) {
   const p = resolvePlatform(t.platform);
   const c = p.repoInfoCommand(t.repo);
   const info = await reader(c.cli, [...c.args, ...p.apiHostArgs({ host: t.host })]).catch(() => null);
-  return p.parseMergeRights(info);
+  // #422: the same read says whether the repository has the platform's own auto-merge on (only then the key)
+  return { ...p.parseMergeRights(info), ...(p.parseAutoMergeAllowed(info) ? { nativeAutoMerge: true } : {}) };
 }
 
 // #158: a project's repository visibility, read through its platform adapter (repoInfoCommand / parseVisibility)
@@ -372,6 +373,48 @@ async function closePr(pr, { run } = {}) {
   let r;
   try { r = await run(c.cli, c.args); } catch (e) { return { closed: false, error: e.message }; }
   return Number(r?.exit_code) === 0 ? { closed: true } : { closed: false, error: String(r?.output || `${c.cli} exited with ${r?.exit_code}`).trim().slice(0, 1000) };
+}
+
+// ---- the run's auto-merge (#422) --------------------------------------------------------------------
+// What the PR monitor does with a card when the project's auto_merge option is on → { action, reason? }:
+// 'off' (disabled), 'resolve' (a conflict with the base: #402 / resolve), 'cancel' (CI failed while a native
+// auto-merge is pending), 'wait' (any other blocker, mergeBlockers', or the review score below the bar / not
+// there yet), 'merge'. Never a bypass: a branch rule or a missing approval waits like a running CI.
+function autoMergeDecision(card, /** @type {{ enabled?: boolean, require_review_score?: number, reviewScore?: number, nativeAutoMerge?: boolean, pending?: boolean }} */ { enabled, require_review_score: bar, reviewScore, nativeAutoMerge = false, pending = false } = {}) {
+  if (!enabled) return { action: 'off' };
+  const codes = mergeBlockers(card);
+  if (codes.includes('conflict')) return { action: 'resolve', reason: BLOCKER_WORDS.conflict(card) };
+  if (codes.includes('ci_failed') && nativeAutoMerge && pending) return { action: 'cancel', reason: BLOCKER_WORDS.ci_failed({ ci: {}, ...card }) };
+  if (codes.length) {
+    const words = { ci: {}, review: {}, conflicts: {}, ...card };
+    return { action: 'wait', reason: codes.map((c) => BLOCKER_WORDS[c](words)).join(', ') };
+  }
+  if (typeof bar === 'number' && Number.isFinite(bar)) {
+    if (typeof reviewScore !== 'number') return { action: 'wait', reason: `waiting for Craftorio's review score (at least ${bar})` };
+    if (reviewScore < bar) return { action: 'wait', reason: `review score ${reviewScore} is below ${bar}` };
+  }
+  return { action: 'merge' };
+}
+
+// Merges a green PR for the run's auto-merge (#422), mergePr's way: reads it again first, refuses with no command
+// unless mergeOptions allows a plain merge (never a bypass, never --admin), then runs the adapter's
+// autoMergeCommand (method; native: the platform's own auto-merge) through `run(cli, args)`.
+// → { merged, commit?, requested?, refused?, blockers?, error? }; never rejects.
+async function requestAutoMerge(pr, { method = 'squash', native = false, reader = readJson, run } = {}) {
+  const t = parseTarget(pr?.url);
+  if (!t || t.kind !== 'pr') return { merged: false, error: 'not a pull/merge request URL' };
+  const p = resolvePlatform(t.platform);
+  let card;
+  try { card = await fetchPrMonitor(pr, { reader }); } catch (e) { return { merged: false, error: `could not read the pull request: ${e.message}` }; }
+  if (card.state === 'merged') return { merged: true, ...(await mergedCommitOf(p, t, reader)) };
+  const o = mergeOptions(card);
+  if (!o.merge) return { merged: false, blockers: o.blockers, error: o.blockers.length ? `blocked: ${o.blockers.join(', ')}` : 'the pull request cannot be merged yet' };
+  const c = p.autoMergeCommand(t, { method, native });
+  let r;
+  try { r = await run(c.cli, c.args); } catch (e) { return { merged: false, error: e.message }; }
+  if (Number(r?.exit_code) !== 0) return { merged: false, refused: true, error: String(r?.output || `${c.cli} exited with ${r?.exit_code}`).trim().slice(0, 1000) };
+  if (native) return { merged: false, requested: true };
+  return { merged: true, ...(await mergedCommitOf(p, t, reader)) };
 }
 
 // ---- a fix asked from the PR monitor (#811) ---------------------------------------------------------
@@ -749,6 +792,7 @@ function defaultTitle({ issues, task }) {
 }
 
 module.exports = {
+  autoMergeDecision,
   buildFixRequest,
   closePr,
   createAdvisory,
@@ -784,6 +828,7 @@ module.exports = {
   readRepoVisibility,
   replyText,
   replyToFixed,
+  requestAutoMerge,
   runOfPull,
   urlKey,
   withRead,
