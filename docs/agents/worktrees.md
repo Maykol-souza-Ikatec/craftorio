@@ -11,11 +11,6 @@ actions, or any code that deletes or checks out branches.
   `worktree_dir`. Falls back to the repo path when it isn't a git repo; mock runs never create
   worktrees. `feature`, `fix` and `release` use it (#630: `remote` may be a template, e.g. feature's
   `{{ inputs.mode != 'local' }}`, rendered with the run's inputs).
-- **A developer that commits on the detached HEAD (#396)**: after a writing `develop` / `refactor` step
-  (`checkDeveloperCommit`), a worktree still detached whose HEAD holds commits made since its start commit is put
-  on the run's branch (`run/<run id>`, `runBranch`) at that HEAD, and the step goes on; detached with nothing
-  committed since the start, it still fails with "did not commit" (#116). Fix and Feature's prompts never read
-  `run_branch`, so `prepareRunBranch` (#188) does not branch the worktree before the first turn.
 - **Fork + PR (#738)**: `orchestrator.worktree.fork` (feature's `{{ inputs.mode == 'fork' }}`): the project's
   `origin` is the owner's fork, `upstream` the original. Before the worktree is created, `syncForkBase` fetches
   `upstream/<base>` and `origin`, fast-forwards the local `<base>` to `upstream/<base>` and pushes it to
