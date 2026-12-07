@@ -4,7 +4,10 @@ Feature: Runs and gates
 
   # #759: since #630 the default workflow (feature.yaml) validates automatically ("Validation" is
   # Automatic by default), so a run stops at a gate only when "Validated" is chosen
-  @issue-222 @issue-759 @smoke
+  # #423: a run waiting at a human gate holds no run slot: the Run screen says it waits, out of the
+  # queue, and Runs shows the slots in use against the runs waiting. A simulated run never holds a
+  # slot (countSimulations is off by default), so 0 working holds; the run at its gate is the 1 waiting.
+  @issue-222 @issue-759 @smoke @issue-423
   Scenario: A simulated run starts and reaches a gate
     Given the app is open
     When I open the Start panel
@@ -12,6 +15,9 @@ Feature: Runs and gates
     And I start a simulated run with the task "Add a /health endpoint"
     Then the run is running
     And a gate card waits for my approval
+    And the run says it is waiting, out of the run queue
+    When I open "Runs" in the sidebar
+    Then the run slots show 0 working and 1 waiting
 
   @issue-222 @issue-759 @smoke
   Scenario: The gate card shows its summary and its buttons

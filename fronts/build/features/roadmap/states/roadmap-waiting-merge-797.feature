@@ -53,7 +53,10 @@ Feature: A roadmap item waits for the merge of its PR
     And the roadmap is running with no error
     And the roadmap item "Item of the next stage" has started
 
-  @issue-797
+  # #423: the item waiting for its merge holds no run slot: the card says its run is out of the queue
+  # and the Roadmap shows the slots in use against the runs waiting. The seed's only live item is the
+  # one waiting (the demo runs on disk are not in progress), so 0 working and 1 waiting.
+  @issue-797 @issue-423
   Scenario: A PR closed without merging fails the item, says so, and offers Retry and Skip
     Given the app is open with the pull request #322 open on the platform
     And the roadmap is running the item "Item behind a PR", whose run finished with the pull request #322, before the stage of "Item of the next stage"
@@ -61,6 +64,8 @@ Feature: A roadmap item waits for the merge of its PR
     And I open the Roadmap
     Then the roadmap item "Item behind a PR" waits for the merge of the pull request #322
     And the roadmap item "Item behind a PR" shows the status "Waiting for PR merge"
+    And the roadmap item "Item behind a PR" says its run is waiting, out of the run queue
+    And the run slots show 0 working and 1 waiting
     When the pull request #322 is closed without merging on the platform
     And I sync the backlog
     Then the roadmap item "Item behind a PR" shows the status "Failed"

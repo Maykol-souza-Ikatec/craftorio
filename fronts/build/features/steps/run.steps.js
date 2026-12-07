@@ -65,6 +65,22 @@ Then('a gate card waits for my approval', async ({ e2e }) => {
   await expect(e2e.window.getByTestId('run-gate').first()).toBeVisible({ timeout: GATE_TIMEOUT });
 });
 
+// #423: a run that only waits (at a human gate, or for its PR's merge) holds no run slot. The Run
+// screen labels it: data-testid="run-queue-state", its text "Waiting · out of the queue".
+Then('the run says it is waiting, out of the run queue', async ({ e2e }) => {
+  const label = e2e.window.getByTestId('run-queue-state').filter({ visible: true }).first();
+  await expect(label).toContainText(/waiting/i, { timeout: SCREEN_TIMEOUT });
+  await expect(label).toContainText(/out of the queue/i);
+});
+
+// #423: Runs and the Roadmap show the slots in use against the runs waiting, data-testid=
+// "run-slots-summary", e.g. "3/3 working · 5 waiting for merge" (the maximum is the machine's, so any)
+Then('the run slots show {int} working and {int} waiting', async ({ e2e }, working, waiting) => {
+  const summary = e2e.window.getByTestId('run-slots-summary').filter({ visible: true }).first();
+  await expect(summary).toContainText(new RegExp(`(^|\\D)${working}/\\d+ working\\b`), { timeout: SCREEN_TIMEOUT });
+  await expect(summary).toContainText(new RegExp(`(^|\\D)${waiting} waiting\\b`));
+});
+
 Then('the gate card shows its summary and its buttons', async ({ e2e }) => {
   const card = e2e.window.getByTestId('run-gate').first();
   await expect(card).toContainText('Approval required');
