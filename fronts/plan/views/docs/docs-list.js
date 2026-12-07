@@ -100,7 +100,7 @@
   // the legend: every stage status but pending, in STATUS_WORD's order (one list, not a copy of the roadmap's states)
   const LEGEND = Object.keys(STATUS_WORD).filter((s) => s !== 'pending');
   const FILTERS = ['all', 'you', 'running', 'done', 'stopped'];
-  const GATE_ACTIONS = ['accept', 'back', 'back-to-edit', 'send-review', 'signoff'];
+  const GATE_ACTIONS = ['accept', 'back', 'back-to-edit', 'signoff'];
   const stateKey = (state) => String(state || '').replace(/-/g, '_');
   const number = (n) => Number(n).toLocaleString(uiLocale());
 
@@ -164,14 +164,15 @@
   }
 
   // the state's actions, the primary first; a later phase's stays visible and disabled (Archive, a site never given)
-  const ACTION_LABEL = { 'write-spec': 'docs.write_the_spec', 'write-plan': 'docs.write_the_plan', 'create-issues': 'docs.create_epic_and_phase_issues' };
+  // #369 a card never runs a document's step (write the plan, create the issues, send for review): it opens the document
+  const ACTION_LABEL = { 'write-spec': 'docs.write_the_spec' };
   function actionsHtml(it, s) {
     const doc = actionDoc(it);
     return s.actions.map((id, i) => {
       const label = id === 'accept' && doc === 'plan' ? t('docs.accept_plan') : t(ACTION_LABEL[id] || `docs.action_${stateKey(id)}`);
       const primary = i === 0 && (s.waitsForOwner || s.state === 'building');
       const off = id === 'archive' || (id === 'open-site' && !it.release?.url);
-      const testid = id === 'write-plan' ? 'docs-write-plan' : `docs-action-${id}`;
+      const testid = `docs-action-${id}`;
       // a gate's answer opens the document at its gate, the owner confirms there (the tooltip says so)
       const hint = off ? ` disabled title="${esc(t('docs.later_phase'))}"` : GATE_ACTIONS.includes(id) ? ` title="${esc(t('docs.action_opens_gate'))}"` : '';
       return `<button type="button" class="btn sm${primary ? ' primary' : ''}" data-testid="${testid}" data-action="${id}" data-item="${esc(it.item)}"${hint}>${label}</button>`;

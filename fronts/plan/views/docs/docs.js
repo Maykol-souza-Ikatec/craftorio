@@ -44,6 +44,7 @@
 // their sections (counted in the section list, "General" for an old review's), Apply / Edit / Discard each and "Apply N
 // notes" as the bar's next step while any is open (docs-review.js, DocsReview); an intent's or a spec's approval gate
 // has no sign-off panel over the document any more (DocsPanels.gateAnswers).
+// #369 a card only opens its document (docs-card-actions.js); the next step (an accepted plan's sign-off) is in front here.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, openModal, closeModal, showToast, showView, confirmDialog), markdownHtml (artifact-render.js),
 // DocModel (packages/shared/doc-model.js), CurrentProject and AgentChat.
@@ -131,7 +132,7 @@
     if (DocsAddRepo.click(e, refresh)) return undefined;
     // #319 a card's action: docs-card-actions.js (DocsCardActions)
     const action = e.target.closest('[data-action]');
-    if (action && !action.disabled) return DocsCardActions.run(action.dataset.action, docs.items.find((i) => i.item === action.dataset.item), { startDoc, proposeIssues, openDoc });
+    if (action && !action.disabled) return DocsCardActions.run(action.dataset.action, docs.items.find((i) => i.item === action.dataset.item), { startDoc, openDoc });
     const open = e.target.closest('[data-docs-open]');
     if (open) return openDoc(open.dataset.item, open.dataset.docsOpen, open.dataset.run || null);
     return undefined;

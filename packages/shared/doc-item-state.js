@@ -10,7 +10,8 @@
 //   stages: { intent, spec, plan, build, shipped }, each { status: done | running | waiting | failed | skipped |
 //   pending, key?: the sub-line's word (docs.sub_<key>), sub?: its data (an issue count, `2/4` steps, `#12`, a version) };
 //   waitsForOwner: the next step is the owner's (filter `you`); filter: you | running | done | stopped | null;
-//   actions: the state's action ids, the primary first (the renderer names them, docs.action_<id>).
+//   actions: the state's action ids, the primary first (the renderer names them, docs.action_<id>); #369 a card whose
+//   next step is a document's (a draft at its edit gate, a signed-off spec, an accepted plan) only opens it.
 // - filterCounts(items) → { all, you, running, done, stopped } (an item of unknown state counts in `all` only).
 // - isAcceptedStatus(doc, status), epicClosed(item), isDone(item): the one rule of "past its gate" and "done" (#12,
 //   #263), read by the cards' Done badge and order and the editor's primary action (docs-list.js, docs-primary.js).
@@ -91,7 +92,8 @@
     const gate = it.gate?.step || it.runStep;
     if (gate === 'edit') {
       if (it.review) return result('sent-back', track(it, at, stage('waiting', 'sent_back')), 'you', ['open-notes']);
-      return result('draft-ready', track(it, at, stage('waiting', 'draft_ready')), 'you', ['edit', 'send-review']);
+      // #369 the card opens the draft; Send for review runs inside the document
+      return result('draft-ready', track(it, at, stage('waiting', 'draft_ready')), 'you', ['edit']);
     }
     if (gate !== 'approval') return undefined;
     if (doc === 'spec') return result('spec-signoff', track(it, at, stage('waiting', 'awaiting_signoff')), 'you', ['signoff', 'back', ...(it.mockups > 0 ? ['view-mockup'] : [])]);
@@ -111,12 +113,14 @@
       // #331 its issues on the Roadmap, no build known: said as it is (the Roadmap runs them), no filter guessed
       if (issues.length && it.roadmap === true) return result('plan-on-roadmap', track(it, 3, stage('waiting', 'on_roadmap'), { plan: planned }), null, ['open-roadmap', 'view-issues']);
       if (issues.length || refOf(it)) return null; // the Roadmap place not said, no build: not guessed
-      return result('plan-ready', track(it, 3, stage('waiting', 'no_issues')), 'you', ['create-issues']);
+      // #369 the card opens the plan; its sign-off (#331) creates the issues inside the document
+      return result('plan-ready', track(it, 3, stage('waiting', 'no_issues')), 'you', ['open-plan']);
     }
     const draft = (at) => result('draft-ready', track(it, at, stage('waiting', 'draft_ready')), 'you', ['edit']);
     if (plan) return draft(2);
     if (spec && accepted(spec)) {
-      return result('spec-signed-off', track(it, 2, stage('waiting', 'to_write')), 'you', ['write-plan', ...(refOf(it) ? [] : ['create-issues'])]);
+      // #369 the card opens the spec; writing the plan (or the issues) runs inside it
+      return result('spec-signed-off', track(it, 2, stage('waiting', 'to_write')), 'you', ['open-spec']);
     }
     if (spec) return draft(1);
     if (intent && accepted(intent)) return result('intent-accepted', track(it, 1, stage('waiting', 'to_write')), 'you', ['write-spec']);

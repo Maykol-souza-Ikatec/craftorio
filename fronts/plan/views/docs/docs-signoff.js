@@ -10,6 +10,8 @@
 // Open the Roadmap, or Put on the roadmap when they were left out; a failed placement shows its error and Try again
 // (docs:plan-signoff, polled until write-doc's file_issues filed them, the run ended or 10 minutes passed). Kept by
 // item and run; an accepted plan with no run on it shows its latest sign-off's done state (read from the engine).
+// #369 an accepted plan with no run whose issues are still to create (opened from its Documents card) shows the
+// preview in front too; with no run to answer, the editor's primary action (Create the issues) files them.
 // Pure part (Node and page): suggestEpic({ item, epics }), preview({ issues, language, epic, stage, roadmap }),
 // done({ created, epic, stage }), steps({ source, translation, title }), stepName(step): a step's short name, as the
 // issue's title carries it (fronts/plan/test/docs-signoff-331.test.js).
@@ -189,26 +191,37 @@
       return lang === 'pt-BR' ? 'pt-BR' : 'en';
     };
     const isPlanGate = (o) => o?.doc === 'plan' && o.gate && !o.gate.edit && !g.DocsPrimary.yesNoGate(o.gate);
+    // #369 an accepted plan with no run on it whose issues are still to create (opened from its card): its sign-off
+    // in front, the issues, epic and stage it would file (the editor's primary action creates them)
+    function toCreate(o) {
+      if (o?.doc !== 'plan' || o.gate || o.runId || o.starting || !g.DocModel.isAcceptedStatus('plan', o.data?.status)) return false;
+      const it = docs.items.find((i) => i.item === o.item);
+      return !!it && !(it.issues || []).length && !g.DocsPrimary.atLastStage(o, docs.items);
+    }
+    const shown = (o) => isPlanGate(o) || toCreate(o);
 
     // the latest sign-off of an accepted plan with no run on it (after a restart too): its done state
-    function loadRecord(o) {
-      s = { item: o.item, openRun: null, runId: null, record: null, ready: false };
-      const mine = s;
-      api.planSignoff(docs.projectId, o.item, null).then((rec) => {
+    function readRecord(mine) {
+      api.planSignoff(docs.projectId, mine.item, null).then((rec) => {
         if (s !== mine || !rec?.result) return;
         mine.record = rec;
         mine.runId = rec.runId || null;
         ctx.render();
       }).catch(() => { /* no record: nothing to show */ });
     }
+    function loadRecord(o) {
+      s = { item: o.item, openRun: null, runId: null, record: null, ready: false, preview: false };
+      readRecord(s);
+    }
 
     // the item's title as the list card and the editor's head show it (the open document's when the list has none)
     const titleOf = (o) => docs.items.find((i) => i.item === o.item)?.title || o.title || o.item;
 
     function load(o) {
-      s = { item: o.item, openRun: o.runId || null, runId: null, language: issuesLanguage(), stage: 'new', epic: null, epics: [], roadmap: null, record: null, ready: false };
+      s = { item: o.item, openRun: o.runId || null, runId: null, language: issuesLanguage(), stage: 'new', epic: null, epics: [], roadmap: null, record: null, ready: false, preview: true };
       const mine = s;
       const it = { item: o.item, title: titleOf(o) };
+      if (!o.runId) readRecord(mine); // #369 no run on it: a sign-off already done still shows its done state
       Promise.all([api.getBacklog(docs.projectId).catch(() => null), api.getRoadmap(docs.projectId).catch(() => null)]).then(([b, r]) => {
         if (s !== mine) return;
         s.epics = b?.epics || [];
@@ -225,9 +238,10 @@
     function stateOf(o) {
       if (!o || o.doc !== 'plan') return null;
       const run = o.runId || null;
-      const kept = s?.item === o.item && (s.openRun === run || (!run && s.record));
+      // #369 the plan's data read since (its status): the preview of a plan to create replaces the record-only state
+      const kept = s?.item === o.item && (s.openRun === run || (!run && s.record)) && (s.preview === shown(o) || !!s.record?.result);
       if (!kept) {
-        if (isPlanGate(o)) load(o);
+        if (shown(o)) load(o);
         else if (!run) loadRecord(o);
         else return null;
       }
@@ -236,7 +250,7 @@
 
     function current(o) {
       const st = stateOf(o);
-      if (!st?.ready || !isPlanGate(o)) return null;
+      if (!st?.ready || !shown(o)) return null;
       const issues = steps({ source: o.data?.source?.markdown, translation: o.data?.translation?.markdown, title: titleOf(o) });
       return preview({ issues, language: st.language, epic: st.epic, stage: st.stage, roadmap: st.roadmap });
     }
