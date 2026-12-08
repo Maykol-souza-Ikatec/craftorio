@@ -206,6 +206,44 @@ test('#438 needs_human: the agent\'s default is the recommended option', async (
   assert.equal(gate.shape.recommend?.option, 'sqlite');
 });
 
+// the gate of an agent's question, opened with `question`
+async function askGate(question) {
+  const { run, events } = fakeRun();
+  run.askHuman({ id: 'plan', agent: 'dev' }, {
+    question, options: [{ id: 'redis', label: 'Redis' }, { id: 'sqlite', label: 'SQLite' }], default: 'sqlite',
+  }).catch(() => {});
+  return (await opened(run, events)).gate;
+}
+
+test('#438 needs_human: a short question in the interface language is line 1 and is not repeated in Details', async () => {
+  const gate = await askGate('Which store should the cache use?');
+  assert.equal(gate.shape.what, 'Developer asks: Which store should the cache use?');
+  assert.deepEqual(gate.shape.details || [], []);
+});
+
+test('#438 needs_human in pt-BR: a short pt-BR question is line 1 and is not repeated in Details', async () => {
+  I18n.setLanguage('pt-BR');
+  const gate = await askGate('Qual banco o cache deve usar?');
+  assert.equal(gate.shape.what, 'Developer pergunta: Qual banco o cache deve usar?');
+  assert.deepEqual(gate.shape.details || [], []);
+});
+
+test('#438 needs_human: a question over 30 words goes whole to Details, once (Details never repeats a fact)', async () => {
+  const question = 'Should the cache use Redis, which the team already runs in production for sessions and queues, or SQLite, which needs no server at all but locks the whole file on every write and may slow the workers down under load?';
+  assert.equal(question.split(/\s+/).length > 30, true);
+  const gate = await askGate(question);
+  const details = gate.shape.details || [];
+  assert.equal(details.filter((d) => d.includes(question)).length, 1, details.join(' | '));
+});
+
+test('#438 needs_human in pt-BR: an English question stays out of line 1 and goes to Details', async () => {
+  I18n.setLanguage('pt-BR');
+  const question = 'Which store should the cache use for the sessions?';
+  const gate = await askGate(question);
+  assert.equal(gate.shape.what.includes(question), false, gate.shape.what);
+  assert.deepEqual(gate.shape.details || [], [question]);
+});
+
 // ---- a workflow gate (YAML) and an escalation gate with the supervisor's diagnosis --------------------
 
 const yamlGate = () => ({
