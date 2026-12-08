@@ -214,7 +214,14 @@ const methods = {
     });
     this.emitEvent('approval.requested', { approval_id: id, step_id: step.id, message, choices, feedback, ...extra });
     if (this.approvals.has(id)) this.setStatus(this.orchestrator, 'waiting'); // not answered by a listener already
-    return answered;
+    // #423: the one place every gate's answer comes back through: the run held no slot while a person decided
+    // (service onlyWaits), so it waits for a free one before working again. A gate of the PR monitor keeps the run
+    // waiting for its merge (no slot: runPrFix takes one for a fix), and a withdrawn gate goes to its recovery route
+    // through the gate that follows.
+    return answered.then(async (v) => {
+      if (!this.prMonitor && !v?.withdrawn) await this.waitForSlot?.();
+      return v;
+    });
   },
 
   // #567: an agent step with `ask_human: true` whose answer has `needs_human.question` (12-Factor
@@ -352,7 +359,16 @@ const methods = {
     const attachments = this.copyAttachments(checkAttachments(opts.images || []), `${step.id}-request`);
     this.editRequests = (this.editRequests || 0) + 1;
     const hint = { stepId: step.id, visit: this.editRequests, schema, agent: step.agent, sequences: this.mockSequences };
-    const res = await this.sendToAgent(step.agent, prompt, { stepId: step.id, hint, attachments });
+    // #423: the gate stays open, but the agent's turn is work: it waits for a free slot and holds it meanwhile
+    // (`editing`, read by the service's onlyWaits; set first so no tick counts the run as only waiting)
+    this.editing = (this.editing || 0) + 1;
+    let res;
+    try {
+      await this.waitForSlot?.();
+      res = await this.sendToAgent(step.agent, prompt, { stepId: step.id, hint, attachments });
+    } finally {
+      this.editing--;
+    }
     if (!schema) return res;
     const output = extractJson(res.text);
     const errors = validateSchema(output, schema);

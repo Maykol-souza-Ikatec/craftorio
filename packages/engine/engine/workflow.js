@@ -603,9 +603,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       if (oc?.goto) { exhausted?.refund(); return oc.goto; }
       const routed = oc?.route !== undefined;
       const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis);
-      if (gate.recover) return gate.recover;
-      // #423: the run held no slot while a person decided; it works again once one is free
-      if (!routed) await this.waitForSlot();
+      if (gate.recover) return gate.recover; // #423: an answered gate already waited for a free slot (requestApproval)
       const { answer, feedback } = gate;
       // who answered (#260): a `ship:` transition only follows the owner's own answer
       st.answeredBy = routed ? 'supervisor' : gate.by || 'unknown';

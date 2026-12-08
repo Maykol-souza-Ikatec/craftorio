@@ -34,7 +34,8 @@ function parentField(field, raw, old) {
 
 /**
  * The parent of an item by its `field` (`dependsOn` #738, `stacksOn` #807) and that parent's run
- * → { parentId, run } (run: runOf(parent.runId), or null), or null for an item without that parent.
+ * → { parentId, parent, run } (parent: the parent item, null when unknown; run: runOf(parent.runId), or null), or
+ * null for an item without that parent.
  * @param {Roadmap} roadmap
  * @param {string} itemId
  * @param {'dependsOn' | 'stacksOn'} field
@@ -44,8 +45,8 @@ function parentOfItem(roadmap, itemId, field, runOf) {
   const items = roadmap.stages.flatMap((s) => s.items || []);
   const item = items.find((x) => x.id === itemId);
   if (!item?.[field]) return null;
-  const parent = items.find((x) => x.id === item[field]);
-  return { parentId: item[field], run: parent?.runId ? runOf(parent.runId) : null };
+  const parent = items.find((x) => x.id === item[field]) || null;
+  return { parentId: item[field], parent, run: parent?.runId ? runOf(parent.runId) : null };
 }
 
 /**
@@ -55,8 +56,7 @@ function parentOfItem(roadmap, itemId, field, runOf) {
  * @param {any} item
  */
 function parentWaits(roadmap, item) {
-  if (!item.dependsOn) return false;
-  const parent = roadmap.stages.flatMap((s) => s.items || []).find((x) => x.id === item.dependsOn);
+  const parent = parentOfItem(roadmap, item.id, 'dependsOn', () => null)?.parent;
   return !!parent && !isFinished(parent);
 }
 

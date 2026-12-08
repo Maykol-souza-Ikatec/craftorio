@@ -250,8 +250,10 @@ module.exports = (ctx) => {
 
   // #423: a live run that only waits holds no slot: in its PR monitor (#809, no agent: it may wait days for a person's
   // merge), at an open human gate (a person's answer; #395's parked items included), or queued for a slot again
-  // (slotAgain); `waits`: the reservation of a run recovered while it waited (startWorkflowRun).
-  const onlyWaits = (r) => !!r.prMonitor || r.approvals?.size > 0 || !!r.slotQueued || !!r.waits;
+  // (slotAgain); `waits`: the reservation of a run recovered while it waited (startWorkflowRun). Every gate's answer
+  // waits for a slot again (engine/run/gates.js requestApproval); `editing`: an edit request's agent turn at an open
+  // human_edit gate (#647) is work and holds a slot.
+  const onlyWaits = (r) => !!r.slotQueued || !!r.waits || (!r.editing && (!!r.prMonitor || r.approvals?.size > 0));
   // a run recovered while it only waited (areas/recover.js: in its PR monitor, #809, or at an open human gate)
   const recoveredWaiting = (recover) => !!(recover?.prMonitor || recover?.atGate);
 
@@ -353,8 +355,12 @@ module.exports = (ctx) => {
     try { ctx.afterBaseReleased(run); } catch (e) { console.error('base health:', e.message); }
     // a merged run changes the conflict map the Product Owner plans with (#150)
     ctx.afterRunConflictMap(run, ev).catch((e) => console.error('conflict map:', e.message));
-    // a roadmap's next items (its stage may be over); a shutdown cancels it (#186: it would run
-    // after the workspace was closed, e.g. a test's removed one)
+    dispatchSoon();
+  }
+
+  // a roadmap's next items (its stage may be over, a slot may be free); a shutdown cancels it (#186: it would run
+  // after the workspace was closed, e.g. a test's removed one)
+  function dispatchSoon() {
     const dispatch = setTimeout(() => {
       dispatchTimers.delete(dispatch);
       if (!ctx.ws) return;
@@ -380,7 +386,7 @@ module.exports = (ctx) => {
         runId: r.runId, workflow: r.wf.metadata?.name || path.basename(r.file), file: path.basename(r.file), mock: r.mock,
         breaking: !!r.ctx?.breaking, // #288 the run screen's badge
         projectId: r.projectId, issues: r.issues, startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
-        status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), onlyWaits: onlyWaits(r), queued: !!r.slotQueued, inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
+        status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
         // #368: pausing after the current turn ({ state: 'pausing', step, agents?, command?, at }), else null
         pause: r.pauseState(),
         ...ctx.liveTitle(r), pr: ctx.withPrState(r.pr, r.mock), passedGates: passedGates(r),
@@ -626,7 +632,7 @@ module.exports = (ctx) => {
         probe: prMonitorProbe(ctx, () => run),
         // #423: back to work after only waiting (a gate's answer, a PR fix round): the slot queue
         waitForSlot: () => slotAgain(run),
-        fixRequest: runPr.buildFixRequest, // #423: a red check's or a conflict's fix round, the checks' logs quoted as data
+        fixRequest: runPr.buildFixRequest, // #423: a red check's or a conflict's fix round: each failed check's name and link, quoted as data
       });
       if (!mock) {
         // the runs in progress have not written their usage to disk yet
@@ -682,6 +688,9 @@ module.exports = (ctx) => {
       // a gate's notice carries its phone page link while Phone gates is on (#226)
       ctx.notify(notifier.runNotice(ev, runInfo, { gateLink: ctx.phoneGateLink() }), { projectId: run.projectId, issue: run.issues?.map((i) => `#${i.number}`).join(', ') || null });
       if (ev.type === 'workflow.finished') afterRunFinished(run, ev);
+      // #423: a run that starts only waiting (its PR monitor, a human gate) gives its slot back: the roadmaps' next
+      // items may start in its place, as after a run's end
+      if (ev.type === 'approval.requested' || (ev.type === 'step.started' && ev.step_type === 'pr_monitor')) dispatchSoon();
     });
     // a failed roadmap item's run resumed from a step (#100): the new run takes its place
     if (resume?.runId && run.projectId) {

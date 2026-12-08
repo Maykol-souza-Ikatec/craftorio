@@ -59,7 +59,10 @@ function stackOn(r, itemId, runOf, { modeOf = null } = {}) {
 function stackedStage(r, at) {
   const left = r.stages[at].items.filter((x) => !isFinished(x));
   if (!left.length || left.some((x) => x.status !== 'waiting_merge')) return -1;
-  const next = nextStage(r, at);
+  let next = nextStage(r, at);
+  // #423: a stage already over (all its items finished, e.g. done before a stage was put in front) is passed: the
+  // next open one goes on, up to a release entry (nextStage)
+  while (next >= 0 && !r.stages[next].disabled && r.stages[next].items.every(isFinished)) next = nextStage(r, next);
   // #423: a disabled next stage (#284) starts nothing: the roadmap does not move into it
   return next >= 0 && r.stages[next].disabled ? -1 : next;
 }

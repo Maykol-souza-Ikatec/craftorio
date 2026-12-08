@@ -63,14 +63,16 @@ const prFixMethods = {
     const notes = [];
     if (red(card) && !red(before)) {
       const failed = Array.isArray(card.ci?.failed) && card.ci.failed.length ? ` (${card.ci.failed.join(', ')})` : '';
-      notes.push(`The pull request's checks failed${failed}: read their logs, fix the cause and push.`);
+      // the monitor's read carries each failed check's name and link, not its log (the PRs screen reads that, #229):
+      // the developer reads the failed job's log itself (gh run view --log-failed / glab ci trace)
+      notes.push(`The pull request's checks failed${failed}: read the failed jobs' logs (gh run view <run> --log-failed, or glab ci trace on GitLab; the links are below), fix the cause and push.`);
     }
     if (conflict(card) && !conflict(before)) notes.push('The pull request has a merge conflict with its base branch: bring the base into the branch, resolve the conflict and push.');
     if (!notes.length) return null;
     const checks = (Array.isArray(card.requests) ? card.requests : []).filter((r) => r?.kind === 'ci_failed');
     const ids = checks.map((r) => String(r.id));
     const note = notes.join('\n');
-    // the service's fixRequest (run-pr.js buildFixRequest: the checks' logs quoted as data); without it, the note
+    // the service's fixRequest (run-pr.js buildFixRequest: each failed check's name and link quoted as data); without it, the note
     const prompt = this.fixRequest ? this.fixRequest({ requests: checks, ids, note, round: (this.prFixRounds || 0) + 1 }).prompt : note;
     return this.prFixFromApp({ prompt, ids, note, by: 'pr monitor', requests: checks });
   },
