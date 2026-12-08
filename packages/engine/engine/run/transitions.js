@@ -22,6 +22,7 @@ const { prWatchMethods } = require('../pr-watcher');
 const mergeQueue = require('../merge-queue');
 const { restackOnBase, restackOnParent } = require('../worktree');
 const { evalExpr, render, transitionEnd } = require('./templates');
+const { stackedGate } = require('./gate-shape'); // #438: the stacked-run gates in the fixed shape
 const { isLooping, loopConfig, parseDuration } = require('./load');
 const { decisionKey } = require('./outputs');
 const { prFixMethods } = require('./pr-fix');
@@ -469,18 +470,7 @@ const methods = {
     };
     if (r.state === 'merged') return onBase(`the parent PR/MR ${parent} merged into ${base}`);
     if (r.state === 'closed') {
-      const { answer } = await this.requestApproval({
-        id: `${step.id}:parent_closed`, raw: true,
-        message: `The parent PR/MR ${parent} was closed without merging: this stacked run does not go on on its branch (${parentBranch}).\n\nRebase onto ${base} (its PR/MR then targets ${base}), or stop the run (its branch keeps the work).`,
-        choices: [{ id: 'rebase_onto_base', label: I18n.t('engine.parent_closed_rebase', { base }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
-        // #438: the gate's fixed shape (run/gate-shape.js)
-        shape: {
-          what: I18n.t('engine.parent_closed_what', { parent }),
-          recommend: { option: 'rebase_onto_base', reason: I18n.t('engine.parent_closed_recommend', { base }) },
-          options: [{ id: 'rebase_onto_base', consequence: I18n.t('engine.parent_closed_rebase_help', { base }) }, { id: 'stop', consequence: I18n.t('engine.gate_stop_help') }],
-          details: [`${parentBranch} → ${base}`],
-        },
-      });
+      const { answer } = await this.requestApproval(stackedGate('parent_closed', { stepId: step.id, parent, base, branch: parentBranch }, I18n.t));
       if (answer === 'rebase_onto_base') return onBase(`the parent PR/MR ${parent} was closed and you chose to rebase onto ${base}`);
       return this.stopStacked('the parent PR/MR was closed');
     }
@@ -491,18 +481,7 @@ const methods = {
     } catch (e) {
       this.stackHold = null;
       const why = String(e?.message || e).split('\n')[0];
-      const { answer } = await this.requestApproval({
-        id: `${step.id}:restack_conflict`, raw: true,
-        message: `This stacked run could not rebase its branch onto the new commits of ${parentBranch} (${parent}): ${why}\n\nContinue to let the agent rebase it by hand, or stop the run (its branch keeps the work).`,
-        choices: [{ id: 'continue', label: I18n.t('engine.restack_conflict_continue') }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
-        // #438: git's error is its own text: Details
-        shape: {
-          what: I18n.t('engine.restack_conflict_what', { branch: parentBranch }),
-          recommend: { option: 'continue', reason: I18n.t('engine.restack_conflict_recommend') },
-          options: [{ id: 'continue', consequence: I18n.t('engine.restack_conflict_continue_help') }, { id: 'stop', consequence: I18n.t('engine.gate_stop_help') }],
-          details: [parent, why].filter(Boolean),
-        },
-      });
+      const { answer } = await this.requestApproval(stackedGate('restack_conflict', { stepId: step.id, parent, branch: parentBranch, why }, I18n.t));
       if (answer !== 'continue') return this.stopStacked('its branch could not be rebased onto its parent');
       stats.agent_calls++;
       st.probeNews = { detail: `the engine could not rebase the branch onto origin/${parentBranch} (${why}): rebase it yourself, resolve the conflicts and push it`, polls: st.probePolls };

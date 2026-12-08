@@ -212,6 +212,40 @@ function repairShape(shape, { language = 'en', fallback = {} } = {}) {
   return s;
 }
 
+/**
+ * #438: the stacked-run gates (transitions.js), as requestApproval's argument: `parent_closed` (go on =
+ * rebase onto the base) and `restack_conflict` (go on = the agent rebases by hand). Stop is always last.
+ * `t` is I18n.t; `message` stays the raw English record of the gate.
+ * @param {'parent_closed'|'restack_conflict'} kind
+ * @param {{ stepId: string, parent?: string, base?: string, branch?: string, why?: string }} vars
+ * @param {(key: string, vars?: any) => string} t
+ */
+function stackedGate(kind, { stepId, parent = '', base = '', branch = '', why = '' }, t) {
+  const closed = kind === 'parent_closed';
+  const go = closed ? 'rebase_onto_base' : 'continue';
+  const vars = { parent, base, branch };
+  const message = closed
+    ? `The parent PR/MR ${parent} was closed without merging: this stacked run does not go on on its branch (${branch}).\n\nRebase onto ${base} (its PR/MR then targets ${base}), or stop the run (its branch keeps the work).`
+    : `This stacked run could not rebase its branch onto the new commits of ${branch} (${parent}): ${why}\n\nContinue to let the agent rebase it by hand, or stop the run (its branch keeps the work).`;
+  const choices = [{ id: go, label: closed ? t('engine.parent_closed_rebase', vars) : t('engine.restack_conflict_continue') }, { id: 'stop', label: t('engine.gate_stop_label') }];
+  return { id: `${stepId}:${kind}`, raw: true, message, choices, shape: stackedGateShape(kind, go, vars, why, t) };
+}
+
+function stackedGateShape(kind, go, { parent, base, branch }, why, t) {
+  const closed = kind === 'parent_closed';
+  const vars = { parent, base, branch };
+  return {
+    what: t(`engine.${kind}_what`, vars),
+    recommend: { option: go, reason: t(`engine.${kind}_recommend`, vars) },
+    options: [
+      { id: go, consequence: t(`engine.${kind}_${closed ? 'rebase' : 'continue'}_help`, vars) },
+      { id: 'stop', consequence: t('engine.gate_stop_help') },
+    ],
+    // git's error is its own text: Details
+    details: closed ? [`${branch} → ${base}`] : [parent, why].filter(Boolean),
+  };
+}
+
 module.exports = {
   buildShape,
   checkGateShape,
@@ -219,4 +253,5 @@ module.exports = {
   factsOf,
   fitsWhat,
   repairShape,
+  stackedGate,
 };
