@@ -76,6 +76,9 @@
       createdAt: m.created_at || null, updatedAt: m.updated_at || null,
       commits: null, changedFiles: null, additions: null, deletions: null,
       mergedAt: m.merged_at || null, mergedBy: m.merged_by?.username || m.merge_user?.username || null, closedAt: m.closed_at || null,
+      // #421: the head commit (one Craftorio review per head) and a review record a reader already carries
+      ...(m.sha ? { headSha: m.sha } : {}),
+      ...(m.craftorioReview ? { craftorioReview: m.craftorioReview } : {}),
     };
   }
 

@@ -20,7 +20,7 @@
 // - Review: the changed files with their fix round, one file's diff with a comment for the agent or the platform, the
 //   review draft. #230: on GitLab the words are GitLab's (MR, !<iid>: window.PullsView.platformText / platformOf).
 // Uses app.js globals (api, esc, errMsg, t, showToast, showView, window.showRun), window.CurrentProject,
-// window.PrCard (fmtK), window.PullsActions, window.PullsView.
+// window.PrCard (fmtK), window.PullsActions, window.PullsView, #421 window.PullsCraftorioReview (pulls-review.js).
 // Browser: window.PullsPreview = { open, reload, render }.
 
 (() => {
@@ -226,7 +226,7 @@
       </div>
       <div class="pulls-pane-sec"><span class="pulls-label">${esc(L('path_label'))}</span>${pathHtml(pathOf(p, d))}</div>
       <div class="pulls-pane-sec">
-        ${p.group ? `<div class="pulls-band pulls-band-${needs ? 'warn' : 'idle'}"><b>${esc(L(`group.${p.group}`))}</b><span>${esc(nextText(p))}</span></div>` : ''}
+        ${p.group ? `<div class="pulls-band pulls-band-${needs ? 'warn' : 'idle'}"><b>${esc(L(`group.${p.group}`))}</b><span>${esc(nextText(p))}</span></div>` : ''}${window.PullsCraftorioReview.html(p)}
       </div>
       <div class="pulls-pane-foot">
         <button type="button" class="btn sm" data-pp-act="review">${esc(L('review_files'))}</button>${window.PullsActions.html(p)}
@@ -466,7 +466,7 @@
     return `${head}${nowHtml(p, d)}
       <div class="pulls-detail">
         <section class="pulls-story-col" aria-label="${esc(L('story_label'))}"><span class="pulls-label">${esc(L('story_label'))}</span>${storyHtml(p, d)}</section>
-        <div class="pulls-side">${runPanelHtml(d)}<section class="pulls-inspector"><div class="pulls-tabs" role="tablist">${tabs}</div>${tabBodyHtml(p, d)}</section></div>
+        <div class="pulls-side">${runPanelHtml(d)}${window.PullsCraftorioReview.html(p)}<section class="pulls-inspector"><div class="pulls-tabs" role="tablist">${tabs}</div>${tabBodyHtml(p, d)}</section></div>
       </div>`;
   }
 

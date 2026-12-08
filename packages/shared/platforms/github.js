@@ -21,7 +21,7 @@
   // #812: the PRs screen's list, the fields of a PR card (run-pr.js fetchPrMonitor's) and of a stack (the branches)
   // #225: and what the list shows of any PR, merged and closed ones too (dates, size, who merged it). Not `commits`:
   // gh reads it as commits(first:100) with their authors, too heavy for a list of 100 (pullCommitsCommand counts them)
-  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt';
+  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt,headRefOid';
   // #225: the list's states, as gh names them (gh's `closed` lists the merged PRs too: is:unmerged leaves them out)
   const PULL_STATES = ['open', 'merged', 'closed', 'all'];
   const PULL_TOTALS_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){open:pullRequests(states:OPEN){totalCount} merged:pullRequests(states:MERGED){totalCount} closed:pullRequests(states:CLOSED){totalCount}}}';
@@ -99,6 +99,9 @@
       commits: Array.isArray(p.commits) ? p.commits.length : count(p.commits?.totalCount),
       changedFiles: count(p.changedFiles), additions: count(p.additions), deletions: count(p.deletions),
       mergedAt: p.mergedAt || null, mergedBy: p.mergedBy?.login || null, closedAt: p.closedAt || null,
+      // #421: the head commit (one Craftorio review per head) and a review record a reader already carries
+      ...(p.headRefOid ? { headSha: p.headRefOid } : {}),
+      ...(p.craftorioReview ? { craftorioReview: p.craftorioReview } : {}),
     };
   }
 
