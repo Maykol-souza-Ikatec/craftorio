@@ -296,19 +296,25 @@ window.gateChoiceButtonHtml = gateChoiceButtonHtml;
 // older record (its brief: headline, recommendation, user_action; its message's lines as details). Its options
 // carry `key` (approve / reject or the choice id) and the label and consequence in the interface language.
 const gateFacts = (text) => String(text || '').split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*+]\s+|\d+\.\s+|>\s*|#{1,6}\s+)/, '').replace(/[✖✔✓✗]\s*/g, '').trim()).filter((l) => l && !/^(```|---+)$/.test(l));
+const gateKeyOf = (id) => (id === true || id === 'true' ? 'approve' : id === false || id === 'false' ? 'reject' : String(id));
+// The recommended option's key and reason, from the recorded shape or an older record's brief; null when it names
+// none of the options
+function gateShapeRecommend(s, b, options) {
+  const rec = s ? s.recommend && { key: gateKeyOf(s.recommend.option), reason: s.recommend.reason }
+    : b.recommendation?.answer && { key: b.recommendation.answer, reason: b.recommendation.reason };
+  return rec && options.some((o) => o.key === rec.key) ? { key: rec.key, reason: rec.reason || '' } : null;
+}
 function gateShapeOf(g) {
   const s = g?.shape && typeof g.shape === 'object' ? g.shape : null;
   const b = g?.brief || {};
   const step = g?.step_id || g?.stepId || '';
   const yesNo = g?.approve || g?.reject || !g?.choices;
-  const keyOf = (id) => (id === true || id === 'true' ? 'approve' : id === false || id === 'false' ? 'reject' : String(id));
-  const own = (key) => (s?.options || []).find((o) => keyOf(o.id) === key);
+  const own = (key) => (s?.options || []).find((o) => gateKeyOf(o.id) === key);
   const options = gateAnswers(g || {}).map((a) => ({
     key: a.key, id: a.id, label: a.label,
     consequence: own(a.key)?.consequence || a.help || I18n.translated(`engine.${step}_${a.key}_help`, '') || '',
   }));
-  const recKey = s ? (s.recommend ? keyOf(s.recommend.option) : null) : b.recommendation?.answer || null;
-  const recommend = recKey && options.some((o) => o.key === recKey) ? { key: recKey, reason: (s ? s.recommend?.reason : b.recommendation?.reason) || '' } : null;
+  const recommend = gateShapeRecommend(s, b, options);
   const facts = s ? (s.details || []) : [...gateFacts(b.body), ...gateFacts(g?.message)];
   const what = String((s ? s.what : b.headline) || gateFacts(g?.message)[0] || '').replace(/[✖✔]\s*/g, '');
   return {

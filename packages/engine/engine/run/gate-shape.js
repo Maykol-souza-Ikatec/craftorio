@@ -124,6 +124,19 @@ function factsOf(text) {
     .filter((l) => l && !/^(```|---+|\*\*\*+)$/.test(l));
 }
 
+// The recommended option, first found of: the supervisor's diagnosis (when it answered), the engine gate's own,
+// the step's `recommend:`; each only when it names one of the gate's answers. Null when none does.
+function pickRecommend(ids, d, own, recommend) {
+  const dRec = d && d.answered !== false && d.recommend && typeof d.recommend === 'object' ? d.recommend : null;
+  const candidates = [
+    dRec && { option: dRec.option, reason: dRec.reason },
+    own?.recommend && { option: own.recommend.option, reason: own.recommend.reason },
+    recommend?.answer && { option: recommend.answer, reason: recommend.reason },
+  ];
+  const hit = candidates.find((c) => c && ids.includes(String(c.option)));
+  return hit ? { option: String(hit.option), reason: str(hit.reason) } : null;
+}
+
 /**
  * The shape of a gate from its parts. answers: the gate's buttons in order, [{ id, label, help? }]; consequenceOf:
  * the fallback consequence of an answer (from its transition). own: an engine gate's shape ({ what, recommend,
@@ -145,13 +158,8 @@ function buildShape({ answers, own = null, diagnosis = null, summary = '', messa
   const summaryLines = factsOf(summary);
   const messageFacts = factsOf(message);
   const what = str(d?.what) || str(own?.what) || summaryLines[0] || messageFacts[0] || '';
-  let rec = null;
-  let none = '';
-  const dRec = d && d.answered !== false && d.recommend && typeof d.recommend === 'object' ? d.recommend : null;
-  if (dRec && ids.includes(String(dRec.option))) rec = { option: String(dRec.option), reason: str(dRec.reason) };
-  else if (own?.recommend && ids.includes(String(own.recommend.option))) rec = { option: String(own.recommend.option), reason: str(own.recommend.reason) };
-  else if (recommend?.answer && ids.includes(String(recommend.answer))) rec = { option: String(recommend.answer), reason: str(recommend.reason) };
-  else none = str(own?.no_recommendation) || str(recommend?.reason) || str(noRecommendation);
+  const rec = pickRecommend(ids, d, own, recommend);
+  const none = rec ? '' : str(own?.no_recommendation) || str(recommend?.reason) || str(noRecommendation);
   const details = [
     ...(Array.isArray(own?.details) ? own.details : []),
     ...(Array.isArray(d?.details) ? d.details : []),

@@ -198,6 +198,18 @@
   }
 
   function gateHtml(it) {
+    // Why a gate takes no answer here: the run ended, was interrupted, or waits in another app window
+    function gateStateNote(stale, away) {
+      if (it.resolved) return '';
+      if (it.closed) return `<p class="muted small">${t('runchat.the_run_ended_before_an_answer')}</p>`;
+      if (stale) return `<p class="muted small" data-testid="runchat-gate-interrupted">${t('runchat.this_gate_was_waiting_when_the')}</p>`;
+      return away ? `<p class="muted small" data-testid="runchat-gate-elsewhere">${t('runchat.this_gate_waits_in_another_app')}</p>` : '';
+    }
+    // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after
+    function gateStatePill(asking) {
+      if (asking) return `<span class="pill pill-warn" data-testid="run-chat-gate-state" data-state="waiting">${t('runchat.gate_waiting')}</span>`;
+      return it.resolved ? `<span class="pill pill-success" data-testid="run-chat-gate-state" data-state="answered">${t('runchat.gate_answered')}</span>` : '';
+    }
     const off = !chat.live || it.resolved || it.closed ? ' disabled' : '';
     // #288: a gate an interrupted run left waiting: nobody can take the answer, resuming brings it back
     const waits = !chat.live && !it.resolved && !it.closed;
@@ -226,9 +238,7 @@
     // the text field: open when optional; closed until "Ask for changes" (an answer that needs it) is clicked
     const field = it.feedback && !it.resolved && !it.closed
       ? window.gateFeedbackHtml?.(it, { rows: 2, disabled: !!off, fallback: t('runchat.instructions_optional') }) ?? '' : '';
-    const state = it.resolved ? '' : it.closed ? `<p class="muted small">${t('runchat.the_run_ended_before_an_answer')}</p>`
-      : stale ? `<p class="muted small" data-testid="runchat-gate-interrupted">${t('runchat.this_gate_was_waiting_when_the')}</p>`
-        : away ? `<p class="muted small" data-testid="runchat-gate-elsewhere">${t('runchat.this_gate_waits_in_another_app')}</p>` : '';
+    const state = gateStateNote(stale, away);
     // every gate's summary card (#213), the long message in its Details; a gate that tries the change
     // (#108) also gets the run's Artifacts panel on the right while it waits
     // a report (#290: the release summary) leads the message, rendered on its own
@@ -240,9 +250,7 @@
     // #438: one Confirm and the collapsed Details (one fact per item, then the whole message) under the options
     const footer = card && window.gateFooterHtml ? gateFooterHtml(it, parts.reportHtml + notes.notesHtml, { answered: !asking, fullHtml: `<div class="rc-body md">${md(notes.message)}</div>` }) : '';
     const side = open && typeof gateSideHtml === 'function' ? gateSideHtml(it, chat.runId) : '';
-    // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after
-    const pill = asking ? `<span class="pill pill-warn" data-testid="run-chat-gate-state" data-state="waiting">${t('runchat.gate_waiting')}</span>`
-      : it.resolved ? `<span class="pill pill-success" data-testid="run-chat-gate-state" data-state="answered">${t('runchat.gate_answered')}</span>` : '';
+    const pill = gateStatePill(asking);
     const main = `<div class="rc-h"><b class="rc-author">${t('runchat.question_for_you')}</b>${asking ? window.gateStatusBadgeHtml?.(it) || '' : ''}${stepTag(it.stepId)}${pill}<time>${clock(it.ts)}</time></div>
       ${card || full}${tools}<div class="row gate-choices">${buttons}</div>${field}${footer}${state}`;
     const status = window.gateStatusClass ? ` ${gateStatusClass(it)}` : '';
