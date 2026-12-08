@@ -27,15 +27,16 @@ const { evalExpr } = require('./templates');
 
 // #423: an answer that only ends the run needs no slot: the Stop of the engine's own gates (their `stop`
 // choice: context limit, stuck step, restack), or a workflow gate's answer whose transition goes to `end` with no
-// action, merge, ship or precheck (a reject, a timeout). Anything else (or an expression that fails) is work.
+// action, delegate, merge, ship or precheck (a reject, a timeout). An agent's question goes back to its next turn,
+// whatever the answer. Anything else (or an expression that fails) is work.
 function answerEnds(ctx, step, v) {
   if (!v || !('answer' in v)) return false;
-  if (step.raw) return v.answer === 'stop';
+  if (step.raw) return step.by !== 'agent' && v.answer === 'stop';
   if (!step.transitions?.length) return false;
   try {
     const { scope } = gateScope(ctx, step, v.answer, v.feedback || '');
     const t = step.transitions.find((x) => evalExpr(x.when, scope));
-    return !!t && t.goto === 'end' && !t.action && !t.merge && !t.ship && !t.precheck;
+    return !!t && t.goto === 'end' && !t.action && !t.delegate && !t.merge && !t.ship && !t.precheck;
   } catch {
     return false;
   }
