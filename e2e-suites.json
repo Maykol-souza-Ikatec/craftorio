@@ -11,8 +11,8 @@
         "fronts/ai/views/skills/**"
       ],
       "budget": {
-        "scenarios": 21,
-        "stepDefinitions": 75
+        "scenarios": 22,
+        "stepDefinitions": 82
       }
     },
     {
