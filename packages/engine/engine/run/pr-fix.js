@@ -151,7 +151,7 @@ function buildFixRequest(/** @type {{ requests?: any[], ids?: any[], note?: stri
 }
 
 module.exports = {
-  MAX_FIX_ROUNDS,
   buildFixRequest,
+  MAX_FIX_ROUNDS,
   prFixMethods,
 };

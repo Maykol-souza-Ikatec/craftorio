@@ -28,14 +28,16 @@ The inputs that choose the run:
   the team merges it on the platform. **Auto-merge** (#422, Project Settings › Advanced › Runs, or
   `.craftorio/project.yaml` `auto_merge: { enabled, method: squash|merge|rebase, require_review_score }`,
   off by default): once every required check is green and no review is pending, Craftorio merges the
-  PR/MR itself with the project's method (`gh pr merge --squash` / `glab mr merge --squash`); when the
-  GitHub repository already has native auto-merge on, it asks for it instead (`--auto`), so the merge
-  also happens with the app closed. No repository setting is needed, and it never bypasses branch
-  protection or required reviews: a refusal shows on the run's card with the platform's reason and the
-  run keeps waiting. A check that turns red cancels a pending native auto-merge and queues a CI fix
-  round; a conflict waits for the resolve (the PR watcher). With `require_review_score`, it merges only
-  when Craftorio's own review scored at least that. The run ends on the merge, and the next roadmap
-  item starts from the updated base. The PRs screen and the run's card show the state.
+  PR/MR itself with the project's method (`gh pr merge --squash` / `glab mr merge --squash`); only
+  when the GitHub repository already has native auto-merge on does it ask for that instead (`--auto`).
+  No repository setting is needed, and it never bypasses branch protection or required reviews: a
+  refusal shows on the run's card with the platform's reason and the run keeps waiting. A Fork + PR run,
+  or an account without the right to merge, never merges from here. A check that turns red always goes
+  back to the CI fix path (cancelling a pending native auto-merge first); a conflict waits for the
+  resolve (the PR watcher). `require_review_score` merges only when Craftorio's own review (#421)
+  scored at least that: until that review runs, a minimum keeps the run waiting, so leave it empty.
+  The run ends on the merge, and the next roadmap item starts from the updated base. The PRs screen and
+  the run's card show the state.
 - `validation`: `auto` (default) goes from the developer straight to the review; `validated` stops at
   `developer_check` so you try the change first (an old `mode: auto | validated` still means this).
 - `test_order`: `e2e_first` (default) writes the issue's E2E scenarios with the acceptance tests,
