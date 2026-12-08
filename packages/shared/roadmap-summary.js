@@ -101,15 +101,18 @@
   /**
    * #750: the header's numbers as values: { stages, disabled, left: { items, stages }, forecast: { usd, minutes } | null,
    * spent: { usd, since, items } | null, withoutEstimate }. forecast is null when no item left has an estimate, spent when no item has a real cost.
+   * #405: done: { items, stages }, the done items of the stages not disabled and how many of those stages hold one.
    */
   function stats(roadmap) {
     const stages = stagesOf(roadmap);
     const S = summaryOf(stages);
     const p = S.planned;
+    const doneIn = stages.filter((s) => !s.disabled).map((s) => (s.items || []).filter((x) => x.status === 'done').length);
     return {
       stages: stages.length,
       disabled: stages.filter((s) => s.disabled).length,
       left: { items: p.items, stages: p.stages },
+      done: { items: doneIn.reduce((a, n) => a + n, 0), stages: doneIn.filter(Boolean).length },
       forecast: p.items > p.withoutEstimate.length ? { usd: p.usd, minutes: p.minutes } : null,
       // #143: the forecast in tokens, null when no item left has a token estimate; minutes: of the items with a token
       // estimate; withoutTokens: how many have none, withoutTokenItems: which ones ({ id, title })

@@ -109,7 +109,8 @@ for (const lang of LANGS) {
     assert.equal(said.includes(lang === 'en' ? 'Product Owner proposal…' : 'Proposta do Product Owner…'), false, said);
   });
 
-  const proposal = lang === 'en' ? 'Product Owner proposal…' : 'Proposta do Product Owner…';
+  // #405: the proposal is the header's "Ask the Product Owner for a proposal" button (it opens a drawer)
+  const proposal = text(lang, 'backlog_roadmap.ask_po_for_proposal');
   const stages = { state: 'planned', stages: [{ id: 's1', title: 'Etapa 1', items: [{ id: 'i1', workflow: 'issue.yaml', number: 1, status: 'planned' }] }] };
   test(`#39 ${lang}: a local roadmap with a stage keeps the Product Owner proposal box`, async () => {
     const page = await screen('roadmap', lang, { data: localData({ roadmap: stages }) });

@@ -704,7 +704,7 @@
     render: renderKeepingScroll, // #748: the scroll stays
     // #269: the filter row's epic (the Board's choice too); #270: "Open the Roadmap" of the Board's alert
     setEpic: (id) => { bl.epic = String(id || ''); render(); },
-    showRoadmap: () => showRoadmap(),
+    showRoadmap: () => showRoadmap(), showBoard: () => { bl.mode = bl.board; switchScreen('backlog'); }, // #405: "Plan Backlog issues", to the Board
     // #281: whether the screen still shows this project (an Undo clicked after the project changed)
     current: ((id) => () => bl.projectId === id)(bl.projectId),
     // #217, #268: the Roadmap's Planned | All switch (All when on) and its date range (remembered)
@@ -1267,7 +1267,7 @@
     // #39: a project with no repository has a local backlog: no platform, nothing synced
     const local = !!p && !p.repo;
     renderDescription(roadmap, local);
-    $b('#bl-tabs').classList.toggle('hidden', roadmap);
+    for (const id of ['#bl-tabs', '#btn-bl-new-issue']) $b(id).classList.toggle('hidden', roadmap); // #405: New issue is the Backlog's action
     // #269: the Roadmap draws its own filter row (the epic with its view filters), above its bar
     $b('#bl-toolbar').classList.toggle('hidden', roadmap);
     renderPlatform();
