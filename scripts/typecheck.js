@@ -37,6 +37,7 @@ const CHECKED = [
   'fronts/analyser/views/project/project-security.js',
   'fronts/analyser/views/project/project-settings-types.js',
   'fronts/build/views/backlog/backlog-issue-type.js',
+  'fronts/build/views/backlog/backlog-new-issue.js',
   'fronts/build/views/backlog/backlog-po-reorganize.js',
   'fronts/build/views/backlog/backlog-roadmap-meters.js',
   'fronts/build/views/backlog/backlog-roadmap.js',

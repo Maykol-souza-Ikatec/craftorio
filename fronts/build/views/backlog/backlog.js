@@ -20,8 +20,9 @@
 // label groups, OR within one); the selected labels are remembered per project and a label chip
 // on an issue toggles its label. Selection and assignment only count the issues shown.
 // Issues filed by the issue tracker (#81) carry `impact:<1-5>` / `complexity:<1-5>` labels: shown as
-// badges, sortable (backlog-labels.js sortIssues), filterable like any label. New issue opens the
-// Start drawer on the issue-tracker workflow for the selected project and platform.
+// badges, sortable (backlog-labels.js sortIssues), filterable like any label. New issue, the page's
+// primary button (#403), opens the New issue drawer (backlog-new-issue.js), which starts the issue workflow
+// for the selected project and platform through the Start drawer; Sync is a secondary button.
 // The third mode, Roadmap, is backlog-roadmap.js (ordered stages of runs); assigning an issue the
 // roadmap already plans asks first.
 // The Product Owner's drawer (backlog-po.js) applies a proposed group through window.BacklogActions.
@@ -422,12 +423,20 @@
     }).catch((e) => { bl.error = errMsg(e); render(); });
   }
 
-  // New issue (#81): the Start drawer on the issue workflow, for this project and platform;
-  // the owner writes the request and starts it. The issue shows here after the next sync. #35: a
-  // project with no repository has a local backlog, so New issue works there too.
-  function newIssue() {
+  // New issue (#81): the issue workflow, for this project and platform; the issue shows here after the
+  // next sync. #35: a project with no repository has a local backlog, so New issue works there too.
+  // #403: the New issue drawer (backlog-new-issue.js) starts it; its "Use another workflow" is the Start drawer.
+  const issuePlatform = () => (project()?.repo ? platformOf(bl.platform).short : null);
+  function openIssueWorkflow() {
     if (!project()) return;
-    openDrawer({ workflow: ISSUE_TRACKER, project: bl.projectId, inputs: project().repo ? { git_platform: platformOf(bl.platform).short } : null }).then(() => window.BacklogIssueType?.attachPicker()); // #277: what is this issue?
+    const platform = issuePlatform();
+    openDrawer({ workflow: ISSUE_TRACKER, project: bl.projectId, inputs: platform ? { git_platform: platform } : null }).then(() => window.BacklogIssueType?.attachPicker()); // #277: what is this issue?
+  }
+  function newIssue() {
+    const p = project();
+    if (!p) return;
+    const kind = p.repo ? t('backlog.new_issue_platform_backlog', { platform: PLATFORMS[bl.platform]?.label || hostLabel() }) : t('backlog.new_issue_local_backlog');
+    window.BacklogNewIssue.open({ project: p, platform: issuePlatform(), kind, workflow: ISSUE_TRACKER, onOtherWorkflow: openIssueWorkflow });
   }
 
   // "Review approval" opens its run, where the gate is answered (the run chat, or the Run screen's
@@ -1574,8 +1583,8 @@
           <div class="row">
             <span id="bl-platform-badge" class="badge hidden" data-testid="backlog-platform"></span>
             <select id="bl-platform" aria-label="${t('backlog.platform')}" data-testid="backlog-platform-select"></select>
-            <button id="btn-bl-sync" class="btn primary nowrap">${t('backlog.sync')}</button>
-            <button id="btn-bl-new-issue" class="btn ghost nowrap" type="button" title="${t('backlog.describe_a_problem_or_an_idea')}">${t('backlog.new_issue')}</button>
+            <button id="btn-bl-sync" class="btn ghost nowrap">${t('backlog.sync')}</button>
+            <button id="btn-bl-new-issue" class="btn primary nowrap" type="button" title="${t('backlog.describe_a_problem_or_an_idea')}">${t('backlog.new_issue')}</button>
           </div>
         </div>
         <div id="bl-tabs" class="tabs page-tabs" role="tablist" aria-label="${t('backlog.backlog')}">

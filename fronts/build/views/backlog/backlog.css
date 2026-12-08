@@ -219,6 +219,19 @@ button.bl-label { font-family: inherit; cursor: pointer; }
 .bl-breaking { font-family: var(--mono); font-size: 11px; padding: 0 6px; margin-left: 4px; color: var(--orange); white-space: nowrap; }
 .bl-breaking-field label { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
 .po-draft-meta .bl-type-picker { max-width: 220px; font-size: 12px; }
+/* #403: the New issue drawer (backlog-new-issue.js): where it files, the type as radios in a row, the workflow folded */
+.ni-drawer .drawer-head { align-items: flex-start; gap: 12px; }
+.ni-where { margin-top: 4px; }
+.ni-drawer textarea { width: 100%; resize: vertical; }
+.ni-label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.ni-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.ni-type { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; cursor: pointer; }
+.ni-type:has(input:checked) { border-color: var(--accent); color: var(--text); }
+.ni-type input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ni-how { margin-top: 16px; font-size: 12px; }
+.ni-how summary { cursor: pointer; color: var(--muted); }
+.ni-how p { margin: 8px 0; }
+.ni-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .bl-type-detail { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .bl-tasks { display: flex; align-items: center; gap: 6px; }
 .bl-bar { flex: 1; height: 5px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }

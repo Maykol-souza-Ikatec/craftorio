@@ -60,6 +60,7 @@ var api;
 /** @type {PageObject} */ var BacklogActions;
 /** @type {PageObject} */ var BacklogIssueType;
 /** @type {PageObject} */ var BacklogLive;
+/** @type {PageObject} */ var BacklogNewIssue;
 /** @type {PageObject} */ var BacklogOutside;
 /** @type {PageObject} */ var BacklogPO;
 /** @type {PageObject} */ var BacklogPoOptions;
