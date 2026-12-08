@@ -26,7 +26,7 @@ function renderUsage() {
   $('#usage-month').textContent = monthLabel(u.month);
   $('#usage-cards').innerHTML = (u.providers || []).map((p) => providerCard(p, u)).join('') + actionsCard();
   $('#usage-cards').querySelectorAll('[data-budget]').forEach((b) => (b.onclick = () => openBudgetModal(b.dataset.budget)));
-  $('#usage-cards').querySelectorAll('[data-gh-settings]').forEach((b) => (b.onclick = () => window.Settings?.open('agents', { highlight: 'gh' })));
+  $('#usage-cards').querySelectorAll('[data-gh-settings]').forEach((b) => (b.onclick = () => window.Settings?.open('agents', { highlight: window.Platforms?.platformOrDefault?.()?.cli || null }))); // GitHub's CLI: Actions is GitHub-only
   // Don't wipe prices the user is typing.
   if (!$('#usage-prices').contains(document.activeElement)) renderPrices();
   renderUsageRuns();
