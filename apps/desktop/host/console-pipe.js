@@ -1,3 +1,4 @@
+// @ts-check
 // A console whose pipe is gone never crashes the main process (#355). When the terminal that started
 // the app is closed, or the file/pipe its output was redirected to goes away, a write to
 // process.stdout / process.stderr fails with EPIPE: Node reports it as an 'error' event on the stream
@@ -10,8 +11,13 @@
 
 const LEVELS = ['log', 'info', 'warn', 'error', 'debug'];
 
-const brokenPipe = (e) => e?.code === 'EPIPE';
+/** @param {unknown} e */
+const brokenPipe = (e) => /** @type {{ code?: unknown } | null | undefined} */ (e)?.code === 'EPIPE';
 
+/**
+ * Drops EPIPE on the streams and the console's methods; every other error still surfaces.
+ * @param {{ streams?: NodeJS.EventEmitter[], con?: Record<string, any> }} [options]
+ */
 function ignoreBrokenPipe({ streams = [process.stdout, process.stderr], con = console } = {}) {
   for (const stream of streams) {
     stream.on('error', (e) => {

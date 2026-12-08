@@ -30,6 +30,7 @@ const CONFIGS = ['jsconfig.json', 'jsconfig.pages.json'];
 
 // files that opted in with // @ts-check (sorted, one per line)
 const CHECKED = [
+  'apps/desktop/host/console-pipe.js',
   'fronts/ai/views/oracle/oracle.js',
   'fronts/analyser/views/project/po-queue.js',
   'fronts/analyser/views/project/project-security-file.js',
