@@ -205,7 +205,10 @@ function repairShape(shape, { language = 'en', fallback = {} } = {}) {
     if (linesOf(t) > PARAGRAPH_MAX_LINES) { moved.push(t); s.before = oneLine(t, 280); } else s.before = t;
   }
   s.options = (s.options || []).map((o) => ({ ...o, label: unbanned(o.label) || o.id, consequence: fix(o.consequence, fallback.consequence, 140) || str(fallback.consequence) }));
-  s.details = [...moved, ...(s.details || []).map(unbanned)].filter((t, i, all) => t && all.indexOf(t) === i);
+  // Details never repeats a fact: a duplicate, or a text another item already holds whole, is dropped
+  s.details = [...moved, ...(s.details || []).map(unbanned)]
+    .filter((t, i, all) => t && all.indexOf(t) === i)
+    .filter((t, _, all) => !all.some((o) => o !== t && o.includes(t)));
   return s;
 }
 
