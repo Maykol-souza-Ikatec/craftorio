@@ -32,7 +32,8 @@ test('#327 software-development with agents in pt-BR: every step output parses a
   assert.equal(finished.status, 'success', finished.error);
   assert.deepEqual(events.filter((e) => e.type === 'log' && e.kind === 'invalid_output').map((e) => e.message), []);
   assert.deepEqual(events.filter((e) => e.type === 'step.finished' && e.error).map((e) => e.step_id), []);
-  const line = load().languageLine({ language: PT });
+  // #420: repo_path is this repository, whose .craftorio/project.yaml says `language: en`: the line names it
+  const line = load().languageLine({ language: { ...PT, repository: 'en' } });
   const sent = events.filter((e) => e.type === 'session.message_sent' && !/^Write only your ```handoff block/.test(e.prompt || ''));
   assert.ok(sent.length > 3);
   for (const e of sent) assert.equal(e.prompt.split(line).length - 1, 1, `step ${e.step_id}: the pt-BR line once`);
