@@ -14,6 +14,7 @@
 // applyDeveloperMode, renderHeader, renderWorkspacePaths), commandHint (command-hint.js: the install
 // commands of missing CLIs) and window.BACKLOG_PLATFORMS (backlog.js). #329: its markup is
 // settings-markup.js, every text from the catalog through t (packages/shared/i18n.js, settings.* keys).
+// #412: searchSettings, the menu's "Search settings" field, finds a setting by name and opens its section.
 
 // Opens a section of the page (settings-markup.js: general, interface, notifications, agents, execution,
 // backlog, budget, oracle, data, advanced, about); 'phone', the old Phone gates tab, is in notifications.
@@ -31,6 +32,48 @@ function showSettingsTab(name) {
   if (tab === 'agents') renderTools();
   if (tab === 'about') renderAbout();
   if (tab === 'notifications') window.PhoneGatesSettings.render();
+}
+
+// #412: Settings' search (#set-search) finds a setting by its name across the sections. The index is read from
+// the page when searching, so the rows drawn later (fallbacks, accounts, triggers) count: each row's name (its
+// label's <b> and its controls' aria-label), each group caption and each section's name. Typing hides the menu
+// items with no match (and a caption left with none), the empty state when nothing matches; open (Enter)
+// opens the best match's section (exact, then starts with, then contains; case and accents ignored) with it in view.
+const settingsFold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+function searchSettings(query, open) {
+  const q = settingsFold(query);
+  const score = (name) => { const n = settingsFold(name); return !n || !n.includes(q) ? 0 : n === q ? 3 : n.startsWith(q) ? 2 : 1; };
+  const hits = [];
+  if (q) {
+    document.querySelectorAll('.settings-page').forEach((page) => {
+      const id = page.dataset.spage;
+      page.querySelectorAll('.s-row, h3.s-subtitle').forEach((el) => {
+        const names = [el.matches('.s-row') ? el.querySelector('.s-label b')?.textContent : el.textContent];
+        if (el.matches('.s-row')) el.querySelectorAll('[aria-label]').forEach((c) => names.push(c.getAttribute('aria-label')));
+        const best = Math.max(0, ...names.map(score));
+        if (best) hits.push({ id, el, best });
+      });
+    });
+    document.querySelectorAll('.settings-tab').forEach((b) => {
+      const best = score(b.getAttribute('aria-label'));
+      if (best) hits.push({ id: b.dataset.stab, el: null, best });
+    });
+  }
+  const found = new Set(hits.map((h) => h.id));
+  document.querySelectorAll('.settings-tab').forEach((b) => { b.hidden = !!q && !found.has(b.dataset.stab); });
+  document.querySelectorAll('.settings-nav-group').forEach((g) => {
+    let n = g.nextElementSibling;
+    let any = false;
+    for (; n && n.classList.contains('settings-tab'); n = n.nextElementSibling) any = any || !n.hidden;
+    g.hidden = !any;
+  });
+  const empty = $('[data-testid="settings-search-empty"]');
+  if (empty) empty.hidden = !q || hits.length > 0;
+  if (!open || !hits.length) return;
+  // the best match: the highest score, the first in the page's order on a tie
+  const hit = hits.reduce((a, b) => (b.best > a.best ? b : a));
+  showSettingsTab(hit.id);
+  if (hit.el) hit.el.scrollIntoView({ block: 'center' });
 }
 
 // Settings › General › Time zone (#273, time-zone.js): the IANA list, the saved zone (else the
@@ -749,6 +792,9 @@ registerView({
   markup: () => window.SettingsMarkup(),
   mount() {
     document.querySelectorAll('.settings-tab').forEach((b) => (b.onclick = () => showSettingsTab(b.dataset.stab)));
+    // #412: typing filters the menu, Enter opens the best match
+    $('#set-search').oninput = (e) => searchSettings(e.target.value, false);
+    $('#set-search').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); searchSettings(e.target.value, true); } };
     $('#btn-ws-open').onclick = () => api.openWorkspace();
     $('#btn-ws-change').onclick = changeWorkspace;
     $('#btn-tools-refresh').onclick = renderTools;
