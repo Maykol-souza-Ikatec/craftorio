@@ -837,13 +837,14 @@ function loadGateCard() {
     return m[0];
   };
   const facts = /const gateFacts = [^\n]+/.exec(gateSrc)[0];
+  const keyOf = /const gateKeyOf = [^\n]+/.exec(gateSrc)[0];
   const sandbox = {
     window: {},
     gateNextTurnsHtml: () => '', gateTriesChange: () => false, gateScenariosHtml: () => '', gateAnswers: () => [], heldSupervisorAnswerHtml: () => '',
   };
   vm.createContext(withI18n(sandbox));
   sandbox.I18n = sandbox.I18n || { translated: (_k, d) => d };
-  vm.runInContext(`${esc}\n${facts}\n${fn('gateShapeOf')}\n${fn('gateCardHtml')}\n${fn('gateFooterHtml')}\nthis.wholeCard = (runId, g) => gateCardHtml(runId, g) + gateFooterHtml(g);`, sandbox);
+  vm.runInContext(`${esc}\n${facts}\n${keyOf}\n${fn('gateShapeRecommend')}\n${fn('gateShapeOf')}\n${fn('gateCardHtml')}\n${fn('gateFooterHtml')}\nthis.wholeCard = (runId, g) => gateCardHtml(runId, g) + gateFooterHtml(g);`, sandbox);
   return sandbox.wholeCard;
 }
 
