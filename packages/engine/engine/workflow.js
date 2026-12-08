@@ -772,16 +772,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       prompt += `\n\n---\n${st.lostTurns[agentName]}`;
       delete st.lostTurns[agentName];
     }
-    if (this.restoredWorkNote) {
-      prompt += `\n\n---\n${this.restoredWorkNote}`;
-      if (!step.agents) this.restoredWorkNote = null;
-    }
-    // #403: a suite round rebased the branch onto the moved base: the next single-agent turn is told
-    // (a fan-out, e.g. reviewers, sees it and leaves it for that turn)
-    if (this.baseSyncNote) {
-      prompt += `\n\n---\n${this.baseSyncNote}`;
-      if (!step.agents) this.baseSyncNote = null;
-    }
+    prompt += this.runNotes(step); // restored work, #403 base sync (gates.js)
     if (!step.agents) st.delegate_result = null; // consumed (in a fan-out, after all of them)
     // step skills go in the prompt itself; the name can be a template ("{{ inputs.document_skill }}")
     const skills = this.loadSkills(this.skillNames(step.skills || [], scope));
@@ -814,7 +805,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // #432: the fields a person reads (`human_text`) pass the slop check, the hits sent back to the writer once
     const slopRewrite = slopRewriter(this, { step, agentName, prompt, opts, last: () => res, answer: (r) => { res = r; countTools(r); st.lastAnswer = r.text; } });
     if (!schema) {
-      if (await slopRewrite({ text: res.text })) await slopRewrite({ text: res.text }); // the second one only logs
+      await slopRewrite.text();
       this.saveOutput(step, scope, res.text, { text: res.text });
       return { text: res.text };
     }

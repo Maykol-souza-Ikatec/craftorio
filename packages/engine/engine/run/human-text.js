@@ -16,11 +16,11 @@ const {
 /**
  * @param {any} run the WorkflowRun (sendToAgent, followUpPrompt, emitEvent, agentsLanguageCode, pausing)
  * @param {{ step: any, agentName: string, prompt: string, opts: object, last: () => { text: string }, answer: (res: any) => void }} turn
- * @returns {(output: any) => Promise<boolean>}
+ * @returns {((output: any) => Promise<boolean>) & { text: () => Promise<void> }}
  */
 function slopRewriter(run, { step, agentName, prompt, opts, last, answer }) {
   let sent = false;
-  return async (output) => {
+  const rewrite = async (/** @type {any} */ output) => {
     const found = step.human_text ? humanTextHits(output, step.human_text, { language: run.agentsLanguageCode() }) : [];
     if (!found.length) return false;
     const where = [...new Set(found.map((f) => f.field))].join(', ');
@@ -34,6 +34,11 @@ function slopRewriter(run, { step, agentName, prompt, opts, last, answer }) {
     answer(await run.sendToAgent(agentName, run.followUpPrompt(agentName, prompt, last().text, rewritePrompt(found)), { ...opts, retry: true }));
     return true;
   };
+  // a step without a schema: its whole answer is the text; a rewrite is checked again (that check only logs)
+  const text = async () => {
+    if (await rewrite({ text: last().text })) await rewrite({ text: last().text });
+  };
+  return Object.assign(rewrite, { text });
 }
 
 module.exports = {

@@ -439,6 +439,19 @@ const methods = {
     return `\n\n---\nThe owner answered your question "${a.question}": ${pick}${a.feedback ? `\n${a.feedback}` : ''}`;
   },
 
+  // The run's one-shot notes for the next agent turn (consumed by runAgentStep): the work restored from
+  // the previous attempt and, #403, a suite round's rebase onto the moved base. A fan-out (e.g. reviewers)
+  // sees them and leaves them for the next single-agent turn.
+  runNotes(step) {
+    let notes = '';
+    for (const key of ['restoredWorkNote', 'baseSyncNote']) {
+      if (!this[key]) continue;
+      notes += `\n\n---\n${this[key]}`;
+      if (!step.agents) this[key] = null;
+    }
+    return notes;
+  },
+
   // A gate's summary template (#213), rendered and trimmed: '' when the step has none, is engine-made
   // (raw) or the template fails (logged): the gate opens with its message whatever the summary does.
   gateText(step, text) {
