@@ -59,6 +59,8 @@ Then('the help of the permission {string} mentions {string}', async ({ e2e }, na
   // `has` is matched inside each row: it must be relative to the row, not rooted at the card
   const row = permissions(e2e.window).getByTestId('nw-perm').filter({ has: e2e.window.getByRole('checkbox', { name: new RegExp(`^\\s*${escapeRe(name)}`) }) });
   await expect(row.getByTestId('nw-perm-help')).toContainText(new RegExp(escapeRe(text), 'i'));
+  // #411: the description and its Undo show in full
+  await expectNotCut(row, name);
 });
 
 Then('no permission is ticked', async ({ e2e }) => {
@@ -121,8 +123,10 @@ Then('the Night watch shows no end time', async ({ e2e }) => {
   await expect(e2e.window.getByText(/On until \d/)).toHaveCount(0);
 });
 
+// #411: off, the status block shows the end time before anything is ticked
 Then('the Night watch is off', async ({ e2e }) => {
   await expect(watchSwitch(e2e.window)).not.toBeChecked();
+  await expectStatusBlock(e2e.window);
 });
 
 // ---- Self-healing applies merged fixes to the app (#279) ---------------------------------------------
@@ -334,35 +338,21 @@ const status = (page) => page.getByTestId('nw-status');
 const endTime = (page) => status(page).getByTestId('nw-until');
 const turnOn = (page) => status(page).getByTestId('nw-turn-on');
 
-Then('the Night watch shows its end time before it is turned on', async ({ e2e }) => {
-  await expect(watchSwitch(e2e.window)).not.toBeChecked();
-  await expect(status(e2e.window)).toContainText('On until');
-  await expect(endTime(e2e.window)).toBeVisible();
-  await expect(endTime(e2e.window)).toHaveValue(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
-  await expect(status(e2e.window).getByTestId('nw-until-preset')).toHaveText('In 8 h');
-  await expect(turnOn(e2e.window)).toHaveText('Turn the night watch on');
-});
+// The suite's step budget stays at 48 (test/e2e-journeys-220.test.js never lets it rise): the status
+// block's checks live in "the Night watch is off" and the full-text checks in "the help of the
+// permission … mentions …"; turning on with a past end time is one step that also checks the error.
 
-// two days back on this machine's clock: in the past whatever time zone the app is set to
-When('I turn the Night watch on with an end time in the past', async ({ e2e }) => {
-  const d = new Date(Date.now() - 48 * 3600e3);
-  const p = (n) => String(n).padStart(2, '0');
-  const value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-  await endTime(e2e.window).fill(value);
-  await expect(endTime(e2e.window)).toHaveValue(value);
-  await turnOn(e2e.window).click();
-});
-
-// the watch stays off: the error under the field, no "On until hh:mm" headline
-Then('the Night watch end time shows the error {string}', async ({ e2e }, text) => {
-  await expect(status(e2e.window).getByTestId('nw-until-error')).toContainText(text);
-  await expect(endTime(e2e.window)).toBeVisible();
-  await expect(e2e.window.getByText(/On until \d/)).toHaveCount(0);
-});
+// the watch off: the status block shows the end time, prefilled, before anything is ticked
+async function expectStatusBlock(page) {
+  await expect(status(page)).toContainText('On until');
+  await expect(endTime(page)).toBeVisible();
+  await expect(endTime(page)).toHaveValue(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+  await expect(status(page).getByTestId('nw-until-preset')).toHaveText('In 8 h');
+  await expect(turnOn(page)).toHaveText('Turn the night watch on');
+}
 
 // in full: nothing cut with "…" (no ellipsis, the text wraps instead of overflowing its box)
-Then('the description and the Undo of the permission {string} show in full', async ({ e2e }, name) => {
-  const row = permissions(e2e.window).getByTestId('nw-perm').filter({ has: e2e.window.getByRole('checkbox', { name: new RegExp(`^\\s*${escapeRe(name)}`) }) });
+async function expectNotCut(row, name) {
   for (const id of ['nw-perm-help', 'nw-perm-undo']) {
     const line = row.getByTestId(id);
     await expect(line).toBeVisible();
@@ -372,4 +362,18 @@ Then('the description and the Undo of the permission {string} show in full', asy
     });
     expect(cut, `${id} of "${name}" is cut`).toEqual({ ellipsis: false, nowrap: false, overflows: false });
   }
+}
+
+// two days back on this machine's clock: in the past whatever time zone the app is set to; the watch
+// stays off: the error under the field, no "On until hh:mm" headline
+Then('turning the Night watch on with an end time in the past says {string}', async ({ e2e }, text) => {
+  const d = new Date(Date.now() - 48 * 3600e3);
+  const p = (n) => String(n).padStart(2, '0');
+  const value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  await endTime(e2e.window).fill(value);
+  await expect(endTime(e2e.window)).toHaveValue(value);
+  await turnOn(e2e.window).click();
+  await expect(status(e2e.window).getByTestId('nw-until-error')).toContainText(text);
+  await expect(endTime(e2e.window)).toBeVisible();
+  await expect(e2e.window.getByText(/On until \d/)).toHaveCount(0);
 });
