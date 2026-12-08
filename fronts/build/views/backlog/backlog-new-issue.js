@@ -144,7 +144,7 @@
     if (cur.busy || !cur.project) return;
     const inputs = readForm();
     say('#ni-status', '');
-    if (!inputs.request) { say('#ni-error', t('backlog_new_issue.empty')); $n('#ni-text').focus(); return; }
+    if (!inputs.request) { say('#ni-error', t('backlog_new_issue.empty')); $n('#ni-text').focus({ preventScroll: true }); return; }
     say('#ni-error', '');
     setBusy(true);
     try {
