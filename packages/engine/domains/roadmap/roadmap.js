@@ -96,6 +96,7 @@ const {
   dependencyBase,
   dependsOnField,
   forgetGoneParents,
+  parentWaits,
 } = require('./roadmap-dependency');
 const { workflowFallbackField } = require('./roadmap-fallback');
 const { findingsField } = require('./roadmap-findings');
@@ -813,11 +814,10 @@ function stageStep(r, at, { closed, canStart, now }) {
   }
   if (stage.items.every((x) => isFinished(x))) return null;
   // #368: what is left of the stage is runs the owner paused: the roadmap waits at it, paused, for Resume
-  // (#797: items that only wait for their PR's merge hold the stage with the roadmap running)
   if (!stage.items.some((x) => ['planned', 'running'].includes(x.status)) && stage.items.some((x) => x.status === 'paused')) {
     return { roadmap: { ...pauseRoadmap(r, `${stageName(r, at)}: its runs are paused. Resume continues them where they stopped.`), pausedStage: stage.id, pausedAt: r.pausedAt || now().toISOString() }, start: [] };
   }
-  return { roadmap: r, start: stage.items.filter((x) => x.status === 'planned' && canStart(x)) };
+  return { roadmap: r, start: stage.items.filter((x) => x.status === 'planned' && !parentWaits(r, x) && canStart(x)) }; // #423
 }
 
 /**

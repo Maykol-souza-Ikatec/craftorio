@@ -422,6 +422,8 @@
         // the summary card (#213): { headline, body, recommendation, options, user_action } and an
         // Approve / Reject gate's labels and help
         brief: ev.brief || null, approve: ev.approve || null, reject: ev.reject || null,
+        // #438: the gate's fixed shape { what, recommend, options, before, details } (gate-shape.js)
+        shape: ev.shape || null,
         // #124: the supervisor on call's diagnosis, with the answer it held back for the owner
         supervisor: ev.supervisor || null,
         // the Markdown report that leads the message (#290: the release summary), '' without one

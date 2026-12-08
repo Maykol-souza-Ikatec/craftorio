@@ -219,8 +219,9 @@ async function renderConcurrency() {
   $('#set-mp-line').textContent = machineLineText(mp);
   $('#set-mp-hint').textContent = ` ${st === 'manual' ? t('settings.machine.manual_hint', { runs: mp.concurrentRuns, workers: t('settings.machine.workers', { count: mp.testWorkers }) })
     : st === 'unknown' ? t('settings.machine.unknown_hint') : t('settings.machine.auto_hint')}`;
-  // Use these values: turns concurrent runs on with the machine's values (nothing to use when unknown)
-  $('#set-mp-use').classList.toggle('hidden', !mp?.proposal || (st === 'auto' && !!c.enabled));
+  // Use these values: turns concurrent runs on with the machine's values (nothing to use when unknown);
+  // offered in auto too, also with concurrent runs on, so the maximum can be refilled from the machine
+  $('#set-mp-use').classList.toggle('hidden', !mp?.proposal);
   $('#set-mp-auto').classList.toggle('hidden', st !== 'manual');
   const s = mp?.suggestion;
   $('#set-mp-suggestion').classList.toggle('hidden', !s);

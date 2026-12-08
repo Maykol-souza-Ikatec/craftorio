@@ -90,6 +90,27 @@
     window.Select.markup('id="ps-base-behind" data-testid="project-base-behind"', ['', 'continue', 'update'].map((value) => [value, t(`project.settings_base_behind_${value || 'ask'}`)]), saved || ''),
     { hint: t('project.settings_base_behind_hint') });
 
+  // #422: the run's auto-merge of its PR/MR (the owner's choice, else the repository's manifest `auto_merge`): a
+  // switch, then the merge method (a short select) and the optional minimum review score, shown only while it is on
+  const autoMergeOf = (p) => p.autoMerge || p.manifest?.auto_merge || { enabled: false, method: 'squash' };
+  function autoMerge(p) {
+    const am = autoMergeOf(p);
+    const score = Number.isFinite(am.require_review_score) ? String(am.require_review_score) : '';
+    return `${check('ps-auto-merge', 'project-auto-merge-toggle', t('projects.auto_merge'), t('projects.auto_merge_hint'), am.enabled === true)}
+      <div id="ps-auto-merge-box"${am.enabled === true ? '' : ' class="hidden"'}>
+        ${row('ps-auto-merge-method', t('projects.auto_merge_method'), window.Select.markup('id="ps-auto-merge-method" data-testid="project-auto-merge-method"', ['squash', 'merge', 'rebase'].map((m) => [m, t(`projects.auto_merge_method_${m}`)]), am.method || 'squash'), { hint: t('projects.auto_merge_method_hint') })}
+        ${row('ps-auto-merge-score', t('projects.auto_merge_score'), `<input type="number" min="0" step="1" id="ps-auto-merge-score" data-testid="project-auto-merge-score" value="${esc(score)}" />`, { optional: true, hint: t('projects.auto_merge_score_hint') })}
+      </div>`;
+  }
+  // the form's auto-merge (save's patch): only when it differs from what the form opened with, so an untouched
+  // control never pins the manifest's value (later edits of .craftorio/project.yaml `auto_merge` still apply)
+  const autoMergeKey = (am) => JSON.stringify([am?.enabled === true, am?.method || 'squash', Number.isFinite(am?.require_review_score) ? am.require_review_score : null]);
+  function autoMergePatch(p, val) {
+    const score = val('#ps-auto-merge-score');
+    const next = { enabled: !!$('#ps-auto-merge')?.checked, method: val('#ps-auto-merge-method') || 'squash', ...(score !== '' && Number.isFinite(Number(score)) ? { require_review_score: Number(score) } : {}) };
+    return autoMergeKey(next) === autoMergeKey(autoMergeOf(p)) ? {} : { autoMerge: next };
+  }
+
   // #259 where the project's SDLC documents live: this repository (docs/work) or another project's repository
   // (a documents repository such as craftorio-docs) with its folder; the app commits there. #290: for another
   // project's repository, "Commit and push automatically" (docs-push-switch, off by default) lets sdlc-record push
@@ -504,7 +525,8 @@
             ${group(t('project.settings_group_runs'), `
               ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
               ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
-              ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}`)}
+              ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}
+              ${autoMerge(p)}`)}
             <div id="ps-ways-of-working" class="ps-block"></div>
             ${group(t('project.settings_group_danger'), row('ps-remove', t('project.settings_remove'),
               `<button type="button" id="ps-remove" class="btn sm ghost danger" data-testid="project-remove">${esc(t('project.settings_remove'))}</button>`, { hint: t('project.settings_remove_hint'), tight: true }))}`)}
@@ -588,6 +610,7 @@
       return;
     }
     if (el?.id === 'ps-docs') docsPushShown();
+    if (el?.id === 'ps-auto-merge') $('#ps-auto-merge-box')?.classList.toggle('hidden', !el.checked); // #422
     cur.dirty = true;
     refresh();
   }
@@ -642,6 +665,7 @@
       ignoreInstallScripts: !!$('#ps-ignore-scripts')?.checked,
       preferRepositoryWorkflows: !!$('#ps-prefer-repo-workflows')?.checked,
       deleteBranchAfterMerge: !!$('#ps-delete-branch')?.checked,
+      ...autoMergePatch(p, val),
       docs: docsOf(val),
       runDefaults: { ...(p.runDefaults || {}), base_branch: base || null, base_behind: val('#ps-base-behind') || null, check_command: checkCommandOf(val) },
       // #267: this project's workflow parameters of every kind (the engine keeps the workflow's project: true ones)
@@ -721,7 +745,7 @@
 
   // the fields the page shows: the page redraws on run events, the form only when these change
   const signature = (p) => JSON.stringify([p.name, p.description, p.repo, p.folder, p.localPreview, p.runDefaults?.base_branch, p.runDefaults?.base_behind, p.runDefaults?.check_command,
-    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null, p.workflowInputs || null, p.workflowKinds || null, p.workflows || null, p.workModel || null]);
+    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, autoMergeOf(p), p.docs || null, p.workflowInputs || null, p.workflowKinds || null, p.workflows || null, p.workModel || null]);
 
   const hasChanges = () => !!cur && (cur.dirty || (loaded ? changes(cur.p).length > 0 : false));
 

@@ -27,9 +27,9 @@ const OrchestratorModels = require('@craftorio/shared/orchestrator-models');
 // The supervisor's words reach the person and decisions.tsv, and its instructions reach the agents, so
 // the language is pinned instead of following the task's (#94, #121): English, or the AI agents
 // language of Settings › Language when the engine gives it (#327: the [Language] line, then this).
-const WRITE_ENGLISH = 'Write your explanation, record, recommendation and instructions in English (the app\'s language), whatever language the task, the workflow or the person\'s messages use.';
+const WRITE_ENGLISH = 'Write your explanation, record, diagnosis and instructions in English (the app\'s language), whatever language the task, the workflow or the person\'s messages use.';
 const writeIn = (language) => (language
-  ? `${Language.languageLine({ language })}\nWrite your explanation, record, recommendation and instructions in the language the Language line names for chat replies and prose, whatever language the task, the workflow or the person's messages use.`
+  ? `${Language.languageLine({ language })}\nWrite your explanation, record, diagnosis and instructions in the language the Language line names for chat replies and prose, whatever language the task, the workflow or the person's messages use.`
   : WRITE_ENGLISH);
 
 // Decision taken during a run. `retry` first: it is the mock provider's default.
@@ -80,12 +80,13 @@ const actionSchema = (recover) => ({
 // escalation gate (`kind: escalation`) or on a stall the engine detected. The first action is the
 // mock's default and the safe one: `escalate` shows the gate with the diagnosis, `continue` lets the
 // run go on as planned. `step` is limited to the agent steps the run already went through, `route`
-// to the gate's own answers. At a gate, `recommend` (one of `answers`: approve / reject or a choice
-// id), `recommendation` (why, one line) and `options` (up to 3) are what the person's card shows (#213).
+// to the gate's own answers. #438: at a gate, the diagnosis comes in the gate's fixed shape: `what` (one
+// line), `recommend` ({ option: one of `answers`, reason }), `options` (one per button: { id, consequence })
+// and `details` (one fact per item); `explanation` (the reasoning) only goes to the card's Details.
 /** @param {{ actions: string[], steps?: string[], routes?: string[], answers?: string[] }} options */
 const onCallSchema = ({ actions, steps = [], routes = [], answers = [] }) => ({
   type: 'object',
-  required: ['explanation', 'action'],
+  required: answers.length ? ['explanation', 'action', 'what', 'recommend', 'options', 'details'] : ['explanation', 'action'],
   properties: {
     explanation: { type: 'string' },
     cause_class: { type: 'string', enum: ['environment', 'permissions', 'instruction', 'capability', 'code', 'workflow', 'unknown'] },
@@ -94,9 +95,12 @@ const onCallSchema = ({ actions, steps = [], routes = [], answers = [] }) => ({
     step: steps.length ? { type: 'string', enum: steps } : { type: 'string' },
     ...(routes.length ? { route: { type: 'string', enum: routes } } : {}),
     user_action: { type: 'string' },
-    ...(answers.length ? { recommend: { type: 'string', enum: answers } } : {}),
-    recommendation: { type: 'string' },
-    ...(answers.length ? { options: { type: 'array', maxItems: 3, items: { type: 'string' } } } : {}),
+    ...(answers.length ? {
+      what: { type: 'string' },
+      recommend: { type: 'object', required: ['option', 'reason'], properties: { option: { type: 'string', enum: answers }, reason: { type: 'string' } } },
+      options: { type: 'array', items: { type: 'object', required: ['id', 'consequence'], properties: { id: { type: 'string', enum: answers }, consequence: { type: 'string' } } } },
+      details: { type: 'array', items: { type: 'string' } },
+    } : {}),
   },
 });
 const ESCALATION_ACTIONS = ['escalate', 'retry', 'resume', 'route', 'user_action'];
@@ -213,7 +217,7 @@ function idlePrompt({ wf, step, agent, idle, events, handoffs, language }) {
 
 // #71: the gate's own recommendation, so the supervisor agrees with it or says why not
 const gateAdvice = (gate) => (gate.recommend
-  ? `\n\nThe gate's own recommendation: ${clip(gate.recommend, 500)}\nWhen you advise or choose another answer, say in \`recommendation\` and in \`explanation\` why the gate's does not fit this run.` : '');
+  ? `\n\nThe gate's own recommendation: ${clip(gate.recommend, 500)}\nWhen you advise or choose another answer, say in the \`recommend\` reason and in \`explanation\` why the gate's does not fit this run.` : '');
 
 /**
  * Prompt for the supervisor on call (engine-side): the run would stop to ask the person about a
@@ -234,7 +238,7 @@ function onCallPrompt({ wf, step, gate, signals, retryStep, steps, history, prev
     // #117: the answers with their button labels; only those, never a capability the app does not have
     const answers = (gate.answers || []).map((a, i) => (gate.labels?.[i] ? `${a} ("${gate.labels[i]}")` : a)).join(', ');
     first = '- escalate: you cannot solve it; the gate opens for the person with your diagnosis.'
-      + `\n\nWrite the diagnosis for the owner, not for an agent (whatever your action, in case the gate opens): \`recommend\` is the button you advise (one of ${answers || 'the gate\'s answers'}: only one of the gate's own answers, never one it does not offer nor a capability the app does not have); \`recommendation\` says why in plain words, one sentence under 25 words; \`options\` lists up to 3 alternatives, each one short sentence a person can act on; \`explanation\` holds the details (evidence, causes). The gate's card shows only the recommendation and the options; the explanation goes in its Details.`;
+      + `\n\nWrite the diagnosis for the owner, not for an agent (whatever your action, in case the gate opens), in the gate's fixed shape (#438): \`what\` is what happened, one line under 25 words with the number that matters; \`recommend\` is { option, reason }: \`option\` the button you advise (one of ${answers || 'the gate\'s answers'}: only one of the gate's own answers, never one it does not offer nor a capability the app does not have), \`reason\` why in under 15 words; \`options\` has one item per button, in button order, { id, \`consequence\` }: what runs next, what is lost, what is kept, one short line; \`details\` lists the evidence, one fact per item; \`explanation\` holds your reasoning (it only goes in the card's Details). Short sentences, numbers over adjectives, no filler, no recap, no hedging, no emoji.`;
   }
   else if (running) first = '- wait: the step can plausibly still finish (a long build, a large change); it keeps running and you may be asked again later.';
   return [
@@ -332,6 +336,10 @@ function analysisMarkdown(a, { question, model } = {}) {
   ].filter(Boolean).join('\n');
 }
 
+// #439: a run's inputs as its start gave them: its workflow.started inputs with its project-level settings
+// (run_settings: auto_merge, run/setup.js resolveRunSettings), which a resume or a recovery keeps
+const startedInputs = (started) => ({ ...(started.run_settings || {}), ...(started.inputs || {}) });
+
 /**
  * What a new run needs to resume a previous one from `fromStep`: the previous steps' outputs and
  * visits, the agents' provider conversations (so persistent agents keep their context) and their
@@ -342,7 +350,8 @@ function resumeSpec(runDir, fromStep) {
   const events = readEvents(runDir);
   const started = events.find((e) => e.type === 'workflow.started');
   if (!started) throw new Error('Not a run folder.');
-  const steps = {};
+  // #446: the outputs the run carried in from the run it resumed, then the steps it finished itself
+  const steps = carriedSteps(runDir, started);
   const sessions = {};
   const handoffs = {};
   const cliTotals = {};
@@ -368,10 +377,27 @@ function resumeSpec(runDir, fromStep) {
   }
   // attachments: the images attached to inputs (#129), the previous run's copies (the new run copies them again)
   // orchestrator (#97): the orchestrator AI the run recorded, which its resume keeps (run/orchestrator-choice.js)
-  return { runId: path.basename(runDir), file: started.file, inputs: started.inputs || {}, attachments: started.attachments || null, mock: !!started.mock, projectId: started.project_id || null, orchestrator: started.orchestrator_ai,
+  return { runId: path.basename(runDir), file: started.file, inputs: startedInputs(started), attachments: started.attachments || null, mock: !!started.mock, projectId: started.project_id || null, orchestrator: started.orchestrator_ai,
     // runs recorded before groups have a single `issue`
     issues: started.issues || (started.issue ? [started.issue] : null), personas: started.personas || null, fromStep, stoppedAt: stoppedStep(events), steps, sessions, sessionAccounts, cliTotals, handoffs, worktree,
     childRuns: [...childRuns.values()], lightPath: lightPathOf(events), agentOverrides: Object.keys(agentOverrides).length ? agentOverrides : null };
+}
+
+// #446: the earlier steps' outputs a resumed run carried in ({ id: { output, visits } }): its
+// workflow.started's carried_steps; a run recorded before them, the steps the run it resumed gives
+// (its resumeSpec at the resumed step, that step's own left out as seedResume does), while its folder is
+// there. A run that was not resumed carried none.
+function carriedSteps(runDir, started, depth = 0) {
+  if (started.carried_steps) return structuredClone(started.carried_steps);
+  const from = started.resumed_from;
+  if (!from?.run_id || depth > 20) return {};
+  const prevDir = path.join(path.dirname(runDir), path.basename(String(from.run_id)));
+  const prevStarted = readEvents(prevDir).find((e) => e.type === 'workflow.started');
+  if (!prevStarted) return {};
+  const steps = carriedSteps(prevDir, prevStarted, depth + 1);
+  for (const ev of readEvents(prevDir)) if (ev.type === 'step.finished' && !ev.error) steps[ev.step_id] = { output: ev.output, visits: ev.visit };
+  delete steps[from.step];
+  return steps;
 }
 
 // #148: 'full' once the run gave up the light path (run/setup.js decideAfterStep records it on a log

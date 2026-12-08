@@ -338,8 +338,9 @@ function renderDrawerPipeline() {
 }
 
 // Without concurrent runs (Settings › Execution) a second run can't start; with them, the engine
-// says when the limit is reached.
-const oneRunAtATime = () => !state.settings.concurrentRuns?.enabled && liveRuns().length > 0;
+// says when the limit is reached. #443: only a run holding a slot counts (runs:active holdsSlot, the
+// engine's rule since #423): one that only waits (a human gate, a PR merge) lets another start.
+const oneRunAtATime = () => !state.settings.concurrentRuns?.enabled && liveRuns().some((v) => v.run.holdsSlot !== false);
 
 // The inputs as the workflow takes them: enum values, switches as true/false (workflow-inputs.js).
 function readInputs() {
@@ -446,7 +447,8 @@ async function sendStart({ wf, inputs, mock, project, baseChoice }) {
   // #262: this run's provider / model / effort per agent (only what differs from the workflow)
   const agentOverrides = window.AgentOverrides?.read($('#wf-agents')) || {};
   if (state.pipeline) return api.runPipeline(state.pipeline.file, inputs, mock, project?.id || null, ...(baseChoice ? [baseChoice] : []));
-  return api.startRun({ file: wf.file, workspace: true, inputs, mock, then: drawerChain().value(), ...(attachments ? { attachments } : {}), ...(Object.keys(agentOverrides).length ? { agentOverrides } : {}), ...(baseChoice ? { baseChoice } : {}) });
+  // #440: the chosen project, so the run gets its settings (auto-merge, run defaults, parameters)
+  return api.startRun({ file: wf.file, workspace: true, inputs, mock, ...(project?.id ? { projectId: project.id } : {}), then: drawerChain().value(), ...(attachments ? { attachments } : {}), ...(Object.keys(agentOverrides).length ? { agentOverrides } : {}), ...(baseChoice ? { baseChoice } : {}) });
 }
 
 // `keepOpen` (Start and create another): the drawer stays open on the same workflow, project and

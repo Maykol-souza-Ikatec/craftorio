@@ -69,7 +69,8 @@ const stateChip = (page, name) => page.getByTestId(`backlog-state-${name.toLower
 
 When('I open the Board as a list', async ({ e2e }) => {
   const page = e2e.window;
-  await page.getByRole('tab', { name: 'Board', exact: true }).click();
+  // #404: the issues tab may read "Issues · N" (it read "Board" before)
+  await page.getByRole('tab', { name: /^(Board|Issues)\b/ }).first().click();
   await page.getByRole('group', { name: 'Board view' }).getByRole('button', { name: 'List', exact: true }).click();
   await expect(list(page)).toBeVisible();
 });

@@ -13,9 +13,10 @@ const en = require('@craftorio/shared/i18n/en.json');
 const src = fs.readFileSync(pageFileOf('views/backlog/backlog.js'), 'utf8');
 
 // #254: the Roadmap left the Backlog's tabs for a screen of its own (Code & Build › Roadmap)
-test('the Backlog has page tabs Board and Epics; the Roadmap is no longer one of them', () => {
-  assert.match(src, /role="tab"[^>]*>\s*\$\{t\('backlog\.board'\)\}\s*</);
-  assert.equal(en['backlog.board'], 'Board');
+// #404: the first tab reads "Issues" (render() adds the counts: "Issues · 4", "Epics · 0")
+test('the Backlog has page tabs Issues and Epics; the Roadmap is no longer one of them', () => {
+  assert.match(src, /role="tab"[^>]*>\s*\$\{t\('backlog\.issues'\)\}\s*</);
+  assert.equal(en['backlog.issues'], 'Issues');
   assert.match(src, /role="tab"[^>]*>\s*\$\{t\('backlog\.epics'\)\}\s*</);
   assert.equal(en['backlog.epics'], 'Epics');
   assert.match(src, /data-[a-z-]*tab="board"/);

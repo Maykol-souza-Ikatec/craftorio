@@ -3,7 +3,7 @@
 // recorded in ONE writer pass (design C2, on the sections layout of #325 and the change review of #326).
 // Pure part (Node and page): parse(markdown) → the OPEN decisions ({ id, question, section, line, options: [{ text,
 // recommended }] }), each `**D<n>. question**` row (DocModel.isDecisionRow's rule) under an "Open questions" /
-// "Decisões em aberto" / "Perguntas em aberto" `##` section (DocsSections.split's id and lines), outside fenced code;
+// "Decisões em aberto" / "Perguntas em aberto" / "Questões em aberto" `##` section (DocsSections.split's id and lines), outside fenced code;
 // its options as written (the **Recommended:** / **Recomendado:** answer, then each alternative), one with a
 // **Chosen:** / **Escolhido:** line left out. answers: { [id]: { option: n } | { other: text } }. nextOpen(list,
 // answers, after) → the next decision without a valid answer (the focus after an answer); acceptAll → every decision
@@ -23,10 +23,10 @@
 // keepDecisions(text, rows, start, decisions, sent) → the writer's text with each decision it dropped back (an answered
 // one with its **Chosen:** line), applied by the one writer turn;
 // recordState records a PARTIAL set (off only with no answer or a blank "Other"); cardsHtml draws ONE card (the focus,
-// else the first unanswered), "next" to the following decision, the record button "Record N decisions" (N answered;
-// "Recording… · usually takes ~1 min" while the writer works) and "N decisions recorded in a single pass" after;
-// create's acceptRecommendation answers the shown decision with its recommendation (the next step, DocsPrimary), a
-// row of the section list (data-docs-decision-row, DocsPanels.sectionList) or "next" shows that decision's card.
+// else the first unanswered) whose footer has ONE filled step (#384, footHtml): "Next: D<n>" to the section's next open
+// decision, off with a hint until the shown one is answered, else the record button "Record N decisions" (N answered;
+// "Recording… · usually takes ~1 min" while the writer works), and "N decisions recorded in a single pass" after; a
+// row of the section list (data-docs-decision-row, DocsPanels.sectionList) or "Next" shows that decision's card.
 // Uses app.js globals ($, esc, t, api, errMsg) in the page. Browser: window.DocsDecisions; Node: module.exports.
 (function (root) {
   'use strict';
@@ -37,7 +37,7 @@
 
   const FENCE = /^\s*(```|~~~)/; // DocModel's FENCE
   const DECISION = /^\*\*(D\d+)\.\s*(.*?)\*\*(.*)$/; // DocModel's isDecisionRow (`**D<n>.`), with its question
-  const OPEN_SECTION = /^(open-questions|decisoes-em-aberto|perguntas-em-aberto)(-\d+)?$/; // DocsSections.split's ids
+  const OPEN_SECTION = /^(open-questions|open-decisions|(decisoes|perguntas|questoes)-em-aberto)(-\d+)?$/; // DocsSections.split's ids (#384 the writer's pt-BR "Questões em aberto" too)
   const RECOMMENDED = /\*\*(Recommended|Recomendado):\*\*\s*(.*)$/; // DocModel's RECOMMENDED
   const CHOSEN = /\*\*(Chosen|Escolhido):\*\*/; // DocModel's CHOSEN (isChosenLine)
   const ALTERNATIVE = /^\s*-\s*(Alternative|Alternativa):\s*(.+)$/;
@@ -210,14 +210,6 @@
     return { count, disabled: !!why, why };
   }
 
-  // #374 the decision "Accept the recommendation" answers: the focused one while it has no answer, else the next one
-  // without an answer (null: every decision answered)
-  /** @param {Decision[]} decisions @param {Answers} answers @param {string | null} [focus] */
-  function target(decisions, answers, focus = null) {
-    const d = (decisions || []).find((x) => x.id === focus);
-    return d && !valid(d, answers) ? d.id : nextOpen(decisions, answers, focus);
-  }
-
   // the parameters of recordState's reason: the decision whose "Other" has no text, how many have no answer
   /** @param {Decision[]} decisions @param {Answers} answers */
   function whyParams(decisions, answers) {
@@ -276,7 +268,7 @@
   }
 
   // the pure part: Node's exports, and the page's DocsDecisions with it (below)
-  const pure = { acceptAll, batch, decided, keepDecisions, label, labels, nextOpen, openBySection, parse, recordState, subject, target, valid, whyParams };
+  const pure = { acceptAll, batch, decided, keepDecisions, label, labels, nextOpen, openBySection, parse, recordState, subject, valid, whyParams };
   if (typeof module === 'object' && module.exports) {
     module.exports = pure;
     return;
@@ -319,17 +311,43 @@
   // "Recording… · usually takes ~1 min" while the writer records
   // busy: another request or the writer starting (its reason in busyWhy), off like the next step
   /** @param {{ count: number, disabled?: boolean, why?: string, recording?: boolean, busy?: boolean, busyWhy?: string } | null | undefined} record */
-  function recordHtml(record) {
+  /** @param {string} [kind] 'primary': the card's filled step */
+  function recordHtml(record, kind = '') {
     if (!record || (!record.recording && !(record.count > 0))) return '';
     const text = record.recording ? recordingText() : t('docs.decisions_record', { count: record.count });
     const why = record.recording ? text : record.busy ? record.busyWhy || '' : record.why || '';
     const off = record.recording || record.busy || record.disabled ? ` disabled title="${esc(why)}"` : '';
-    return `<button type="button" class="btn sm docs-decisions-record" data-testid="docs-decisions-record" data-docs-decisions-record${off}>${esc(text)}</button>`; // i18n-ignore
+    return `<button type="button" class="btn sm${kind ? ` ${kind}` : ''} docs-decisions-record" data-testid="docs-decisions-record" data-docs-decisions-record${off}>${esc(text)}</button>`; // i18n-ignore
   }
 
   // #374 frame C2: ONE card, the focused decision's (no focus or an unknown one: the first without an answer, else the
   // first), "next" to the following one (the first after the last), the record button and, once recorded, how many
   // went in the writer's single pass. record: { count, disabled, why, recording }; recorded: n decisions just recorded
+  // the card's footer (#384): ONE filled step, on the right. Another decision of the section still open:
+  // "Next: D3" (that one), off with a hint ("Choose an option", "Write your answer" while "Other" has no text) until the
+  // shown decision has a valid answer; on the last open one the record button "Record N decisions" (N answered; off with
+  // the hint while none is). The record button beside it, secondary, once an answer is kept and it is not the filled one. No
+  // "Accept the recommendation" here (an option's click answers; "Accept all recommendations" stays at the top)
+  /** @param {Decision[]} decisions @param {Answers} answers @param {Decision} shown @param {any} record */
+  function footHtml(decisions, answers, shown, record) {
+    const answered = valid(shown, answers);
+    const a = answers?.[shown.id];
+    const hint = answered ? '' : a && !Number.isInteger(a.option) && typeof a.other === 'string' ? t('docs.decision_write_answer') : t('docs.decision_choose_option');
+    const i = decisions.indexOf(shown);
+    const order = [...decisions.slice(i + 1), ...decisions.slice(0, Math.max(i, 0))];
+    const open = order.find((d) => !valid(d, answers))?.id || null;
+    const off = hint ? ` disabled title="${esc(hint)}"` : ''; // i18n-ignore
+    if (open) {
+      const next = `<button type="button" class="btn sm primary docs-decision-next" data-testid="docs-decision-next" data-docs-decision-next="${esc(open)}"${off}>${esc(t('docs.decision_next', { id: open }))}</button>`; // i18n-ignore
+      return `<span class="spacer"></span>${recordHtml(record)}${next}`; // i18n-ignore
+    }
+    // the last open decision: the record button, filled (a partial set once one answer is kept)
+    if (answered || record?.recording || Number(record?.count) > 0) return `<span class="spacer"></span>${recordHtml(record, 'primary')}`; // i18n-ignore
+    // nothing answered yet: the record button it leads to, off with the hint
+    const count = 1;
+    return `<span class="spacer"></span><button type="button" class="btn sm primary docs-decisions-record" data-testid="docs-decisions-record" data-docs-decisions-record${off}>${esc(t('docs.decisions_record', { count }))}</button>`; // i18n-ignore
+  }
+
   /** @param {{ decisions: Decision[], answers: Answers, focus: string | null, record?: any, recorded?: number }} args */
   function cardsHtml({ decisions, answers, focus, record = null, recorded = 0 }) {
     const done = recorded > 0 ? `<p class="small docs-decisions-recorded" data-testid="docs-decisions-recorded" role="status">${esc(t('docs.decisions_recorded', { count: recorded }))}</p>` : '';
@@ -337,8 +355,6 @@
     const open = nextOpen(decisions, answers);
     const shown = decisions.find((d) => d.id === focus) || decisions.find((d) => d.id === open) || decisions[0];
     const i = decisions.indexOf(shown);
-    const following = decisions.length > 1 ? decisions[(i + 1) % decisions.length] : null;
-    const next = following ? `<button type="button" class="btn sm ghost docs-decision-next" data-testid="docs-decision-next" data-docs-decision-next="${esc(following.id)}">${esc(t('docs.decision_next', { id: following.id }))}</button>` : '';
     // the card's note names the record button's N (every answered decision of the document, record.count)
     const count = Number.isInteger(record?.count) ? record.count : decisions.filter((d) => valid(d, answers)).length;
     return `
@@ -349,7 +365,7 @@
           <button type="button" class="btn sm ghost" data-testid="docs-decisions-accept-all" data-docs-decisions-accept-all title="${esc(t('docs.decisions_accept_all_help'))}">${t('docs.decisions_accept_all')}</button>
         </div>
         ${cardHtml(shown, answers, shown.id, count)}
-        <div class="docs-decisions-foot">${next}<span class="spacer"></span>${recordHtml(record)}</div>
+        <div class="docs-decisions-foot">${footHtml(decisions, answers, shown, record)}</div>
         ${done}
       </section>`; // i18n-ignore
   }
@@ -383,7 +399,9 @@
       const pt = new Map(parse(o.data.translation.markdown).map((d) => [d.id, d]));
       return list.map((d) => {
         const tr = pt.get(d.id);
-        return tr && tr.options.length === d.options.length ? { ...d, question: tr.question, options: tr.options } : d;
+        if (!tr) return d;
+        // the translated question always; its options only when it has as many (else the source's)
+        return tr.options.length === d.options.length ? { ...d, question: tr.question || d.question, options: tr.options } : { ...d, question: tr.question || d.question };
       });
     }
 
@@ -412,6 +430,11 @@
       o.answers = { ...(o.answers || {}), [id]: { other: String(el.value || '') } };
       const card = el.closest?.('[data-testid="docs-decision-card"]');
       if (String(el.value || '').trim()) card?.setAttribute('data-answered', 'true'); else card?.removeAttribute('data-answered');
+      // the card's footer again ("Next: D3" filled once the text makes it an answer), the field keeping its focus
+      const list = shown(o);
+      const d = list.find((x) => x.id === id);
+      const foot = card?.parentNode?.querySelector?.('.docs-decisions-foot');
+      if (d && foot) foot.innerHTML = footHtml(list, o.answers, d, recordFor(o));
       ctx.renderGate();
     }
 
@@ -429,6 +452,17 @@
       ctx.renderGate();
     }
 
+    // the record button's state: { count, disabled, why, recording, busy, busyWhy }
+    /** @param {any} o */
+    function recordFor(o) {
+      const answers = o.answers || {};
+      const st = recordState(all(o), answers);
+      // #374 off, with the next step's reason, while another request runs or the writer starts for these answers
+      const busy = !!o.requesting || !!o.answering || !!o.pendingDecisions;
+      const busyWhy = o.requesting || o.answering ? t('docs.primary_wait_request') : t('docs.the_writer_is_working');
+      return { ...st, why: st.why ? t(st.why, whyParams(all(o), answers)) : '', recording: !!o.recordingDecisions, busy, busyWhy };
+    }
+
     /** @type {string | null} */
     let shownFocus = null; // the focus and the answered decisions the section list last marked
     function render() {
@@ -436,16 +470,10 @@
       const box = $('#docs-decision-box');
       if (!o || !box) return;
       const list = shown(o);
-      o.decisionsShown = list.length > 0; // the next step bar's "Record N decisions" (DocsPrimary)
       const answers = o.answers || {};
       const focus = list.some((d) => d.id === o.decisionFocus) ? o.decisionFocus : nextOpen(list, answers) || list[0]?.id || null;
       o.decisionFocus = focus; // #374 the one card shown: the next step's "Accept the recommendation" (DocsPrimary)
-      const st = recordState(all(o), answers);
-      // #374 off, with the next step's reason, while another request runs or the writer starts for these answers
-      const busy = !!o.requesting || !!o.answering || !!o.pendingDecisions;
-      const busyWhy = o.requesting || o.answering ? t('docs.primary_wait_request') : t('docs.the_writer_is_working');
-      const record = { ...st, why: st.why ? t(st.why, whyParams(all(o), answers)) : '', recording: !!o.recordingDecisions, busy, busyWhy };
-      box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus, record, recorded: o.decisionsRecorded || 0 });
+      box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus, record: recordFor(o), recorded: o.decisionsRecorded || 0 });
       box.oninput = onInput;
       // #374 the section list marks the card's row and moves an answered decision to its "Decided · N" group
       const marks = `${focus}|${all(o).filter((d) => valid(d, answers)).map((d) => d.id).join(',')}`;
@@ -547,26 +575,6 @@
       }
     }
 
-    // #374 the next step "Accept the recommendation": the shown decision answered with its recommended option (nothing
-    // goes to the writer), the card moving on to the next decision without an answer. A step naming a decision not on
-    // screen (the shown one answered, or no card in view) first shows that decision's card, answering nothing
-    function acceptRecommendation() {
-      const o = docs.open;
-      if (!o) return;
-      const list = all(o);
-      const d = list.find((x) => x.id === target(list, o.answers || {}, o.decisionFocus));
-      if (!d || !d.options.some((x) => x.recommended)) return;
-      const onScreen = d.id === o.decisionFocus && shown(o).some((x) => x.id === d.id);
-      if (!onScreen) { reveal(o, d); return; }
-      o.answers = acceptAll([d], o.answers || {});
-      const next = list.find((x) => x.id === nextOpen(list, o.answers, d.id));
-      if (next) { reveal(o, next); return; }
-      o.moveDecisionFocus = 'card';
-      o.decisionsRecorded = 0;
-      render();
-      ctx.renderGate();
-    }
-
     // "Record N decisions": every answer in one pass; a document no run is writing gets its writer first (the
     // answers kept in o.pendingDecisions until its edit gate, flush)
     async function record() {
@@ -590,7 +598,7 @@
       await send(o, answers);
     }
 
-    return { acceptRecommendation, click, flush, record, render };
+    return { click, flush, record, render };
   }
 
   g.DocsDecisions = { ...pure, cardsHtml, create, recordingText };

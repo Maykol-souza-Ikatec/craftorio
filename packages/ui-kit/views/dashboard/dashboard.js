@@ -14,6 +14,7 @@
 // - the flow strip: the cards' stages in order (the plan front: Inbox, Discovery, Ready; the build
 //   front: Backlog To do, Running, Merged locally, Released), each with its count; a count opens its
 //   screen on that stage; a stage whose screen is not registered is left out;
+// - the head: the tabs and a primary "Start workflow" (the Start drawer, with or without projects, #415);
 // - "What needs you": the shell's rows (the gates waiting, with their age and the gate's phone page
 //   link while Phone gates is on, #226; the runs paused after their current turn, #368) and the cards'
 //   (the discovery cards whose thread ends with a question, the roadmap's runs waiting elsewhere and
@@ -138,15 +139,19 @@ const HOME_FAILS = new Set(['failed-item', 'error']);
 const homeNeedButton = (b) => `<button type="button" class="btn sm${b.primary ? ' primary' : ''}" ${esc(b.attr)}="${esc(b.value)}">${esc(b.label)}</button>`;
 
 // The flow as the Roadmap's stations (the Home redesign): each stage a count over its whole name (two lines when it
-// must, never cut), joined by a track; a stage at work (Running) in blue, one waiting for the owner (Merged locally:
+// must, never cut), joined by a track; #415: each stage is one link card (a button: count, name and where it goes,
+// "Open Backlog →"); a stage at work (Running) in blue, one waiting for the owner (Merged locally:
 // to push) in amber, an empty one dashed. Wide enough or it scrolls sideways (a narrow window, a phone).
 const HOME_STAGE_STATE = { running: 'running', merged: 'attention' };
 function homeStripHtml(d) {
   const project = state.projects.find((p) => p.id === d.projectId);
   const stages = homeStages().map((s) => ({ ...s, label: t(`dashboard.stage_${s.id}`), hint: t(`dashboard.stage_${s.id}_hint`), count: Number(s.count?.(ownOf(d, s.card), d)) || 0 }))
     .map((s) => `<div class="home-stage" data-testid="home-flow-stage" data-stage="${s.id}" data-state="${s.count ? HOME_STAGE_STATE[s.id] || 'count' : 'empty'}" title="${esc(`${s.label}: ${s.hint}`)}">
-      <button type="button" class="home-count" data-testid="home-flow-count" data-stage="${s.id}" aria-label="${esc(t('dashboard.label_value_open_it', { label: s.label, value: s.count }))}">${s.count}</button>
-      <span class="home-stage-label">${esc(s.label)}</span>
+      <button type="button" class="home-stage-card" data-testid="home-stage-card" data-stage="${s.id}">
+        <span class="home-count" data-testid="home-flow-count" data-stage="${s.id}">${s.count}</span>
+        <span class="home-stage-label">${esc(s.label)}</span>
+        <span class="home-stage-dest">${t(`dashboard.stage_${s.id}_open`)} <span aria-hidden="true">→</span></span>
+      </button>
     </div>`);
   if (!stages.length) return '';
   return `<section class="home-block" aria-label="${t('dashboard.flow')}">
@@ -329,7 +334,11 @@ registerView({
   markup: () => `
       <section id="view-dashboard" class="view">
         <div class="home-main">
-          <div class="tabs page-tabs" role="tablist" aria-label="${t('dashboard.home')}"><button type="button" class="tab active" role="tab" aria-selected="true" data-home-tab="overview" data-testid="home-tab-overview">${t('dashboard.overview')}</button><button type="button" class="tab" role="tab" aria-selected="false" data-home-tab="analytics" data-testid="home-tab-analytics">${t('dashboard.analytics')}</button></div>
+          <div class="home-head">
+            <div class="tabs page-tabs" role="tablist" aria-label="${t('dashboard.home')}"><button type="button" class="tab active" role="tab" aria-selected="true" data-home-tab="overview" data-testid="home-tab-overview">${t('dashboard.overview')}</button><button type="button" class="tab" role="tab" aria-selected="false" data-home-tab="analytics" data-testid="home-tab-analytics">${t('dashboard.analytics')}</button></div>
+            <span class="spacer"></span>
+            <button type="button" class="btn primary" data-testid="home-start-workflow" data-home-act="run">${t('dashboard.start_workflow')}</button>
+          </div>
           <div id="home-overview" class="home-overview" role="tabpanel">
             <div id="home-body"></div>
             <div id="home-bottom" class="home-row hidden">

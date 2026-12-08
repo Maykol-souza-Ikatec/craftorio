@@ -71,7 +71,9 @@ module.exports = (ctx) => {
   async function runsBoard(query = {}) {
     const { settings, list } = await readAll();
     const stages = roadmapStages();
-    return model.board({ runs: list, now: Date.now(), tz: settings.timeZone || null, query, workflowOf, roadmapOf: (id) => stages.get(id) || null });
+    const board = model.board({ runs: list, now: Date.now(), tz: settings.timeZone || null, query, workflowOf, roadmapOf: (id) => stages.get(id) || null });
+    // #423: the run slots in use vs the runs that only wait (a merge, a person), the "Now" card's line
+    return { ...board, slots: ctx.runSlots?.() || null };
   }
 
   // one run (runs.findRun: its row of the index), not the whole listing: the screen asks on every refresh and click

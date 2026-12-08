@@ -16,14 +16,19 @@ const { exec } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const {
+  cleanHistory,
   git,
   mergeLocally,
+  resolveBaseRef,
+  wipCommits,
 } = require('./worktree');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
-const { runProbe } = require('./probes');
+const {
+  rerunCommands,
+  runProbe,
+  runText,
+} = require('./probes');
 const { runsOnPullRequests } = require('./ci-triggers');
-const { resolveCommand } = require('./providers');
-const { execShim } = require('../domains/machine/shell');
 const { captureScreenshots } = require('./screenshot-step');
 const { capturePreview } = require('./preview-capture');
 const suiteStep = require('./suite-step');
@@ -119,12 +124,19 @@ function projectRegistries(dir) {
 
 // #166 `type: dependency_check`: the checkout's package.json/package-lock.json against the merge-base's (like
 // the secret scan: a base that moved on does not show its own changes as the branch's), and the lookups of the
-// real boundaries (OSV-Scanner, `npm audit signatures`, the project's registry); null without a package.json
-async function realDependencyInputs({ dir, base, signal }) {
+// real boundaries (OSV-Scanner, `npm audit signatures`, the project's registry); null without a package.json.
+// #395: a branch base resolves as the run's worktree started from it (worktree.js resolveBaseRef, `remote`: the
+// run's worktree.remote): origin/<base> first for a remote run, the local <base> first for a local one; any other
+// revision (HEAD, a commit) as it is. A base found nowhere gives { missingBase, head } and no comparison: an
+// empty base snapshot would list the whole lockfile as added.
+async function realDependencyInputs({ dir, base, signal, remote = true }) {
   const file = (name) => path.join(dir, name);
   if (!fs.existsSync(file('package.json'))) return null;
   const head = snapshotOf((name) => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : null));
-  const from = (await git(['merge-base', base, 'HEAD'], dir).catch(() => '')) || base;
+  const ref = (base !== 'HEAD' && await resolveBaseRef(dir, base, { remote }))
+    || (!String(base).startsWith('-') && await git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], dir).then(() => base, () => null));
+  if (!ref) return { missingBase: base, head };
+  const from = (await git(['merge-base', ref, 'HEAD'], dir).catch(() => '')) || ref;
   const baseText = {};
   for (const name of ['package.json', 'package-lock.json']) baseText[name] = await git(['show', `${from}:${name}`], dir).catch(() => null);
   const facts = new Map();
@@ -174,11 +186,15 @@ function real() {
     git: (args, cwd) => git(args, cwd),
     // fast-forwards the local base to the run's branch (packages/engine/engine/worktree.js mergeLocally) →
     // its result with base_commit (#289), the base's tip before the merge
-    async mergeLocal({ repo, dir, base, log, keepMerges = false }) {
+    async mergeLocal({ repo, dir, base, log, keepMerges = false, refuseWip = true }) {
       if (!dir) throw new Error('merge: local needs the run\'s git worktree (orchestrator.worktree on a git repository).');
       const baseCommit = await git(['rev-parse', `refs/heads/${base}`], repo).then((s) => s.trim(), () => null);
-      return { ...(await mergeLocally({ repo, dir, base, log, keepMerges })), base_commit: baseCommit };
+      return { ...(await mergeLocally({ repo, dir, base, log, keepMerges, refuseWip })), base_commit: baseCommit };
     },
+    // #425: squashes the run's branch into the merge agent's clean commits (worktree.js cleanHistory, same tree)
+    cleanHistory: ({ dir, base, commits, own, log }) => cleanHistory({ dir, base, commits, own, log }),
+    // #425: the run's work-in-progress commits (worktree.js wipCommits), before a PR/MR step pushes
+    wipCommits: ({ dir, base, own }) => wipCommits({ dir, base, own }),
     ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
     // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)
     pushBase: ({ repo, base }) => pushBase({ repo, base }),
@@ -194,15 +210,18 @@ function real() {
     // #184: whether the worktree's CI runs on the branch's PR/MR (its triggers)
     ciRunsOnPrs: (dir, { branch }) => runsOnPullRequests(dir, { branch }),
     // #810: a merge or close from the app (an adapter's requestMergeCommand / requestCloseCommand { cli, args },
-    // no shell) → { exit_code, output }; the platform tokens pass, as for runAction. #229: a failed check's log may be
-    // megabytes (only its end is kept): a large buffer, not execFile's 1 MB
-    prCommand: ({ cli, args }) => new Promise((resolve) => {
-      const { file } = resolveCommand(cli) || {};
-      if (!file) return resolve({ skipped: false, exit_code: 127, output: `${cli} is not installed` });
-      execShim(file, args, { timeout: 120000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, env: childEnv(process.env, { platforms: PLATFORM_CLIS }) }, (err, stdout, stderr) => {
-        resolve({ skipped: false, exit_code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, output: `${stdout}${stderr}`.trim().slice(-4000) });
-      });
-    }),
+    // no shell) → { exit_code, output }; the platform tokens pass, as for runAction (probes.js runText)
+    prCommand: ({ cli, args }) => runText(cli, args, { timeout: 120000, keep: 4000 }).then((r) => ({ skipped: false, ...r })),
+    // #402: the PR watcher re-runs an infrastructure failure's jobs once (probes.js rerunCommands) → { ok } or { error }
+    async rerunJobs({ target, jobs = [] }) {
+      const cmds = rerunCommands(target, jobs);
+      if (!cmds.length) return { error: 'no GitHub Actions run or GitLab CI job to re-run' };
+      for (const c of cmds) {
+        const r = await this.prCommand(c);
+        if (r.exit_code) return { error: `${c.cli} ${c.args.slice(0, 2).join(' ')}: ${r.output}`.slice(0, 500) };
+      }
+      return { ok: true };
+    },
     runSuite: (opts) => suiteStep.runSuite({ ...opts, mock: false }),
     redCheck: (output, files, { mockResult } = {}) => suiteStep.redCheck(output, files, { mock: false, mockResult }),
     relatedTests: (opts) => relatedTests(opts),
@@ -218,10 +237,11 @@ function real() {
     lastGreenOnMain: (root, projectId) => { try { return readStore(root, projectId).lastGreen?.commit || null; } catch { return null; } },
     // the test files the run's change can break (#212), plus those that failed in an earlier round;
     // only the failures the unit runner runs (#754 #755: never a .feature an E2E step failed);
-    // #736: plus the repository-wide guards (test/guards.json), in every affected selection
-    affectedTests({ root, base, failed = [] }) {
+    // #736: plus the repository-wide guards (test/guards.json), in every affected selection;
+    // #444 remote: the run's worktree.remote, how a branch base resolves (origin/<base> first)
+    affectedTests({ root, base, failed = [], remote = true }) {
       if (!root || !base) return { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: 'the run has no worktree or base branch: the whole suite' };
-      const sel = affectedTests({ root, base });
+      const sel = affectedTests({ root, base, remote });
       for (const f of failed) {
         if (sel.mode !== 'affected' || !isTest(f) || sel.files.includes(f) || !fs.existsSync(path.join(root, f))) continue;
         sel.files.push(f);
@@ -237,12 +257,12 @@ function real() {
     },
     // #200: a Cargo workspace's `cargo test` narrowed to the crates the change touches and their
     // dependents (cargo-affected.js): { command, crates }, null when there is nothing to narrow
-    async affectedCrates({ root, base, command, env }) {
+    async affectedCrates({ root, base, command, env, remote = true }) {
       if (!root || !base || !fs.existsSync(path.join(root, 'Cargo.toml'))) return null;
       const cmd = command || suiteStep.detectTestCommand(root) || '';
       if (!affectedCargoCommand(cmd, ['_'])) return null;
       let changed;
-      try { changed = changedFiles(root, base); } catch { return null; }
+      try { changed = changedFiles(root, base, { remote }); } catch { return null; }
       const metadata = await cargoMetadata(root, { env });
       const crates = metadata ? affectedCrates({ metadata, changedFiles: changed }) : null;
       // every member affected (a change in the base crate): the whole run decides, no round twice as long
@@ -263,7 +283,8 @@ function real() {
       const project = { folder, repo };
       return securityRun.runTool(toolId, { project, detected: securityTools.detect(project), signal, checkout: { target } });
     }),
-    // #166 `type: dependency_check`: { base, head, lookups } of the checkout against `base`, or null (no package.json)
+    // #166 `type: dependency_check`: { base, head, lookups } of the checkout against `base`, or null (no package.json);
+    // #395 { missingBase, head } when `base` exists neither locally nor on origin
     dependencyCheckInputs: (opts) => realDependencyInputs(opts),
     // #414: the run's temp folder (<run>/tmp), created → its path
     runTmp(runDir) {
@@ -285,6 +306,8 @@ function simulated({ sequences = null } = {}) {
     git: () => Promise.resolve(''),
     // #387: message_key, the line in the interface language on the screens (#110)
     mergeLocal: () => Promise.resolve({ skipped: true, output: '[mock] local merge not executed', message_key: 'engine.mock_local_merge' }),
+    cleanHistory: () => Promise.resolve({ status: 'skipped', skipped: true, reason: '[mock] history not rewritten' }),
+    wipCommits: () => Promise.resolve([]),
     ship: () => Promise.resolve({ skipped: true, output: '[mock] release not pushed, not tagged' }),
     pushBase: () => Promise.resolve({ skipped: true, pushed: false, commits: [], output: '[mock] local base not pushed' }),
     pushDocs: ({ base }) => Promise.resolve({ kind: 'push_docs', status: 'waiting', pushed: false, findings: [], reason: '[mock] documents not pushed', message: `[mock] the documents' ${base} not pushed` }),
@@ -299,8 +322,11 @@ function simulated({ sequences = null } = {}) {
     },
     runAction: () => Promise.resolve({ skipped: true, output: '[mock] action not executed' }),
     // #810: nothing reaches the platform; the simulated PR monitor then reads the PR merged or closed
+    // (#397: only after a PR command; a CI re-run, `gh run rerun`, changes nothing). #422: a native auto-merge
+    // request (--auto / --auto-merge) or its cancel (--disable-auto, the GitLab api call) changes nothing either
     prCommand({ args }) {
-      acted = args?.[1] === 'close' ? 'closed' : 'merged';
+      const later = (args || []).some((a) => ['--auto', '--auto-merge', '--disable-auto'].includes(a)) || args?.[0] === 'api';
+      if (['pr', 'mr'].includes(args?.[0]) && !later) acted = args?.[1] === 'close' ? 'closed' : 'merged';
       return Promise.resolve({ skipped: true, exit_code: 0, output: `[mock] ${(args || []).slice(0, 2).join(' ')} not executed` });
     },
     probe({ probe, stepId, baseline }) {
@@ -309,8 +335,12 @@ function simulated({ sequences = null } = {}) {
       const seq = sequences?.probes?.[stepId] || MOCK_PROBES[probe];
       const n = (probeCalls[stepId] = (probeCalls[stepId] || 0) + 1);
       const state = seq[Math.min(n - 1, seq.length - 1)];
+      // #402: an object item is the probe's whole result ({ state, detail, snapshot }: a seeded PR watcher snapshot)
+      if (state && typeof state === 'object') return Promise.resolve(JSON.parse(JSON.stringify(state)));
       return Promise.resolve({ state, detail: `(simulated) ${probe}: ${state}`, ...(probe === 'pr_monitor' ? simulatedMonitor(state) : {}) });
     },
+    // #402: nothing reaches the platform (never prCommand here: it reads the PR merged)
+    rerunJobs: () => Promise.resolve({ skipped: true, output: '[mock] failed jobs not re-run' }),
     // #184: the probes are scripted (mockSequences.probes): a PR always gets checks, the grace stays
     ciRunsOnPrs: () => true,
     // nothing runs: the log says so and the result is `mockResult` (mockSequences.suite)

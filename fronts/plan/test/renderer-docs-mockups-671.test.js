@@ -216,7 +216,7 @@ test('#671 the toolbar has the One at a time, Whole document and Compare version
   assert.deepEqual(tabs, ['One at a time', 'Whole document', 'Compare versions']);
   assert.deepEqual([fragment(html, 'doc-lang-en'), fragment(html, 'doc-lang-pt')], ['', ''], 'an EN / PT switch drawn'); // #332 one language shown
   assert.equal(text(fragment(html, 'doc-versions')), 'Compare versions', 'no Compare versions tab');
-  assert.equal(text(fragment(html, 'docs-next-step')), 'Sign off spec'); // #325 the next step bar's (#366 the sign-off)
+  assert.equal(text(fragment(html, 'docs-next-step')), 'Go to the Plan'); // #325 the next step bar's (#366 the sign-off, #384 named by where it goes)
 });
 
 test('#671 the reader page anchors each requirement and shows its stage and file kicker', async () => {
@@ -328,7 +328,7 @@ test('#671 the sign-off gate: the accept is the next step, Back to editing and S
   assert.equal(text(fragment(html, 'doc-gate-cancel')), 'Stop');
 });
 
-test('#671 Sign off spec still accepts the document before it answers accept', async () => {
+test('#671 the sign-off (Go to the Plan, #384) still accepts the document before it answers accept', async () => {
   const app = await editorApp();
   await openSpec(app, [REVIEW, APPROVAL_GATE]);
   await app.click('#docs-editor', { dataset: { docsGate: 'accept' } });

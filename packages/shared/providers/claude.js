@@ -23,12 +23,14 @@
   const SUBAGENT_TOOLS = ['Agent', 'Task'];
 
   // The isolation and capability flags of one turn (capabilities.providerArgs; `lib`: its helpers).
-  function isolationArgs({ caps, isolated, mcp, denyEdits, denyCommands, runDir, env, instructionsFile = null, instructionsExcludes = [] }, lib) {
+  function isolationArgs({ caps, isolated, mcp, denyEdits, denyCommands, runDir, env, instructionsFile = null, instructionsExcludes = [], attribution = null }, lib) {
     const args = [];
-    // one --settings per call. #43: the workspace's own instruction files never load in a run's agent
+    // one --settings per call. #43: the workspace's own instruction files never load in a run's agent.
+    // #427: `attribution` { commit, pr } replaces Claude Code's own "Generated with Claude Code" texts
     const settings = {
       ...(isolated && { autoMemoryEnabled: false }),
       ...(instructionsExcludes.length && { claudeMdExcludes: instructionsExcludes }),
+      ...(attribution && { attribution: { commit: attribution.commit, pr: attribution.pr } }),
     };
     const settingsArgs = Object.keys(settings).length ? ['--settings', JSON.stringify(settings)] : [];
     if (!isolated) args.push(...settingsArgs);
@@ -235,7 +237,7 @@
     // #45: isolated, it loads no instructions file by itself: the engine passes the repository's
     // (isolationArgs' instructionsFile), unless the workflow's own args hold one of these flags
     instructionsFlags: ['--append-system-prompt', '--append-system-prompt-file'],
-    // #43: what carries isolationArgs' instructionsExcludes (the CLI takes one)
+    // #43: what carries isolationArgs' instructionsExcludes (the CLI takes one); #427 and its attribution
     settingsFlag: '--settings',
     // deny rules (test paths, `npm ci` on the shared cache) are refused by the CLI itself
     enforcesDenyRules: true,

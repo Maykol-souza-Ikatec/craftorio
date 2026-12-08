@@ -46,3 +46,25 @@ Feature: Runs filtered by workflow
     When I show the runs of all workflows
     Then the run list shows the run "run00009"
     And the run list shows the run "run00233"
+
+  # The demo workspace has Simulation mode on (features/support/app.js); the Given step adds two finished
+  # simulated runs that succeeded in the last hour, whose ids end in "sim00001" and "sim00002".
+  @issue-406
+  Scenario: In Simulation mode the simulated runs are listed and counted, and a line says when they are hidden
+    Given the app is open
+    And the workspace has 2 simulated runs that succeeded in the last hour
+    When I open "Runs" in the sidebar
+    Then the "Show simulated" box of the runs is ticked
+    And the run list shows the run "sim00001"
+    And the run list shows the run "sim00002"
+    When I note how many runs succeeded in the last 24 hours, per the runs summary
+    And I untick "Show simulated" on the runs
+    Then a line above the runs says "2 simulated runs hidden" with a "Show" action
+    And the run list does not show the run "sim00001"
+    And the run list does not show the run "sim00002"
+    And the runs summary counts 2 fewer runs succeeded in the last 24 hours than I noted
+    When I click "Show" on the hidden simulated runs line
+    Then the "Show simulated" box of the runs is ticked
+    And the run list shows the run "sim00001"
+    And the run list shows the run "sim00002"
+    And the runs summary counts 0 fewer runs succeeded in the last 24 hours than I noted

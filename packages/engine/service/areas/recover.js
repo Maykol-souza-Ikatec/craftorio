@@ -64,9 +64,12 @@ module.exports = (ctx) => {
     return !!next && events.some((e) => e.type === 'step.started' && e.step_id === next && e.step_type === 'pr_monitor');
   }
 
+  // #423: the run died waiting at a human gate (asked and not answered)
+  const atGate = (events) => !!runStateFromEvents(events).openGate;
+
   // Starts the claimed runs, one after the other; one that cannot start (a busy slot, low memory, the
   // budget, its workflow gone) gives its owner.json back, stays interrupted and is reported at once.
-  // A run in its PR monitor needs no slot (#809): it continues even when the other runs fill them.
+  // A run in its PR monitor (#809) or at a human gate (#423) needs no slot: it continues even when the other runs fill them.
   async function recoverLiveRuns(claimed) {
     for (const c of claimed || []) {
       const { spec, started } = c;
@@ -74,7 +77,7 @@ module.exports = (ctx) => {
         await ctx.startWorkflowRun({
           file: spec.file, inputs: spec.inputs, mock: spec.mock, projectId: spec.projectId, issues: spec.issues, agentOverrides: spec.agentOverrides,
           then: started.then || null, from: started.from || null,
-          recover: { runId: c.runId, events: c.events, worktree: spec.worktree, personas: spec.personas, owner: c.owner, prMonitor: inPrMonitor(c.events) },
+          recover: { runId: c.runId, events: c.events, worktree: spec.worktree, personas: spec.personas, owner: c.owner, prMonitor: inPrMonitor(c.events), atGate: atGate(c.events) },
         });
       } catch (e) {
         c.owner.release();

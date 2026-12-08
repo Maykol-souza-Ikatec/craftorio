@@ -171,7 +171,7 @@ Feature: Shape accepted ideas on the Discovery board
     And I choose "Write a document" in the card's panel
     Then the writer drafts the intent with the section "Problem"
     When I choose "Discard" on the review note
-    And I choose "Accept intent" at the approval gate
+    And I choose "Go to the Spec" at the approval gate
     And I open "Discovery" in the sidebar
     And I open the Discovery card "Export runs as CSV"
     Then the card's panel shows the writer's document among its attachments

@@ -379,7 +379,7 @@ const STEP_CHECKS = resolveChecks('steps[].', [
   childWorkflow, 'steps', 'renderer', 'issues', 'version', 'product', 'dir', 'guards', 'branch', 'titles', 'item', 'stage', 'stage_summary', 'enabled', 'since', 'scanners', 'target', 'action', projectMapFrom, fanOutGoal, knownAgents, editAgent,
   'goal.until', 'wait', waitOnLoop, 'wait.probe', 'wait.target', 'wait.output', outputNeedsProbe('output'),
   'wait.infra_output', outputNeedsProbe('infra_output'), 'wait.no_trigger_output', outputNeedsProbe('no_trigger_output'), 'wait.grace', 'wait.parent',
-  'choices', 'full_suite', 'keep_merges', 'commit_tests', commitTestsSingleAgent, 'base_worktree', baseWorktreeNeedsWorktree,
+  'choices', 'full_suite', 'keep_merges', 'commit_tests', commitTestsSingleAgent, 'squash_history', 'wip_guard', 'base_worktree', baseWorktreeNeedsWorktree,
   'local_preview', 'diff_base', 'save_to_issue', saveToIssueChoice, 'environment', 'dependencies', feedbackField,
   'summary', 'recommend', 'approve_label', notWithChoices('approve_label'), 'reject_label', notWithChoices('reject_label'),
   'approve_help', notWithChoices('approve_help'), 'reject_help', notWithChoices('reject_help'), choiceHelp, choiceThen,
@@ -436,6 +436,11 @@ function expandFragments(wf) {
   const bodies = new Map(); // fragment name → its steps
   const fixAgent = wf.orchestrator?.ci_fix_agent;
   const toFixAgent = (t) => (fixAgent && t?.delegate?.agent === 'developer' ? { ...t, delegate: { ...t.delegate, agent: fixAgent } } : t);
+  // #425: a fragment transition with `if_step: <id>` is kept only in a workflow that has that step (pr-pipeline's
+  // way back to clean_history), the key dropped
+  const ids = new Set(wf.steps.map((s) => s?.id).filter((id) => id != null).map(String));
+  const withSteps = (transitions) => transitions.filter((t) => t?.if_step == null || ids.has(String(t.if_step)))
+    .map((t) => { if (t?.if_step == null) return t; const { if_step, ...rest } = t; return rest; });
   wf.steps = wf.steps.map((step, i) => {
     if (!includesFragment(step)) return step;
     const { fragment, ...own } = step;
@@ -447,7 +452,7 @@ function expandFragments(wf) {
     const body = bodies.get(name)[own.id];
     if (!body || typeof body !== 'object') throw new Error(`steps[${i}].fragment: fragments/${name}.yaml has no step "${own.id}"`);
     const expanded = { ...own, ...body, ...own };
-    if (!own.transitions && Array.isArray(body.transitions)) expanded.transitions = body.transitions.map(toFixAgent);
+    if (!own.transitions && Array.isArray(body.transitions)) expanded.transitions = withSteps(body.transitions).map(toFixAgent);
     return expanded;
   });
 }

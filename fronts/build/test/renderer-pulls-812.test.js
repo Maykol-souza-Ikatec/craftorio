@@ -127,6 +127,38 @@ test('#812 #231 a PR no run opened offers Merge and Close and never Ask for a fi
   assert.deepEqual([entries(screen(app)).includes(10), buttons(screen(app))], [true, ['pr-merge', 'pr-close']]);
 });
 
+// #421: the text of the element `testid` in the markup (its tag to the matching close tag), or null
+function elementText(html, testid) {
+  const open = tagsOf(html, testid)[0];
+  if (!open) return null;
+  const name = /^<([a-z][\w-]*)/i.exec(open.tag)[1];
+  const re = new RegExp(`<(/?)${name}\\b[^>]*>`, 'gi');
+  re.lastIndex = open.at;
+  let depth = 0;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return text(html.slice(open.at, m.index + m[0].length));
+  }
+  return text(html.slice(open.at));
+}
+
+test('#421 a person\'s PR Craftorio reviewed shows the review\'s score, threshold, cost and budget (#421)', async () => {
+  const review = { status: 'changes_requested', score: 72, threshold: 80, costUsd: 0.4, budgetUsd: 2 };
+  const answer = { projects: [project({ needYou: [entry(10, { craftorioReview: review }), entry(11)] })] };
+  const app = await openPulls(answer);
+  await select(app, 10);
+  const shown = elementText(screen(app), 'pull-craftorio-review') ?? '';
+  assert.deepEqual(['72', '80', '$0.40', '$2.00'].map((s) => shown.includes(s)), [true, true, true, true], `pull-craftorio-review: ${JSON.stringify(shown)}`);
+});
+
+test('#421 a PR without a Craftorio review shows no review block (#421)', async () => {
+  const answer = { projects: [project({ needYou: [entry(11)] })] };
+  const app = await openPulls(answer);
+  await select(app, 11);
+  const details = tagsOf(screen(app), 'pulls-preview-details').length;
+  assert.deepEqual([details > 0, screen(app).includes('data-testid="pull-craftorio-review"')], [true, false]);
+});
+
 test('#812 #231 a project that cannot be read says so with its error', async () => {
   const answer = { projects: [project({}, { error: 'gh: HTTP 404: Could not resolve to a Repository' })] };
   const app = await openPulls(answer);

@@ -13,7 +13,10 @@ Feature: Gates the on-call Supervisor answers
   # "sgw00124" is still running in another app, waiting at the gate: the Supervisor would have answered
   # continue, against the recommended stop, so it left the gate to the owner.
 
-  @issue-124
+  # #438: the run chat's gate card in its fixed shape, on a gate whose recommendation is to stop: "Stop the
+  # run" stays last and is the option pre-selected (not the first one), with the workflow's reason under
+  # it; the seeded gate also has a "Before answering" line (its brief's user_action), above the options.
+  @issue-124 @issue-438
   Scenario: The Supervisor leaves a Continue against the recommended Stop to me: the gate waits with its recommendation and reason
     Given the app is open
     And the demo project has a Feature run "sgw00124" waiting at its test gate, where the Supervisor would answer "continue" against the recommended "stop" because "The failing test is outside the change; the build can go on."
@@ -23,6 +26,12 @@ Feature: Gates the on-call Supervisor answers
     Then the run's test gate waits for an answer
     And the run's test gate shows the Supervisor's recommendation "Continue to the build anyway" with the reason "The failing test is outside the change"
     And the run's test gate was not answered by the Supervisor
+    And the gate card says "The test suite still fails after 2 round(s)" as its title, then offers these options in this order:
+      | Continue to the build anyway |
+      | Stop the run                 |
+    And the gate card recommends "Stop the run", pre-selected with the reason "the change is not tested green" under it
+    And the gate card says "Open logs/suite-2-full.log and read the failing test." before its options
+    And the gate card has one "Confirm" button, its Details collapsed and no ✖ or ✔ in its text
 
   @issue-124
   Scenario: A gate the Supervisor answered with its recommended choice shows on the Run screen who answered, the answer and why

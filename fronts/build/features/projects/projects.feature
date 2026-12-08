@@ -139,8 +139,20 @@ Feature: Projects, a screen of the menu with a page per project
   # existing one says (the issue types listed, a type's workflow and badge, the buttons above the table: a filter
   # or Restore defaults, merged into one definition); the 4-row phrase became a 2-row one (net 0); the Feature
   # row's "shows … for Mode" is kept. Scenarios stay 8: this scenario was extended, none added.
-  @issue-741 @issue-267 @issue-290 @issue-278 @issue-291
-  Scenario: Edit on a project card opens the project's settings in sections, a workflow per issue type picked there stays unsaved until Discard puts it back and is kept once saved until the defaults are restored, and documents kept in another project's repository can be pushed automatically
+  # #422: "Auto-merge" (off by default) lets Craftorio merge a run's pull request itself once every required check
+  # passes; turned on, it shows the merge method (Squash, Merge, Rebase; Squash by default, an assumption: the issue
+  # names no default, squash comes first in its list) and an optional minimum review score (empty by default). Saved,
+  # all three are still there after the reload. The step looking for an absent setting ("do not offer") also finds a
+  # control labelled so, not only a switch. Merging itself is engine work, covered by unit tests.
+  # Budget (build/projects): stepDefinitions raised 78 -> 80 for #422, the suite was at its limit: +2 phrases no
+  # existing one says (the methods offered with the one picked and the score, picking a method and a score); the
+  # switch, Save, the reload and the "not offered" checks reuse the suite's definitions. Scenarios stay 8.
+  # #433: the Mode column's tiles (feat's four, fix's, perf's and refactor's two) fit the table at the default
+  # 1400 wide window with the sidebar open: no tile over another, no word out of its tile or over "What proves it".
+  # The narrow window (1100) is checked in the next scenario. Budget (build/projects): stepDefinitions raised
+  # 80 -> 81 for #433: +1 phrase no existing one says (the tiles laid out: a geometry check), scenarios stay 8.
+  @issue-741 @issue-267 @issue-290 @issue-278 @issue-291 @issue-422 @issue-433
+  Scenario: Edit on a project card opens the project's settings in sections, a workflow per issue type picked there stays unsaved until Discard puts it back and is kept once saved until the defaults are restored, documents kept in another project's repository can be pushed automatically, and auto-merge, off by default, shows its merge method and minimum review score once on and keeps them saved
     Given the app is open
     And the workspace has a second project "team-docs" whose repository is public
     When I open "Projects" in the sidebar
@@ -156,6 +168,7 @@ Feature: Projects, a screen of the menu with a page per project
     And the issue type "refactor" shows the workflow "refactor" badged "default", with its mode and what it proves
     And the issue type "docs" shows the workflow "write-doc" badged "default", with its mode and what it proves
     And the issue type "perf" shows the workflow "perf" badged "default", with its mode and what it proves
+    And the mode tiles of the issue types neither overlap nor spill out of their cells
     And the project settings' Workflows section has a row for "Release" and "CI"
     And I pick "Remote PR · tests first" for the "Feature" workflow in the project settings
     Then the "Feature" workflow row of the project settings shows "Remote (pull request)" for "Mode"
@@ -171,12 +184,20 @@ Feature: Projects, a screen of the menu with a page per project
     Then the project settings show "Commit and push automatically" turned off
     And the project settings warn that the documents' repository is public
     When I turn on "Commit and push automatically" in the project settings
+    Then the project settings show "Auto-merge" turned off
+    And the project settings do not offer "Merge method"
+    And the project settings do not offer "Minimum review score"
+    When I turn on "Auto-merge" in the project settings
+    Then the project settings offer the auto-merge methods "Squash", "Merge" and "Rebase", with "Squash" picked, and the minimum review score "none"
+    When I pick the auto-merge method "Rebase" and the minimum review score 8 in the project settings
     And I save the project settings
     And I reload the app
     And I open "Projects" in the sidebar
     And I open the settings of the project "demo-app" from the Projects screen
     And I open the "Documents" section of the project settings
     Then the project settings show "Commit and push automatically" turned on
+    And the project settings show "Auto-merge" turned on
+    And the project settings offer the auto-merge methods "Squash", "Merge" and "Rebase", with "Rebase" picked, and the minimum review score "8"
     When I open the "Workflows" section of the project settings
     Then the issue type "revert" shows the workflow "fix" badged "adjusted", with its mode and what it proves
     When I choose "Adjusted" above the issue types in the project settings
@@ -193,12 +214,16 @@ Feature: Projects, a screen of the menu with a page per project
   # merge" shows only in the Local mode. Saved from the one save bar, the value is what the Start panel opens with
   # for that kind (still changeable per run). The window is the app's minimum (1100 wide), where the sections'
   # list becomes pills on top. Not merged with the scenario above: it needs that narrow window from the start.
-  @issue-267
+  # #433: at that narrow window the Mode column's tiles still neither overlap nor spill out of their cells (they
+  # wrap instead of shrinking).
+  @issue-267 @issue-433
   Scenario: A project's workflow parameter shows where its value comes from and only when it applies, and once saved is what the Start panel opens with
     Given the app is open in a 1100x800 window
     When I open "Projects" in the sidebar
     And I open the settings of the project "demo-app" from the Projects screen
     Then the project settings' sections are pills above the open section
+    When I open the "Workflows" section of the project settings
+    Then the mode tiles of the issue types neither overlap nor spill out of their cells
     When I open the "Workflow parameters" section of the project settings
     And I open the "Feature" tab of the project's workflow parameters
     Then the project's workflow parameter "mode" is "Local", from "workflow"

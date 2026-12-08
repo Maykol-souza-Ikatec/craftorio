@@ -166,9 +166,9 @@ test('list_workflows drops the default session and web/mcp summary and the input
   assert.equal(out.isError, false);
   const [w] = JSON.parse(out.text);
   assert.equal('session' in w.agents.writer, false);
-  assert.equal(w.agents.writer.capabilities, 'tools: read, edit');
+  assert.equal(w.agents.writer.capabilities, 'read, edit', '#425: without the `tools: ` every summary starts with');
   assert.equal(w.agents.filer.session, 'ephemeral');
-  assert.equal(w.agents.filer.capabilities, 'tools: read · web: on · mcp: github');
+  assert.equal(w.agents.filer.capabilities, 'read · web: on · mcp: github');
   assert.deepEqual(Object.keys(w.inputs.mode).sort(), ['enum', 'type']);
 });
 
@@ -191,12 +191,12 @@ test('list_workflows gives a repeated capabilities summary as "as <agent>" and a
     { file: 'one.yaml', name: 'one', agents, steps: [] },
     { file: 'two.yaml', name: 'two', agents: { z: agents.b }, steps: [] },
   ]);
-  assert.equal(first.agents.a.capabilities, 'tools: read, edit, bash: npm git');
+  assert.equal(first.agents.a.capabilities, 'read, edit, bash: npm git');
   assert.equal(first.agents.b.capabilities, 'as a');
-  assert.equal(first.agents.c.capabilities, 'tools: read, bash: as a · web: on');
-  assert.equal(first.agents.d.capabilities, 'tools: read, bash: *');
-  assert.equal(first.agents.e.capabilities, 'tools: edit, bash: * · web: on');
-  assert.equal(second.agents.z.capabilities, 'tools: read, edit, bash: npm git');
+  assert.equal(first.agents.c.capabilities, 'read, bash: as a · web: on');
+  assert.equal(first.agents.d.capabilities, 'read, bash: *');
+  assert.equal(first.agents.e.capabilities, 'edit, bash: * · web: on');
+  assert.equal(second.agents.z.capabilities, 'read, edit, bash: npm git');
 });
 
 // #333: write-doc's writers and reviewer repeat one long skill template, which pushed the list over MAX_CHARS
@@ -370,4 +370,18 @@ test('list_workflows gives a human_approval step as type gate', async () => {
   const [w] = await listed([{ file: 'w.yaml', name: 'w', steps: [{ id: 'ok', type: 'human_approval', next: ['end'] }, { id: 'work', agent: 'a', next: ['ok'] }] }]);
   assert.equal(w.steps.ok.type, 'gate');
   assert.equal(w.steps.work.type, undefined);
+});
+
+// #443: refactor.yaml's clean_history (#425) pushed the list over MAX_CHARS again
+test('list_workflows omits a step\'s type when it is the step\'s id; a type that differs from the id stays', async () => {
+  const [w] = await listed([{ file: 'w.yaml', name: 'w', agents: { a: { provider: 'claude' } }, steps: [
+    { id: 'secret_scan', type: 'secret_scan', next: ['suite'] },
+    { id: 'suite', type: 'suite' },
+    { id: 'e2e', type: 'suite' },
+    { id: 'work', type: 'agent', agent: 'a' },
+  ] }]);
+  assert.equal('type' in w.steps.secret_scan, false, 'its id names its type');
+  assert.equal('type' in w.steps.suite, false);
+  assert.equal(w.steps.e2e.type, 'suite', 'a type its id does not name stays');
+  assert.deepEqual({ ...w.steps.work }, { agent: 'a' }, 'an agent step names its agent, so it never reads as a type');
 });

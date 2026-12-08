@@ -36,6 +36,9 @@
 // - docs/agents/storage/mockups.md documents Storybook, the export (mockups-export), Figma and the live link.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+
+// simulated as under npm test (scripts/test.js sets it), so a bare `node --test` of this file is too
+process.env.CRAFTORIO_SIMULATION_ONLY = '1';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

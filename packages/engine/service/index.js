@@ -169,6 +169,8 @@ function createService({ host, fronts = null, installed = undefined }) {
       ctx.stopDispatchTimers();
       // #568: the platform triggers' poll timer (areas/triggers.js)
       ctx.stopTriggers();
+      // #421: the PR review poll timer (areas/pr-review.js)
+      ctx.stopPrReviews();
       // #171: the stable branch's daily release check (areas/app-update.js)
       ctx.stopReleaseWatch?.();
       // #634: the Monitor's poll timer (packages/engine/fronts/ai/areas/monitor.js; the ai front may not be served)

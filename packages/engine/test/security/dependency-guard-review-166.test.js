@@ -68,3 +68,42 @@ test('a direct alias and a transitive copy of the same name@version keep the dir
   assert.equal(p.alias, 'aaa');
   assert.equal(p.direct, true);
 });
+
+// ---- #438: the dependency gate's recommendation (filter dependency_advice) -----------------------------------
+
+const pkg = (over = {}) => ({ name: 'left-pad', version: '1.3.0', direct: false, change: 'updated', malicious: [], warnings: [], advisories: [], signature: 'ok', approved: false, ...over });
+const advice = (packages, extra = {}) => guard.gateAdvice({ kind: 'dependency_check', packages, not_checked: [], ...extra });
+
+test('#438 gateAdvice: clean updates and a new direct dependency with a reason recommend approving (clean)', () => {
+  assert.equal(advice([pkg(), pkg({ name: 'zod', direct: true, change: 'added', reason: 'validates the config file' })]), 'clean');
+});
+
+test('#438 gateAdvice: a new direct dependency without a stated reason gives no_reason', () => {
+  assert.equal(advice([pkg({ name: 'zod', direct: true, change: 'added', reason: '  ' })]), 'no_reason');
+  assert.equal(advice([pkg({ name: 'zod', direct: true, change: 'added' })]), 'no_reason');
+});
+
+test('#438 gateAdvice: a new direct dependency with an OSV advisory (not MAL-) and a reason recommends refusing (warnings)', () => {
+  const p = pkg({ name: 'zod', direct: true, change: 'added', reason: 'validates the config file', advisories: [{ id: 'GHSA-xxxx-yyyy-zzzz', summary: 'ReDoS' }] });
+  assert.equal(advice([p]), 'warnings');
+});
+
+test('#438 gateAdvice: a malicious package, a failed signature or a warning recommends refusing (warnings)', () => {
+  assert.equal(advice([pkg({ malicious: [{ id: 'MAL-2026-1' }] })]), 'warnings');
+  assert.equal(advice([pkg({ signature: 'failed' })]), 'warnings');
+  assert.equal(advice([pkg({ warnings: ['install script'] })]), 'warnings');
+});
+
+test('#438 gateAdvice: a check that did not run recommends refusing (warnings)', () => {
+  assert.equal(advice([pkg()], { not_checked: ['osv'] }), 'warnings');
+});
+
+test('#438 gateAdvice: a package already approved in the run does not pull the advice to warnings or no_reason', () => {
+  assert.equal(advice([pkg({ warnings: ['install script'], advisories: [{ id: 'GHSA-a' }], approved: true }), pkg()]), 'clean');
+  assert.equal(advice([pkg({ name: 'zod', direct: true, change: 'added', approved: true })]), 'clean');
+});
+
+test('#438 gateAdvice: empty when the step is not a dependency check', () => {
+  assert.equal(guard.gateAdvice(null), '');
+  assert.equal(guard.gateAdvice({ kind: 'other' }), '');
+});

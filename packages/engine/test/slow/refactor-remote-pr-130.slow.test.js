@@ -75,7 +75,9 @@ test.describe('#130 refactor.yaml whole mock runs, by mode', { concurrency: true
     const { transitions, visited, finished } = await runRefactor(t, { mode: 'remote' });
     assert.equal(finished?.status, 'success', `${finished?.error || ''} ${transitions.join(' ')}`);
     assert.deepEqual(transitions.slice(0, 2), ['pin_behaviour>green_check', 'green_check>refactor']);
-    assert.equal(transitions.includes('review>ci'), true, transitions.join(' '));
+    // #425: the branch's history is cleaned before the PR opens.
+    assert.equal(transitions.includes('review>clean_history'), true, transitions.join(' '));
+    assert.equal(transitions.includes('clean_history>ci'), true, transitions.join(' '));
     assert.deepEqual(transitions.slice(-2), ['ci>pr_monitor', 'pr_monitor>end']);
     assert.equal(visited.indexOf('review') < visited.indexOf('ci'), true, transitions.join(' '));
     assert.equal(finished.summary?.local_merge ?? null, null, 'no local merge in remote mode');

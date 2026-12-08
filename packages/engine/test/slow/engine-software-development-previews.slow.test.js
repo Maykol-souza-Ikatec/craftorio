@@ -21,7 +21,8 @@ test('feature.yaml (remote): a CI code failure goes to the developer, then ci ag
 });
 test('feature.yaml (remote): CI code failures stop at the ci_failed gate after 5 fix rounds', { timeout: 120000 }, async () => {
   const { events, finished, transitions } = await run({
-    mockSequences: { ci_status: ['failed'], failure_class: ['code'] },
+    // #447: after a fix the PR watcher calls the CI Pusher only when CI fails again: every check read fails
+    mockSequences: { ci_status: ['failed'], failure_class: ['code'], probes: { ci: ['failed'] } },
     answers: { ci_failed: false },
   });
   assert.equal(events.filter((e) => e.type === 'log' && e.message === 'ci delegated to developer').length, 5, 'no fix is asked once the limit is reached');

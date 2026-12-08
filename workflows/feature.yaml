@@ -49,7 +49,7 @@
 # the acceptance tests written before it, and may add internal tests.
 # Everything below is inherited from Software Development, local hero:
 # -----------------------------------------------------------------------------
-#   develop ─► code_review ─► test ─► suite ─► build ─► evidence ─► verify_change ──merge: local──► end
+#   develop ─► code_review ─► test ─► suite ─► build ─► evidence ─► verify_change ─► clean_history ──merge: local──► end
 #     ▲            │            │        │        │                        │              │ conflict
 #     └────────────┴────────────┴────────┴────────┴────────────────────────┘              ▼
 #                  ▲                                                       resolve_merge (developer)
@@ -155,7 +155,7 @@ kind: Workflow
 metadata:
   name: feature
   version: 0.3.0
-  description: "Tests first: the test writer writes the acceptance tests from the issue before any code, the developer implements until they pass (never editing them), then review, the suite run by the orchestrator, build and verification. Code first: the developer writes the code and its unit tests first, the test writer writes the acceptance tests after it. Local mode: the local merge, then push main. Remote mode: a pull request and its CI; the team merges it. Fork + PR mode: the branch on your fork, a pull request to the original and its CI; the maintainers merge it."
+  description: "Tests first: the test writer writes the acceptance tests from the issue before any code, the developer implements until they pass (never editing them), then review, the suite, build and verification. Code first: the developer writes the code and its unit tests first, the test writer the acceptance tests after it. Local mode: the local merge, then push main. Remote mode: a pull request and its CI. Fork + PR mode: a pull request from your fork to the original."
   tags: [dev, review, test, tests-first, tdd, build, local, remote, worktree]
   # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
   category: build
@@ -662,7 +662,7 @@ agents:
     # design-system (#387): the tokens it builds with, the ones the ui_reviewer checks against;
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
     # commit-message (#279): Conventional Commits, as the commit_check step checks them
-    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review, commit-message]
+    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review, commit-message, gate-text]
     # #123: the rules the develop prompt and the context-economy skill already carry (acceptance
     # tests, own tests, focused runs, sub-agents, the review next) are not repeated here
     system_prompt: |
@@ -672,17 +672,13 @@ agents:
       section comment; write shared name lists (module.exports, destructured requires) one item
       per line, sorted; document a file in its header comment or a topic doc, not in an index.
       Never edit, delete, skip or weaken the acceptance tests the test writer wrote (before you,
-      or after your first commit in test order "code first", #29). Keep your context small
-      (context-economy skill).
+      or after your first commit in test order "code first", #29).
       Work on your own branch and commit your changes there. This run has its own git
       worktree (the current folder), which starts detached at the LOCAL {{ inputs.base_branch }}:
       this workflow works locally, and the local {{ inputs.base_branch }} holds earlier local
       merges that were never pushed. Work on the run's branch: the test writer creates it with the
       acceptance tests (if the worktree is still detached, create it: `git switch -c <branch>`). Never fetch, pull or branch from origin, and never push: the
       orchestrator merges your branch into the local {{ inputs.base_branch }} after approval.
-      The engine gives the worktree its dependencies (linked from a shared cache, installed
-      once per lockfile): never run `npm ci` and never delete `node_modules`. Adding a package
-      with the package manager is fine: the engine installs the new lockfile after your turn.
       {% if inputs.issue or (inputs.issues | length) %}End every commit message with one line per issue this run implements,
       `Closes #<number>` (the numbers from: {{ inputs.issue }}{% for u in inputs.issues %} {{ u }}{% endfor %}):
       GitHub closes them when the local {{ inputs.base_branch }} is pushed.
@@ -700,7 +696,7 @@ agents:
     capabilities: { tools: [read, bash:git], web: false }
     # Criteria, severities and per-language rules live in the skill
     # (<workspace>/skills/code-review, editable in the Skills screen).
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the code reviewer of this workflow. Follow the code-review skill:
       detect the languages in the diff and read the rules for each one before the verdict.
@@ -714,7 +710,7 @@ agents:
     model: gpt-6-luna
     session: persistent
     capabilities: { tools: [read, bash:git], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are a second, independent code reviewer of this workflow, on another model than the first.
       Review the change on your own, following the code-review skill. Report real problems only.
@@ -823,7 +819,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: ["build-audit-{{ inputs.language }}"]
+    skills: ["build-audit-{{ inputs.language }}", gate-text]
     system_prompt: |
       You are the builder. You build the application and check its dependencies for
       vulnerabilities, following the build skill for this language. You do not change
@@ -837,7 +833,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: [claim-verification]
+    skills: [claim-verification, gate-text]
     system_prompt: |
       You are the verifier. You prove or disprove that the change does what the task
       asked, by running the same command before and after it. You do not change code and
@@ -850,7 +846,7 @@ agents:
     session: ephemeral
     capabilities: { tools: [read, *toolchains], web: false }
     # #151: it collects evidence only; the visual review is the ui_reviewer's, in code_review
-    skills: [implementation-evidence]
+    skills: [implementation-evidence, gate-text]
     system_prompt: |
       You collect evidence that the change works: UI screenshots, HTTP requests and their
       responses, CLI output or log lines, local and simulated only. You do not change code, do not
@@ -865,7 +861,7 @@ agents:
     session: persistent
     # screenshots: false: it reads traces and accessibility snapshots, never captures screenshots
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true, screenshots: false }
-    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy, commit-message]
+    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy, commit-message, gate-text]
     system_prompt: |
       You are the E2E healer. The orchestrator ran the issue's end-to-end scenarios and one is
       red. You sort each failure: a stale locator or a missing wait in the scenario's step
@@ -885,7 +881,7 @@ groups:
   - name: Validate
     steps: [test, suite, e2e, heal, check_failed, check_environment, test_failed, build, build_failed, evidence, verify_change, verify_failed, migration_notes, breaking_gate]
   - name: Merge
-    steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
+    steps: [clean_history, resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -1452,8 +1448,7 @@ steps:
       modified, before the owner tries the change. An empty list when the change has no UI; a
       change to files under the UI folders always lists its screens (nothing visible changed, e.g. a
       test id: `screenshots: []` and a one-sentence `no_screens_reason`).
-      Never run `npm run screenshot` yourself: make the demo data cover the change (that is code)
-      and list the states; the engine captures them and the evidence step judges them.
+      Never run `npm run screenshot` yourself (ui-conventions).
       {% endif %}
       Never run a dev server or watcher in the foreground (long-commands).
       In `left_out`, list each requirement of the task (its acceptance criteria, each task of the
@@ -1901,13 +1896,14 @@ steps:
   # neither the supervisor nor a retry ever answers it.
   - id: developer_check
     type: human_approval
+    recommend: "approve: {% filter translated('engine.feature_developer_check_recommend') %}the developer finished; the code review checks the diff next.{% endfilter %}"
     local_preview: true
     diff_base: "{{ inputs.base_branch }}"
     # the gate's card (#213): what happened, then one line per issue; the message below is its Details.
     # #715: rule_check (#404) runs between the screenshots and this gate; without screenshots nor a
     # check command the gate comes straight after develop or testid_check (or one of the gaps' gates)
     summary: |
-      The developer finished {% if previous_step in ['check_failed', 'develop', 'developer_screenshots', 'issue_not_done', 'requirements_left_out', 'rule_check', 'docs_check', 'secret_scan', 'dependency_check', 'dependency_gate', 'testid_check'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}your change request{% else %}the implementation{% endif %}: {{ steps.develop.output.summary | one_line(160) }}
+      {% if previous_step in ['check_failed', 'develop', 'developer_screenshots', 'issue_not_done', 'requirements_left_out', 'rule_check', 'docs_check', 'secret_scan', 'dependency_check', 'dependency_gate', 'testid_check'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}{% filter translated('engine.feature_developer_check_what_changes', { summary: steps.develop.output.summary | one_line(160) }) %}The developer finished your change request: {{ steps.develop.output.summary | one_line(160) }}{% endfilter %}{% else %}{% filter translated('engine.feature_developer_check_what', { summary: steps.develop.output.summary | one_line(160) }) %}The developer finished the implementation: {{ steps.develop.output.summary | one_line(160) }}{% endfilter %}{% endif %}
       {{ steps.develop.output.issues | issue_lines }}
       {% set nr = steps.develop.output | screen_not_reviewed(inputs) %}{% if nr %}Screen not reviewed: {{ nr }}{% endif %}
     message: |
@@ -1921,7 +1917,7 @@ steps:
       Issues:
       {% for i in steps.develop.output.issues %}- {{ i.issue }}: {% if i.done %}done{% else %}NOT done{% endif %}, {{ i.summary }}
       {% endfor %}{% endif %}
-      Files changed: {{ steps.develop.output.files_changed | join(', ') }}
+      Files changed: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       {% set commits = worktree_dir | git_commits(inputs.base_branch) %}{% if commits %}Commits on the branch:
       {{ commits }}
       {% endif %}
@@ -1956,9 +1952,10 @@ steps:
   # them (#98): never dropped silently. A human gate: neither the supervisor nor a retry answers it.
   - id: requirements_left_out
     type: human_approval
+    recommend: "stop: {% filter translated('engine.feature_requirements_left_out_recommend') %}requirements are missing; a run without them does not close the issue.{% endfilter %}"
     summary: |
-      {% set gaps = steps.develop.output.left_out | developer_gaps %}The developer left {{ gaps | length }} requirement{{ '' if gaps | length == 1 else 's' }} of the task out, even after being sent back once to finish them.
-      {% for g in gaps %}{% if loop.index <= 4 %}- ✖ {{ g.requirement | one_line(80) }}: {{ g.reason | one_line(60) }}
+      {% set gaps = steps.develop.output.left_out | developer_gaps %}{% filter translated('engine.feature_requirements_left_out_what', { count: gaps | length }) %}The developer left {{ gaps | length }} requirement(s) of the task out, even after being sent back once to finish them.{% endfilter %}
+      {% for g in gaps %}{% if loop.index <= 4 %}- {{ g.requirement | one_line(80) }}: {{ g.reason | one_line(60) }}
       {% endif %}{% endfor %}
     message: |
       The developer left these requirements of the task out, even after being sent back once to finish them:
@@ -2008,8 +2005,9 @@ steps:
   # A run for several issues where the developer could not do one of them: never dropped silently.
   - id: issue_not_done
     type: human_approval
+    recommend: "continue: {% filter translated('engine.feature_issue_not_done_recommend') %}the other issues are done on the branch.{% endfilter %}"
     summary: |
-      The developer could not do every issue of this run; the others are done on branch `{{ steps.develop.output.branch }}`.
+      {% filter translated('engine.feature_issue_not_done_what', { branch: steps.develop.output.branch }) %}The developer could not do every issue of this run; the others are done on branch {{ steps.develop.output.branch }}.{% endfilter %}
       {{ steps.develop.output.issues | issue_lines }}
     message: |
       The developer could not do every issue of this run:
@@ -2061,7 +2059,7 @@ steps:
       `{{ inputs.base_branch }}`), against the ui-conventions and design-system skills.
       Task: {{ inputs.task }}
       Developer summary: {{ steps.develop.output.summary }}
-      Files changed: {{ steps.develop.output.files_changed | join(', ') }}
+      Files changed: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       {% if steps.develop.output.evidence_plan %}The developer's evidence plan (the states the change adds): {{ steps.develop.output.evidence_plan }}{% endif %}
       Screenshots: {{ shots.message if shots else 'none taken' }}{% if shots and shots.dir %}, in `{{ run_dir }}/{{ shots.dir }}`
       as `<name>.original.png` (the base) and `<name>.modified.png` (the change){% endif %}.
@@ -2355,13 +2353,14 @@ steps:
 
   - id: human_review
     type: human_approval
+    recommend: "reject: {% filter translated('engine.feature_human_review_recommend') %}the reviewer still asks for changes after 3 rounds.{% endfilter %}"
     local_preview: true
     summary: |
-      The code review did not converge in 3 rounds: the reviewer still asks for changes.
-    approve_label: "Go on to testing anyway"
-    approve_help: "The tests, the build and the verification run with the review's findings left open."
-    reject_label: "Stop the run"
-    reject_help: "Ends the run as cancelled; nothing is merged and its branch keeps the work to resume it."
+      {% filter translated('engine.feature_human_review_what') %}The code review did not converge in 3 rounds: the reviewer still asks for changes.{% endfilter %}
+    approve_label: "{{ 'Go on to testing anyway' | translated('engine.feature_human_review_approve_label') }}"
+    approve_help: "{% filter translated('engine.feature_human_review_approve_help') %}The tests, the build and the verification run with the review's findings left open.{% endfilter %}"
+    reject_label: "{{ 'Stop the run' | translated('engine.gate_stop_label') }}"
+    reject_help: "{% filter translated('engine.feature_human_review_reject_help') %}Ends the run as cancelled; nothing is merged and its branch keeps the work to resume it.{% endfilter %}"
     message: |
       The review loop did not converge in 3 iterations.
       Go on to testing anyway: move on to testing. Stop the run: the run ends as cancelled.
@@ -2408,7 +2407,7 @@ steps:
       Branch `{{ steps.develop.output.branch }}` (already reviewed).
       Original task: {{ inputs.task }}
       Change made: {{ steps.develop.output.summary }}
-      Files: {{ steps.develop.output.files_changed | join(', ') }}
+      Files: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       {% if steps.develop.output.test_notes %}
       What the developer says should be tested:
       {{ steps.develop.output.test_notes }}
@@ -2783,7 +2782,7 @@ steps:
       {% elif previous_step == 'e2e' %}{% filter translated('engine.test_failed_e2e_red', { rounds: steps.heal.visits, count: steps.e2e.output.failures | length }) %}The E2E scenarios still fail after {{ steps.heal.visits }} healing round(s): {{ steps.e2e.output.failures | length }} red scenario(s).{% endfilter %}
       {{ steps.e2e.output | suite_lines }}
       {% else %}{% filter translated('engine.test_failed_tests_red') %}Tests still fail after 3 rounds of fixes.{% endfilter %}
-      - ✖ {{ steps.test.output.failure_report | one_line(120) }}
+      - {{ steps.test.output.failure_report | one_line(120) }}
       {% endif %}
     recommend: "{% if steps.suite.output.status == 'blocked' and previous_step not in ['test', 'e2e', 'heal'] %}stop: {% filter translated('engine.test_failed_recommend_blocked') %}set the workflow's test_command input, then resume the run.{% endfilter %}{% elif steps.suite.output.status == 'not_run' and not steps.suite.output.no_command and previous_step not in ['test', 'e2e', 'heal'] %}{% filter translated('engine.test_failed_recommend_no_tests') %}only the owner answers (they set no_tests to ask). The project has no tests, so nothing was tested.{% endfilter %}{% else %}stop: {% filter translated('engine.test_failed_recommend_red') %}the change is not tested green; look at the failures, then resume the run.{% endfilter %}{% endif %}"
     # named choices (#223), like build_failed: the same two answers as an Approve / Reject gate
@@ -2913,9 +2912,9 @@ steps:
     kind: escalation   # the supervisor on call tries first
     # from the build's failure_class: infra (the environment) or still blocked after the fix rounds
     summary: |
-      {% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}The build failed because of the environment, not the code (no fix round was spent).{% else %}The build is still blocked after 3 rounds of fixes.{% endif %}
-      - ✖ Build {{ steps.build.output.build_status }}{% if steps.build.output.failure_class %} ({{ steps.build.output.failure_class }}){% endif %}: {{ steps.build.output.report | one_line(120) }}
-    recommend: "{% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}retry: fix the environment first (stop what holds the worktree's files), then build again.{% else %}stop: the fix rounds ran out; read the build report before resuming the run.{% endif %}"
+      {% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}{% filter translated('engine.feature_build_failed_what_infra') %}The build failed because of the environment, not the code (no fix round was spent).{% endfilter %}{% else %}{% filter translated('engine.feature_build_failed_what') %}The build is still blocked after 3 rounds of fixes.{% endfilter %}{% endif %}
+      - Build {{ steps.build.output.build_status }}{% if steps.build.output.failure_class %} ({{ steps.build.output.failure_class }}){% endif %}: {{ steps.build.output.report | one_line(120) }}
+    recommend: "{% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}retry: {% filter translated('engine.feature_build_failed_recommend_infra') %}fix the environment first (stop what holds the worktree's files), then build again.{% endfilter %}{% else %}stop: {% filter translated('engine.feature_build_failed_recommend') %}the fix rounds ran out; read the build report before resuming the run.{% endfilter %}{% endif %}"
     message: |
       {% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}The build failed because of the environment, not the code (no fix round was spent):{% else %}The build is still blocked after 3 rounds of fixes:{% endif %}
       {{ steps.build.output.report }}
@@ -2941,7 +2940,7 @@ steps:
     prompt: |
       Task: {{ inputs.task }}
       Change: {{ steps.develop.output.summary }}
-      Files: {{ steps.develop.output.files_changed | join(', ') }}
+      Files: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       Branch `{{ steps.develop.output.branch }}`, base `{{ inputs.base_branch }}`, run folder `{{ run_dir }}`.
       {% if inputs.issues | length > 1 %}
       This run implements several issues ({{ inputs.issues | join(', ') }}): collect evidence per
@@ -3089,14 +3088,9 @@ steps:
         goto: breaking_gate
       - when: "breaking and output.verdict != 'not_verified'"
         goto: migration_notes
-      - when: "output.verdict != 'not_verified' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-      - when: "output.verdict != 'not_verified' and inputs.mode != 'local'"
-        goto: ci
+      # #425: the change lands (Local) or its PR/MR opens (Remote) only after clean_history
       - when: "output.verdict != 'not_verified'"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: clean_history
       - when: "output.verdict == 'not_verified'"
         delegate:
           agent: developer
@@ -3115,14 +3109,14 @@ steps:
     kind: escalation   # the supervisor on call tries first
     # the verifier's verdict per issue (verify_change.output.issues), else its claim and evidence
     summary: |
-      Verification failed after 2 rounds of fixes: the change does not do everything the task asked.
-      {% if steps.verify_change.output.issues %}{{ steps.verify_change.output.issues | issue_lines }}{% else %}- ✖ Claim: {{ steps.verify_change.output.claim | one_line(100) }}
+      {% filter translated('engine.feature_verify_failed_what') %}Verification failed after 2 rounds of fixes: the change does not do everything the task asked.{% endfilter %}
+      {% if steps.verify_change.output.issues %}{{ steps.verify_change.output.issues | issue_lines }}{% else %}- Claim: {{ steps.verify_change.output.claim | one_line(100) }}
       - Observed: {{ steps.verify_change.output.evidence | one_line(100) }}{% endif %}
-    recommend: "reject: merging would put unverified code on the local {{ inputs.base_branch }}; look at the evidence, then resume the run."
-    approve_label: "Merge anyway"
-    approve_help: "Merges the branch into the local {{ inputs.base_branch }} as it is, unverified (nothing is pushed)."
-    reject_label: "Stop the run"
-    reject_help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it."
+    recommend: "reject: {% filter translated('engine.feature_verify_failed_recommend', { base: inputs.base_branch }) %}merging would put unverified code on the local {{ inputs.base_branch }}; look at the evidence, then resume the run.{% endfilter %}"
+    approve_label: "{{ 'Merge anyway' | translated('engine.feature_verify_failed_approve_label') }}"
+    approve_help: "{% filter translated('engine.feature_verify_failed_approve_help', { base: inputs.base_branch }) %}Merges the branch into the local {{ inputs.base_branch }} as it is, unverified (nothing is pushed).{% endfilter %}"
+    reject_label: "{{ 'Stop the run' | translated('engine.gate_stop_label') }}"
+    reject_help: "{% filter translated('engine.feature_verify_failed_reject_help') %}Ends the run as failed; nothing is merged and its branch keeps the work to resume it.{% endfilter %}"
     message: |
       The change still does not do what the task asked after 2 rounds of fixes.
       Claim: {{ steps.verify_change.output.claim }}
@@ -3135,14 +3129,8 @@ steps:
     transitions:
       - when: "approved and breaking"
         goto: migration_notes
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-      - when: "approved and inputs.mode != 'local'"
-        goto: ci
       - when: "approved"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: clean_history
       - when: "rejected"
         goto: end
         status: failed
@@ -3158,21 +3146,22 @@ steps:
     display_key: workflow_texts.breaking_step_breaking_gate
     diff_base: "{{ inputs.base_branch }}"
     transitions:
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-      - when: "approved and inputs.mode != 'local'"
-        goto: ci
       - when: "approved"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: clean_history
       - when: "rejected"
         goto: end
         status: failed
 
+  # #425: the run's branch is cleaned (no WIP commit, clean conventional commits) before it lands or its
+  # PR/MR opens, by the merge agent (resolve_merge's); a failed local merge goes to resolve_merge, whose
+  # resolution comes back through verify_change and here
+  - id: clean_history
+    fragment: pr-pipeline
+    agent: developer
+
   # ============================ LOCAL MERGE ==================================
 
-  # The merge itself is automatic (merge: local on verify_change). When it fails, the error is
+  # The merge itself is automatic (merge: local on clean_history, #425). When it fails, the error is
   # in `action_error` (with `head`: the branch's commit that was last checked, which a failed merge
   # leaves as it was) and the developer resolves it on the run's branch; then only what the
   # resolution changed is reviewed, tested and verified (the build runs) before the next attempt.
@@ -3284,7 +3273,7 @@ steps:
     # #117: in the interface language (engine.merge_blocked_*); what git and the developer said stays as it came
     summary: |
       {% if steps.resolve_merge.output %}{% filter translated('engine.merge_blocked_unresolved', { branch: steps.develop.output.branch, base: inputs.base_branch }) %}Branch `{{ steps.develop.output.branch }}` could not be merged into the local `{{ inputs.base_branch }}` and the developer could not resolve it.{% endfilter %}{% else %}{% filter translated('engine.merge_blocked_summary', { branch: steps.develop.output.branch, base: inputs.base_branch }) %}Branch `{{ steps.develop.output.branch }}` could not be merged into the local `{{ inputs.base_branch }}`.{% endfilter %}{% endif %}
-      {% if action_error %}- ✖ {{ action_error.message | one_line(120) }}
+      {% if action_error %}- {{ action_error.message | one_line(120) }}
       {% endif %}{% if steps.resolve_merge.output %}- {{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary | one_line(120) }}{% endif %}
     recommend: "retry: {% filter translated('engine.merge_blocked_recommend', { base: inputs.base_branch }) %}fix what is in the way (e.g. commit or stash the changes where {{ inputs.base_branch }} is checked out), then retry the merge.{% endfilter %}"
     message: |

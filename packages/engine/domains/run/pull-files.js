@@ -22,6 +22,7 @@
 // GH_CONCURRENCY gh processes run at a time per call (a PR of 50 commits reads its CI 6 by 6).
 // #230 GitLab: the same contract from glab (./pull-gitlab.js: the MR's diffs, each commit's pipeline and diff, shaped
 // as GitHub's files); sinceReview is null (GitLab's approvals have no per-commit history).
+// #421: readPullFileList, the PR's files as the platform gives them (the PR review's changed files and diff lines).
 
 const fs = require('fs');
 const github = require('@craftorio/shared/platforms/github');
@@ -226,6 +227,17 @@ async function readPullFiles({ t, commit = null, path = null }, { reader, rounds
   return filesAndDiffs(pr, { commit: head, viewed, rounds: byPath, only: path });
 }
 
+/**
+ * #421: the PR's files as the platform gives them (GitHub's shape, GitLab's MR diffs shaped alike: filename,
+ * previous_filename, patch), [] on a platform without them. The read may reject (the caller decides).
+ * @param {{ t: any }} where
+ * @param {{ reader: (cli: string, args: string[]) => Promise<any> }} opts
+ */
+async function readPullFileList({ t }, { reader }) {
+  const api = platformOf(t, reader);
+  return api ? list(await api.pullFiles()) : [];
+}
+
 // ---- the owner's viewed marks: { [urlKey]: [path] } in <workspace>/pulls/viewed.json
 function readMarks(file) {
   try {
@@ -260,6 +272,7 @@ module.exports = {
   hunksOf,
   LARGE_LINES,
   readPullChanges,
+  readPullFileList,
   readPullFiles,
   readViewed,
   setViewed,

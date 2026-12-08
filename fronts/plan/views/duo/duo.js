@@ -73,7 +73,7 @@
     prov.onchange = () => { c.provider = prov.value; c.model = PROVIDERS[c.provider].models[0]; fillAgentForm(role); };
     model.onchange = () => { c.model = model.value; fillAgentForm(role); };
     const seg = $d(`.duo-effort[data-role="${role}"]`);
-    seg.innerHTML = EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${e === c.effort ? 'active' : ''}">${e}</button>`).join('');
+    seg.innerHTML = EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${e === c.effort ? 'active' : ''}">${window.ChatModels.effortLabel(e)}</button>`).join('');
     seg.querySelectorAll('button').forEach((b) => (b.onclick = () => { c.effort = b.dataset.effort; fillAgentForm(role); }));
     const prev = roles;
     roles = config;

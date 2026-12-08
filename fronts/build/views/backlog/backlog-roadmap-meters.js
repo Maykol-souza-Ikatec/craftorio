@@ -9,6 +9,7 @@
 // over; the progress meter: the run's state), roadmap-run-timer (data-tone), roadmap-status (the Progress cell),
 // roadmap-ring (data-percent). #210 (the ratchet again): a release block's state (blockState, plannedFacts, RELEASE_STATIONS),
 // its dashed version line (releaseLineHtml, roadmap-release-line) and the owner's zone, shortDate and clock (#273).
+// #748: a station card's robots drawn without their art until the card shows (artLater, fillArt).
 // Uses app.js globals (esc, t), Estimates, RunProgress and RoadmapModel.
 (() => {
   const plural = (n, key) => t(key, { count: n }); // a plural catalog entry ({ one, other }) picked by n
@@ -267,12 +268,45 @@
       </div>`;
   }
 
+  // #748 (#423, the ratchet again): a long roadmap drew about a thousand hidden SVG nodes per stage in its stations' cards
+  // (the robots), which made every redraw and every lookup of the page slow. A card is drawn with its avatars (their names
+  // and hover cards) but without their art; the art (`cardArt`, by item and station, replaced at each draw) fills in when
+  // the card shows (backlog-roadmap.js placeWho → fillArt)
+  const cardArt = new Map();
+  function withoutArt(html) { // the top-level svg blocks left out (nested ones go with their parent)
+    let [out, depth, from] = ['', 0, 0];
+    for (const m of String(html).matchAll(/<svg\b|<\/svg\s*>/g)) {
+      if (m[0][1] === '/') { depth -= 1; if (!depth) from = m.index + m[0].length; continue; }
+      if (!depth) out += html.slice(from, m.index);
+      depth += 1;
+    }
+    return depth ? html : out + html.slice(from);
+  }
+  // a station card's avatars (`avs`, html) as drawn: their .rp-avs box without the art, which waits under `key`
+  function artLater(avs, key) {
+    const art = withoutArt(avs);
+    if (art === avs) return `<span class="rp-avs">${art}</span>`;
+    cardArt.set(key, avs);
+    return `<span class="rp-avs" data-rm-art="${esc(key)}">${art}</span>`;
+  }
+  // the robots' art of a card (`who`) that shows, once; returns `who`
+  function fillArt(who) {
+    const avs = who?.querySelector('[data-rm-art]');
+    if (avs && cardArt.has(avs.getAttribute('data-rm-art'))) {
+      avs.innerHTML = cardArt.get(avs.getAttribute('data-rm-art'));
+      avs.removeAttribute('data-rm-art');
+    }
+    return who;
+  }
+
   window.RoadmapMeters = {
     RELEASE_STATIONS,
+    artLater,
     blockState,
     clock,
     costMeter,
     costOf,
+    fillArt,
     inTokens,
     meterHtml,
     mins,

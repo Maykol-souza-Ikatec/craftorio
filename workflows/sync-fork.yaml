@@ -181,8 +181,10 @@ steps:
   # the developer could not merge: the conflicted files and what each side wants
   - id: conflicts_left
     type: human_approval
+    recommend: "reject: {% filter translated('engine.sync_fork_conflicts_left_recommend') %}conflicts are left; resolve them by hand.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first (it never resolves code: it routes back to the developer)
     display: Conflicts left
+    summary: "{% filter translated('engine.sync_fork_conflicts_left_summary', { base: inputs.base_branch }) %}The original's {{ inputs.base_branch }} could not be merged into the fork.{% endfilter %}"
     message: |
       The original's `{{ inputs.base_branch }}` could not be merged into the fork: {{ steps.develop.output.summary }}
       {% for c in steps.develop.output.conflicts or [] %}- `{{ c.file }}`: {{ c.decision }}
@@ -213,7 +215,9 @@ steps:
   # the owner decides with the whole picture: what came in, the conflicts and the tests
   - id: approve_sync
     type: human_approval
+    recommend: "approve: {% filter translated('engine.sync_fork_approve_sync_recommend') %}the upstream commits merged cleanly.{% endfilter %}"
     display: Your approval
+    summary: "{% filter translated('engine.sync_fork_approve_sync_what', { count: steps.develop.output.commits_count or 0, base: inputs.base_branch }) %}{{ steps.develop.output.commits_count or 0 }} commit(s) from upstream/{{ inputs.base_branch }} are ready to land on your fork.{% endfilter %}"
     message: |
       Sync with the original: {{ steps.develop.output.commits_count }} commits brought in from upstream/{{ inputs.base_branch }}{% if steps.develop.output.tags_from or steps.develop.output.tags_to %} (release tags {{ steps.develop.output.tags_from or 'none' }} → {{ steps.develop.output.tags_to or 'none' }}){% endif %}.
       {% if steps.develop.output.conflicts and steps.develop.output.blocked %}Conflicts the developer could not resolve (you resolved them at the Conflicts left gate; what each side wanted):

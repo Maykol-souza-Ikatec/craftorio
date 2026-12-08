@@ -20,13 +20,13 @@
 // - Review: the changed files with their fix round, one file's diff with a comment for the agent or the platform, the
 //   review draft. #230: on GitLab the words are GitLab's (MR, !<iid>: window.PullsView.platformText / platformOf).
 // Uses app.js globals (api, esc, errMsg, t, showToast, showView, window.showRun), window.CurrentProject,
-// window.PrCard (fmtK), window.PullsActions, window.PullsView.
+// window.PrCard (fmtK), window.PullsActions, window.PullsView, #421 window.PullsCraftorioReview (pulls-review.js).
 // Browser: window.PullsPreview = { open, reload, render }.
 
 (() => {
   const GROUPS = ['needYou', 'agents', 'waiting', 'others'];
   const GROUP_TONE = { needYou: 'warn', agents: 'run', waiting: 'wait', others: 'idle' };
-  const NEXT_TONE = { ready: 'ok', changes: 'warn', conflict: 'bad', fixing: 'run', ci: 'wait', waits_for: 'idle', check_failed: 'bad', draft: 'idle', review: 'wait', open: 'idle', merged: 'idle', closed: 'idle' };
+  const NEXT_TONE = { ready: 'ok', changes: 'warn', conflict: 'bad', fixing: 'run', ci: 'wait', waits_for: 'idle', check_failed: 'bad', check_failed_running: 'bad', draft: 'idle', review: 'wait', open: 'idle', merged: 'idle', closed: 'idle' };
   const CI_TONE = { passed: 'ok', failed: 'bad', running: 'wait', none: 'idle', unknown: 'idle' };
   const BUCKET_TONE = { pass: 'ok', fail: 'bad', pending: 'wait', skipping: 'idle' };
   const TABS = ['requests', 'files', 'checks', 'commits', 'gates'];
@@ -172,6 +172,16 @@
     return '';
   }
 
+  // #422, #439: what the run does with its PR's merge, read from the run, never the project setting (run-pr.js
+  // pullAutoMerge: merging, off, no_run, the monitor's states); the platform's reason on hover
+  const AUTO_MERGE_TONE = { cancelled: 'warn', conflict: 'bad', merged: 'ok', merging: 'run', no_run: 'idle', off: 'idle', refused: 'warn', requested: 'run', waiting_checks: 'wait' };
+  function autoMergeHtml(p) {
+    const a = p.autoMerge;
+    if (!a?.state) return '';
+    const title = a.reason ? ` title="${esc(a.reason)}"` : '';
+    return `<span class="pulls-pill pulls-tone-${AUTO_MERGE_TONE[a.state] || 'idle'}" data-testid="pull-auto-merge-state"${title}>${esc(L(`auto_merge.${a.state}`))}</span>`;
+  }
+
   function itemHtml(p) {
     const on = p.number === ui.selected;
     const updated = age(p.updatedAt);
@@ -179,7 +189,7 @@
     const origin = originText(p);
     return `<button type="button" class="pulls-item${on ? ' on' : ''}" data-testid="pulls-preview-entry" data-number="${p.number}" data-pp-act="select" aria-pressed="${on}">
       <span class="pulls-item-head"><span class="mono pulls-num">${esc(num(p.number))}</span><b class="text-cut" title="${esc(p.title)}">${esc(p.title)}</b>${p.stack ? pill('idle', L('stack', p.stack)) : ''}</span>
-      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${origin ? pill('run', origin) : ''}${when}</span>
+      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${autoMergeHtml(p)}${origin ? pill('run', origin) : ''}${when}</span>
     </button>`;
   }
 
@@ -216,7 +226,7 @@
       </div>
       <div class="pulls-pane-sec"><span class="pulls-label">${esc(L('path_label'))}</span>${pathHtml(pathOf(p, d))}</div>
       <div class="pulls-pane-sec">
-        ${p.group ? `<div class="pulls-band pulls-band-${needs ? 'warn' : 'idle'}"><b>${esc(L(`group.${p.group}`))}</b><span>${esc(nextText(p))}</span></div>` : ''}
+        ${p.group ? `<div class="pulls-band pulls-band-${needs ? 'warn' : 'idle'}"><b>${esc(L(`group.${p.group}`))}</b><span>${esc(nextText(p))}</span></div>` : ''}${window.PullsCraftorioReview.html(p)}
       </div>
       <div class="pulls-pane-foot">
         <button type="button" class="btn sm" data-pp-act="review">${esc(L('review_files'))}</button>${window.PullsActions.html(p)}
@@ -456,7 +466,7 @@
     return `${head}${nowHtml(p, d)}
       <div class="pulls-detail">
         <section class="pulls-story-col" aria-label="${esc(L('story_label'))}"><span class="pulls-label">${esc(L('story_label'))}</span>${storyHtml(p, d)}</section>
-        <div class="pulls-side">${runPanelHtml(d)}<section class="pulls-inspector"><div class="pulls-tabs" role="tablist">${tabs}</div>${tabBodyHtml(p, d)}</section></div>
+        <div class="pulls-side">${runPanelHtml(d)}${window.PullsCraftorioReview.html(p)}<section class="pulls-inspector"><div class="pulls-tabs" role="tablist">${tabs}</div>${tabBodyHtml(p, d)}</section></div>
       </div>`;
   }
 

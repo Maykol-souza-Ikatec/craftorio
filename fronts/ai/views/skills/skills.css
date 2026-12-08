@@ -1,0 +1,6 @@
+/* Skills screen (views/skills/skills.js), #409: the skills' table (.u-table.skills-table: name and
+   facts, description, "Used by" badges, Edit and ⋯); the toolbar above it is .list-toolbar (style.css). */
+.skills-table { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); border-collapse: separate; border-spacing: 0; }
+.skills-table .skills-cell-name { white-space: nowrap; }
+.skills-table .skills-cell-actions { text-align: right; white-space: nowrap; }
+.skills-table [data-testid="skill-used-by"] .badge { margin: 1px 0; }

@@ -249,7 +249,7 @@ agents:
     protect_files:
       - "docs/work/**"
     # #49: the secret scan's findings
-    skills: [secret-triage, commit-message]
+    skills: [secret-triage, commit-message, gate-text]
     system_prompt: |
       You are the developer of a dependency update. You update dependencies and build tools on the run's
       branch, regenerate their lockfile with the project's own package manager, and adapt the code only
@@ -264,7 +264,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: ["build-audit-{{ inputs.language }}"]
+    skills: ["build-audit-{{ inputs.language }}", gate-text]
     system_prompt: |
       You are the builder. You install the project's dependencies and build the application, following
       the build skill for this language, and audit the dependencies for vulnerabilities. You do not change
@@ -426,7 +426,9 @@ steps:
   # the install or the build cannot go on: you fix the environment and run them again, or stop
   - id: build_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.deps_build_failed_recommend') %}the updated branch does not build; read the build report.{% endfilter %}"
     display: Build failed
+    summary: "{% if steps.install.output and steps.install.output.install_status == 'failed' %}{% filter translated('engine.deps_build_failed_what_install', { branch: steps.update.output.branch }) %}The install of branch {{ steps.update.output.branch }} failed.{% endfilter %}{% elif steps.build.output and steps.build.output.build_status == 'success' %}{% filter translated('engine.deps_build_failed_what_audit', { branch: steps.update.output.branch }) %}The build of branch {{ steps.update.output.branch }} passes, but the dependency audit blocks it.{% endfilter %}{% else %}{% filter translated('engine.deps_build_failed_what', { branch: steps.update.output.branch }) %}The build of branch {{ steps.update.output.branch }} failed.{% endfilter %}{% endif %}"
     message: |
       {% if steps.install.output and steps.install.output.install_status == 'failed' %}The install of branch `{{ steps.update.output.branch }}` failed:
       {{ steps.install.output.report }}
@@ -475,7 +477,9 @@ steps:
 
   - id: suite_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.deps_suite_failed_recommend') %}the suite is red on the updated branch.{% endfilter %}"
     display: Suite failed
+    summary: "{% filter translated('engine.deps_suite_failed_what', { branch: steps.update.output.branch, status: steps.suite.output.status }) %}The whole suite does not pass on branch {{ steps.update.output.branch }} ({{ steps.suite.output.status }}); nothing was merged.{% endfilter %}"
     message: |
       The whole suite does not pass on branch `{{ steps.update.output.branch }}` ({{ steps.suite.output.status }}): {{ steps.suite.output.message }}
       Nothing was merged or pushed. Fix what is in the way (the environment, a flaky test), then approve to run the
@@ -516,10 +520,11 @@ steps:
   # #284: the major still breaks after the developer's rounds. A decision: neither the supervisor nor a retry answers it
   - id: major_gate
     type: human_approval
+    recommend: "minor: {% filter translated('engine.deps_major_gate_recommend') %}the major upgrade still fails; the current major keeps the build green.{% endfilter %}"
     kind: decision
     display: Major upgrade
     summary: |
-      The major upgrade still fails after {{ vars.major_rounds or 0 }} developer round(s); read the changelog before you decide.
+      {% filter translated('engine.deps_major_gate_what', { rounds: vars.major_rounds or 0 }) %}The major upgrade still fails after {{ vars.major_rounds or 0 }} developer round(s); read the changelog before you decide.{% endfilter %}
     message: |
       The update took a major version: {{ steps.update.output.summary }}
       Changelog (breaking changes): {{ steps.update.output.changelog or 'none listed' }}

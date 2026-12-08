@@ -1,0 +1,31 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "The build fails on a missing native module in the CI image, twice.",
+    "recommend": {
+      "option": "stop",
+      "reason": "no agent can change the CI image."
+    },
+    "options": [
+      {
+        "id": "continue",
+        "label": "Go on anyway",
+        "consequence": "the tests run on a red build and fail the same way."
+      },
+      {
+        "id": "retry",
+        "label": "Retry the build",
+        "consequence": "the build fails again on the same module."
+      },
+      {
+        "id": "stop",
+        "label": "Stop the run",
+        "consequence": "the run ends; fix the CI image, then resume it."
+      }
+    ],
+    "details": [
+      "Missing module: better-sqlite3",
+      "Same error in rounds 1 and 2"
+    ]
+  }
+}

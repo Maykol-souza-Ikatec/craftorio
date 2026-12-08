@@ -387,7 +387,9 @@ steps:
 
   - id: tests_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.test_tests_failed_recommend') %}the new tests are not green or not stable.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.test_tests_failed_summary') %}The new tests are not green or not stable over three runs.{% endfilter %}"
     message: |
       {% if previous_step == 'stable' %}The new tests are still not stable over three runs:
       {{ steps.stable.output.message }}
@@ -411,11 +413,15 @@ steps:
 
   - id: merge_blocked
     type: human_approval
+    recommend: "approve: {% filter translated('engine.test_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
-    # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came
+    # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came.
+    # #394: a missing local base (action_error.code base_missing) fails every Approve until it exists: said so
     message: |
       {% filter translated('engine.merge_blocked_local_failed', { base: inputs.base_branch }) %}The local merge into {{ inputs.base_branch }} failed:{% endfilter %} {{ action_error.message if action_error else 'unknown error' }}
-      {% filter translated('engine.merge_blocked_local_choices', { base: inputs.base_branch }) %}Approve: try the merge again (after you resolved it, e.g. committed the changes in your checkout of {{ inputs.base_branch }}). Reject: stop the run as failed (the worktree and the branch are kept).{% endfilter %}
+      {% if action_error and action_error.code == 'base_missing' %}{% filter translated('engine.merge_blocked_local_base_missing', { base: inputs.base_branch }) %}Approve fails again until the local branch {{ inputs.base_branch }} exists in the project's repository. Create it (e.g. from origin/{{ inputs.base_branch }}), then Approve to merge; or Reject: stop the run as failed (the worktree and the branch are kept).{% endfilter %}
+      {% else %}{% filter translated('engine.merge_blocked_local_choices', { base: inputs.base_branch }) %}Approve: try the merge again (after you resolved it, e.g. committed the changes in your checkout of {{ inputs.base_branch }}). Reject: stop the run as failed (the worktree and the branch are kept).{% endfilter %}
+      {% endif %}
     transitions:
       - when: "approved"
         merge: local

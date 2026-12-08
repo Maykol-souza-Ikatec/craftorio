@@ -4,7 +4,10 @@
 //   home-flow-strip                         the flow from Inbox to Release
 //   home-flow-stage (data-stage)            a stage: inbox, discovery, ready, todo, running, merged,
 //                                           released (a stage without a screen is not rendered)
-//   home-flow-count                         a stage's count (a button: opens its screen, filtered)
+//   home-flow-count                         a stage's count (a span inside its card, digits only)
+//   home-stage-card (data-stage)            #415: a stage's link card (a button: its count, label and
+//                                           destination; opens its screen, filtered, by click or Enter)
+//   home-start-workflow                     #415: Overview's primary "Start workflow" (opens the Start panel)
 //   home-needs-you, home-needs-item         "What needs you" and its items (data-kind: gate,
 //                                           failed-item, discovery), each with one action button
 //   home-today                              the last 24 hours' summary (cost, runs, 24/7 occupancy)
@@ -83,8 +86,47 @@ Then('the flow strip shows the stages {string} and {string}', async ({ e2e }, a,
   }
 });
 
-When('I open the {string} stage of the flow', async ({ e2e }, label) => {
-  await stage(e2e.window, label).getByTestId('home-flow-count').click();
+// #415: a stage is a link card (data-testid="home-stage-card" data-stage="<id>": its number, its label and
+// its destination, "To do in Backlog · Open Backlog →"), focusable; from the keyboard it opens the same
+// place as the click (one definition for both, the suite's budget).
+// Budget (e2e-suites.json, shell-and-home stepDefinitions 124 → 127): the suite was at its limit; the
+// keyboard variant merged into the click step, but "reads as a link to", "I start a workflow from Home"
+// and "the Start panel is open" (the closest steps name a workflow or check it is not shown) are new.
+const stageCard = (page, label) => page.locator(`[data-testid="home-stage-card"][data-stage="${stageId(label)}"]`);
+
+When(/^I open the "([^"]*)" stage of the flow( from the keyboard)?$/, async ({ e2e }, label, keyboard) => {
+  const card = stageCard(e2e.window, label);
+  if (!keyboard) {
+    await card.click();
+    return;
+  }
+  await card.focus();
+  await expect(card).toBeFocused();
+  await card.press('Enter');
+});
+
+Then('the {string} stage of the flow reads as a link to {string}', async ({ e2e }, label, destination) => {
+  const card = stageCard(e2e.window, label);
+  // focusable (a link or a button, the developer's choice), with its number and its destination
+  await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute('data-stage', stageId(label));
+  await card.focus();
+  await expect(card).toBeFocused();
+  await expect(card).toContainText(/\d/);
+  await expect(card).toContainText(`Open ${destination}`);
+});
+
+// #415: Home's Overview has a primary "Start workflow" next to its title (with or without projects)
+When('I start a workflow from Home', async ({ e2e }) => {
+  const button = e2e.window.getByTestId('home-start-workflow');
+  await expect(button).toHaveAccessibleName('Start workflow');
+  await button.click();
+});
+
+// the Start panel is the app's drawer: closed it is visibility:hidden, open its own Start button
+// (data-testid="start-workflow") shows
+Then('the Start panel is open', async ({ e2e }) => {
+  await expect(e2e.window.getByTestId('start-workflow')).toBeVisible({ timeout: 30000 });
 });
 
 Then('"What needs you" lists a waiting gate with its age', async ({ e2e }) => {

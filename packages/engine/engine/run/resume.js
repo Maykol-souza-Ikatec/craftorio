@@ -16,6 +16,7 @@
 
 'use strict';
 
+const crypto = require('crypto');
 const { checkAttachments, emptyUsage, seedClaudeTotal } = require('../providers');
 const { attemptSummary, noteToolCall } = require('./turns');
 const { unknownUsd } = require('@craftorio/shared/session-cost');
@@ -25,6 +26,17 @@ const { prMonitorSeed } = require('./transitions');
 // #368: what ends a run that pauses (the step loop, a gate left unanswered, children that paused):
 // status `paused`, not an error (WorkflowRun#endOfError)
 const pausedError = () => Object.assign(new Error('Paused after the current turn'), { paused: true });
+
+function newRunId() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+// #607: a recovered run keeps its own id; any other run gets a new one (WorkflowRun's constructor)
+function runIdFor(recover) {
+  return recover?.runId || newRunId();
+}
 
 // #606: the state a resume needs, a pure function of a run's events.jsonl (and its summary.json):
 // { nextStep, visits, vars, sessions, handoffs, openGate }, the same as the WorkflowRun that recorded
@@ -256,8 +268,13 @@ const methods = {
   // here, copied at start, given to the first agent step).
   seedResume(resume) {
     if (!this.wf.steps.some((x) => x.id === resume.fromStep)) throw new Error(`Cannot resume: step "${resume.fromStep}" does not exist in this workflow.`);
+    // #446: what it carried goes on its workflow.started (carried_steps), so a resume of this run
+    // carries it again: its own events never finish the steps it did not run
+    this.carriedSteps = {};
     for (const [id, v] of Object.entries(resume.steps || {})) {
-      if (this.ctx.steps[id] && (resume.paused || id !== resume.fromStep)) Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
+      if (!this.ctx.steps[id] || (!resume.paused && id === resume.fromStep)) continue;
+      Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
+      this.carriedSteps[id] = { output: v.output ?? null, visits: v.visits || 1 };
     }
     // #148: the light path the previous run gave up stays given up (resumeSpec's `lightPath`)
     if (resume.lightPath === 'full') this.ctx.vars.light_path = 'full';
@@ -265,6 +282,12 @@ const methods = {
     if (resume.instruction) this.ctx.steps[resume.fromStep].supervisorNote = resume.instruction;
     // images pasted into the instruction (#130): checked here, copied at start, given to the first agent step
     this.resumeImages = checkAttachments(resume.images || []);
+  },
+
+  // #446: workflow.started's carried_steps, the earlier steps' outputs the resume carried in
+  // ({ id: { output, visits } }), which resumeSpec gives back; undefined for a run that carried none
+  carriedStepsField() {
+    return this.carriedSteps && Object.keys(this.carriedSteps).length ? this.carriedSteps : undefined;
   },
 
   // #607: a recovered run's engine state from its log (recover: { events, worktree }), as the process
@@ -412,7 +435,9 @@ const methods = {
 module.exports = {
   gateClockFromEvents,
   methods,
+  newRunId,
   pausedError,
   recoveryStateFromEvents,
+  runIdFor,
   runStateFromEvents,
 };

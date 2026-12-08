@@ -105,6 +105,7 @@ var api;
 /** @type {PageObject} */ var ProjectWizard;
 /** @type {PageFunction} */ var ProjectWizardTypes;
 /** @type {PageObject} */ var PullsActions;
+/** @type {PageObject} */ var PullsCraftorioReview;
 /** @type {PageObject} */ var PullsDiff;
 /** @type {PageObject} */ var PullsPreview;
 /** @type {PageObject} */ var PullsView;

@@ -28,7 +28,9 @@ const withoutUi = (map, ...fields) => Object.fromEntries(Object.entries(map || {
 // Nor a station's display_key (#197): the i18n key of its label, `display` already says it.
 // Nor a station's display (#166: the dependency steps pushed the list over MAX_CHARS again): the card's label of a
 // step the supervisor names by its id, as it already drops the agents' display; read_workflow has it.
-const CARD_ONLY = ['display', 'display_key', 'transitions'];
+// Nor a step's own skills (#421: pr-review.yaml pushed the list over MAX_CHARS again): the description names the
+// agents' skills, not the steps'; most are a template adding one skill on a retry; read_workflow has them.
+const CARD_ONLY = ['display', 'display_key', 'skills', 'transitions'];
 // Nor a step's type when it is the default `agent` (#279: the commit_check step pushed the list over MAX_CHARS again):
 // a step with no type reads as an agent step, as the engine reads it.
 const isDefault = (k, v) => k === 'type' && v === 'agent';
@@ -67,6 +69,10 @@ function dedupeCapabilities(agents) {
     return [name, { ...a, capabilities: s.replace(BASH, ` bash: as ${lists.get(list)}`) }];
   }));
 }
+// Nor the `tools: ` every summary starts with (#425: refactor.yaml's clean_history step pushed the list over MAX_CHARS
+// again): the field is already the capabilities, `read, bash: git` reads the same. After the dedupe, which reads it.
+const TOOLS_WORD = /^tools: /;
+const withoutToolsWord = (agents) => Object.fromEntries(Object.entries(agents).map(([name, a]) => [name, typeof a.capabilities === 'string' ? { ...a, capabilities: a.capabilities.replace(TOOLS_WORD, '') } : a]));
 // Nor its empty skills (#287: revert.yaml pushed the list over MAX_CHARS again): an agent with no skills reads the
 // same, as compactStep drops a step's empty fields.
 // Nor an agent's provider when its model starts with `<provider>-` (#281): `claude-sonnet-5-5` already names claude.
@@ -79,17 +85,21 @@ const oneSkill = (x) => (Array.isArray(x.skills) && x.skills.length === 1 ? { ..
 // Nor a skills value an earlier agent of the same workflow already gave (#333: write-doc's interview steps pushed the
 // list over MAX_CHARS again; its six writers and reviewer repeat one 110-character skill template): it reads
 // `as <agent>`, as a repeated capabilities summary does. A skill id has no space, so it never reads as one.
-function dedupeSkills(agents) {
+// Nor a model an earlier agent of the same workflow already gave (#421: pr-review.yaml pushed the list over MAX_CHARS
+// again; most agents of a workflow share a model or its `{{ inputs.<x>_model or '…' }}` template): `as <agent>` too.
+// A model id has no space, so it never reads as one. The provider is dropped before, from the agent's own model.
+function dedupeField(agents, field) {
   const seen = new Map();
   return Object.fromEntries(Object.entries(agents).map(([name, a]) => {
-    if (a.skills == null) return [name, a];
-    const key = JSON.stringify(a.skills);
-    if (seen.has(key)) return [name, { ...a, skills: `as ${seen.get(key)}` }];
+    if (a[field] == null) return [name, a];
+    const key = JSON.stringify(a[field]);
+    if (seen.has(key)) return [name, { ...a, [field]: `as ${seen.get(key)}` }];
     seen.set(key, name);
     return [name, a];
   }));
 }
-const compactAgents = (agents) => dedupeSkills(dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, oneSkill(Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x])))]))));
+const dedupeSkills = (agents) => dedupeField(dedupeField(agents, 'skills'), 'model');
+const compactAgents = (agents) => dedupeSkills(withoutToolsWord(dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, oneSkill(Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x])))])))));
 // Nor the routes its `next` already lists (#285: ci.yaml and revert.yaml together pushed the list over MAX_CHARS
 // again): the roadmap card's station entries (packages/engine/service/areas/workflows.js); a route `next` lacks stays.
 const newRoutes = (step) => (Array.isArray(step?.routes) && Array.isArray(step.next) ? { ...step, routes: step.routes.filter((r) => !step.next.includes(r)) } : step);
@@ -110,7 +120,11 @@ const oneNext = (step) => (Array.isArray(step.next) && step.next.length === 1 ? 
 // Nor a `next` that only names the following step, or `end` after the last one (#303): a step with no `next` goes
 // there, as the engine runs it (packages/engine/engine/run/transitions.js, a step with no transitions).
 const sequentialNext = (step, following) => (step.next === (following?.id ?? 'end') ? (({ next, ...rest }) => rest)(step) : step);
-const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(oneSkill(shortType(compactStep(s)))), steps[i + 1]); return [stepKey(id, i), rest]; }));
+// Nor a step's type when it is the step's id (#443: refactor.yaml's clean_history (#425) pushed the list over
+// MAX_CHARS again; 40 bundled steps, `"secret_scan":{"type":"secret_scan"}`): an agent step always names its agent or
+// agents, so a step with neither a type nor an agent is of the type its id names.
+const typeById = (step, id) => (step.type != null && step.type === id ? (({ type, ...rest }) => rest)(step) : step);
+const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(oneSkill(shortType(compactStep(s)))), steps[i + 1]); return [stepKey(id, i), typeById(rest, id)]; }));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a
@@ -136,6 +150,8 @@ const compactOutputs = (outputs) => Object.fromEntries(Object.entries(outputs ||
 // Drops a tag that repeats the workflow's category or name (#285: ci.yaml and revert.yaml together pushed the list
 // over MAX_CHARS again): the item already says it.
 const compactTags = (tags, category, name) => (Array.isArray(tags) ? tags.filter((t) => t !== category && t !== name) : tags);
+// An empty map reads as absent (undefined: JSON.stringify leaves the field out)
+const nonEmpty = (map) => (map && Object.keys(map).length ? map : undefined);
 
 /** The tools over a service ctx (packages/engine/service/index.js): [{ name, description, inputSchema, run(args) }]. */
 function supervisorTools(ctx) {
@@ -170,8 +186,10 @@ function supervisorTools(ctx) {
       // Nor a tag that repeats the workflow's name or category (#281: revert.yaml and perf.yaml together pushed them
       // over again): the item already names both. Nor the inputs' main flag (#285: ci.yaml and revert.yaml together
       // pushed them over again): read_workflow has it.
+      // Nor an empty outputs map (#438: the gate-text skill on the agents pushed them over again): a workflow with no
+      // outputs reads the same without the field.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags: compactTags(tags, category, name), inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if', 'project', 'main')), outputs: compactOutputs(withoutUi(outputs, 'value', 'description')), agents: compactAgents(withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on')), steps: compactSteps(steps) }))),
+        { file, origin, name, version, description, category, tags: compactTags(tags, category, name), inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if', 'project', 'main')), outputs: nonEmpty(compactOutputs(withoutUi(outputs, 'value', 'description'))), agents: compactAgents(withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on')), steps: compactSteps(steps) }))),
     },
     {
       name: 'read_workflow',

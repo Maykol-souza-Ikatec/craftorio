@@ -35,7 +35,8 @@ const methods = {
   // new direct dependency's reason (default develop). Output: { kind: 'dependency_check', status: pass | gate |
   // fail | skipped, packages: [...], message, reason, round, approved_keys, gate_visits }: fail is a MAL- advisory
   // or a failed signature, gate a new direct dependency, a heuristic warning, an install script the owner did
-  // not allow yet (workspace security/install-scripts.json) or OSV / the signatures not checked. approved_keys:
+  // not allow yet (workspace security/install-scripts.json) or OSV / the signatures not checked, or (#395) a base
+  // found neither locally nor on origin (no package listed, `not_checked` names it). approved_keys:
   // the name@version the owner approved at this check's gate earlier in the run: a later round opens the gate
   // only for what changed since.
   async runDependencyCheckStep(step, st) {
@@ -68,12 +69,26 @@ const methods = {
     const base = (step.base ? render(String(step.base), this.ctx).trim() : '') || 'HEAD';
     let inputs;
     try {
-      inputs = await this.machine.dependencyCheckInputs({ dir, base, signal: this.abort.signal });
+      // #395: the base resolves as the run's worktree started from it (origin/<base> first for a remote run)
+      inputs = await this.machine.dependencyCheckInputs({ dir, base, signal: this.abort.signal, remote: this.worktree?.remote !== false });
     } catch (e) {
       const error = String(e.message).split('\n')[0];
       return skipped(`the manifests could not be read (${error})`, 'dependency_check_unreadable', { error });
     }
     if (!inputs) return skipped('the project has no package.json', 'dependency_check_no_manifest');
+    // #395: no base to compare with: the owner is told at the gate, with no package listed (an empty base snapshot
+    // would show the whole lockfile as added)
+    if (inputs.missingBase) {
+      const missing = String(inputs.missingBase);
+      const { approved, gateVisits } = this.dependencyApprovals(step);
+      return {
+        approved_keys: approved, gate_visits: gateVisits,
+        status: 'gate', packages: [], reason,
+        message: `Dependencies not compared: the base "${missing}" was found neither as a local branch nor as origin/${missing}.`,
+        message_key: 'engine.dependency_check_base_missing', message_params: { base: missing },
+        not_checked: [`the base "${missing}" (not found locally nor on origin)`],
+      };
+    }
     // the workspace holds the install scripts the owner allowed (<workspace>/runs/<run>, as refactor-proposals-steps.js)
     const root = path.dirname(path.dirname(this.runDir));
     const allowedScript = (name, version) => dependencyGuard.installScriptAllowed(root, name, version);
