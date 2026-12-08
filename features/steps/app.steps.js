@@ -303,6 +303,72 @@ Then('the notification centre is open', async ({ e2e }) => {
   await expect(e2e.window.getByRole('dialog', { name: 'Notifications', exact: true })).toBeVisible();
 });
 
+// ---- the notification centre's items (#417) ------------------------------------------------------------
+// One item per run, updated in place with its final state (no "Run started" item left beside a "Run
+// succeeded" one), keyed like the Backlog ("L-1" for a local issue, not "#1") and titled with its issue, and
+// one item for the roadmap's end, in the interface language ("Roadmap finished: demo-app").
+// What the centre exposes (the renderer's contract for these steps):
+// - data-testid="notification-item" (NEW): one item of the centre (inside the dialog "Notifications");
+// - data-testid="notification-issue-key" (NEW): inside a run's item, its issue's key as the Backlog shows it;
+// - data-testid="notification-destination" (NEW): inside an item, the control opening where it leads
+//   ("Open run", "Open Roadmap").
+// A simulated run of the feature workflow validates automatically and ends without a gate (workflows.js);
+// the two runs and the roadmap's end take a few minutes at most.
+const RUNS_TIMEOUT = 300000;
+const notificationCentre = (page) => page.getByRole('dialog', { name: 'Notifications', exact: true });
+const notificationItems = (page) => notificationCentre(page).getByTestId('notification-item');
+const notificationItem = (page, text) => notificationItems(page).filter({ hasText: text }).first();
+
+// The demo project's local backlog holds only the two issues (L-1, L-2), and its roadmap only one planned
+// stage of one Feature item each, so running that stage finishes the roadmap
+Given('the demo roadmap holds only one stage, planning the local issues {string} and {string}', async ({ e2e }, first, second) => {
+  if (!e2e.scratch || !e2e.project) throw new Error('no demo project: open the app first');
+  const local = require(path.join(root, 'packages', 'engine', 'domains', 'backlog', 'local-backlog'));
+  const dir = path.join(e2e.scratch, 'workspace', 'backlog');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.rmSync(path.join(dir, `${e2e.project.id}.local-issues.json`), { force: true });
+  const issues = [first, second].map((title) => local.createLocalIssue(dir, e2e.project.id, { title }));
+  expect(issues.map((i) => i.number), 'the local issues are L-1 and L-2').toEqual([1, 2]);
+  const file = path.join(dir, `${e2e.project.id}.roadmap.json`);
+  const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const model = r.stages.flatMap((s) => s.items).find((x) => x.status === 'planned' && !x.runId && !x.error);
+  expect(model, 'a planned item in the demo roadmap').toBeTruthy();
+  const base = JSON.parse(JSON.stringify(model));
+  for (const k of ['issues', 'reason', 'modeReason', 'origin', 'cost', 'files', 'release', 'then', 'findings', 'inputs']) delete base[k];
+  const items = issues.map((i) => {
+    const issue = { number: i.number, url: '', title: i.title, body: '', local: true, knownPullRequests: [] };
+    return { ...base, id: `item-417-L${i.number}`, ...issue, issues: [issue], workflow: FEATURE.file, workflowName: FEATURE.name, status: 'planned', runId: null, runs: [], error: null };
+  });
+  const roadmap = { ...r, state: 'planned', error: null, pausedBy: null, scope: null, stages: [{ id: 'stage-417', name: 'Local issues', note: '', items }], updatedAt: new Date().toISOString() };
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(roadmap, null, 2));
+  fs.renameSync(tmp, file);
+});
+
+// the item of a notice by its title (e.g. "Roadmap finished"), naming a text (e.g. the project) and leading there
+Then('the notification centre shows the notice {string} naming {string}, with the destination {string}', async ({ e2e }, title, named, destination) => {
+  const item = notificationItem(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: RUNS_TIMEOUT });
+  await expect(item).toContainText(named);
+  await expect(item.getByTestId('notification-destination')).toHaveText(destination);
+});
+
+// how many items lead to the same destination: one per run, whatever the run went through
+Then('the notification centre lists {int} item(s) with the destination {string}', async ({ e2e }, n, destination) => {
+  const leading = notificationItems(e2e.window).filter({ has: e2e.window.getByTestId('notification-destination').filter({ hasText: new RegExp(`^\\s*${escapeRe(destination)}\\s*$`) }) });
+  await expect(leading).toHaveCount(n, { timeout: RUNS_TIMEOUT });
+});
+
+// a run's item, found by its issue's title: the issue's key as the Backlog shows it, its final state, its destination
+Then('the notification centre\'s item of {string} shows the issue key {string}, the state {string} and the destination {string}', async ({ e2e }, title, key, state, destination) => {
+  const items = notificationItems(e2e.window).filter({ hasText: title });
+  await expect(items).toHaveCount(1, { timeout: RUNS_TIMEOUT });
+  const item = items.first();
+  await expect(item.getByTestId('notification-issue-key')).toHaveText(key);
+  await expect(item).toContainText(state, { timeout: RUNS_TIMEOUT });
+  await expect(item.getByTestId('notification-destination')).toHaveText(destination);
+});
+
 Then('the header offers {string}', async ({ e2e }, name) => {
   await expect(header(e2e.window).getByRole('button', { name: entryName(name) })).toBeVisible();
 });
