@@ -60,6 +60,8 @@ function gateDiagnosis(d, answers) {
     explanation: d.explanation,
     what: text(d.what),
     recommend: offered ? { option: offered, reason: text(advice.reason) || '' } : null,
+    // an older diagnosis's advice that names no answer at all (#117: one naming an answer not offered is dropped)
+    recommendation: !advice ? text(d.recommendation) : null,
     options: Array.isArray(d.options)
       ? d.options.filter((o) => o && typeof o === 'object' && offeredAnswer(o.id, ids) && text(o.consequence)).map((o) => ({ id: offeredAnswer(o.id, ids), consequence: text(o.consequence) }))
       : null,

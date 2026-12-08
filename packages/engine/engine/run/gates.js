@@ -60,7 +60,7 @@ function firstAskedAt(run, stepId) {
 function diagnosisText(diagnosis) {
   if (!diagnosis) return '';
   return `\n\n---\nSupervisor on call${diagnosis.note ? ` (${diagnosis.note})` : ''}: ${diagnosis.explanation}`
-    + `${diagnosis.recommend?.reason ? `\nRecommendation (${diagnosis.recommend.option}): ${diagnosis.recommend.reason}` : ''}`
+    + `${diagnosis.recommend?.reason ? `\nRecommendation (${diagnosis.recommend.option}): ${diagnosis.recommend.reason}` : diagnosis.recommendation ? `\nRecommendation: ${diagnosis.recommendation}` : ''}`
     + `${diagnosis.user_action ? `\nAction only you can take: ${diagnosis.user_action}` : ''}`;
 }
 
