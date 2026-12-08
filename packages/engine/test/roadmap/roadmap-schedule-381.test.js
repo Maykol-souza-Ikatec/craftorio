@@ -170,7 +170,22 @@ test('#381 advance: a stage left with only a cycle, nothing running, pauses the 
 
 test('#381 advance: an item depending on an issue of a later stage, nothing running, pauses the roadmap naming it', () => {
   const step = roadmaps().advance(plan([stage('s1', [item('d', 415, { body: dependsOn(413) })]), stage('s2', [item('a', 413)])]), { runOf: () => null });
-  assert.deepEqual([step.start.length, step.roadmap.state, String(step.roadmap.error).includes('#413')], [0, 'paused', true]);
+  const error = String(step.roadmap.error);
+  assert.deepEqual([step.start.length, step.roadmap.state, error.includes('#413'), error.includes('planned in a later stage')], [0, 'paused', true, true]);
+});
+
+// added after the third review: an item with no free slot is not a wait that never ends; a chain inside one stage
+test('#381 advance: a planned item with no free slot beside items held by a cycle does not pause the roadmap', () => {
+  const r = plan([stage('s1', [item('x', 1, { body: dependsOn(2) }), item('y', 2, { body: dependsOn(1) }), item('z', 3)])]);
+  const step = roadmaps().advance(r, { runOf: () => null, canStart: (x) => x.id !== 'z' });
+  assert.deepEqual([step.start.length, step.roadmap.state, step.roadmap.error ?? null], [0, 'running', null]);
+});
+
+test('#381 advance: a chain in one stage (#415 waits for #413, #413 depends on open #99 outside) pauses naming both waits', () => {
+  const r = plan([stage('s1', [item('d', 415, { body: dependsOn(413) }), item('a', 413, { body: dependsOn(99) })])]);
+  const step = roadmaps().advance(r, { runOf: () => null, open: (key) => String(key).endsWith('99') });
+  const error = String(step.roadmap.error);
+  assert.deepEqual([step.start.length, step.roadmap.state, error.includes('#415 waits for #413'), error.includes('#413 depends on #99, not in the roadmap')], [0, 'paused', true, true]);
 });
 
 test('#381 advance: an item depending on an open issue outside the roadmap, nothing running, pauses the roadmap naming it', () => {
