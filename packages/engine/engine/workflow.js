@@ -94,6 +94,7 @@ const { methods: releaseStepsMethods } = require('./run/release-steps');
 const { methods: secretScanStepMethods } = require('./run/secret-scan-step');
 const { methods: securityRerunStepMethods } = require('./run/security-rerun-step');
 const { methods: testRequestsMethods } = require('./run/test-requests');
+const rebaseGuard = require('./run/rebase-guard');
 const { methods: resumeMethods, pausedError, runIdFor } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
@@ -651,12 +652,19 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       // #778: the build (an agent step) and its Retry start on a usable dependency tree
       await this.depsBeforeStep(step);
       const slow = this.watchSlowStep(step, st);
+      // #252: the rebase a step that hands test conflicts over (resolve_merge) starts is its own: a visit
+      // that does not come from the step itself (its test_conflict route) and finds none in progress owns it
+      const rebaseDir = this.rebaseDir(step);
+      if (rebaseDir && !again) st.ownsRebase = !(await rebaseGuard.rebaseState(rebaseDir));
       try {
         // #425 wip_guard: a branch with a WIP commit is never pushed (the turn skipped, back to clean_history)
         output = await this.agentAnswerUnlessWip(step, st); // #116: throws when a develop step did not commit
       } catch (e) {
         this.lastStepError = e.message;
         if (this.endsRun(e)) throw e;
+        // #252: never left mid-rebase: the branch is back on its last commit before the supervisor or a gate sees it
+        const aborted = st.ownsRebase ? await this.abortOwnRebase(step, rebaseDir) : '';
+        if (aborted) this.lastStepError = e.message = `${e.message} ${aborted}`;
         // the AI supervisor may fix the output, retry with an instruction, or go to an allowed step
         const r = e.idleInterrupt ? this.idleRetry(step, st, e) : await this.superviseFailure(step, st, e);
         if (r?.output) {
@@ -695,7 +703,28 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       if (step.wait) await this.afterAgentTurn(step, st);
     }
     const next = await this.finishStep(step, st, output, scope, t0);
+    // #252: leaving the step (a gate such as merge_blocked, an exhausted route) with its rebase still in progress
+    if (next !== step.id && st.ownsRebase) await this.abortOwnRebase(step, this.rebaseDir(step));
     return MACHINE_STEP_TYPES.includes(step.type) ? next : this.checkStalls(step, st, output, t0, next, again);
+  }
+
+  // #252: the working folder of a step that hands test conflicts over (rebase-guard.js handsOverTests), or null
+  rebaseDir(step) {
+    const agent = typeof step.agent === 'string' ? this.wf.agents?.[step.agent] : null;
+    return agent && rebaseGuard.handsOverTests(step) ? this.workingDir({ ...(this.wf.defaults || {}), ...agent }) : null;
+  }
+
+  // #252: `git rebase --abort` of the rebase a step left in progress → the sentence for the error and the
+  // gate ('' when there was none), also logged; a failed abort is reported, never thrown
+  async abortOwnRebase(step, dir) {
+    /** @type {{ head?: string, error?: string } | null} */
+    const res = await rebaseGuard.abortRebase(dir).catch((e) => ({ error: e.message }));
+    if (!res) return '';
+    const message = res.error
+      ? `The rebase ${step.id} left in progress could not be aborted (${res.error}): run \`git rebase --abort\` in ${dir} before a Retry.`
+      : `The rebase it left in progress was aborted (git rebase --abort): the branch is back on its last commit ${String(res.head).slice(0, 10)}, so a Retry starts a clean rebase.`;
+    this.emitEvent('log', { level: res.error ? 'error' : 'warn', kind: 'rebase_aborted', step_id: step.id, message: `${step.id}: ${message}` });
+    return message;
   }
 
   // Fan-out: the same step runs in parallel for each agent in `agents`, each one
@@ -788,7 +817,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // images (#129): those of the inputs its prompt uses, and those of the last gate's feedback
     const attachments = [...this.stepAttachments(step.prompt), ...this.gateImages];
     if (!step.agents) this.gateImages = []; // consumed (in a fan-out, after all of them)
-    const opts = { stepId: step.id, hint, skills, capabilities: step.capabilities, editsTests: step.edits_tests, editsCode: step.edits_code, protectFiles: step.protect_files, attachments };
+    const opts = { stepId: step.id, hint, skills, capabilities: step.capabilities, editsTests: step.edits_tests, editsCode: step.edits_code, protectFiles: step.protect_files, handsOverTests: rebaseGuard.handsOverTests(step), attachments };
     const countTools = (r) => {
       // cutRecs: the turns of this visit cut by their request budget before this one (#302)
       for (const rec of [...(r.cutRecs || []), r.turnRec]) if (rec) st.turnRecs?.push(rec);

@@ -179,7 +179,10 @@ test('#252 resolve_merge: a protected test file the developer resolved with new 
     }
   }, { stopOnRefusal: true, testWriter: true });
   assert.deepEqual(events.filter((e) => e.type === 'tests.refused' && e.protected).map((e) => e.files), [], 'the developer is never refused for a test conflict');
-  assert.ok(events.some((e) => e.type === 'session.message_sent' && e.step_id === 'resolve_merge:delegate'), 'the test writer got the conflict');
+  const handed = events.find((e) => e.type === 'session.message_sent' && e.step_id === 'resolve_merge:delegate');
+  assert.ok(handed, 'the test writer got the conflict');
+  assert.match(handed.prompt, new RegExp(`${FEATURE}: back in conflict`), 'the file is handed over in conflict, named');
+  assert.deepEqual(events.filter((e) => e.type === 'tests.handed_over').map((e) => e.files), [[FEATURE]]);
   assert.equal(finished.status, 'success', finished.error);
   assert.equal(fs.readFileSync(path.join(repo, FEATURE), 'utf8'), BASE + MAIN_SIDE + BRANCH_SIDE);
   assert.equal(rebaseInProgress(repo), false);
@@ -187,7 +190,8 @@ test('#252 resolve_merge: a protected test file the developer resolved with new 
 
 test('#252 resolve_merge: a failed step leaves no rebase in progress; the branch is back on its last commit', { timeout: 60000 }, async (t) => {
   let head = null;
-  const { finished, repo } = await runResolve(t, () => {}, {
+  const { events, finished, repo } = await runResolve(t, () => {}, {
+    testWriter: true, // resolve_merge as in workflows/feature.yaml (its test_conflict route marks the rebasing step)
     answer: async (agent, prompt, send, r) => {
       if (agent !== 'developer') return send();
       if (!head) {
@@ -200,6 +204,68 @@ test('#252 resolve_merge: a failed step leaves no rebase in progress; the branch
   assert.notEqual(finished.status, 'success');
   assert.equal(rebaseInProgress(repo), false, 'the failed resolve_merge aborted the rebase');
   assert.equal(git(repo, 'rev-parse', 'HEAD'), head, 'the branch is on its last commit: Retry starts a clean rebase');
+  assert.match(finished.error || '', /rebase --abort/, 'the failure says the rebase was aborted');
+  assert.ok(events.some((e) => e.type === 'log' && e.kind === 'rebase_aborted'));
+});
+
+// #252: leaving resolve_merge for a gate (an exhausted test_conflict route, merge_blocked) never leaves
+// the rebase in progress either
+test('#252 resolve_merge: an exhausted test_conflict route leaves no rebase in progress', { timeout: 60000 }, async (t) => {
+  const { events, finished, repo } = await runResolve(t, (r, n, stepId) => {
+    if (stepId === 'resolve_merge' && n === 1) {
+      try { git(r, 'rebase', 'main'); } catch { /* the fixture conflicts */ }
+    }
+    if (stepId === 'resolve_merge') { // the developer keeps writing a line neither side has
+      write(r, FEATURE, BASE + MAIN_SIDE + BRANCH_SIDE + `    And a step neither side wrote (${n})\n`);
+      git(r, 'add', FEATURE);
+    }
+  }, { testWriter: true });
+  assert.equal(events.filter((e) => e.type === 'tests.refused' && e.protected).length, 0);
+  assert.equal(events.filter((e) => e.type === 'tests.handed_over').length, 3, 'two visits of the route, then the third hand-over exhausts it');
+  assert.ok(events.some((e) => e.type === 'log' && /max_visits \(2\) reached at resolve_merge->resolve_merge/.test(e.message || '')));
+  assert.equal(finished.status, 'success', finished.error);
+  assert.equal(rebaseInProgress(repo), false, 'the rebase was aborted when the step was left');
+  assert.equal(fs.readFileSync(path.join(repo, FEATURE), 'utf8'), BASE + BRANCH_SIDE, 'the branch is back on its last commit');
+});
+
+// #252: one delegation per conflicted commit: `visits_per` counts the route's visits per commit the
+// rebase replays (`rebase_commit`, set by the engine in the answer of a turn that ends mid-rebase)
+test('#252 transitions: visits_per counts max_visits per value of its template', { timeout: 30000 }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'visits-per-252-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'wf.yaml');
+  fs.writeFileSync(file, [
+    'orchestrator: { provider: claude, model: m }',
+    'providers:',
+    '  claude: { type: claude-code, command: claude }',
+    'agents:',
+    '  a: { provider: claude, model: m, session: ephemeral }',
+    'steps:',
+    '  - id: s',
+    '    agent: a',
+    '    prompt: "go"',
+    '    output_schema: { type: object, required: [commit], properties: { commit: { type: string } } }',
+    '    transitions:',
+    '      - when: "output.commit != \'done\'"',
+    '        goto: s',
+    '        max_visits: 2',
+    '        visits_per: "{{ output.commit }}"',
+    '        on_exhausted: end',
+    '        status: failed',
+    '      - { when: "true", goto: end }',
+    '',
+  ].join('\n'));
+  const run = new WorkflowRun({ file, inputs: {}, mock: true, runsDir: path.join(dir, 'runs'), skillsDirs: [] });
+  // three commits, each conflicted twice (two visits of the route each), then done
+  const answers = ['c1', 'c1', 'c2', 'c2', 'c3', 'c3', 'done'];
+  let n = 0;
+  run.sendToAgent = async () => ({ text: '```json\n' + JSON.stringify({ commit: answers[n++] }) + '\n```' });
+  const events = [];
+  run.on('event', (e) => events.push(e));
+  await run.start();
+  const finished = events.find((e) => e.type === 'workflow.finished');
+  assert.equal(finished.status, 'success', finished.error);
+  assert.equal(n, answers.length, 'every commit got its own two visits');
 });
 
 // ---- workflows/feature.yaml: a real test change goes to the test writer --------------
@@ -222,6 +288,16 @@ test('ai-development: resolve_merge routes a test conflict that needs new lines 
   });
   assert.ok(routes.length >= 1, 'a transition of resolve_merge leads to the test writer');
   assert.ok(routes.some((p) => /conflict/i.test(p)), 'the test writer gets the conflict');
+});
+
+test('#252 ai-development: resolve_merge hands test conflicts over by itself, one route budget per replayed commit', () => {
+  const wf = loadWorkflow(AI_DEV);
+  const resolve = wf.steps.find((s) => s.id === 'resolve_merge');
+  const route = resolve.transitions.find((tr) => /output\.test_conflict/.test(String(tr.when)));
+  assert.equal(route.delegate.agent, 'test_writer');
+  assert.match(String(route.visits_per), /output\.rebase_commit/);
+  assert.ok(resolve.output_schema.properties.rebase_commit, 'the answer carries the replayed commit');
+  assert.match(route.delegate.prompt, /tag line/, 'a shared scenario keeps the tags of both issues on one line');
 });
 
 test('ai-development: the developer still never writes tests in resolve_merge (protect_files stays on the developer)', () => {

@@ -123,7 +123,7 @@ const methods = {
       Object.assign(this.ctx.vars, set || {});
       // limits first: once max_visits / loop.max_iterations is reached the flow goes to
       // on_exhausted and the delegation is skipped (nothing would check that fix any more)
-      let target = this.applyCounters(step, t);
+      let target = this.applyCounters(step, t, scope);
       const delegated = t.delegate && target === t.goto ? await this.delegateTurn(step, t.delegate, scope) : null;
       // another agent acted: the next check is a fresh start; #447: its push starts the wait's "no check yet" grace
       // again (ci-triggers.js noCheckYet), not the step's last turn from before the delegation
@@ -585,12 +585,15 @@ const methods = {
     return target;
   },
 
-  applyCounters(step, t) {
+  applyCounters(step, t, scope = this.ctx) {
     let target = t.goto;
     // limits can be templates over the inputs (max_iterations: "{{ inputs.max_rounds }}")
     const limit = (v) => +render(String(v), this.ctx);
     if (t.max_visits) {
-      const key = `${step.id}->${t.goto}`;
+      // #252 `visits_per`: the visits are counted per value of this template (resolve_merge's test_conflict
+      // route: per commit the rebase replays, so a branch whose commits keep touching one test file goes on)
+      const per = t.visits_per ? render(String(t.visits_per), scope).trim() : '';
+      const key = `${step.id}->${t.goto}${per ? `@${per}` : ''}`;
       this.counters[key] = (this.counters[key] || 0) + 1;
       if (this.counters[key] > limit(t.max_visits)) {
         target = t.on_exhausted || 'fail';

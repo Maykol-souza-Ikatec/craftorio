@@ -2,7 +2,8 @@
 // Sessions, turns and handoff notes (#250, from packages/engine/engine/workflow.js): session records and their
 // events (`openSession`, `setStatus`, `closeSession`, `snapshot`, `cacheState` #320), `sendToAgent`
 // builds one turn and `agentTurn` runs it in the agent's session (modes persistent / ephemeral /
-// handoff, `max_context` and `fresh_after_idle` rotation, the test-file and protected-file guards,
+// handoff, `max_context` and `fresh_after_idle` rotation, the test-file and protected-file guards and
+// the test conflicts a resolve_merge turn hands to the test writer (`handOverTests`, #252),
 // cuts by `max_requests` #302), the handoff notes (`saveHandoff`, `requestHandoffNote`,
 // `continueAfterCut`; `takeHandoff` reads one, packages/engine/engine/run/outputs.js), the skills a prompt
 // includes (`loadSkills`) and the repository's instructions a session starts with (`sessionInstructions`, #45; the workspace's own stay out,
@@ -62,6 +63,7 @@ const {
 const { gib } = require('./turns');
 const { pausedError } = require('./resume');
 const { kTokens } = require('./costs');
+const rebaseGuard = require('./rebase-guard');
 
 // Skills bundled with the app (skills/ folder at the root). Workspace skills take precedence.
 const BUNDLED_SKILLS = bundledDir('skills');
@@ -276,7 +278,10 @@ const methods = {
     let res = await this.agentTurn(agentName, prompt, { ...turnOpts });
     res = await this.serveTestRequests(agentName, prompt, res, { ...turnOpts });
     res = await this.refusedLoop(agentName, prompt, res, snap, GUARDS.tests, turnOpts);
-    res = await this.refusedLoop(agentName, prompt, res, psnap, GUARDS.protect, turnOpts);
+    // #252: a step that hands test conflicts over (resolve_merge) sends what protect_files would refuse to the test writer
+    const handover = psnap && opts.handsOverTests ? await this.handOverTests(agentName, res, psnap, turnOpts) : null;
+    if (handover) res = handover.res;
+    res = await this.refusedLoop(agentName, prompt, res, handover?.handed ? null : psnap, GUARDS.protect, turnOpts);
     return this.refusedLoop(agentName, prompt, res, csnap, GUARDS.production, turnOpts);
   },
 
@@ -296,6 +301,26 @@ const methods = {
       res = await this.agentTurn(agentName, this[guard.prompt](agentName, prompt, res.text, files, snap.head), { ...turnOpts, retry: true });
     }
     return res;
+  },
+
+  // #252 (opts.handsOverTests, run/rebase-guard.js): the protected files the turn changed beyond a pure
+  // combination of both sides are not refused: the answer gets `test_conflict` (the files back in conflict)
+  // and the step's route takes them to the test writer. A turn that changed none ends mid-rebase with the
+  // commit being replayed in its answer (`rebase_commit`). A check that fails is left to the refusal loop.
+  // → { res, handed }
+  async handOverTests(agentName, res, snap, turnOpts) {
+    const files = await this.guardCheck(snap).catch(() => null);
+    if (!files) return { res, handed: false };
+    if (!files.length) {
+      const text = await rebaseGuard.markRebaseCommit(snap.root, res.text).catch(() => null);
+      return { res: text ? { ...res, text } : res, handed: false };
+    }
+    const handed = await rebaseGuard.handOverTestConflict(snap.root, files, res.text).catch(() => null);
+    if (!handed) return { res, handed: false };
+    const stepId = turnOpts.stepId || null;
+    this.emitEvent('tests.handed_over', { agent: agentName, step_id: stepId, files, commit: handed.commit });
+    this.emitEvent('log', { level: 'warn', kind: 'test_conflict_handed_over', agent: agentName, step_id: stepId, files, message: `[${agentName}] resolved protected test files with lines neither side has in ${stepId}: ${files.join(', ')}; the engine hands them to the test writer (test_conflict).` });
+    return { res: { ...res, text: handed.text }, handed: true };
   },
 
   // #525: the guard's snapshot and check reuse, per run, what a turn cannot change: the repository

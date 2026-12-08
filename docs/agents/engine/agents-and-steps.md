@@ -132,7 +132,11 @@ fields (references between steps, agents, transitions, groups) are the named rul
   without `effort_args` is never silent (#286): `loadWorkflow` returns it in its non-enumerable
   `warnings` (the Workflows card and the Start drawer show it; a test fails for a bundled workflow)
   and the run logs it as a `warn` at start (resolved providers, so templated ones are checked too).
-  `max_visits` / `loop.max_iterations` accept templates. `agents.<name>.enabled` (bool or template)
+  `max_visits` / `loop.max_iterations` accept templates; `visits_per` (a template over the output)
+  counts `max_visits` per value (#252). A step whose transitions route `output.test_conflict` to a
+  delegate (resolve_merge) hands over what protect_files would refuse, the files back in conflict
+  (run/rebase-guard.js, from sessions.js sendToAgent), and never leaves a rebase it started in
+  progress when it fails or is left (`git rebase --abort`, workflow.js runStep). `agents.<name>.enabled` (bool or template)
   drops an agent from the run (`dropDisabledAgents`: removed from fan-outs, `min_success` capped;
   a single-agent step on it throws). ai-arena's five contender slots use it (`provider: none`).
 - `persona: random` (agent): one of the user's agents (Agents menu, `personas` option from the service)

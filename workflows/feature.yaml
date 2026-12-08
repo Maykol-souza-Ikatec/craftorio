@@ -76,7 +76,10 @@
 #     resolve_merge: the developer rebases onto the local <base> and resolves the conflicts (test
 #     files included: protect_files accepts a protected test file that only combines both sides,
 #     #380). A test conflict that needs new or changed test lines is left in the rebase and handed
-#     to the test writer (`test_conflict`), then the developer finishes the rebase. Then only what the resolution changed is checked again (`vars.recheck ==
+#     to the test writer (`test_conflict`), then the developer finishes the rebase; when the developer
+#     resolves such a file itself, the engine hands it over (back in conflict) instead of refusing the
+#     turn, one route budget per replayed commit (`visits_per`), and a failure or a gate never leaves
+#     the rebase in progress (#252). Then only what the resolution changed is checked again (`vars.recheck ==
 #     'resolution'`): code_review reviews the rebase against the last approved commit (git
 #     range-diff), test runs the tests related to the files the resolution touched plus a smoke
 #     check (the full suite past 5 files), build runs, evidence is kept, verify_change re-checks only the claims
@@ -3196,12 +3199,15 @@ steps:
       than that (new or changed test lines, e.g. both sides edited the same step), do not write
       them: leave that file conflicted (do not `git add` it), stop the rebase there (no
       `--continue`, no `--abort`) and answer `test_conflict` with each such file, the conflicting
-      hunk and both sides; the test writer resolves it, then you finish the rebase.
+      hunk and both sides; the test writer resolves it, then you finish the rebase. A protected test
+      file you resolve with lines neither side has is handed to the test writer by the engine (put back
+      in conflict), never accepted (#252).
       {% if delegate_result %}
-      The test writer resolved the test conflict you handed over:
+      The test writer resolved the test conflict handed over:
       {{ delegate_result.text }}
       Finish the rebase (`git status` shows where it stands): resolve what is left outside the
-      tests, `git rebase --continue`, and answer as above (`previous_head` is the commit you noted).
+      tests, `git rebase --continue`, and answer as above (`previous_head` is the commit you noted);
+      name in `summary` each test file and scenario the test writer combined.
       {% endif %}
       In `files_changed`, list only the files where you resolved a conflict (not every file of the
       change). Answer `behaviour_changed: true` when the resolution does more than combine both
@@ -3222,13 +3228,18 @@ steps:
         previous_head:     { type: string }
         head:              { type: string }
         behaviour_changed: { type: boolean }
-        # #380: a test conflict that needs new or changed test lines (files, hunks, both sides)
+        # #380: a test conflict that needs new or changed test lines (files, hunks, both sides);
+        # #252: also written by the engine when the developer resolved a protected test file itself
         test_conflict:     { type: string }
+        # #252: written by the engine: the commit the rebase is replaying when the turn ends mid-rebase
+        rebase_commit:     { type: string }
     transitions:
       - when: "output.blocked"
         goto: merge_blocked
       # #380: the developer never writes tests; the test writer resolves the test conflict in the
-      # rebase the developer left open, then the developer finishes it
+      # rebase the developer left open, then the developer finishes it. #252: the engine routes here by
+      # itself (rebase-guard.js), and the budget is per replayed commit, so a branch whose commits keep
+      # touching one test file goes on; leaving the step mid-rebase aborts the rebase.
       - when: "output.test_conflict"
         delegate:
           agent: test_writer
@@ -3239,11 +3250,15 @@ steps:
             {{ output.test_conflict }}
             Resolve only the conflicted test files (`git diff --name-only --diff-filter=U`): keep
             the intent of both sides (`git show :2:<file>` is the base's, `:3:<file>` the branch's),
-            then `git add` them. Do not resolve conflicts outside the tests and do not run
+            then `git add` them. A scenario both runs extended (a shared feature file) keeps both:
+            the tags of both issues on one tag line (never two tag lines), each run's steps, comments
+            and title kept. Do not resolve conflicts outside the tests and do not run
             `git rebase --continue` or `--abort`: the developer finishes the rebase. Run only the
-            tests of the files you resolved, and say what you changed and why.
+            tests of the files you resolved, and say what you changed and why, naming each scenario
+            you combined.
         goto: resolve_merge
         max_visits: 2
+        visits_per: "{{ output.rebase_commit }}"
         on_exhausted: merge_blocked
       # #138: the rebase changed the base under the acceptance files (a renamed tab, selector or test
       # id): the test writer rechecks them before the review; the visit count is the route's below
