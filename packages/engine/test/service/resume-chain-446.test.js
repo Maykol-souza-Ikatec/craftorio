@@ -49,20 +49,37 @@ function runToEnd(service, api, channel, opts) {
   return api[channel](opts).then(async (started) => ({ ...started, events, end: await finished }));
 }
 
-test('#446 a resume of a resumed run from suite reaches the fix loop with develop\'s output', async (t) => {
+// develop's files as the first run's test prompt listed them
+const filesLine = (run) => run.events.find((e) => e.type === 'session.message_sent' && e.step_id === 'test')?.prompt.match(/Files: .*/)?.[0];
+
+// a run, a resume of it from suite and (after `between`, given the second run's folder) a resume of that resume
+async function chain(t, between = () => {}) {
   const { service, api } = makeService(t);
   fs.writeFileSync(path.join(service.workspace().workflows, 'resume-chain-446.yaml'), WORKFLOW);
-
   const first = await runToEnd(service, api, 'run:start', { file: 'resume-chain-446.yaml', inputs: {}, mock: true });
   assert.equal(first.end.status, 'success', first.end.error);
-
-  // the first resume carries develop's output from the first run
   const second = await runToEnd(service, api, 'runs:resume', { runId: first.runId, step: 'suite' });
   assert.equal(second.end.status, 'success', second.end.error);
-
-  // the resume of that resume: develop never finished in the second run's own events
+  between(second.runDir);
+  // develop never finished in the second run's own events
   const third = await runToEnd(service, api, 'runs:resume', { runId: second.runId, step: 'suite' });
   assert.equal(third.end.status, 'success', third.end.error);
-  const sent = third.events.find((e) => e.type === 'session.message_sent' && e.step_id === 'test');
-  assert.ok(sent, 'the fix loop (test) got its prompt');
+  return { first, second, third };
+}
+
+test('#446 a resume of a resumed run from suite reaches the fix loop with develop\'s output', async (t) => {
+  const { first, second, third } = await chain(t);
+  assert.match(filesLine(first), /^Files: \S/, 'the mock developer listed files');
+  assert.ok(second.events.find((e) => e.type === 'workflow.started').carried_steps.develop, 'the resumed run records what it carried');
+  assert.equal(filesLine(third), filesLine(first));
+});
+
+test('#446 a resume of a run resumed before carried_steps takes the earlier outputs from the run it resumed', async (t) => {
+  const { first, third } = await chain(t, (runDir) => {
+    const file = path.join(runDir, 'events.jsonl');
+    const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    for (const ev of lines) delete ev.carried_steps;
+    fs.writeFileSync(file, `${lines.map((ev) => JSON.stringify(ev)).join('\n')}\n`);
+  });
+  assert.equal(filesLine(third), filesLine(first));
 });

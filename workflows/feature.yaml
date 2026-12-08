@@ -1917,7 +1917,7 @@ steps:
       Issues:
       {% for i in steps.develop.output.issues %}- {{ i.issue }}: {% if i.done %}done{% else %}NOT done{% endif %}, {{ i.summary }}
       {% endfor %}{% endif %}
-      Files changed: {{ steps.develop.output.files_changed | join(', ') }}
+      Files changed: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       {% set commits = worktree_dir | git_commits(inputs.base_branch) %}{% if commits %}Commits on the branch:
       {{ commits }}
       {% endif %}
@@ -2059,7 +2059,7 @@ steps:
       `{{ inputs.base_branch }}`), against the ui-conventions and design-system skills.
       Task: {{ inputs.task }}
       Developer summary: {{ steps.develop.output.summary }}
-      Files changed: {{ steps.develop.output.files_changed | join(', ') }}
+      Files changed: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       {% if steps.develop.output.evidence_plan %}The developer's evidence plan (the states the change adds): {{ steps.develop.output.evidence_plan }}{% endif %}
       Screenshots: {{ shots.message if shots else 'none taken' }}{% if shots and shots.dir %}, in `{{ run_dir }}/{{ shots.dir }}`
       as `<name>.original.png` (the base) and `<name>.modified.png` (the change){% endif %}.
@@ -2407,7 +2407,7 @@ steps:
       Branch `{{ steps.develop.output.branch }}` (already reviewed).
       Original task: {{ inputs.task }}
       Change made: {{ steps.develop.output.summary }}
-      Files: {{ steps.develop.output.files_changed | join(', ') }}
+      Files: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       {% if steps.develop.output.test_notes %}
       What the developer says should be tested:
       {{ steps.develop.output.test_notes }}
@@ -2940,7 +2940,7 @@ steps:
     prompt: |
       Task: {{ inputs.task }}
       Change: {{ steps.develop.output.summary }}
-      Files: {{ steps.develop.output.files_changed | join(', ') }}
+      Files: {{ steps.develop.output.files_changed | join(', ') or "(not recorded in this run: see the branch's diff)" }}
       Branch `{{ steps.develop.output.branch }}`, base `{{ inputs.base_branch }}`, run folder `{{ run_dir }}`.
       {% if inputs.issues | length > 1 %}
       This run implements several issues ({{ inputs.issues | join(', ') }}): collect evidence per

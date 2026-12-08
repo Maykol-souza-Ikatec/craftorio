@@ -6,6 +6,11 @@ Resuming a run from a step: what the new run keeps, the service channels behind 
   in `WorkflowRun`): the previous steps' outputs and visits, the agents' provider sessions and handoff
   notes, and the run's worktree/branch (a removed worktree: a new one from the base). `fromStep` must
   exist in the current version of the workflow; the instruction becomes that step's note.
+- **A resume of a resumed run** (#446) keeps the outputs the first resume carried: the new run's
+  `workflow.started` records them (`carried_steps: { id: { output, visits } }`) and `resumeSpec`
+  starts from them, then the steps the run finished itself. A run recorded before `carried_steps`
+  gets them from the run it resumed (`resumed_from`), while that folder is there. Prompts that read
+  an earlier step's output (`steps.develop.output.files_changed`) still render after any resume.
 - Service: `resumeRun({ runId, step, instruction, mock, inputs })` on the `runs:resume` channel
   (`supervisor:resume` is an alias for older clients, without `confirmGate` and `inputs`). No LLM call:
   the owner's **Resume from step…** dialog and the supervisor's recommendations both use it.

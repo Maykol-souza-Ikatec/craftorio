@@ -268,8 +268,13 @@ const methods = {
   // here, copied at start, given to the first agent step).
   seedResume(resume) {
     if (!this.wf.steps.some((x) => x.id === resume.fromStep)) throw new Error(`Cannot resume: step "${resume.fromStep}" does not exist in this workflow.`);
+    // #446: what it carried goes on its workflow.started (carried_steps), so a resume of this run
+    // carries it again: its own events never finish the steps it did not run
+    this.carriedSteps = {};
     for (const [id, v] of Object.entries(resume.steps || {})) {
-      if (this.ctx.steps[id] && (resume.paused || id !== resume.fromStep)) Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
+      if (!this.ctx.steps[id] || (!resume.paused && id === resume.fromStep)) continue;
+      Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
+      this.carriedSteps[id] = { output: v.output ?? null, visits: v.visits || 1 };
     }
     // #148: the light path the previous run gave up stays given up (resumeSpec's `lightPath`)
     if (resume.lightPath === 'full') this.ctx.vars.light_path = 'full';

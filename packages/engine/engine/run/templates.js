@@ -3,7 +3,7 @@
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
 // `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
 // `filed_issues`, `release_flow_template`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
-// `issue_lines`, `one_line`, `review_security_findings`, `review_security_notes`, `security_blockers`, `security_notes`, `security_notes_pr`, `security_notes_review`, `security_notes_summary`,`secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
+// `issue_lines`, `join` (#446: a missing list joins to ''), `one_line`, `review_security_findings`, `review_security_notes`, `security_blockers`, `security_notes`, `security_notes_pr`, `security_notes_review`, `security_notes_summary`,`secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
 
@@ -37,6 +37,9 @@ const uiReviewChecks = require('../ui-review-checks');
 // Templates and expressions
 // ---------------------------------------------------------------------------
 const tpl = new nunjucks.Environment(null, { autoescape: false });
+// #446: a missing list (an output the run does not have) joins to '' instead of throwing in the render
+const builtinJoin = tpl.getFilter('join');
+tpl.addFilter('join', (arr, ...rest) => builtinJoin(arr ?? [], ...rest));
 tpl.addFilter('to_yaml', (v) => yaml.dump(v ?? null, { lineWidth: 120 }).trim());
 tpl.addFilter('to_json', (v) => JSON.stringify(v, null, 2));
 // Deterministic shuffle: the same seed (e.g. run_id) gives the same order in every step,
@@ -368,7 +371,10 @@ function testsPlan(defs, given, resolved) {
   });
 }
 
-const render = (s, scope) => (s == null ? '' : tpl.renderString(String(s), scope));
+// name (#446): the template's path in the workflow (`steps.<id>.prompt`), which a render error names
+// instead of nunjucks' "(unknown path)"
+/** @param {any} s @param {any} scope @param {string} [name] */
+const render = (s, scope, name) => (s == null ? '' : tpl.renderString(String(s), scope, name ? { path: name } : {}));
 const evalExpr = (expr, scope) => render(`{% if ${expr} %}1{% else %}0{% endif %}`, scope).trim() === '1';
 
 // How a taken transition ends (finishStep): `endStatus` when it ends the run with a non-success
