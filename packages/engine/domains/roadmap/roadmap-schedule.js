@@ -14,7 +14,11 @@
 //   on outside the roadmap ('depends on #99, not in the roadmap'), for a running item it shares a file with
 //   ('waits for #413: same file settings.js') unless the owner allowed it (`allowSharedFiles`, the card's "Run
 //   anyway"); the reason goes to the item's `waitReason` (the screen's, never stored: roadmap.js persisted);
-// - markWaits(roadmap, { closed }): the same reasons on the screen's copy (service roadmapView).
+// - markWaits(roadmap, { closed, open }): the same reasons on the screen's copy (service roadmapView); `open(key)`
+//   (the backlog knows the issue open) makes an outside issue the backlog never read hold nothing;
+// - stuckWaits(roadmap, at): when a stage's waits never end by itself (every planned item waits, nothing of the roadmap
+//   at work), the text naming them ('#415 waits for #413, planned in a later stage'); stageStart(roadmap, at, ...):
+//   roadmap.js stageStep's items to start, or the roadmap paused with that text.
 
 'use strict';
 
@@ -24,6 +28,7 @@ const {
   isFinished,
   isLocalRef,
   issueKey,
+  issueLabel,
 } = require('@craftorio/shared/roadmap-model');
 const { parseExpectedFiles } = require('../../engine/expected-files');
 const { itemIssues } = require('../backlog/issues');
@@ -186,37 +191,43 @@ function linkState(roadmap) {
 }
 
 // why an item waits, or '': a cycle its issues are in, an unfinished item holding an issue it depends on, an open issue
-// it depends on outside the roadmap (`closed(key)`: the backlog says it is closed), a running (or just chosen) item
-// changing the same expected file (unless the owner allowed it)
-function waitReason(item, state, others, closed) {
+// it depends on outside the roadmap (`holds(key)`, outsideHolds), a running (or just chosen) item changing the same
+// expected file (unless the owner allowed it)
+function waitReason(item, state, others, holds) {
   const own = asIssue(item);
   const cycle = state.cycles.find((c) => c.some((n) => own.numbers.includes(n)));
   if (cycle) return `cycle ${cycle.map((n) => `#${n}`).join(', ')}`;
   const deps = own.deps.filter((d) => !own.numbers.includes(d));
   const held = deps.find((d) => state.holder.has(d) && state.holder.get(d) !== item);
   if (held) return `waits for #${held}`;
-  const outside = deps.find((d) => !state.onRoadmap.has(d) && !closed(issueKey({ number: d }), null));
+  const outside = deps.find((d) => !state.onRoadmap.has(d) && holds(issueKey({ number: d })));
   if (outside) return `depends on #${outside}, not in the roadmap`;
   return item.allowSharedFiles ? '' : filesWait(own, others.map(asIssue))?.reason || '';
 }
+
+// whether a dependency outside the roadmap holds: with `open(key)` (the backlog knows the issue open) only an issue known
+// open does, an issue the backlog never read does not; without it, any issue not `closed(key)` does
+/** @param {{ open?: (key: any) => boolean, closed: (key: any, item: any) => boolean }} options @returns {(key: any) => boolean} */
+const outsideHolds = ({ open, closed }) => (open ? (key) => open(key) : (key) => !closed(key, null));
 
 /**
  * The planned items of `stage` that start now (roadmap.js stageStep); the others get a `waitReason`.
  * The items are the roadmap's copies (roadmap-status.js withStatus): the reason is the screen's.
  * @param {any} roadmap
  * @param {any} stage
- * @param {{ canStart?: (item: any) => boolean, closed?: (key: any, item: any) => boolean }} [options]
+ * @param {{ canStart?: (item: any) => boolean, closed?: (key: any, item: any) => boolean, open?: (key: any) => boolean }} [options]
  * @returns {any[]}
  */
-function startable(roadmap, stage, { canStart = () => true, closed = () => false } = {}) {
+function startable(roadmap, stage, { canStart = () => true, closed = () => false, open } = {}) {
   const state = linkState(roadmap);
+  const holds = outsideHolds({ open, closed });
   const running = roadmap.stages.flatMap((s) => s.items || []).filter((x) => x.status === 'running');
   const chosen = [];
   return stage.items.filter((x) => {
     if (x.status !== 'planned') return false;
     delete x.waitReason;
     if (parentWaits(roadmap, x)) return false;
-    const reason = waitReason(x, state, [...running, ...chosen], closed);
+    const reason = waitReason(x, state, [...running, ...chosen], holds);
     if (reason) x.waitReason = reason;
     if (reason || !canStart(x)) return false;
     chosen.push(x);
@@ -228,19 +239,52 @@ function startable(roadmap, stage, { canStart = () => true, closed = () => false
  * The screen's copy of a roadmap (service roadmapView): each planned item that waits gets its `waitReason`, as startable
  * would give it against the running items. Returns the same roadmap.
  * @param {any} roadmap
- * @param {{ closed?: (key: any, item: any) => boolean }} [options]
+ * @param {{ closed?: (key: any, item: any) => boolean, open?: (key: any) => boolean }} [options]
  */
-function markWaits(roadmap, { closed = () => false } = {}) {
+function markWaits(roadmap, { closed = () => false, open } = {}) {
   const state = linkState(roadmap);
+  const holds = outsideHolds({ open, closed });
   const items = roadmap.stages.flatMap((s) => s.items || []);
   const running = items.filter((x) => x.status === 'running');
   // only the stage at work (the first enabled one with an unfinished item): a later stage's items wait for their stage
   const current = roadmap.stages.find((s) => !s.disabled && (s.items || []).some((x) => !isFinished(x)));
   for (const x of (current?.items || []).filter((i) => i.status === 'planned' && !i.waitReason)) {
-    const reason = waitReason(x, state, running.filter((r) => r !== x), closed);
+    const reason = waitReason(x, state, running.filter((r) => r !== x), holds);
     if (reason) x.waitReason = reason;
   }
   return roadmap;
+}
+
+/**
+ * A wait that never ends by itself (a cycle, an item of a later stage, an open issue outside the roadmap), after
+ * startable gave stage `at` nothing to start: every planned item of it has a `waitReason` and no item of the roadmap
+ * is at work (running, waiting for its merge, paused). The text naming each wait, else ''.
+ * @param {any} roadmap
+ * @param {number} at
+ * @returns {string}
+ */
+function stuckWaits(roadmap, at) {
+  const planned = roadmap.stages[at].items.filter((x) => x.status === 'planned');
+  const busy = roadmap.stages.some((s) => (s.items || []).some((x) => !isFinished(x) && !['planned', 'failed'].includes(x.status)));
+  if (!planned.length || busy || !planned.every((x) => x.waitReason)) return '';
+  const later = new Set(roadmap.stages.slice(at + 1).flatMap((s) => (s.items || []).flatMap((x) => linked(x).map((i) => `waits for #${i.number}`))));
+  const label = (x) => itemIssues(x).map(issueLabel).join(', ');
+  return planned.map((x) => `${label(x)} ${x.waitReason}${later.has(x.waitReason) ? ', planned in a later stage' : ''}`).join('; ');
+}
+
+/**
+ * roadmap.js stageStep's last part: the items of stage `at` to start (startable) and, when none starts and the waits
+ * never end by themselves (stuckWaits), the roadmap paused naming them (`pause`: roadmap.js pauseRoadmap).
+ * @param {any} roadmap
+ * @param {number} at
+ * @param {{ canStart?: (item: any) => boolean, closed?: (key: any, item: any) => boolean, open?: (key: any) => boolean,
+ *   name: string, pause: (roadmap: any, message: string) => any }} options
+ * @returns {{ roadmap: any, start: any[] }}
+ */
+function stageStart(roadmap, at, { name, pause, ...options }) {
+  const start = startable(roadmap, roadmap.stages[at], options);
+  const stuck = start.length ? '' : stuckWaits(roadmap, at);
+  return { roadmap: stuck ? pause(roadmap, `${name}: ${stuck}. Fix the links or move the items, then Resume.`) : roadmap, start };
 }
 
 /**
@@ -258,5 +302,7 @@ module.exports = {
   markWaits,
   scheduleOrder,
   sharedFilesField,
+  stageStart,
   startable,
+  stuckWaits,
 };

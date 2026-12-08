@@ -50,6 +50,12 @@ const RunProgress = require('@craftorio/shared/run-progress-model');
 const { inputErrors } = require('@craftorio/shared/run-inputs');
 const { clientError } = require('../common');
 
+// #381: whether the backlog's issues hold `key` open (an issue it never read, e.g. older than the issues it reads, never holds)
+function openIssues(cache) {
+  const keys = new Set((cache?.issues || []).filter((i) => i.state !== 'closed').map(RoadmapModel.issueKey));
+  return (key) => keys.has(key);
+}
+
 module.exports = (ctx) => {
   // a call while one is going runs again right after it (a run that ends meanwhile is never missed)
   let roadmapBusy = false;
@@ -86,8 +92,7 @@ module.exports = (ctx) => {
     const stored = { ...read, stages: read.stages.map((s) => ({ ...s, items: s.items.map((x) => resumedItem(x, find)) })) };
     const roadmap = stored.state === 'paused' ? roadmaps.advance(stored, { runOf: runOfItem, canStart: () => false }).roadmap : roadmaps.withStatus(stored, runOfItem);
     // #381: why each planned item waits (links, cycles, shared files), as the scheduler sees it, for the card
-    const closedKeys = new Set((issues || backlog.readBacklog(ctx.ws.backlog, path.basename(String(projectId)))?.issues || []).filter((i) => i.state === 'closed').map(RoadmapModel.issueKey));
-    markWaits(roadmap, { closed: (key) => closedKeys.has(key) });
+    markWaits(roadmap, { open: openIssues({ issues: issues || backlog.readBacklog(ctx.ws.backlog, path.basename(String(projectId)))?.issues }) });
     const byId = new Map(list.map((r) => [r.runId, r]));
     // a run the caller did not list (roadmap:get lists none): its index row
     const runOf = (runId) => byId.get(runId) || find(runId);
@@ -544,7 +549,11 @@ module.exports = (ctx) => {
     // cache's state (an issue reopened since the sync still runs): the fresh read decides below
     const fromPlatform = platformReader(known, mockOf);
     const { roadmap, start, refill, release } = roadmaps.advance(before, {
-      runOf: roadmapRun, closed: (n, item) => !(item && fromPlatform(item)) && closed.has(n), // #381: no item, a dependency outside the roadmap canStart: (item) => !ctx.slotProblem({ mock: mockOf(item), projectId }),
+      runOf: roadmapRun,
+      closed: (n, item) => !(item && fromPlatform(item)) && closed.has(n),
+      // #381: a dependency outside the roadmap holds only while the backlog knows it open (an unknown one never)
+      open: openIssues(cache),
+      canStart: (item) => !ctx.slotProblem({ mock: mockOf(item), projectId }),
     });
     // derived statuses are not stored (roadmaps.persisted): only a stored change is written
     const changed = JSON.stringify({ ...roadmaps.persisted(roadmap), updatedAt: null }) !== JSON.stringify({ ...before, updatedAt: null });

@@ -98,7 +98,7 @@ const {
   dependsOnField,
   forgetGoneParents,
 } = require('./roadmap-dependency');
-const { sharedFilesField, startable } = require('./roadmap-schedule');
+const { sharedFilesField, stageStart } = require('./roadmap-schedule');
 const { workflowFallbackField } = require('./roadmap-fallback');
 const { findingsField } = require('./roadmap-findings');
 const { reorganized } = require('./roadmap-reorganize');
@@ -796,7 +796,7 @@ const stageName = (r, at) => r.stages[at].name || `Stage ${stageNumber(r, at)}`;
 
 // One stage's step: its items whose issues are all closed are skipped, a failure pauses the roadmap,
 // else the items to start; null when every item is finished.
-function stageStep(r, at, { closed, canStart, now }) {
+function stageStep(r, at, { closed, canStart, open, now }) {
   const stage = r.stages[at];
   for (const item of stage.items) {
     if (item.status === 'planned' && !testsLater(item) && itemIssues(item).every((i) => closed(issueKey(i), item))) {
@@ -816,7 +816,7 @@ function stageStep(r, at, { closed, canStart, now }) {
   if (!stage.items.some((x) => ['planned', 'running'].includes(x.status)) && stage.items.some((x) => x.status === 'paused')) {
     return { roadmap: { ...pauseRoadmap(r, `${stageName(r, at)}: its runs are paused. Resume continues them where they stopped.`), pausedStage: stage.id, pausedAt: r.pausedAt || now().toISOString() }, start: [] };
   }
-  return { roadmap: r, start: startable(r, stage, { canStart, closed }) }; // #423, #381: parents, links, cycles and shared files (roadmap-schedule.js)
+  return stageStart(r, at, { canStart, closed, open, name: stageName(r, at), pause: pauseRoadmap }); // #423, #381: parents, links, cycles, shared files, a stuck stage (roadmap-schedule.js)
 }
 
 /**
@@ -824,15 +824,15 @@ function stageStep(r, at, { closed, canStart, now }) {
  * a failure, moves to the next stage when every item is done or skipped, and lists the items to start.
  * A roadmap running one stage (`scope`, #141) only works on that stage, and pauses when it is over.
  * @param {object} roadmap
- * @param {{ runOf: (runId) => ({ status, waiting?, merged? } | null), closed?: (number, item) => boolean, canStart?: (item) => boolean, now?: () => Date }} env
- * (now: the clock of a stage pause's `pausedAt`, #368)
+ * @param {{ runOf: (runId) => ({ status, waiting?, merged? } | null), closed?: (number, item) => boolean, canStart?: (item) => boolean, open?: (key) => boolean, now?: () => Date }} env
+ * (now: the clock of a stage pause's `pausedAt`, #368; open: the backlog knows an issue open, #381 roadmap-schedule.js)
  * A live roadmap (#164) whose last stage ends stays running and asks for a refill (`refill: true`):
  * the caller adds the next stages, or ends it (packages/engine/domains/roadmap/live-roadmap.js applyRefill).
  * A release entry (#260, #555) the roadmap reached and that has not shipped holds everything after it:
  * nothing starts and the caller is asked for the release run (`release: { id, name }`).
  * @returns {{ roadmap: object, start: object[], refill?: true, release?: { id: string, name: string } }} the items to start (still `planned`: the caller marks them)
  */
-function advance(roadmap, { runOf, closed = () => false, canStart = () => true, now = () => new Date() }) {
+function advance(roadmap, { runOf, closed = () => false, canStart = () => true, open, now = () => new Date() }) {
   // Statuses follow the runs whatever the roadmap state (#112): `runOf` reports a run another live
   // process owns as running, so an item is never failed while its run is alive; and a roadmap paused
   // by an item whose run is alive again (resumed, or judged by another app process) goes on.
@@ -862,7 +862,7 @@ function advance(roadmap, { runOf, closed = () => false, canStart = () => true, 
     if (at < 0) return { roadmap: { ...r, state: 'paused', pausedBy: null, scope: null, error: 'The stage run on its own is no longer in the roadmap: press Start to run the roadmap.' }, start: [] };
     // #284: disabled meanwhile (a file edited outside the app): nothing of it starts
     if (r.stages[at].disabled) return { roadmap: { ...r, state: 'paused', pausedBy: null, scope: null, error: 'The stage run on its own is disabled: enable it, or press Start to run the roadmap.' }, start: [] };
-    const step = stageStep(r, at, { closed, canStart, now });
+    const step = stageStep(r, at, { closed, canStart, open, now });
     if (step) return step;
     return scopeOver(at);
   }
@@ -872,9 +872,9 @@ function advance(roadmap, { runOf, closed = () => false, canStart = () => true, 
     if (line) return { roadmap: r, start: [], release: { id: line.id, name: line.name } };
     if (at < 0) return r.live ? { roadmap: r, start: [], refill: true } : { roadmap: finished, start: [] };
     let s = waitsFor(r) >= 0 ? waitsFor(r) : at; // #697: a stage put before the running one waits: only that one moves on
-    let step = stageStep(r, s, { closed, canStart, now });
+    let step = stageStep(r, s, { closed, canStart, open, now });
     // #807: a stage left waiting for merges lets the stage stacked on it go on
-    while (step && !step.start.length && step.roadmap === r && (s = stackedStage(r, s)) >= 0) step = stageStep(r, s, { closed, canStart, now }) || step;
+    while (step && !step.start.length && step.roadmap === r && (s = stackedStage(r, s)) >= 0) step = stageStep(r, s, { closed, canStart, open, now }) || step;
     if (step) return step;
   }
 }
