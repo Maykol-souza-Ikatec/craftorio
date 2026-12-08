@@ -37,7 +37,8 @@ const {
   withoutComments,
 } = require('./source-text');
 const { readPattern, readsOf } = require('./test-reads');
-const { baseRefCandidates } = require('./worktree');
+// #444: the base's refs in the order of worktree.js resolveBaseRef (base-ref.js: no other module, scripts/test.js loads this file)
+const { baseRefCandidates } = require('./base-ref');
 
 const CODE = /\.(c|m)?[jt]sx?$/;
 const TEST = /\.(test|spec)\.(c|m)?[jt]sx?$/;
@@ -67,7 +68,7 @@ function projectFiles(root) {
   return lines(git(root, ['ls-files', '--cached', '--others', '--exclude-standard']));
 }
 
-// #444: a branch base resolves as the run's worktree started from it (worktree.js baseRefCandidates, the order of
+// #444: a branch base resolves as the run's worktree started from it (base-ref.js baseRefCandidates, the order of
 // #394/#395's resolveBaseRef; `remote`: the run's worktree.remote): a base that exists only on origin is
 // origin/<base>, not a name git refuses. Any other revision (HEAD, a commit, HEAD^1) as it is.
 function resolvedBase(root, base, remote) {

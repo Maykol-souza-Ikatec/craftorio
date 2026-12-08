@@ -32,6 +32,7 @@ const {
   tryGit,
 } = require('./git-exec');
 const { WIP_SUBJECT, cleanHistory, wipCommits } = require('./history-clean');
+const { baseRefCandidates, validBranchName } = require('./base-ref');
 const { ownerAlive, readOwner } = require('../domains/run/run-owner');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
 
@@ -115,13 +116,7 @@ async function localOrigin(root, base) {
 const isWorktree = async (repo, dir) => fs.existsSync(dir) && (await listWorktrees(repo)).some((w) => samePath(w.dir, dir));
 const refExists = async (repo, ref) => !!(await tryGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], repo));
 
-// A branch name git would accept (git check-ref-format --branch rules): the base comes from the
-// run's inputs (base_branch), and one starting with `-` would reach `git fetch origin <base>` as an
-// option (`--upload-pack=<program>` runs a program, SEC-23)
-function validBranchName(name) {
-  const s = String(name);
-  return !!s && !s.startsWith('-') && !/[\0- ~^:?*[\\\x7f]|\.\.|@\{|\/\/|\/\.|^\.|^\/|[/.]$|\.lock$|\.lock\//.test(s) && s !== '@';
-}
+// validBranchName (base-ref.js): a branch name git would accept (SEC-23: never an option of `git fetch`)
 function checkBase(base) {
   if (base && !validBranchName(base)) throw new Error(`worktree: "${base}" is not a valid branch name for the base.`);
 }
@@ -131,7 +126,7 @@ function checkBase(base) {
  * origin/<base> then the local <base> for a remote run, the local <base> then origin/<base> for a local one;
  * null when neither exists (or <base> is no valid branch name). baseRef (the worktree's start) and the dependency
  * check (machine-actions.js realDependencyInputs) both read it, so the check compares with the run's own start.
- * #444: baseRefCandidates is the order, also read by affected-tests.js changedFiles (synchronous git).
+ * #444: the order is base-ref.js baseRefCandidates, also read by affected-tests.js changedFiles (synchronous git).
  * @returns {Promise<string|null>}
  */
 async function resolveBaseRef(repo, base, { remote = true } = {}) {
@@ -140,13 +135,8 @@ async function resolveBaseRef(repo, base, { remote = true } = {}) {
   }
   return null;
 }
-/** @returns {string[]} the refs resolveBaseRef tries for the branch <base>, in order; [] for no valid branch name */
-function baseRefCandidates(base, { remote = true } = {}) {
-  if (!base || !validBranchName(base)) return [];
-  return remote ? [`origin/${base}`, base] : [base, `origin/${base}`];
-}
 
-const fetchBase =(repo, base) => git(['fetch', '--end-of-options', 'origin', base], repo, { timeout: FETCH_TIMEOUT_MS, auth: true });
+const fetchBase = (repo, base) => git(['fetch', '--end-of-options', 'origin', base], repo, { timeout: FETCH_TIMEOUT_MS, auth: true });
 
 /**
  * Fetches origin/<base> (a missing remote or no network only warns) and picks the start point:
@@ -931,7 +921,6 @@ module.exports = {
   git, gitStderr, identityArgs, FETCH_TIMEOUT_MS,
   FALLBACK_IDENTITY,
   baseCheckMessage,
-  baseRefCandidates,
   checkLocalBase,
   cleanHistory,
   compareWithOrigin,

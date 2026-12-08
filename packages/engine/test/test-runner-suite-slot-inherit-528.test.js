@@ -27,6 +27,8 @@ const RUNNER = [
   'packages/engine/engine/suite-command-line.js',
   // #695: affected-tests.js reads the tests' file reads and shares the comment remover
   'packages/engine/engine/source-text.js', 'packages/engine/engine/test-reads.js',
+  // #444: affected-tests.js resolves a branch base in the order of the worktree's resolver
+  'packages/engine/engine/base-ref.js',
   // T2b: the runner bridges the old MULTIAGENT_* names first
   'packages/engine/domains/workspace/legacy-env.js',
 ];
