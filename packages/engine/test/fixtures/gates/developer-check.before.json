@@ -1,0 +1,24 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "The developer finished 🎉 Great question to ask now: do you want to look at the change before the review?",
+    "recommend": null,
+    "options": [
+      {
+        "id": "approve",
+        "label": "Approve: go on to the code review",
+        "consequence": "the reviewer reads the change."
+      },
+      {
+        "id": "changes",
+        "label": "Ask for changes",
+        "consequence": "back to the developer."
+      },
+      {
+        "id": "stop",
+        "label": "Stop the run",
+        "consequence": "the run ends; its branch keeps the work to resume it."
+      }
+    ]
+  }
+}

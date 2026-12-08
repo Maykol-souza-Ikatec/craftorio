@@ -347,7 +347,7 @@ const methods = {
           coverage: step.coverage === true && extra.files === undefined,
           changedFiles: () => {
             const base = this.worktree?.base;
-            return this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base) : null;
+            return this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base, { remote: this.worktree?.remote !== false }) : null;
           },
           onSpawn,
           // #390: what the suite leaves running in the run's own worktree is stopped (never in a folder it does not own)
@@ -490,7 +490,7 @@ const methods = {
     if (!prev) return once();
     const failed = [...new Set((prev.failures || []).map((f) => f.file).filter(Boolean))];
     const base = this.worktree?.base;
-    const changed = this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base).filter((f) => f.endsWith('.feature') && !failed.includes(f)) : [];
+    const changed = this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base, { remote: this.worktree?.remote !== false }).filter((f) => f.endsWith('.feature') && !failed.includes(f)) : [];
     const files = [...failed, ...changed];
     if (prev.status !== 'fail' || !failed.length) {
       return once({ selection: { mode: 'all', files: [], reasons: {}, why: `no file failed in round ${prev.round} (${prev.status}): the whole suite` } });

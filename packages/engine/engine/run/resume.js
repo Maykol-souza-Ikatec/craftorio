@@ -16,6 +16,7 @@
 
 'use strict';
 
+const crypto = require('crypto');
 const { checkAttachments, emptyUsage, seedClaudeTotal } = require('../providers');
 const { attemptSummary, noteToolCall } = require('./turns');
 const { unknownUsd } = require('@craftorio/shared/session-cost');
@@ -25,6 +26,17 @@ const { prMonitorSeed } = require('./transitions');
 // #368: what ends a run that pauses (the step loop, a gate left unanswered, children that paused):
 // status `paused`, not an error (WorkflowRun#endOfError)
 const pausedError = () => Object.assign(new Error('Paused after the current turn'), { paused: true });
+
+function newRunId() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+// #607: a recovered run keeps its own id; any other run gets a new one (WorkflowRun's constructor)
+function runIdFor(recover) {
+  return recover?.runId || newRunId();
+}
 
 // #606: the state a resume needs, a pure function of a run's events.jsonl (and its summary.json):
 // { nextStep, visits, vars, sessions, handoffs, openGate }, the same as the WorkflowRun that recorded
@@ -412,7 +424,9 @@ const methods = {
 module.exports = {
   gateClockFromEvents,
   methods,
+  newRunId,
   pausedError,
   recoveryStateFromEvents,
+  runIdFor,
   runStateFromEvents,
 };

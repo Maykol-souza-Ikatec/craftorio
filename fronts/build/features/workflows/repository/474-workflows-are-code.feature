@@ -29,13 +29,15 @@ Feature: Workflows, skills and seeds are code
   # Assumes a workflow file copied into the workspace's workflows folder (not bundled, never confirmed)
   # stands for one imported from someone else; the Builder opens it editable.
   # journey (#220): a workflow that is not bundled warns once that it is code, then saving it again does not warn
-  @issue-474
+  # #408: Save is the Builder's primary button, Run a secondary one
+  @issue-474 @issue-408
   Scenario: Saving a workflow that is not bundled warns once that it is code, confirming saves it, and saving it again does not warn again
     Given the app is open
     And the workspace's workflows folder has a workflow "shared-retrospective.yaml" that is not bundled
     When I open "Builder" in the sidebar
     And I open the workflow "shared-retrospective.yaml" in the builder
-    And I set the builder's description to "Reviews a finished run, shared by a colleague"
+    Then "Save" is the builder's primary button and "Run" a secondary one
+    When I set the builder's description to "Reviews a finished run, shared by a colleague"
     And I save the workflow in the builder
     Then a warning says workflows, skills and seeds are code, to install only ones you trust
     And the workflow file "shared-retrospective.yaml" does not hold "Reviews a finished run, shared by a colleague"
@@ -45,3 +47,39 @@ Feature: Workflows, skills and seeds are code
     And I save the workflow in the builder
     Then the workflow file "shared-retrospective.yaml" holds "Second edit"
     And no code warning shows
+
+  # #408: the Builder opens on a new workflow (no name, one desk "step_1" with no task). Run stays disabled
+  # until the workflow has a name and every step a task, the reason written next to it
+  # (data-testid="wb-run-reason"); a desk added with "+ Desk" is step 2 and has no task yet.
+  @issue-408
+  Scenario: A new workflow's Run waits for its name and every step's task, saying what is missing
+    Given the app is open
+    When I open "Builder" in the sidebar
+    Then the Workflows screen is on its "Builder" tab
+    And "Save" is the builder's primary button and "Run" a secondary one
+    And the builder's "Run" button is disabled, saying "Missing: name and step 1 task"
+    When I fill the builder's "Workflow name" with "triage-notes"
+    Then the builder's "Run" button is disabled, saying "Missing: step 1 task"
+    When I fill the builder's "What the agent does in this step" with "Summarise the issue in three lines"
+    Then the builder's "Run" button is enabled, with no missing reason
+    When I click "+ Desk" in the builder
+    Then the builder's "Run" button is disabled, saying "Missing: step 2 task"
+    When I fill the builder's "What the agent does in this step" with "Suggest a label for the issue"
+    Then the builder's "Run" button is enabled, with no missing reason
+
+  # #408: the Builder's labels go through the catalogs. With the interface in Português (Brasil), the new
+  # workflow's desk (selected) and then an approval gate (selected once added, reviewer "A person") show
+  # no English label; the category options are read from the Builder's text too
+  # (data-testid="workflow-builder" on the Builder's area).
+  @issue-408
+  Scenario: With the interface in Portuguese the Builder shows no English labels
+    Given the app is open
+    When I open "Settings" in the sidebar
+    And I open the "General" settings tab
+    And I choose "Português (Brasil)" as the "Interface" language
+    And I open "Construtor" in the sidebar
+    Then the builder shows "Importar agente, Somente leitura, Pode editar arquivos e rodar comandos, Padrão, Baixo, Médio, Alto, Muito alto"
+    And the builder does not show "Plan & Design, Code & Build, Monitor & Improve, Custom, Import an agent, Random agent, Read-only, Can edit files and run commands"
+    And "Salvar" is the builder's primary button and "Executar" a secondary one
+    When I click "+ Gate de aprovação" in the builder
+    Then the builder does not show "A person, An AI agent, Plan & Design, Code & Build, Monitor & Improve"

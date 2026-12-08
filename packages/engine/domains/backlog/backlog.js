@@ -92,25 +92,8 @@ const ISSUE_WORKFLOWS = namesOf('issue.yaml');
 // ---- open pull/merge requests ----------------------------------------------------------------
 // An issue already has work in flight when an open PR/MR refers to it: GitHub's closing references,
 // a closing keyword ("Fixes #12") or a link to the issue in the description, or "#12" in the title
-// (this repository's own convention: "Add X (#12)").
-const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|implement(?:s|ed)?)\b[:\s]+((?:[^\s#]*#\d+[,\s]*(?:and\s+)?)+)/gi;
-
-/**
- * The issue numbers a PR/MR refers to. `issuesUrl` is the repository's issue URL prefix
- * (https://github.com/o/r/issues/ or https://gitlab.com/g/r/-/issues/).
- */
-function referencedIssues({ title = '', body = '', closing = [] }, issuesUrl) {
-  const found = new Set(closing);
-  for (const m of String(title).matchAll(/(?:^|[^\w/&!])#(\d+)(?!\d)/g)) found.add(Number(m[1]));
-  for (const m of String(body).matchAll(CLOSING)) {
-    for (const r of m[1].matchAll(/(?:^|[\s,])#(\d+)(?!\d)/g)) found.add(Number(r[1]));
-  }
-  if (issuesUrl) {
-    const esc = issuesUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    for (const m of `${title}\n${body}`.matchAll(new RegExp(`${esc}(\\d+)(?!\\d)`, 'gi'))) found.add(Number(m[1]));
-  }
-  return [...found].sort((a, b) => a - b);
-}
+// (this repository's own convention: "Add X (#12)"): referencedIssues, shared with the PR review (#421).
+const { referencedIssues } = require('@craftorio/shared/issue-refs');
 
 /**
  * Every open PR (GitHub) or MR (GitLab) of the repository with the issues it refers to:

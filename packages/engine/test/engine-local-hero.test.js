@@ -22,8 +22,11 @@ test('local hero workflow: no CI/PR/deploy, a local worktree, an automatic merge
   // #630: feature's Remote mode has ci / ci_failed / pr_monitor (#809) (and the ci_pusher); Local mode merges, then push_main
   for (const gone of ['pr_babysitter', 'deploy_test', 'approve_merge', 'deploy_prod', 'approve_local_merge']) assert.ok(!ids.includes(gone), gone);
   assert.ok(!Object.keys(wf.agents).some((a) => ['pr_babysitter', 'deployer'].includes(a)));
+  // #425: verify_change goes to clean_history, which lands the change
   const verify = wf.steps.find((s) => s.id === 'verify_change');
-  assert.deepEqual(verify.transitions.find((t) => t.merge === 'local'), { when: "output.verdict != 'not_verified'", merge: 'local', goto: 'push_main', on_error: 'resolve_merge' });
+  assert.equal(verify.transitions.find((t) => t.when === "output.verdict != 'not_verified'").goto, 'clean_history');
+  const clean = wf.steps.find((s) => s.id === 'clean_history');
+  assert.deepEqual(clean.transitions.find((t) => t.merge === 'local'), { when: 'true', merge: 'local', goto: 'push_main', on_error: 'resolve_merge' });
   assert.equal(wf.steps.find((s) => s.id === 'resolve_merge').agent, 'developer');
 
   const tmp = path.join(os.tmpdir(), `merge-local-${process.pid}.yaml`);

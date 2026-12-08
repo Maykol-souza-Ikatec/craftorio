@@ -14,7 +14,7 @@ Feature: The Setup and Settings choose which AI runs as the orchestrator
   # The demo workspace has a project, so the Setup is run again from Settings and its First project step
   # opens no wizard; Finish opens the Start panel. fix.yaml's orchestrator is on claude-sonnet-5-5 and its
   # developer on claude-opus-5-5: on Codex, gpt-6.1-terra and gpt-6.2-sol.
-  @issue-97
+  @issue-97 @issue-407
   Scenario: Picking Codex as the orchestrator in the Setup runs a simulated fix on Codex's models
     Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready
     When I open "Settings" in the sidebar
@@ -61,3 +61,15 @@ Feature: The Setup and Settings choose which AI runs as the orchestrator
     And the Setup marks "Claude Code" as required
     And the Setup marks "Codex CLI" as optional
     And the Setup's "Grok Build" card offers no orchestrator choice
+
+  # Claude Code, the saved (default) orchestrator, is installed but not signed in
+  # (CRAFTORIO_E2E_CLI_SIGNED_OUT=claude); Codex is not installed (CRAFTORIO_E2E_CLI_MISSING=codex). The
+  # screen keeps the saved choice checked and warns, rather than showing it as if it could run.
+  @issue-413
+  Scenario: Agents & CLIs warns that the saved orchestrator is not signed in and says why Codex cannot be chosen
+    Given the app is open on a machine where "Claude Code" is not signed in and "Codex CLI" is not installed
+    When I open "Settings" in the sidebar
+    And I open the "Agents & CLIs" settings tab
+    Then the orchestrator in Agents & CLIs is "Claude Code"
+    And Agents & CLIs warns that real runs will not start until "Claude Code" is signed in, with a "Sign in to Claude Code" action
+    And "Codex CLI" cannot be chosen as the orchestrator in Agents & CLIs and its reason reads "Not installed"

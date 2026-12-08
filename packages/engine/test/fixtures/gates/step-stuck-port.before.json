@@ -1,0 +1,24 @@
+{
+  "language": "pt-BR",
+  "gate": {
+    "what": "O passo \"develop\" parece travado e o supervisor de plantão precisa de uma ação que só você pode tomar. The dev server of the last turn still listens on port 3000, so the next start fails with EADDRINUSE.",
+    "recommend": null,
+    "options": [
+      {
+        "id": "retry",
+        "label": "Feito: rodar o passo de novo",
+        "consequence": "develop roda de novo."
+      },
+      {
+        "id": "continue",
+        "label": "Seguir para review",
+        "consequence": "segue para review."
+      },
+      {
+        "id": "stop",
+        "label": "Parar a execução",
+        "consequence": "a execução termina; o branch guarda o trabalho para retomar."
+      }
+    ]
+  }
+}

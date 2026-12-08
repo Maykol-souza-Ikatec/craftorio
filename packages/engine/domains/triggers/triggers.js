@@ -304,6 +304,7 @@ function createTriggerWatcher({ project, rules = [], readEvents, startRun, comme
 }
 
 module.exports = {
+  claimEvent,
   createTriggerWatcher,
   DEFAULT_INTERVAL_MS,
   eventNotice,

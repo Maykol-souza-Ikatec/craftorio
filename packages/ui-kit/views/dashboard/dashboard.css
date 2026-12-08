@@ -1,6 +1,9 @@
 /* Home (views/dashboard/dashboard.js, #255; the Home redesign of 2026-11-28): its tabs, "What needs you" first, the flow
    as the Roadmap's stations, the cards' blocks (Now, Roadmap, Next release), then the last watch beside "Last 24 hours";
    the empty state. Nothing has a fixed width: the rows become one column on a narrow window or a phone. */
+/* the head (#415): the tabs, then the primary "Start workflow" at the right */
+.home-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.home-head .page-tabs { margin-bottom: 0; }
 .home-overview { max-width: 1040px; margin: 0 auto; display: grid; gap: 22px; min-width: 0; }
 #home-body { display: grid; gap: 22px; min-width: 0; }
 .home-block { min-width: 0; }
@@ -32,12 +35,20 @@
 .home-strip { flex-direction: row; align-items: flex-start; gap: 0; padding: 14px 8px 12px; overflow-x: auto; }
 .home-stage { position: relative; flex: 1 0 86px; min-width: 86px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .home-stage + .home-stage::before { content: ''; position: absolute; top: 23px; right: 50%; width: 100%; height: 1px; background: var(--border); z-index: 0; }
+/* #415: each stage is one link card (a button without a frame of its own): the count, the name, where it goes */
+.home-stage-card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 0 0 4px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; text-align: center; cursor: pointer;
+}
+.home-stage-card:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .home-count {
-  position: relative; z-index: 1; min-width: 48px; height: 48px; padding: 0 10px; border-radius: 12px; cursor: pointer; color: var(--text);
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-width: 48px; height: 48px; padding: 0 10px; border-radius: 12px; color: var(--text);
   font: 600 20px "Segoe UI", system-ui, sans-serif; background: var(--panel-2); border: 1px solid #2e3442; transition: border-color .15s;
 }
-.home-count:hover, .home-stage:hover .home-count { border-color: var(--accent); }
-.home-count:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.home-stage-card:is(:hover, :focus-visible) .home-count { border-color: var(--accent); }
+.home-stage-dest { font-size: 11px; color: var(--accent); line-height: 1.3; padding: 0 4px; overflow-wrap: anywhere; }
+.home-stage-card:is(:hover, :focus-visible) .home-stage-dest { text-decoration: underline; }
 .home-stage[data-state="empty"] .home-count { background: var(--panel); color: var(--muted); border-style: dashed; border-color: #3a4152; }
 .home-stage[data-state="running"] .home-count { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: #a9bcff; border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .home-stage[data-state="attention"] .home-count { background: color-mix(in srgb, var(--amber) 14%, var(--panel)); color: #f0c063; border-color: color-mix(in srgb, var(--amber) 55%, transparent); }

@@ -31,8 +31,9 @@ test('renderRunGates: the gate card names the run (workflow/project/issue via ru
   assert.match(renderRunGates, /runLabel\(v\.run\)/);
   assert.match(renderRunGates, /step: \$\{g\.step_id\}/);
   // the run screen redesign (2026-11-28): each answer is a card (gateChoiceButtonHtml), its label over its help
-  assert.match(renderRunGates, /label: g\.reject\?\.label \|\| t\('run\.reject'\), help: gateHelpOf\(g, false\), attrs: 'data-testid="run-gate-choice" data-answer="false"'/, 'the Reject button takes its label from the gate (#213), "Reject" by default');
-  assert.match(renderRunGates, /label: g\.approve\?\.label \|\| t\('common\.approve'\), help: gateHelpOf\(g, true\), primary: true, attrs: 'data-testid="run-gate-choice" data-answer="true"'/, 'the Approve button takes its label from the gate (#213), "Approve" by default');
+  // #438: which answer is highlighted follows the gate's recommendation (renderer-run-gate-recommended-438.test.js)
+  assert.match(renderRunGates, /g\.reject\?\.label \|\| t\('run\.reject'\)/, 'the Reject button takes its label from the gate (#213), "Reject" by default');
+  assert.match(renderRunGates, /g\.approve\?\.label \|\| t\('common\.approve'\)/, 'the Approve button takes its label from the gate (#213), "Approve" by default');
   const en = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'shared', 'i18n', 'en.json'), 'utf8'));
   assert.equal(en['run.reject'], 'Reject');
   assert.equal(en['common.approve'], 'Approve');
@@ -42,10 +43,11 @@ test('renderRunGates: the gate card names the run (workflow/project/issue via ru
 
 // #181: the Run screen's gate choices sit side by side in one row (shared .gate-choices with the
 // run chat and Write & Review), not stacked one under the other.
-test('renderRunGates: the choice buttons sit in one .row.gate-choices.run-gate-actions row, the first one primary', () => {
+// #438: the first choice is no longer always the primary one (the recommended one is).
+test('renderRunGates: the choice buttons sit in one .row.gate-choices.run-gate-actions row', () => {
   const renderRunGates = /function renderRunGates\(\) \{[\s\S]*?\n\}/.exec(runSrc)[0];
   assert.match(renderRunGates, /<div class="row gate-choices run-gate-actions">\$\{buttons\}<\/div>/, 'the buttons share one row, not one per line');
-  assert.match(renderRunGates, /gateChoiceButtonHtml\(\{ label: c\.label, help: c\.intent \? '' : gateHelpOf\(g, c\.id\), primary: i === 0,/, 'the first choice is the primary one, the rest are not');
+  assert.doesNotMatch(renderRunGates, /primary: i === 0/, '#438: the first choice is not highlighted just for being first');
   assert.match(renderRunGates, /c\.feedback_required \? ' data-needs-text="1"' : ''/, 'feedback_required still marks the choice as needing text');
 });
 
@@ -828,16 +830,22 @@ const LONG_WORD = 'fronts/build/views/run/suite_card_overflow_guard_with_a_very_
 
 function loadGateCard() {
   const esc = /const esc = \(s\) => [^\n]+/.exec(src)[0];
-  const gateCardHtml = /function gateCardHtml\(runId, g, fullHtml\) \{[\s\S]*?\n\}/.exec(gateSrc)[0];
-  assert.ok(gateCardHtml, 'gateCardHtml not found in gate-panel.js: the source moved');
+  // #438: the card (what, recommendation, before answering) and its footer (Confirm, the Details list)
+  const fn = (name) => {
+    const m = new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`).exec(gateSrc);
+    assert.ok(m, `${name} not found in gate-panel.js: the source moved`);
+    return m[0];
+  };
+  const facts = /const gateFacts = [^\n]+/.exec(gateSrc)[0];
+  const keyOf = /const gateKeyOf = [^\n]+/.exec(gateSrc)[0];
   const sandbox = {
     window: {},
-    gateNextTurnsHtml: () => '', gateBriefHtml: () => '', gateTriesChange: () => false, gateScenariosHtml: () => '',
-    markdownHtml: (md) => `<ul>${String(md).split('\n').map((l) => `<li>${l.replace(/^- /, '')}</li>`).join('')}</ul>`,
+    gateNextTurnsHtml: () => '', gateTriesChange: () => false, gateScenariosHtml: () => '', gateAnswers: () => [], heldSupervisorAnswerHtml: () => '',
   };
   vm.createContext(withI18n(sandbox));
-  vm.runInContext(`${esc}\n${gateCardHtml}\nthis.gateCardHtml = gateCardHtml;`, sandbox);
-  return sandbox.gateCardHtml;
+  sandbox.I18n = sandbox.I18n || { translated: (_k, d) => d };
+  vm.runInContext(`${esc}\n${facts}\n${keyOf}\n${fn('gateShapeRecommend')}\n${fn('gateShapeOf')}\n${fn('gateCardHtml')}\n${fn('gateFooterHtml')}\nthis.wholeCard = (runId, g) => gateCardHtml(runId, g) + gateFooterHtml(g);`, sandbox);
+  return sandbox.wholeCard;
 }
 
 // every <li> of `root` either wraps or ends in "…" with its whole text in a title
@@ -850,7 +858,8 @@ function cutWithoutTitle(root, L) {
 test('#443 gate card: the status lines (gateCardHtml) wrap in a 260px column, none is cut at the edge', () => {
   const gateCardHtml = loadGateCard();
   const card = String(gateCardHtml('r1', { brief: { headline: 'A revisão pede uma decisão sua antes da mesclagem', body: `- #443 não concluído: ${LONG_WORD} ainda corta o texto\n- #437 concluído: as pills ficam em uma linha em todas as telas` } }, '<pre>full</pre>'));
-  assert.match(card, /gate-card-status/, 'no status block in the gate card');
+  assert.match(card, /gate-card-what/, 'no "what happened" line in the gate card');
+  assert.match(card, /gate-details-list/, 'no Details list in the gate card');
   const root = parseHtml(`<div class="run-gate" data-testid="run-gate" style="width: ${NARROW}px">${card}</div>`);
   const L = layoutOf(styleSheet(['style.css']));
   const found = L.overflows(elements(root)[0], NARROW);

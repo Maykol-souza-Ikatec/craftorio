@@ -13,6 +13,7 @@ const {
 } = require('@craftorio/shared/default-workflow');
 const { projectPlatform } = require('@craftorio/shared/platforms');
 const { fits } = require('@craftorio/shared/run-inputs');
+const { issueLabel } = require('@craftorio/shared/roadmap-model');
 const {
   loadWorkflow,
   WorkflowRun,
@@ -245,10 +246,46 @@ module.exports = (ctx) => {
   // asking run when it is one of its `ancestors`; slotProblem and the suite workers' share (#272) count them.
   function slotHolders(all, { ancestors = new Set(), countSimulations = false } = {}) {
     const lends = (r) => !!r.runId && (ancestors.has(r.runId) || all.some((x) => parentOf(x) === r.runId));
-    // #395: a parked roadmap item's run waiting at its gate holds no slot (the roadmap moved on past it)
-    const parked = (r) => r.approvals?.size > 0 && !!ctx.parkedRun?.(r.runId, r.projectId);
-    // #809: nor does a run waiting in its PR monitor (no agent: it may wait days for a person's merge)
-    return all.filter((r) => (countSimulations || !r.mock) && !lends(r) && !parked(r) && !r.prMonitor);
+    return all.filter((r) => (countSimulations || !r.mock) && !lends(r) && !onlyWaits(r));
+  }
+
+  // #423: a live run that only waits holds no slot: in its PR monitor (#809, no agent: it may wait days for a person's
+  // merge), at an open human gate (a person's answer; #395's parked items included), or queued for a slot again
+  // (slotAgain); `waits`: the reservation of a run recovered while it waited (startWorkflowRun). Every gate's answer
+  // waits for a slot again (engine/run/gates.js requestApproval); `editing`: an edit request's agent turn at an open
+  // human_edit gate (#647) is work and holds a slot.
+  const onlyWaits = (r) => !!r.slotQueued || !!r.waits || (!r.editing && (!!r.prMonitor || r.approvals?.size > 0));
+  // a run recovered while it only waited (areas/recover.js: in its PR monitor, #809, or at an open human gate)
+  const recoveredWaiting = (recover) => !!(recover?.prMonitor || recover?.atGate);
+
+  // #423: the Roadmap's and the Runs list's "3/3 working · 5 waiting" (runs:slots): the runs holding a slot, the
+  // limit (the project's when it has one), the live runs that only wait; of one project when `projectId` is given
+  function runSlots(projectId = null) {
+    const c = concurrency();
+    const mine = (r) => !projectId || r.projectId === projectId;
+    const live = [...active.values()];
+    return {
+      used: slotHolders(live, { countSimulations: c.countSimulations }).filter(mine).length,
+      max: projectId && c.perProject ? c.perProject : c.max,
+      waiting: live.filter((r) => mine(r) && onlyWaits(r)).length,
+    };
+  }
+
+  // #423: a run that only waited has work again (a human gate's answer, a PR monitor's fix round): it waits for a
+  // free slot like any run (not counted meanwhile), then counts again in the tick its reservation goes
+  async function slotAgain(run) {
+    const slot = { mock: !!run.mock, projectId: run.projectId || null, parentRunId: parentOf(run) };
+    const signal = run.abort?.signal || null;
+    run.slotQueued = true;
+    try {
+      await waitForSlot(slot, signal, (busy) => run.emitEvent?.('log', { level: 'info', message: `Waiting for a free run slot before working again: ${busy}` }));
+    } catch (e) {
+      if (signal?.aborted) throw new Error('Cancelled');
+      throw e;
+    } finally {
+      run.slotQueued = false;
+      reserved.delete(slot);
+    }
   }
 
   function slotProblem({ mock, projectId, parentRunId = null }, /** @type {object | null} */ self = null) {
@@ -319,8 +356,12 @@ module.exports = (ctx) => {
     try { ctx.afterBaseReleased(run); } catch (e) { console.error('base health:', e.message); }
     // a merged run changes the conflict map the Product Owner plans with (#150)
     ctx.afterRunConflictMap(run, ev).catch((e) => console.error('conflict map:', e.message));
-    // a roadmap's next items (its stage may be over); a shutdown cancels it (#186: it would run
-    // after the workspace was closed, e.g. a test's removed one)
+    dispatchSoon();
+  }
+
+  // a roadmap's next items (its stage may be over, a slot may be free); a shutdown cancels it (#186: it would run
+  // after the workspace was closed, e.g. a test's removed one)
+  function dispatchSoon() {
     const dispatch = setTimeout(() => {
       dispatchTimers.delete(dispatch);
       if (!ctx.ws) return;
@@ -334,6 +375,8 @@ module.exports = (ctx) => {
   // Backlog and a reloaded window all read them here, never only from the events they saw live.
   // With the index open the gates come from its table (written as the engine emits them).
   function activeRuns() {
+    // #423: which runs hold a slot (the others only wait: "waiting · out of the queue")
+    const holders = new Set(slotHolders([...active.values()], { countSimulations: concurrency().countSimulations }));
     return [...active.values()].map((r) => {
       let gates = r.pendingGates();
       try { if (ctx.store) gates = ctx.store.openGates(r.runId); } catch (e) { console.error('index.db gates:', e.message); }
@@ -344,7 +387,7 @@ module.exports = (ctx) => {
         runId: r.runId, workflow: r.wf.metadata?.name || path.basename(r.file), file: path.basename(r.file), mock: r.mock,
         breaking: !!r.ctx?.breaking, // #288 the run screen's badge
         projectId: r.projectId, issues: r.issues, startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
-        status: r.status, waiting: gates.length, gates, inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
+        status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
         // #368: pausing after the current turn ({ state: 'pausing', step, agents?, command?, at }), else null
         pause: r.pauseState(),
         ...ctx.liveTitle(r), pr: ctx.withPrState(r.pr, r.mock), passedGates: passedGates(r),
@@ -503,12 +546,13 @@ module.exports = (ctx) => {
       const low = parent ? '' : await memoryHold();
       if (low) throw new Error(low);
     }
-    // #809: a run recovered in its PR monitor (areas/recover.js) needs no slot: it never waits for one
-    const slot = { mock: !!mock, projectId: forcedProject, parentRunId: parent?.run_id || null, prMonitor: !!recover?.prMonitor };
+    // #809: a run recovered in its PR monitor (areas/recover.js) needs no slot: it never waits for one; #423: nor
+    // does one recovered at an open human gate (it waits for a slot again after the answer, slotAgain)
+    const slot = { mock: !!mock, projectId: forcedProject, parentRunId: parent?.run_id || null, waits: recoveredWaiting(recover) };
     // a child waits for its slot (waitForSlot reserves it); any other run fails when none is free
     if (parent) await waitForSlot(slot, signal, onSlotWait);
     else {
-      const busy = slot.prMonitor ? '' : slotProblem(slot);
+      const busy = slot.waits ? '' : slotProblem(slot);
       if (busy) throw new Error(busy);
       reserved.add(slot);
     }
@@ -533,7 +577,7 @@ module.exports = (ctx) => {
           await waitForSlot(slot, signal, onSlotWait);
         }
       } else {
-        const busyProject = slot.prMonitor ? '' : slotProblem(slot, slot);
+        const busyProject = slot.waits ? '' : slotProblem(slot, slot);
         if (busyProject) throw new Error(busyProject);
       }
       // budgets that count usage outside the orchestrator need the CLIs' own logs
@@ -587,6 +631,9 @@ module.exports = (ctx) => {
         // #378: the Refactor proposals workflow ranks with the Refactor tab's Product Owner (channels/refactor.js)
         refactorPriorityOptions: (projectId) => ctx.refactorPriorityOptions?.(projectId) || null,
         probe: prMonitorProbe(ctx, () => run),
+        // #423: back to work after only waiting (a gate's answer, a PR fix round): the slot queue
+        waitForSlot: () => slotAgain(run),
+        fixRequest: runPr.buildFixRequest, // #423: a red check's or a conflict's fix round: each failed check's name and link, quoted as data
       });
       if (!mock) {
         // the runs in progress have not written their usage to disk yet
@@ -634,15 +681,25 @@ module.exports = (ctx) => {
       events.emit('run:event', ev);
       prCardChanged(ctx, run, ev);
       replyPrFix(run, ev); // #811: a fixed round answers its threads
+      onLifecycle(ev);
+    });
+    // the run's start, end and waits: the active-run mark, the caller's onFinished, the notice and the
+    // roadmaps' dispatch
+    function onLifecycle(ev) {
       if (ev.type === 'workflow.started' || ev.type === 'run.recovered') markActiveRun(run.runId, runInfo);
       if (ev.type === 'workflow.finished') markActiveRun(run.runId, null);
       if (ev.type === 'workflow.finished' && onFinished) {
         try { onFinished(ev); } catch (e) { console.error('run finished:', e.message); }
       }
       // a gate's notice carries its phone page link while Phone gates is on (#226)
-      ctx.notify(notifier.runNotice(ev, runInfo, { gateLink: ctx.phoneGateLink() }), { projectId: run.projectId, issue: run.issues?.map((i) => `#${i.number}`).join(', ') || null });
+      // #417: its issues keyed as the Backlog shows them (L-1 for a local issue; an older run's marked first, #207)
+      const issues = ctx.withLocalRunIssues && Array.isArray(run.issues) ? ctx.withLocalRunIssues({ issues: run.issues }, run.projectId).issues : run.issues;
+      ctx.notify(notifier.runNotice(ev, runInfo, { gateLink: ctx.phoneGateLink() }), { projectId: run.projectId, issue: issues?.map(issueLabel).join(', ') || null });
       if (ev.type === 'workflow.finished') afterRunFinished(run, ev);
-    });
+      // #423: a run that starts only waiting (its PR monitor, a human gate) gives its slot back: the roadmaps' next
+      // items may start in its place, as after a run's end
+      if (ev.type === 'approval.requested' || (ev.type === 'step.started' && ev.step_type === 'pr_monitor')) dispatchSoon();
+    }
     // a failed roadmap item's run resumed from a step (#100): the new run takes its place
     if (resume?.runId && run.projectId) {
       try { roadmaps.adoptResumed(ws.backlog, run.projectId, resume.runId, run.runId); } catch (e) { console.error('roadmap resume:', e); }
@@ -795,6 +852,7 @@ module.exports = (ctx) => {
     reportInterruptedRun,
     runAlive,
     runIsLive,
+    runSlots,
     runWorkflow,
     slotProblem,
     startWorkflowRun,
@@ -831,7 +889,8 @@ function prMonitorProbe(ctx, getRun) {
     if (a.probe !== 'pr_monitor') return run.machine.probe(a);
     const card = simulated ? await run.machine.probe(a) : await runPr.fetchPrMonitor({ url: a.target }, reader ? { reader } : {});
     const rights = await prRights(ctx, run, a.target);
-    return { ...card, merge_options: runPr.mergeOptions(card, { ...rights, fork: run.ctx?.inputs?.mode === 'fork' }) };
+    // #422: native_auto_merge, the repository has the platform's own auto-merge on (the same read as the rights)
+    return { ...card, merge_options: runPr.mergeOptions(card, { ...rights, fork: run.ctx?.inputs?.mode === 'fork' }), ...(rights.nativeAutoMerge ? { native_auto_merge: true } : {}) };
   };
 }
 

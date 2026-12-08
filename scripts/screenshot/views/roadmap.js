@@ -326,6 +326,8 @@ function demoRoadmapRuns(ws, projectId, { fixRound = false, prOpen = false } = {
         step_id: 'pr_monitor', url, number: 117, fork: false, state: 'failing', detail: 'failing', checked_at: new Date(now - 2 * min).toISOString(),
         ci: { status: 'failed', failed: ['unit-tests'] }, review: { status: 'changes_requested', by: ['ana'] }, conflicts: { status: 'base' }, comments: { unanswered: 2 },
         result: { ready: false, blockers: ['CI failed', 'changes requested', 'conflict with the base', '2 unanswered comments'] },
+        // #422: the project's auto-merge waits for the conflict to be resolved (the run's card says why)
+        auto_merge: { state: 'conflict', reason: 'conflict with the base: the conflict is resolved first (resolve / the PR watcher), then the merge' },
       }),
     ], null, true);
     return runId;

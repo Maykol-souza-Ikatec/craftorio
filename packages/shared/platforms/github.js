@@ -16,10 +16,12 @@
   const OWN_HOST = 'github.com';
   const ISSUE_FIELDS = 'number,title,state,labels,url,author,assignees,body,createdAt,updatedAt';
   const REQUEST_FIELDS = 'number,title,url,isDraft,body';
+  // #422: the merge methods a project's auto_merge may name (the first is the default)
+  const MERGE_METHODS = ['squash', 'merge', 'rebase'];
   // #812: the PRs screen's list, the fields of a PR card (run-pr.js fetchPrMonitor's) and of a stack (the branches)
   // #225: and what the list shows of any PR, merged and closed ones too (dates, size, who merged it). Not `commits`:
   // gh reads it as commits(first:100) with their authors, too heavy for a list of 100 (pullCommitsCommand counts them)
-  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt';
+  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt,headRefOid';
   // #225: the list's states, as gh names them (gh's `closed` lists the merged PRs too: is:unmerged leaves them out)
   const PULL_STATES = ['open', 'merged', 'closed', 'all'];
   const PULL_TOTALS_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){open:pullRequests(states:OPEN){totalCount} merged:pullRequests(states:MERGED){totalCount} closed:pullRequests(states:CLOSED){totalCount}}}';
@@ -48,8 +50,11 @@
   // The CI line: none, failed (its checks), running or passed
   function pullCi(p) {
     const buckets = (p.statusCheckRollup || []).map(checkBucket);
-    const failed = (p.statusCheckRollup || []).filter((c, i) => buckets[i] === 'fail').map((c) => c.name || c.context || '?');
-    return { status: !buckets.length ? 'none' : failed.length ? 'failed' : buckets.includes('pending') ? 'running' : 'passed', failed };
+    const named = (bucket) => (p.statusCheckRollup || []).filter((c, i) => buckets[i] === bucket).map((c) => c.name || c.context || '?');
+    const failed = named('fail');
+    // #447: the checks still running, next to the failed ones (the card says "1 running")
+    const running = named('pending');
+    return { status: !buckets.length ? 'none' : failed.length ? 'failed' : running.length ? 'running' : 'passed', failed, running };
   }
 
   // The review line: changes requested (by whom), required, approved or none. A branch rule that requires no review
@@ -64,6 +69,8 @@
 
   // Whether the PR conflicts with its base
   const pullConflict = (p) => p.mergeable === 'CONFLICTING' || p.mergeStateStatus === 'DIRTY';
+  // #402: whether the PR is behind its base (the base protection wants it up to date)
+  const pullBehind = (p) => String(p.mergeStateStatus || '').toUpperCase() === 'BEHIND';
 
   // The state the lists show (run-pr.js PR_STATES): merged | closed | draft | conflict | failing | pending | ready | open
   function pullState(p, ci = pullCi(p), conflict = pullConflict(p)) {
@@ -95,6 +102,9 @@
       commits: Array.isArray(p.commits) ? p.commits.length : count(p.commits?.totalCount),
       changedFiles: count(p.changedFiles), additions: count(p.additions), deletions: count(p.deletions),
       mergedAt: p.mergedAt || null, mergedBy: p.mergedBy?.login || null, closedAt: p.closedAt || null,
+      // #421: the head commit (one Craftorio review per head) and a review record a reader already carries
+      ...(p.headRefOid ? { headSha: p.headRefOid } : {}),
+      ...(p.craftorioReview ? { craftorioReview: p.craftorioReview } : {}),
     };
   }
 
@@ -136,6 +146,7 @@
     GH_FAILED,
     GH_PASSED,
     checkBucket,
+    pullBehind,
     pullCi,
     pullConflict,
     pullReview,
@@ -239,8 +250,19 @@
     // #810: the merge from the app is always a merge commit (never --squash / --rebase / --auto); admin ignores
     // the branch protection (the account's permission is checked before), deleteBranch the project's setting
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`, '--merge', ...(admin ? ['--admin'] : []), ...(deleteBranch ? ['--delete-branch'] : [])]),
+    // #422: the run's auto-merge, with the project's method (squash | merge | rebase, anything else a squash);
+    // native: the repository's own auto-merge (--auto, merges once the checks pass). Never --admin.
+    autoMergeCommand: (t, { method = 'squash', native = false } = {}) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`,
+      `--${MERGE_METHODS.includes(method) ? method : 'squash'}`, ...(native ? ['--auto'] : [])]),
+    cancelAutoMergeCommand: (t) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`, '--disable-auto']),
     requestCloseCommand: (t) => cmd(['pr', 'close', String(t.id), '--repo', `${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['run', 'view', String(t.id), '--repo', `${t.host}/${t.repo}`, '--json', 'status,conclusion,url,name']),
+    // #229: a check's link → its Actions run and job ({ run, job }), or null (a commit status, another CI)
+    checkRunOf: (url) => { const m = /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(String(url || '')); return m ? { run: m[1], job: m[2] } : null; },
+    // #229 #397: a failed job's log (its failed steps, plain text; ids: checkRunOf's) and the re-run of a run's
+    // failed jobs; t: the PR's target
+    jobLogCommand: (t, ids) => cmd(['run', 'view', String(ids.run), '--job', String(ids.job), '--log-failed', '--repo', `${t.host}/${t.repo}`]),
+    runRerunCommand: (t, runId) => cmd(['run', 'rerun', String(runId), '--failed', '--repo', `${t.host}/${t.repo}`]),
     // #812: the open PRs of a repository (the PRs screen), each with what its card shows
     // #225: state open (the default) | merged | closed (without the merged ones: is:unmerged) | all; search: gh's
     // search query (pullSearchTerms). gh has no offset: a page further down is read with a higher limit.
@@ -334,6 +356,8 @@
     // #810: whether the account may merge from the app (unknown: yes, the platform refuses otherwise) and
     // bypass the branch protection (`--admin`: a repository admin)
     parseMergeRights: (info) => ({ canMerge: info?.permissions?.push !== false, canBypass: info?.permissions?.admin === true }),
+    // #422: the repository has GitHub's own auto-merge turned on (Settings › Allow auto-merge)
+    parseAutoMergeAllowed: (info) => info?.allow_auto_merge === true,
     userCommand: () => cmd(['api', 'user']),
     parseUser: (info) => info?.login,
     // the repository info is a fork of the repository `name` (owner/repo)

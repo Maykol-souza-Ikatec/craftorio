@@ -113,8 +113,17 @@ Feature: The PRs screen lists merged and closed pull requests too, with filters 
   #   "Rerun"), its log, the rerun's result and the run started on the branch; no existing phrase says any of them.
   #   Reused: `I choose {string} in the pull request's details` (the Checks tab and "Open a fix run", its name pattern now
   #   allowing the tab's "<passed>/<total>" badge) and `the details show no run`.
-  @issue-225 @issue-226 @issue-227 @issue-228 @issue-229 @issue-231
-  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline, its files and commits, its checks, its review threads and review draft, or why it cannot be read
+  #
+  # #421: a pull request a person opened that Craftorio reviewed shows Craftorio's review in its details (pull-craftorio-review):
+  # its status, its score against the owner's threshold and its cost against its budget; a pull request a run opened shows none.
+  # - "Craftorio reviewed the pull request" writes, on that pull request in the PR file, craftorioReview { status: approved |
+  #   changes_requested | running, score, threshold, costUsd, budgetUsd }; the fake platform answers `gh pr list` / `gh pr view`
+  #   with the whole record, so the pull item carries it. Here maria's #302 (no run) was reviewed; #301 (its run) was not.
+  # Budget raise (#421, e2e-suites.json, suite run-pull-requests): stepDefinitions 120 -> 123 (+3): Craftorio's review seeded,
+  # its block read, and its absence read; no existing phrase seeds or reads a Craftorio review. Scenarios unchanged (19): this
+  # scenario already opens a person's pull request (#302) and a run's (#301).
+  @issue-225 @issue-226 @issue-227 @issue-228 @issue-229 @issue-231 @issue-421
+  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run or Craftorio's review, its timeline, its files and commits, its checks, its review threads and review draft, or why it cannot be read
     Given the app is open with these pull requests on the platform:
       | number | title                             | author    | state  | by        | hours ago | labels     | run | read error                                                           |
       | 301    | Add a /health endpoint            | e2e-owner | open   |           |           | enhancement | yes |                                                                      |
@@ -130,6 +139,7 @@ Feature: The PRs screen lists merged and closed pull requests too, with filters 
       | check      | status | duration |
       | unit-tests | passed | 2 min    |
       | lint       | passed | 40 s     |
+    And Craftorio reviewed the pull request #302 as "approved" with score 82 of 70, costing "$0.40" of "$2.00"
     When I open "PRs" in the sidebar
     Then the Preview's state tabs read:
       | state  | count |
@@ -147,6 +157,7 @@ Feature: The PRs screen lists merged and closed pull requests too, with filters 
     And the details show the run that opened the pull request, workflow "Feature" for the issue #3301, 1 of 5 fix rounds used, and its gates:
       | gate            | status   | by        |
       | developer check | approved | e2e-owner |
+    And the details show no Craftorio review
     And the details' timeline holds, in time order:
       | event       | actor     |
       | run started |           |
@@ -217,6 +228,7 @@ Feature: The PRs screen lists merged and closed pull requests too, with filters 
     And the review draft holds 1 comment
     When I open the details of the pull request #302 in the Preview
     Then the details show no run
+    And the details show Craftorio's review "approved", score 82 of 70, costing "$0.40" of "$2.00"
     And the details' timeline holds, in time order:
       | event  | actor |
       | opened | maria |

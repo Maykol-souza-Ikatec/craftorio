@@ -30,6 +30,8 @@
 .rnb-toolbar { display: flex; flex-direction: column; gap: 10px; }
 .rnb-toolbar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rnb-toolbar-row select { width: auto; min-width: 150px; }
+/* #406: "N simulated runs hidden · Show" under the toolbar */
+.rnb-sim-hidden { margin: 0; }
 .rnb-chip b { margin-left: 4px; }
 .rnb-chip-waiting { color: var(--yellow); }
 .rnb-chip-success { color: var(--green); }

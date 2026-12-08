@@ -240,6 +240,12 @@ agents:
       Documents service writes your answers into the files and commits them. Follow your skill's
       sections and rubric. Nobody answers questions during a turn: state an assumption, and give
       every open decision its **Recommended:** line.
+      Write for a person reading on a screen, in both files (#385): be brief, say each thing once,
+      no filler and no context repeated across sections. Paragraphs of at most 3 short lines, one
+      idea each; the first sentence of a section says its point. Three or more items (causes,
+      routes, users, requirements) are a bulleted list, each item starting with a **bold lead**.
+      Asides ("Why now", premises, assumptions) go on their own short line or list, never inside a
+      paragraph. Aim for a section you can read in under 30 seconds.
 
   # #648 Arena mode: the other writers of "Several writers", one per extra writer (ephemeral: each
   # drafts once, on its own); the writer above merges the best of their drafts.
@@ -296,7 +302,7 @@ agents:
     provider: "{{ inputs.reviewer_provider }}"
     model: "{{ inputs.reviewer_model }}"
     session: persistent   # checks whether its previous notes were addressed
-    skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
+    skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}", gate-text]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
     read_dirs: *product_dir
@@ -420,6 +426,7 @@ steps:
   # understanding, the answers and the questions left open)
   - id: interview_answers
     type: human_approval
+    recommend: "write: {% filter translated('engine.write_doc_interview_answers_recommend') %}the writer restated the idea; Adjust only if it is wrong.{% endfilter %}"
     message: |
       {% filter translated('engine.write_doc_interview_message', { item: inputs.item }) %}The writer restated the idea of the intent of `{{ inputs.item }}` and has questions: confirm or adjust its understanding, answer what you want, then let it write.{% endfilter %}
     # write first: an unattended run (--auto-approve answers the first choice) drafts instead of looping
@@ -564,6 +571,8 @@ steps:
   # and commit (the service, docs:accept), then answer accept here.
   - id: approval
     type: human_approval
+    recommend: "accept: {% filter translated('engine.write_doc_approval_recommend') %}the reviewer scored the document; read the summary first.{% endfilter %}"
+    summary: "{% filter translated('engine.write_doc_approval_what', { document: inputs.document, score: steps.review.output.score }) %}The reviewer scored the {{ inputs.document }} {{ steps.review.output.score }}/10; it waits for your sign-off.{% endfilter %}"
     message: |
       The reviewer scored the {{ inputs.document }} {{ steps.review.output.score }}/10: {{ steps.review.output.summary }}
       {% if inputs.document == 'spec' %}Sign off the spec{% elif inputs.document == 'plan' %}Accept the plan{% else %}Accept the intent{% endif %}, or send it back to the edit with the notes.
@@ -590,6 +599,7 @@ steps:
 
   - id: merge_blocked
     type: human_approval
+    recommend: "approve: {% filter translated('engine.write_doc_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came
     message: |
       {% filter translated('engine.merge_blocked_local_failed', { base: inputs.base_branch }) %}The local merge into {{ inputs.base_branch }} failed:{% endfilter %} {{ action_error.message if action_error else 'unknown error' }}

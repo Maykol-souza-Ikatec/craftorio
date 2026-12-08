@@ -106,10 +106,12 @@ steps:
   # the owner's approval before the change lands (the interview's "validate every round")
   validate:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.dev_pipeline_validate_recommend') %}the verification passed; read the summary first.{% endfilter %}"
     display: Your approval
     feedback:
       label: Your note (sent back to the developer when you reject)
       label_key: engine.validate_feedback
+    summary: "{% filter translated('engine.dev_pipeline_validate_what', { branch: steps.develop.output.branch, verdict: steps.verify_change.output.verdict }) %}Branch {{ steps.develop.output.branch }} is ready to land; verification: {{ steps.verify_change.output.verdict }}.{% endfilter %}"
     message: |
       Branch `{{ steps.develop.output.branch }}`: {{ steps.develop.output.summary }}
       Verification: {{ steps.verify_change.output.verdict }} ({{ steps.verify_change.output.claim }})

@@ -51,16 +51,20 @@ function stackOn(r, itemId, runOf, { modeOf = null } = {}) {
 
 /**
  * advance (pure, statuses derived): the next stage's index when what is left of stage `at` only waits for
- * merges and the next stage stacks on one of them, so that stage goes on; else -1.
+ * merges, so that stage goes on (#807 its items stacked on a waiting one; #423 any of its items: a run waiting for
+ * its merge holds neither a slot nor the roadmap, only an item that `dependsOn` it waits, stageStep); else -1.
  * @param {Roadmap} r
  * @param {number} at
  */
 function stackedStage(r, at) {
   const left = r.stages[at].items.filter((x) => !isFinished(x));
   if (!left.length || left.some((x) => x.status !== 'waiting_merge')) return -1;
-  const next = nextStage(r, at);
-  const waiting = new Set(left.map((x) => x.id));
-  return next >= 0 && r.stages[next].items.some((x) => waiting.has(x.stacksOn)) ? next : -1;
+  let next = nextStage(r, at);
+  // #423: a stage already over (all its items finished, e.g. done before a stage was put in front) is passed: the
+  // next open one goes on, up to a release entry (nextStage)
+  while (next >= 0 && !r.stages[next].disabled && r.stages[next].items.every(isFinished)) next = nextStage(r, next);
+  // #423: a disabled next stage (#284) starts nothing: the roadmap does not move into it
+  return next >= 0 && r.stages[next].disabled ? -1 : next;
 }
 
 /**

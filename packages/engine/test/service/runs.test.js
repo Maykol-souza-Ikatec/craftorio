@@ -7,7 +7,7 @@ const { execFileSync } = require('child_process');
 const { setupWorkspace } = require('../../domains/workspace/workspace');
 const { createService } = require('../../service');
 const {
-  ISSUE_WORKFLOW, WORKFLOW, makeService, until, untilTrue, watchRuns,
+  ISSUE_WORKFLOW, WORKFLOW, makeService, slowMockTurns, startRunAtWork, until, untilTrue, watchRuns, watchTurns,
 } = require('./helpers');
 
 // Settings › Execution's concurrent runs off: one run at a time, simulations included (#356: a new
@@ -95,20 +95,28 @@ test('#315: no account state blocks a run: a host account hook that refuses is n
   }
 });
 
-test('concurrent runs: each run resolves its own gates, stop affects only its run, the limit refuses one more', async (t) => {
+// #423: a run at its gate holds no slot, so the runs that fill the limit are kept in their agent's turn (startRunAtWork)
+test('concurrent runs: the limit refuses one more run while the runs in progress are at work', async (t) => {
+  const { service, api } = makeService(t);
+  const spec = { file: 'fixture-service.yaml', inputs: {}, mock: true };
+  // off: one run at a time
+  oneAtATime(api);
+  const first = await startRunAtWork(t, service, api, spec);
+  await assert.rejects(api['run:start'](spec), /already running/);
+  api['settings:set']({ concurrentRuns: { enabled: true, max: 2, perProject: null, countSimulations: true } });
+  const second = await startRunAtWork(t, service, api, spec);
+  await assert.rejects(api['run:start'](spec), /2 of 2 runs in progress/);
+  assert.deepEqual(api['runs:active']().map((r) => r.runId).sort(), [first.runId, second.runId].sort());
+  assert.throws(() => service.setWorkspace(service.workspace()), /while workflows are running/);
+});
+
+test('concurrent runs: each run resolves its own gates, stop affects only its run', async (t) => {
   const { service, api } = makeService(t);
   const { gates, finished } = watchRuns(service);
   const start = () => api['run:start']({ file: 'fixture-service.yaml', inputs: {}, mock: true });
-
-  // off: one run at a time
-  oneAtATime(api);
-  const first = await start();
-  await assert.rejects(start(), /already running/);
   api['settings:set']({ concurrentRuns: { enabled: true, max: 2, perProject: null, countSimulations: true } });
+  const first = await start();
   const second = await start();
-  await assert.rejects(start(), /2 of 2 runs in progress/);
-  assert.deepEqual(api['runs:active']().map((r) => r.runId).sort(), [first.runId, second.runId].sort());
-  assert.throws(() => service.setWorkspace(service.workspace()), /while workflows are running/);
 
   await until(() => gates.size === 2);
   // both runs wait on a gate with the same id: without the run it is ambiguous
@@ -196,13 +204,16 @@ steps:
     foreach: [1, 2, 3]
     max_parallel: 3
 `);
+  slowMockTurns(t, 0.5);
   const { runId: parentId } = await api['run:start']({ file: 'fixture-parent-foreach.yaml', inputs: {}, mock: true });
 
+  // #423: a child at its gate gives its slot back, so "one at a time" is one child holding the slot (at work) at a time;
+  // the children's turns are slowed (from the start of the parent: set before it) so each is seen at work
   let peakChildren = 0;
   const resolved = new Set();
   while (!finished.has(parentId)) {
     const kids = api['runs:active']().filter((r) => r.runId !== parentId);
-    peakChildren = Math.max(peakChildren, kids.length);
+    peakChildren = Math.max(peakChildren, kids.filter((k) => k.holdsSlot).length);
     for (const k of kids) {
       if (gates.has(k.runId) && !resolved.has(k.runId)) {
         resolved.add(k.runId);
@@ -211,7 +222,7 @@ steps:
     }
     await new Promise((r) => setTimeout(r, 20));
   }
-  assert.equal(peakChildren, 1, 'at most one child was active at a time');
+  assert.equal(peakChildren, 1, 'at most one child held the slot at a time');
   assert.equal(resolved.size, 3, 'all three children ran, one at a time, before the parent finished');
   assert.equal(finished.get(parentId), 'success');
 });
@@ -236,12 +247,20 @@ steps:
     max_parallel: 2
 `);
   const childFinished = [];
-  service.events.on('run:event', (ev) => { if (ev.type === 'workflow.child_finished') childFinished.push(ev); });
+  const waits = [];
+  const working = watchTurns(service);
+  service.events.on('run:event', (ev) => {
+    if (ev.type === 'workflow.child_finished') childFinished.push(ev);
+    if (ev.type === 'log' && /waits for a free slot/.test(ev.message || '')) waits.push(ev);
+  });
+  // #423: the first child stays in its agent's turn (at its gate it would give the slot back to the second)
+  const restore = slowMockTurns(t, 1e6);
   const { runId: parentId } = await api['run:start']({ file: 'fixture-parent-foreach2.yaml', inputs: {}, mock: true });
 
-  // the first child takes the parent's lent slot and reaches its gate; the second has none free and waits
-  await until(() => gates.size === 1);
-  await until(() => api['runs:active']().length === 2); // parent + the one child that got the slot
+  // the first child takes the parent's lent slot and works; the second has none free and waits
+  await until(() => waits.length > 0 && api['runs:active']().some((r) => r.runId !== parentId && working.has(r.runId)));
+  restore();
+  assert.deepEqual([api['runs:active']().length, gates.size], [2, 0]); // parent + the one child that got the slot, at work
 
   api['run:stop']({ runId: parentId });
   await until(() => finished.has(parentId));
@@ -254,10 +273,14 @@ steps:
 
 // #175: a per-project limit serializes a parent's children (the parent lends its own slot like the
 // global limit does), and a plain run of the same project (not a child) is still refused at once,
-// never made to wait.
+// never made to wait. #423: a child holds the slot while it works (its agent's turn, slowed here) and
+// gives it back at its gate, which then lets the second child start.
 test('concurrent runs: a project\'s limit serializes its parent\'s children; an unrelated run of the same project is refused at once', async (t) => {
   const { service, api } = makeService(t);
   const { gates, finished } = watchRuns(service);
+  const working = watchTurns(service);
+  const waits = [];
+  service.events.on('run:event', (ev) => { if (ev.type === 'log' && /waits for a free slot/.test(ev.message || '')) waits.push(ev); });
   api['settings:set']({ concurrentRuns: { enabled: true, max: 5, perProject: 1, countSimulations: true } });
   fs.writeFileSync(path.join(service.workspace().workflows, 'fixture-parent-proj.yaml'), `apiVersion: craftorio/v1
 kind: Workflow
@@ -272,11 +295,17 @@ steps:
     foreach: [1, 2]
     max_parallel: 2
 `);
+  // the first child's turn lasts several seconds (its delays read the scale when it starts), a margin over the setup of
+  // the second child on a loaded machine; the turns after the restore are quick
+  const restore = slowMockTurns(t, 5);
   const { runId: parentId } = await api['run:start']({ file: 'fixture-parent-proj.yaml', inputs: {}, mock: true, projectId: 'proj-1' });
+  const kids = () => api['runs:active']().filter((r) => r.runId !== parentId);
 
   // only one child of the project-bound parent runs at a time, even though the global limit (5) is not reached
-  await until(() => gates.size === 1);
-  await until(() => api['runs:active']().filter((r) => r.runId !== parentId).length === 1);
+  await until(() => waits.length > 0 && kids().some((k) => working.has(k.runId)));
+  restore();
+  const [firstChild] = kids();
+  assert.deepEqual([kids().length, gates.has(firstChild.runId)], [1, false], 'one child at work, the other waits for the project slot');
 
   // a plain run of the same project, not a child: refused at once (never made to wait)
   await assert.rejects(
@@ -284,12 +313,13 @@ steps:
     /1 of 1 runs of this project in progress/,
   );
 
-  // resolving the first child frees the project's slot for the second
-  const [firstChild] = api['runs:active']().filter((r) => r.runId !== parentId);
-  api['approval:resolve']({ runId: firstChild.runId, id: gates.get(firstChild.runId), answer: true });
+  // the first child reaching its gate gives the project's slot back (#423): the second starts and reaches its own
+  for (let i = 0; i < 1200 && !gates.has(firstChild.runId); i++) await new Promise((r) => setTimeout(r, 50)); // its slowed turn: up to 60 s
+  assert.equal(gates.has(firstChild.runId), true, 'the first child reached its gate');
   await until(() => gates.size === 2);
-  const [secondChild] = api['runs:active']().filter((r) => r.runId !== parentId && r.runId !== firstChild.runId);
-  assert.ok(secondChild, 'the second child started only once the first one freed the project slot');
+  const [secondChild] = kids().filter((r) => r.runId !== firstChild.runId);
+  assert.ok(secondChild, 'the second child started once the first one gave the project slot back');
+  api['approval:resolve']({ runId: firstChild.runId, id: gates.get(firstChild.runId), answer: true });
   api['approval:resolve']({ runId: secondChild.runId, id: gates.get(secondChild.runId), answer: true });
   await until(() => finished.has(parentId));
   assert.equal(finished.get(parentId), 'success');
@@ -307,9 +337,8 @@ test('concurrent runs: a child whose project is only known after it starts waits
   const project = await api['projects:create']({ name: 'demo', folder });
   api['settings:set']({ concurrentRuns: { enabled: true, max: 5, perProject: 1, countSimulations: true } });
 
-  // this run alone fills the project's slot
-  const busy = await api['run:start']({ file: 'fixture-service.yaml', inputs: {}, mock: true, projectId: project.id });
-  await until(() => gates.has(busy.runId));
+  // this run alone fills the project's slot: it stays in its agent's turn (#423: at its gate it would hold none)
+  const busy = await startRunAtWork(t, service, api, { file: 'fixture-service.yaml', inputs: {}, mock: true, projectId: project.id });
 
   // the parent itself has no project; its child's repo_path points at the project's folder, so the
   // project is only discovered once the child's own inputs are read

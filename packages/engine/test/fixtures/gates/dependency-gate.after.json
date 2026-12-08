@@ -1,0 +1,26 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "The developer added 2 packages; 1 has 3 warnings.",
+    "recommend": {
+      "option": "refuse",
+      "reason": "left-pad-ng is 12 days old with 40 weekly downloads."
+    },
+    "options": [
+      {
+        "id": "approve",
+        "label": "Approve the packages",
+        "consequence": "the run goes on with both packages."
+      },
+      {
+        "id": "refuse",
+        "label": "Refuse",
+        "consequence": "back to the developer, who uses the standard library instead."
+      }
+    ],
+    "details": [
+      "left-pad-ng@1.0.2: published 12 days ago, 40 weekly downloads, a maintainer changed",
+      "zod@3.23.8: clean checks"
+    ]
+  }
+}

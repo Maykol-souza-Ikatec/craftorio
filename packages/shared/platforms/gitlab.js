@@ -42,6 +42,8 @@
 
   // Whether the MR conflicts with its target branch
   const pullConflict = (m) => !!m.has_conflicts || m.detailed_merge_status === 'conflict';
+  // #402: whether the MR is behind its target branch (it needs a rebase)
+  const pullBehind = (m) => String(m.detailed_merge_status || m.merge_status || '').toLowerCase() === 'need_rebase';
 
   // The state the lists show (run-pr.js PR_STATES): merged | closed | draft | conflict | failing | pending | ready | open.
   // The merge status: detailed_merge_status (GitLab 15.6+), merge_status before it.
@@ -74,6 +76,9 @@
       createdAt: m.created_at || null, updatedAt: m.updated_at || null,
       commits: null, changedFiles: null, additions: null, deletions: null,
       mergedAt: m.merged_at || null, mergedBy: m.merged_by?.username || m.merge_user?.username || null, closedAt: m.closed_at || null,
+      // #421: the head commit (one Craftorio review per head) and a review record a reader already carries
+      ...(m.sha ? { headSha: m.sha } : {}),
+      ...(m.craftorioReview ? { craftorioReview: m.craftorioReview } : {}),
     };
   }
 
@@ -103,6 +108,7 @@
     GL_PENDING,
     asksForChanges,
     notePlace,
+    pullBehind,
     pullCi,
     pullConflict,
     pullPipeline,
@@ -191,6 +197,11 @@
     // the approval rules (admin → null)
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => (admin ? null
       : cmd(['mr', 'merge', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--yes', ...(deleteBranch ? ['--remove-source-branch'] : [])])),
+    // #422: the run's auto-merge, with the project's method (squash → --squash, rebase → --rebase, merge: neither;
+    // anything else a squash); native: merge when the pipeline succeeds (--auto-merge)
+    autoMergeCommand: (t, { method = 'squash', native = false } = {}) => cmd(['mr', 'merge', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--yes',
+      ...(method === 'merge' ? [] : method === 'rebase' ? ['--rebase'] : ['--squash']), ...(native ? ['--auto-merge'] : [])]),
+    cancelAutoMergeCommand: (t) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/cancel_merge_when_pipeline_succeeds`, ['-X', 'POST']),
     requestCloseCommand: (t) => cmd(['mr', 'close', String(t.id), '--repo', `https://${t.host}/${t.repo}`]),
     // #230: the MRs screen's detail and review actions on one MR (t: parseTargetUrl's { host, repo, id }): a route of
     // the MR's project through `glab api` (its full path encoded, --hostname for a self-hosted server)
@@ -297,6 +308,9 @@
     // #810: whether the account may merge from the app (unknown: yes, the platform refuses otherwise); never a
     // bypass (requestMergeCommand has no admin form)
     parseMergeRights: (info) => ({ canMerge: gitlab.parsePush(info) !== false, canBypass: false }),
+    // #422: GitLab's project answer does not say reliably whether merge when the pipeline succeeds is usable: the
+    // run merges directly
+    parseAutoMergeAllowed: () => false,
     userCommand: () => cmd(['api', 'user']),
     parseUser: (info) => info?.username,
     // the project info is a fork of the project `name` (its full path)

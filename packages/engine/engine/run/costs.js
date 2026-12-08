@@ -19,6 +19,7 @@ const {
   unknownUsd,
 } = require('@craftorio/shared/session-cost');
 const { complexityOfIssues } = require('@craftorio/shared/issue-complexity');
+const I18n = require('@craftorio/shared/i18n');
 const {
   priceOf,
   providerId,
@@ -59,15 +60,19 @@ const methods = {
       this.emitEvent('limit.exceeded', { limit: 'max_total_duration', value, worked_ms: worked, gate_wait_ms: gateWaitMs });
       throw new Error(`Maximum duration exceeded (worked ${hours(worked)} of ${value}).`);
     }
-    // its child runs' cost counts too (#175)
     const children = this.childrenCostUsd();
-    // #369: the CLI's figure of the turns the app has no price for counts too, so a limit is never skipped
-    const cost = [...this.sessions.values()].reduce((a, s) => a + s.costUsd + (s.cliOnlyUsd || 0), 0) + children;
+    const cost = this.runCostUsd();
     const maxCost = this.maxTotalCost();
     if (maxCost && cost > maxCost) {
       this.emitEvent('limit.exceeded', { limit: 'max_total_cost_usd', value: maxCost, current: cost, ...(children ? { children } : {}) });
       throw new Error(`Maximum cost exceeded (US$ ${maxCost}${children ? `, of which US$ ${children.toFixed(2)} by its child runs` : ''}).`);
     }
+  },
+
+  // The run's cost so far (US$): its sessions and its child runs' (#175); #369: the CLI's figure of the turns the app
+  // has no price for counts too, so a limit is never skipped. #427: the PR footer's cost (ctx.run_cost).
+  runCostUsd() {
+    return [...this.sessions.values()].reduce((a, s) => a + s.costUsd + (s.cliOnlyUsd || 0), 0) + this.childrenCostUsd();
   },
 
   // #262: the limits of a model (the workflow's `models`, else Settings'), {} for none
@@ -77,10 +82,13 @@ const methods = {
 
   // The day cost limit: orchestrator.limits.max_total_cost_usd, lifted to the largest
   // max_total_cost_usd of the models its agents run on now (#262: e.g. a developer on Fable 5.2).
-  // A workflow without a cost limit stays without one.
+  // A workflow without a cost limit stays without one. #421: a template (pr-review's "{{ inputs.budget_usd }}") is
+  // rendered first, and is the run's own budget: never lifted by the models' limits.
   dayTotalCost() {
-    const base = Number(this.wf.orchestrator?.limits?.max_total_cost_usd) || 0;
-    if (!base) return 0;
+    const raw = this.wf.orchestrator?.limits?.max_total_cost_usd;
+    const templated = typeof raw === 'string' && raw.includes('{{');
+    const base = Number(typeof raw === 'string' ? render(raw, this.ctx).trim() : raw) || 0;
+    if (!base || templated) return base;
     return Math.max(base, ...Object.values(this.wf.agents).map((a) => Number(this.modelLimits(a.model).max_total_cost_usd) || 0));
   },
 
@@ -172,7 +180,17 @@ const methods = {
     const { answer } = await this.requestApproval({
       id: `${stepId}:context_limit`, raw: true,
       message: `Paused: this run's agents have read ${m(used)} tokens of context, past its limit of ${m(this.contextAllowance)} (its allowance, orchestrator.limits).\n\nContinue to allow another ${m(lim)}, or stop the run (its branch keeps the work, so it can be resumed).`,
-      choices: [{ id: 'continue', label: `Continue (another ${m(lim)})` }, { id: 'stop', label: 'Stop the run' }],
+      choices: [{ id: 'continue', label: I18n.t('engine.context_limit_continue', { size: m(lim) }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
+      // #438: the gate's fixed shape (run/gate-shape.js)
+      shape: {
+        what: I18n.t('engine.context_limit_what', { used: m(used), limit: m(this.contextAllowance) }),
+        recommend: { option: 'continue', reason: I18n.t('engine.context_limit_recommend') },
+        options: [
+          { id: 'continue', consequence: I18n.t('engine.context_limit_continue_help', { size: m(lim) }) },
+          { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
+        ],
+        details: [I18n.t('engine.context_limit_detail', { step: stepId })],
+      },
     });
     if (answer !== 'continue') {
       this.emitEvent('log', { level: 'info', message: `context limit: stopped by ${answer === false || answer === 'stop' ? 'the user' : 'timeout'}` });

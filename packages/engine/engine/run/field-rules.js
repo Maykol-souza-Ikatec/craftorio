@@ -244,6 +244,10 @@
     entry('steps[].full_suite', AGENT_STEPS, 'one of', 'full_suite must be "warn", on an agent step (a whole-suite command its agent starts is noted, #177).', { values: ['warn'] }),
     entry('steps[].commit_tests', AGENT_STEPS, 'one of', 'commit_tests must be true, on a single-agent step (the orchestrator commits the test files its agent left uncommitted, #209).', { values: [true] }),
     entry('steps[].base_worktree', AGENT_STEPS, 'boolean', 'base_worktree must be true or false, on an agent step of a workflow with orchestrator.worktree.'),
+    // #425: after the turn the engine squashes the run's branch into the agent's output.commits (worktree.js cleanHistory)
+    entry('steps[].squash_history', AGENT_STEPS, 'one of', 'squash_history must be true, on a single-agent step whose output has commits (the orchestrator squashes the run\'s branch into them, #425).', { values: [true] }),
+    // #425: before the turn the engine reads the run's commits; a WIP one skips it with output.wip_commits (history-guard.js wipGuardOutput)
+    entry('steps[].wip_guard', AGENT_STEPS, 'one of', 'wip_guard must be true, on an agent step that pushes the run\'s branch (a branch with a work-in-progress commit skips the turn with output.wip_commits, #425).', { values: [true] }),
     entry('steps[].local_preview', GATE, 'boolean', 'local_preview must be true or false, on a human_approval step.'),
     entry('steps[].diff_base', GATE, 'non-blank text', 'diff_base must be a ref (e.g. "origin/{{ inputs.base_branch }}"), on a human_approval step.', { template: true }),
     entry('steps[].save_to_issue', GATE, 'any', 'save_to_issue must be the id of one of the step\'s choices (e.g. accept), on a human_approval step.'),

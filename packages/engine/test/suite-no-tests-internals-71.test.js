@@ -78,11 +78,12 @@ test('#71 fix: Approve at verify_failed goes to the verification when nothing ra
     const tr = gate.transitions.find((x) => evalExpr(x.when, ctx));
     return [tr.goto, render(tr.set.tested, ctx).trim()];
   };
+  // #425: every mode lands through clean_history (its own transitions choose push_main, ci or pr_open)
   for (const mode of ['remote', 'fork']) {
-    assert.deepEqual(at(mode, 'not_run', 'code_review', 'release'), ['pr_open', 'no tests']);
-    assert.deepEqual(at(mode, 'fail', 'suite', 'none'), ['pr_open', '']);
+    assert.deepEqual(at(mode, 'not_run', 'code_review', 'release'), ['clean_history', 'no tests']);
+    assert.deepEqual(at(mode, 'fail', 'suite', 'none'), ['clean_history', '']);
   }
-  for (const [mode, land] of [['local', 'push_main'], ['remote', 'ci'], ['fork', 'ci']]) {
+  for (const [mode, land] of [['local', 'clean_history'], ['remote', 'clean_history'], ['fork', 'clean_history']]) {
     assert.deepEqual(at(mode, 'not_run', 'suite'), ['verify_change', 'no tests']);
     // a gate the run resumed at: never past the verification either
     assert.deepEqual(at(mode, 'not_run', 'verify_failed'), ['verify_change', 'no tests']);

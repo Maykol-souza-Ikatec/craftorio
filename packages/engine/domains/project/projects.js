@@ -62,6 +62,8 @@ const {
 } = require('@craftorio/shared/default-workflow');
 const {
   cleanDocsFolder,
+  parseAutoMerge,
+  parsePrReview,
   readManifest,
 } = require('./project-manifest');
 const { fits } = require('@craftorio/shared/run-inputs');
@@ -387,6 +389,10 @@ function updateProject(dir, id, patch, { workflowsOf = null } = {}) {
   if (patch.description !== undefined) next.description = String(patch.description).trim();
   if (patch.repo !== undefined) next.repo = String(patch.repo).trim() || null;
   patchFlags(next, patch);
+  // #422: the run's auto-merge of the PR/MR ({ enabled, method, require_review_score? }), the manifest's rule
+  if (patch.autoMerge !== undefined) next.autoMerge = parseAutoMerge(patch.autoMerge);
+  // #421: the PR review of the PRs people open (Project Settings' value, wins over the manifest's pr_review)
+  if (patch.prReview !== undefined) next.prReview = parsePrReview(patch.prReview);
   // how to run a run's worktree from a gate (Run locally); overrides the workflow's orchestrator.local_preview
   if (patch.localPreview !== undefined) next.localPreview = cleanLocalPreview(patch.localPreview);
   // the fingerprint of the declared run command the owner confirmed (#115): a changed one asks again
@@ -614,9 +620,11 @@ function workflowForKind(project, kind) {
  * #790, #791: a project's record for the screens, which read no file: with `manifest` ({ default, kinds })
  * when its repository declares either, so DefaultWorkflow.current and kindEntry follow the engine's order.
  */
+// #422: and its `auto_merge` when the manifest turns it on (Project Settings show it as the starting value)
 function withManifest(project) {
   const m = manifestOf(project);
-  return m?.default || Object.keys(m?.kinds || {}).length ? { ...project, manifest: { default: m.default, kinds: m.kinds } } : project;
+  const autoMerge = m?.auto_merge?.enabled ? { auto_merge: m.auto_merge } : {};
+  return m?.default || Object.keys(m?.kinds || {}).length || autoMerge.auto_merge ? { ...project, manifest: { default: m.default, kinds: m.kinds, ...autoMerge } } : project;
 }
 
 const AFTER_CLONE = 'The repository could not be read without credentials: its workflows manifest will be read after cloning.';

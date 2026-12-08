@@ -1,0 +1,23 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "The merge into main was blocked.",
+    "recommend": {
+      "option": "retry",
+      "reason": "As mentioned above, the conflict is in one file."
+    },
+    "options": [
+      {
+        "id": "retry",
+        "label": "Retry the merge",
+        "consequence": "the developer rebases and merges again."
+      },
+      {
+        "id": "stop",
+        "label": "Stop the run",
+        "consequence": "the run ends; its branch keeps the work to resume it."
+      }
+    ],
+    "before": "Pull main.\nResolve the conflict in package-lock.json.\nCommit it.\nPush main."
+  }
+}

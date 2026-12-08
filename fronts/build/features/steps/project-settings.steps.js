@@ -270,10 +270,12 @@ When("I keep the project's documents in the repository of {string}", async ({ e2
   await where.selectOption({ label: name });
 });
 
-// a setting the open section does not show
+// a setting the open section does not show: a switch named by its label, or (#422) any control labelled so
+// ("Merge method", "Minimum review score")
 Then('the project settings do not offer {string}', async ({ e2e }, label) => {
   await expect(settings(e2e.window).getByTestId('project-settings-content')).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(visible(setting(e2e.window, label)), `the project settings offer no "${label}"`).toHaveCount(0);
+  const control = setting(e2e.window, label).or(settings(e2e.window).getByLabel(label, { exact: true }));
+  await expect(visible(control), `the project settings offer no "${label}"`).toHaveCount(0);
 });
 
 Then("the project settings warn that the documents' repository is public", async ({ e2e }) => {
@@ -320,6 +322,40 @@ Then('the issue type {string} shows the workflow {string} badged {string}, with 
   await expect(row.getByTestId(`settings-type-proof-${type}`), `what the workflow of "${type}" proves`).toHaveText(/\S/);
 });
 
+// #433: the Mode column's tiles (feat's four, fix's two, perf's and refactor's Local merge / Remote PR) laid out in
+// the window as it is: in every shown row, no tile overlaps another, each tile's icon and words stay inside its box
+// (a word wider than its tile spills out of it: "Remote" over the next tile), and the tiles stay inside their cell
+// (never over "What proves it"). A tile is a button with aria-pressed in settings-type-mode-<type>.
+Then('the mode tiles of the issue types neither overlap nor spill out of their cells', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(typeTable(page), 'the "Workflow per issue type" table').toBeVisible({ timeout: LOAD_TIMEOUT });
+  const cells = visible(typeTable(page).getByTestId(/^settings-type-mode-(?!tile)/));
+  await expect(cells.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const problems = await cells.evaluateAll((els) => {
+    const out = [];
+    const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+    const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const textRect = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    for (const cell of els) {
+      const type = cell.getAttribute('data-testid').replace('settings-type-mode-', '');
+      const box = cell.getBoundingClientRect();
+      const tiles = [...cell.querySelectorAll('button[aria-pressed]')].filter((t) => t.getBoundingClientRect().width > 0);
+      const name = (t) => `${type} "${t.getAttribute('title') || t.textContent.replace(/\s+/g, ' ').trim()}"`;
+      tiles.forEach((t, i) => {
+        const r = t.getBoundingClientRect();
+        if (r.right > box.right + 1) out.push(`${name(t)} goes ${Math.round(r.right - box.right)}px past its cell`);
+        for (const part of t.children) {
+          const p = part.children.length ? part.getBoundingClientRect() : textRect(part);
+          if (p.width && !inside(p, r)) out.push(`${name(t)}: "${part.textContent.trim() || part.className}" spills out of the tile`);
+        }
+        tiles.slice(i + 1).filter((o) => overlap(r, o.getBoundingClientRect())).forEach((o) => out.push(`${name(t)} overlaps ${name(o)}`));
+      });
+    }
+    return out;
+  });
+  expect(problems, 'the mode tiles of the issue types, laid out').toEqual([]);
+});
+
 // the buttons above the table: a filter ("All", "Adjusted", "Not installed yet", then on) or "Restore defaults"
 // (one definition for both: the build/projects suite's step budget, #291 review)
 When('I choose {string} above the issue types in the project settings', async ({ e2e }, label) => {
@@ -336,4 +372,57 @@ When('I choose {string} above the issue types in the project settings', async ({
   await expect(filter).toBeVisible({ timeout: LOAD_TIMEOUT });
   await filter.click();
   await expect.poll(() => filter.evaluate((el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true'), { message: `the filter "${label}" is on` }).toBe(true);
+});
+
+// ---- #422: auto-merge, per project (the settings save it in the project's record, `autoMerge: { enabled, method,
+// require_review_score }`; a repository's .craftorio/project.yaml `auto_merge` is the starting value when none is saved)
+// What the settings expose (NEW, the developer adds them), in whichever section holds them (the steps reveal it):
+// - data-testid="project-auto-merge-toggle": "Auto-merge", a role="checkbox" named by its label (as the other flags:
+//   "the project settings show … turned …", "I turn on … in the project settings"), off by default;
+// - data-testid="project-auto-merge-method": "Merge method", labelled so (aria-label or <label>), shown only while
+//   Auto-merge is on: a native select whose options are "Squash", "Merge", "Rebase" (squash|merge|rebase), or
+//   tiles / radios named by those labels (the picked one aria-pressed or aria-checked "true"); "Squash" by default;
+// - data-testid="project-auto-merge-score": "Minimum review score", labelled so, a number input shown only while
+//   Auto-merge is on, empty by default (no minimum: require_review_score left out).
+// Both are hidden while Auto-merge is off: "the project settings do not offer "Merge method"" checks it.
+const autoMergeMethod = (page) => settings(page).getByTestId('project-auto-merge-method');
+const autoMergeScore = (page) => settings(page).getByTestId('project-auto-merge-score');
+const methodSelect = async (method) => {
+  const own = await method.evaluate((el) => el.tagName === 'SELECT');
+  if (own) return method;
+  const inner = method.locator('select');
+  return (await inner.count()) ? inner.first() : null;
+};
+
+// the methods offered in this order, the one picked, and the minimum review score ("none": the field is empty)
+Then('the project settings offer the auto-merge methods {string}, {string} and {string}, with {string} picked, and the minimum review score {string}', async ({ e2e }, a, b, c, picked, score) => {
+  const page = e2e.window;
+  const method = autoMergeMethod(page);
+  await revealInProjectSettings(page, method, LOAD_TIMEOUT);
+  await expect(method, 'the auto-merge method').toBeVisible({ timeout: LOAD_TIMEOUT });
+  const labels = [a, b, c];
+  const select = await methodSelect(method);
+  if (select) {
+    const options = await select.evaluate((el) => [...el.options].map((o) => o.textContent.trim()));
+    expect(options, 'the auto-merge methods, in this order').toEqual(labels);
+    await expect.poll(() => select.evaluate((el) => el.selectedOptions?.[0]?.textContent?.trim() || ''), { message: `the auto-merge method "${picked}" is picked` }).toBe(picked);
+  } else {
+    for (const label of labels) await expect(choice(method, label), `the auto-merge method "${label}"`).toBeVisible();
+    for (const label of labels) {
+      await expect.poll(() => choice(method, label).evaluate(isPicked), { message: `the auto-merge method "${label}" is ${label === picked ? '' : 'not '}picked` }).toBe(label === picked);
+    }
+  }
+  const field = autoMergeScore(page);
+  await expect(field, 'the minimum review score').toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(field).toHaveValue(String(score).toLowerCase() === 'none' ? '' : String(score));
+});
+
+When('I pick the auto-merge method {string} and the minimum review score {int} in the project settings', async ({ e2e }, label, score) => {
+  const page = e2e.window;
+  const method = autoMergeMethod(page);
+  await revealInProjectSettings(page, method, LOAD_TIMEOUT);
+  const select = await methodSelect(method);
+  if (select) await select.selectOption({ label });
+  else await choice(method, label).click();
+  await autoMergeScore(page).fill(String(score));
 });

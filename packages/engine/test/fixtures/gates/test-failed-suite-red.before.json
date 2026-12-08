@@ -1,0 +1,22 @@
+{
+  "language": "pt-BR",
+  "gate": {
+    "what": "A suíte de testes ainda falha depois de 2 rodada(s): 1 teste falhando desta execução. The project's test suite still fails after 2 round(s), see the failures below and the healer report, then decide whether the build goes on.",
+    "recommend": null,
+    "options": [
+      {
+        "id": "continue",
+        "label": "Continue to the build anyway",
+        "consequence": ""
+      },
+      {
+        "id": "stop",
+        "label": "Parar a execução",
+        "consequence": "a execução termina; o branch guarda o trabalho para retomar."
+      }
+    ],
+    "details": [
+      "Supervisor on call: I looked at the suite log and the handoff notes of the developer and the tester. The failing test is test/health.test.js; it fails on the base too according to the tester, but the engine did not confirm it on the base. It is worth noting that the change touches the router, so the failure may come from the change. Recommendation: stop the run and look at the failure. Options: 1. Continue to the build anyway. 2. Stop the run and look at the failures. 3. Ask the developer to look at the router again."
+    ]
+  }
+}

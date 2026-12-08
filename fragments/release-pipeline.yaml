@@ -53,7 +53,9 @@ steps:
 
   approve:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.release_pipeline_approve_recommend') %}the release notes are ready; read them first.{% endfilter %}"
     display: Approve the release
+    summary: "{% filter translated('engine.release_pipeline_approve_what', { version: steps.prepare.output.version, previous: steps.prepare.output.previous_tag }) %}Release {{ steps.prepare.output.version }} (since {{ steps.prepare.output.previous_tag }}) waits for its tag.{% endfilter %}"
     message: |
       Release {{ steps.prepare.output.version }} (since {{ steps.prepare.output.previous_tag }}): {{ steps.prepare.output.summary }}
       {% if steps.suite.output %}Tests: {{ steps.suite.output.message }}{% endif %}
@@ -90,7 +92,9 @@ steps:
 
   soak:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.release_pipeline_soak_recommend') %}approve once the release candidate has been tried.{% endfilter %}"
     display: Promote to stable
+    summary: "{% filter translated('engine.release_pipeline_soak_what', { tag: steps.tag_rc.output.tag, version: steps.prepare.output.version }) %}Release candidate {{ steps.tag_rc.output.tag }} is out; approve tags it as the stable {{ steps.prepare.output.version }}.{% endfilter %}"
     message: |
       Release candidate {{ steps.tag_rc.output.tag }} is out. Once it has been tried, approve to tag
       it as the stable {{ steps.prepare.output.version }}; reject to stop (fix and cut another rc).
@@ -127,8 +131,10 @@ steps:
 
   release_ci_failed:
     type: human_approval
+    recommend: "reject: {% filter translated('engine.release_pipeline_release_ci_failed_recommend') %}the release CI is red.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     display: Release CI failed
+    summary: "{% filter translated('engine.gate_release_ci_failed_summary', { tag: steps.tag.output.tag }) %}The release CI of {{ steps.tag.output.tag }} did not pass.{% endfilter %}"
     message: |
       The release CI of {{ steps.tag.output.tag }} did not pass{% if steps.release_ci.output %} ({{ steps.release_ci.output.run_url }}){% endif %}.
       {% if steps.release_ci.output %}Last error: {{ steps.release_ci.output.failure_log or '(none reported)' }}{% endif %}

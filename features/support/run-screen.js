@@ -4,9 +4,11 @@
 // data-testid only (skills/ui-conventions).
 //
 // The renderer's contract:
-// - data-testid="run-tab-row": the Run screen's first row, the same in Details and in the run chat
-//   (above the fail, pause, chain and gate banners). It holds the tablist named "Run view" (role=tab
-//   "Chat", "Details", "3D", aria-selected; the 3D tab keeps data-testid="run-3d"), the run's actions
+// - data-testid="run-tab-row": the Run screen's first row, the same on every tab and in the run chat
+//   (above the fail, pause, chain and gate banners). It holds the one tablist named "Run view" (#407: role=tab
+//   "Summary", "Artifacts", "Sessions", "Events", "Chat", "3D", aria-selected, each aria-controls naming its
+//   role=tabpanel; the 3D tab keeps data-testid="run-3d"), the breadcrumb (data-testid="run-breadcrumb",
+//   "Runs › <run>", its "Runs" opens Workflows › Runs), the run's actions
 //   on the right (Ask the supervisor, Watch, Review changes, Open in Analytics, "+ When it finishes…"
 //   for a live run without a chain) and, for a live run, "Pause after current step"
 //   (data-testid="run-pause") and "Stop" (data-testid="run-stop") at its right end.

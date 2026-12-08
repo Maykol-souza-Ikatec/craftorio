@@ -224,6 +224,8 @@ tpl.addFilter('secret_review', (output) => secretScan.reviewPrompt(output));
 // malicious packages for the developer, the new and changed packages with the checks' results for the code review
 // and the gate (one line per package); '' when the step did not run. Never a value.
 //   {{ steps.dependency_check.output | dependency_findings }}   {{ steps.dependency_check.output | dependency_review }}
+// dependency_advice: the gate's recommendation, 'warnings' | 'no_reason' | 'clean' (#438).
+tpl.addFilter('dependency_advice', (output) => dependencyGuard.gateAdvice(output));
 tpl.addFilter('dependency_findings', (output) => dependencyGuard.findingsPrompt(output));
 tpl.addFilter('dependency_review', (output) => dependencyGuard.reviewPrompt(output));
 tpl.addFilter('dependency_lines', (output) => dependencyGuard.gateLines(output));

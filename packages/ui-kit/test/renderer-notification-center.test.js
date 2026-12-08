@@ -1,8 +1,8 @@
-// packages/ui-kit/app.js: where a notification's click leads (openNotificationTarget, #76 finding 1),
-// shared by the desktop notification's click and the notification center's own click
-// (packages/ui-kit/notification-center.js's openNotification delegates to it). It runs only inside the
-// Electron renderer, so the pure helper is pulled out of the source and evaluated in a sandbox, the
-// way test/renderer-run-gates.test.js checks app.js as a seam.
+// packages/ui-kit/notification-center.js (in app.js before #443): where a notification's click leads
+// (openNotificationTarget, #76 finding 1), shared by the desktop notification's click (app.js's
+// initNotifications) and the notification center's own click (openNotification delegates to it). It runs
+// only inside the Electron renderer, so the pure helper is pulled out of the source and evaluated in a
+// sandbox, the way test/renderer-run-gates.test.js checks app.js as a seam.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -10,10 +10,11 @@ const path = require('path');
 const vm = require('vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const ncSrc = fs.readFileSync(path.join(__dirname, '..', 'notification-center.js'), 'utf8');
 
 function loadOpenNotificationTarget() {
-  const fn = /function openNotificationTarget\(t\) \{[\s\S]*?\n\}/.exec(src)[0];
-  assert.ok(fn, 'openNotificationTarget not found in app.js: the source moved');
+  const fn = /function openNotificationTarget\(t\) \{[\s\S]*?\n\}/.exec(ncSrc)?.[0];
+  assert.ok(fn, 'openNotificationTarget not found in notification-center.js: the source moved');
   const calls = { showRun: [], showView: [], focusTerminal: [], focusProject: [], openPO: [] };
   const sandbox = {
     showRun: (...a) => calls.showRun.push(a),
@@ -30,7 +31,7 @@ function loadOpenNotificationTarget() {
 }
 
 test('notification-center.js and the desktop click share one target handler', () => {
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'notification-center.js'), 'utf8'), /openNotificationTarget\(n\.target \|\| \{\}\)/);
+  assert.match(ncSrc, /openNotificationTarget\(n\.target \|\| \{\}\)/);
   assert.match(src, /api\.onNotificationClick\(\(target\) => openNotificationTarget\(target \|\| \{\}\)\)/);
 });
 
@@ -94,4 +95,47 @@ test('openNotificationTarget: a plain backlog target (a push conflict, #69) neve
   const { openNotificationTarget, calls } = loadOpenNotificationTarget();
   openNotificationTarget({ view: 'backlog', projectId: 'proj-1' });
   assert.deepEqual(calls.openPO, []);
+});
+
+// ---- #417: where an item leads, in words (notificationDestination), with the real catalogue ----------
+
+const I18n = require('@craftorio/shared/i18n');
+
+function loadNotificationDestination() {
+  const fn = /function notificationDestination\(target\) \{[\s\S]*?\n\}/.exec(ncSrc)?.[0];
+  assert.ok(fn, 'notificationDestination not found in notification-center.js: the source moved');
+  const sandbox = { t: (key, vars) => I18n.t(key, vars) };
+  vm.createContext(sandbox);
+  vm.runInContext(`${fn}\nthis.notificationDestination = notificationDestination;`, sandbox);
+  return (target) => String(sandbox.notificationDestination(target));
+}
+
+test('#417 notificationDestination names where each kind of target leads, in the order openNotificationTarget follows', (t) => {
+  I18n.setLanguage('en');
+  const dest = loadNotificationDestination();
+  assert.equal(dest({ runId: 'r1', workflow: 'feature' }), 'Open run');
+  assert.equal(dest({ view: 'roadmap', projectId: 'p1' }), 'Open Roadmap');
+  assert.equal(dest({ view: 'backlog', projectId: 'p1' }), 'Open Backlog');
+  assert.equal(dest({ view: 'backlog', projectId: 'p1', openPO: true }), 'Open Product Owner');
+  assert.equal(dest({ view: 'nightwatch' }), 'Open Night watch');
+  assert.equal(dest({ openOracle: true }), 'Open Oracle');
+  assert.equal(dest({ terminalId: 't1' }), 'Open session');
+  // the same precedence as the click: a terminal wins over a run
+  assert.equal(dest({ terminalId: 't1', runId: 'r1' }), 'Open session');
+});
+
+test('#417 notificationDestination: a target that leads nowhere (empty, null) shows no destination', () => {
+  I18n.setLanguage('en');
+  const dest = loadNotificationDestination();
+  assert.equal(dest({}), '');
+  assert.equal(dest(null), '');
+  assert.equal(dest(undefined), '');
+});
+
+test('#417 notificationDestination follows the interface language (pt-BR)', (t) => {
+  t.after(() => I18n.setLanguage('en'));
+  I18n.setLanguage('pt-BR');
+  const dest = loadNotificationDestination();
+  assert.equal(dest({ runId: 'r1' }), 'Abrir execução');
+  assert.equal(dest({ view: 'roadmap', projectId: 'p1' }), 'Abrir Roadmap');
 });

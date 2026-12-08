@@ -162,7 +162,7 @@ function artFilesHtml(e) {
     ? groups.map(([label, list]) => `<div class="art-step muted" data-testid="artifact-category-title">${esc(label)} · ${list.length}</div>${list.map((f) => artFileHtml(e.evidence ? { ...f, caption: ArtifactsPanel.captionOf(e.evidence, f.path) } : f)).join('')}`).join('')
     : `<p class="muted small art-pad">${filter.show === 'produced' && !filter.category && !filter.kind ? t('artifacts.nothing_produced_show_all_lists_the') : t('artifacts.nothing_matches_this_filter')}</p>`;
   return `<div class="art-files" data-testid="artifact-list">${ArtifactsPanel.filtersHtml(filter, count(all, ArtifactsPanel.categoryOf), count(ArtifactsPanel.filterFiles(e.files, { ...filter, kind: null }, { ignoreCategory: true }), kindOfChip))}${body}`
-    + (left > 0 ? `<button type="button" class="btn sm ghost art-more" data-art-more ${e.pending ? 'disabled' : ''}>${e.pending ? t('artifacts.loading') : `Show ${Math.min(left, ART_PAGE)} more${left > ART_PAGE ? ` <span class="muted">${t('artifacts.left_left', { left })}</span>` : ''}`}</button>` : '')
+    + (left > 0 ? `<button type="button" class="btn sm ghost art-more" data-art-more ${e.pending ? 'disabled' : ''}>${e.pending ? t('artifacts.loading') : `${t('artifacts.show_left_more', { left: Math.min(left, ART_PAGE) })}${left > ART_PAGE ? ` <span class="muted">${t('artifacts.left_left', { left })}</span>` : ''}`}</button>` : '')
     + '</div>';
 }
 

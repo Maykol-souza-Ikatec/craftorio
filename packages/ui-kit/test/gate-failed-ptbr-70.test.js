@@ -55,7 +55,8 @@ async function drawn(language, file, id, ctx) {
     message: text(gate.querySelector('[data-testid="run-gate-message"]')),
     headline: text(gate.querySelector('.gate-card-what')),
     recommended: gate.getAttribute('data-recommend'),
-    recommendation: text(gate.querySelector('.gate-card-rec')),
+    // #438: the block names the recommended label; its why sits under the recommended option
+    recommendation: `${text(gate.querySelector('.gate-card-rec'))} ${text(gate.querySelector('.gate-option-why'))}`,
     // the run screen redesign (2026-11-28): each answer is a card, its label over its help (gateChoiceButtonHtml)
     buttons: gate.querySelectorAll('[data-testid="run-gate-choice"]').map((b) => text(b.querySelector('.gate-choice-label') || b)),
     choices: gate.querySelectorAll('[data-choice]').map((b) => b.getAttribute('data-choice')),

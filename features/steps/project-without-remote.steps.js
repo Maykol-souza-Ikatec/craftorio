@@ -67,7 +67,9 @@ Then('the Product Owner\'s drawer shows a draft of the issue, ready to create', 
 Then('the open screen does not say {string}', async ({ e2e }, text) => {
   const screen = openScreen(e2e.window);
   await expect(screen).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(screen).not.toContainText(text, { timeout: LOAD_TIMEOUT });
+  // what the person sees: innerText leaves out the hidden panels and the hidden platform select's options that
+  // the main element also holds (toContainText reads textContent, hidden text included)
+  await expect.poll(() => screen.evaluate((el) => el.innerText), { timeout: LOAD_TIMEOUT }).not.toContain(text);
 });
 
 Then('the Backlog offers {string}, enabled', async ({ e2e }, name) => {

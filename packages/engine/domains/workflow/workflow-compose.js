@@ -258,7 +258,16 @@ function changeSteps(s, review) {
   const local = s.mode === 'local';
   // R7: only a project whose CI runs on pull requests waits for it; else the PR is opened and handed over
   const prCi = s.ci === 'pr+release';
-  const land = local ? { merge: 'local', goto: 'push_main', on_error: 'resolve_merge' } : { goto: prCi ? 'ci' : 'pr_open' };
+  // #425: the change lands (Local) or the PR/MR opens (Remote) only after clean_history, run by the merge agent
+  const land = { goto: 'clean_history' };
+  const prStep = prCi ? 'ci' : 'pr_open';
+  const cleanHistory = local
+    ? { id: 'clean_history', fragment: 'local-merge-pipeline', agent: 'developer' }
+    : { id: 'clean_history', fragment: 'pr-pipeline', agent: 'developer', transitions: [
+      { when: "output.status == 'blocked'", goto: 'end', status: 'failed', message: "The branch's history could not be cleaned: {{ output.summary }}" },
+      { when: "output.history and output.history.status == 'refused'", goto: 'clean_history', max_visits: 3, on_exhausted: 'fail' },
+      { when: 'true', goto: prStep },
+    ] };
   const verified = s.validate ? { goto: 'validate' } : land;
   const retry = [
     { when: "output.status == 'blocked'", goto: 'verify_failed' },
@@ -281,6 +290,7 @@ function changeSteps(s, review) {
     ] },
     ...(s.validate ? [{ id: 'validate', fragment: 'dev-pipeline', transitions: [{ when: 'approved', ...land }, { when: 'rejected', goto: 'develop' }] }] : []),
     { id: 'verify_failed', fragment: 'dev-pipeline', transitions: [{ when: 'approved', ...land }, { when: 'rejected', goto: 'end', status: 'failed' }] },
+    cleanHistory,
     ...(local
       ? [{ id: 'resolve_merge', fragment: 'local-merge-pipeline', agent: 'developer' }, { id: 'merge_blocked', fragment: 'local-merge-pipeline' }, { id: 'push_main', fragment: 'local-merge-pipeline' }]
       : prCi

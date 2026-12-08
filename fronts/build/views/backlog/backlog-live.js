@@ -5,7 +5,8 @@
 // tell; readLight: that state read with its key and mark; baseCheckHtml / baseCheckTerm: the "Base check since HH:MM · <commit>" line in the
 // roadmap header's activity band (#750) and its read-only log terminal ("View terminal", term-dock.js termAction);
 // statsHtml: the header's numbers band (#750) from RoadmapSummary.stats; activityHtml: its activity band (the base check, the
-// pause note, the known base failures, a done roadmap's disabled stages left out); testedHtml: an item's "no tests" badge (#71).
+// pause note, the known base failures, a done roadmap's disabled stages left out); testedHtml: an item's "no tests" badge (#71);
+// proposalButtonHtml / proposalDrawerHtml: the header's "Ask the Product Owner for a proposal" and its drawer (#405).
 // Uses app.js globals (esc, t).
 (() => {
   // the list drawn again with its item rows kept: when the same items are in the same stages and
@@ -131,9 +132,10 @@
     const [label, tip] = TESTED_TEXTS[x.tested]?.() || [];
     return label ? `<span class="badge" data-testid="roadmap-item-tested" title="${esc(tip)}">${esc(label)}</span>` : '';
   };
-  // #750: the header's numbers band (rm-head-stats) from RoadmapSummary.stats: four columns (Stages, Left, Forecast, Spent), each a
-  // muted label, the value and a muted detail; "—" for an unknown value, the column always there. `minutes`: the view's time
-  // format; `money`: the view's money format (the interface's locale, I18n.formatCost)
+  // #750: the header's numbers band (rm-head-stats) from RoadmapSummary.stats, each column a muted label, the value and a muted
+  // detail, the column always there. #405: Planned (what is left) and Done, each "in N stages" (nothing said for none), Forecast
+  // ("No planned items" with nothing left, "—" while no item left has an estimate) and Spent, always with its unit. `minutes`: the
+  // view's time format; `money`: the view's money format (the interface's locale, I18n.formatCost)
   function statsHtml(roadmap, { minutes, money }) {
     const s = window.RoadmapSummary?.stats(roadmap);
     if (!s) return '';
@@ -147,12 +149,14 @@
     const missingItems = inTokens && s.forecastTokens ? s.forecastTokens.withoutTokenItems || [] : s.withoutEstimate;
     const none = missingItems.length ? t('backlog_roadmap.summary_without_estimate', { count: missingItems.length }) : '';
     const noneTip = none ? t('backlog_roadmap.summary_without_estimate_tip', { items: missingItems.map((x) => x.title).join(', ') }) : '';
-    const col = (label, value, detail, tip = '') => `<div class="rm-head-stat" data-testid="roadmap-stat"${tip ? ` title="${esc(tip)}"` : ''}><small class="muted" data-testid="roadmap-stat-label">${esc(label)}</small><strong data-testid="roadmap-stat-value">${esc(value)}</strong><small class="muted" data-testid="roadmap-stat-detail">${esc(detail || '—')}</small></div>`;
+    const col = (label, value, detail, tip = '') => `<div class="rm-head-stat" data-testid="roadmap-stat"${tip ? ` title="${esc(tip)}"` : ''}><small class="muted" data-testid="roadmap-stat-label">${esc(label)}</small><strong data-testid="roadmap-stat-value">${esc(value)}</strong><small class="muted" data-testid="roadmap-stat-detail">${esc(detail || '')}</small></div>`;
+    const inStages = (n) => (n ? t('backlog_roadmap.stat_in_stages', { count: n }) : '');
+    const { done } = s;
     return `<div class="rm-head-stats" data-testid="roadmap-stats">${[
-      col(t('backlog_roadmap.stat_stages'), I?.formatNumber(s.stages) ?? String(s.stages), t('backlog_roadmap.stat_disabled', { count: s.disabled })),
-      col(t('backlog_roadmap.stat_left'), t('backlog_roadmap.items_count', { count: s.left.items }), t('backlog_roadmap.stat_in_stages', { count: s.left.stages })),
-      col(t('backlog_roadmap.stat_forecast'), forecast ? `≈ ${minutes(forecast.minutes)}` : '—', forecast ? `≈ ${cost(forecast.amount)}${none ? ` · ${none}` : ''}` : none, [t('backlog_roadmap.summary_tip'), noneTip].filter(Boolean).join('\n')),
-      col(t('backlog_roadmap.stat_spent'), spent ? `${spent.approx ? '≈ ' : ''}${cost(spent.amount)}` : '—', t('backlog_roadmap.stat_so_far'), [spent?.since ? t('backlog_roadmap.summary_spent_tip', { date: String(spent.since).slice(0, 10) }) : '', spent?.approx ? t('run_list.cost_approx_tip') : ''].filter(Boolean).join('\n')),
+      col(t('backlog_roadmap.stat_planned'), t('backlog_roadmap.items_count', { count: s.left.items }), inStages(s.left.stages)),
+      col(t('backlog_roadmap.stat_done'), I?.formatNumber(done.items) ?? String(done.items), inStages(done.stages)),
+      col(t('backlog_roadmap.stat_forecast'), forecast ? `≈ ${minutes(forecast.minutes)}` : s.left.items ? '—' : t('backlog_roadmap.stat_no_planned_items'), forecast ? `≈ ${cost(forecast.amount)}${none ? ` · ${none}` : ''}` : none, [t('backlog_roadmap.summary_tip'), noneTip].filter(Boolean).join('\n')),
+      col(t('backlog_roadmap.stat_spent'), spent ? `${spent.approx ? '≈ ' : ''}${cost(spent.amount)}` : cost(0), t('backlog_roadmap.stat_so_far'), [spent?.since ? t('backlog_roadmap.summary_spent_tip', { date: String(spent.since).slice(0, 10) }) : '', spent?.approx ? t('run_list.cost_approx_tip') : ''].filter(Boolean).join('\n')),
     ].join('')}</div>`;
   }
   // #750: band 3 (rm-head-activity), only while a task runs or a warning shows ('' with nothing): the base check (a green one, or one with no tests, a
@@ -171,6 +175,20 @@
     const act = [baseCheckHtml(check, clock), note, memory, failures, leftOut].filter(Boolean).join('');
     return act ? `<div class="rm-head-activity" data-testid="roadmap-activity">${act}</div>` : '';
   }
+  // #405: the Product Owner proposal, a button of the header's state band opening a drawer whose field has a visible label;
+  // Replace the roadmap / Add to roadmap (data-rm="replace" / "propose") read #rm-proposal as before (backlog-roadmap.js proposeClicked)
+  const proposalButtonHtml = () => `<button class="btn sm ghost" type="button" data-rm-proposal-open data-testid="rm-proposal-open">${esc(t('backlog_roadmap.ask_po_for_proposal'))}</button>`;
+  function proposalDrawerHtml(open) {
+    if (!open) return '';
+    const title = t('backlog_roadmap.proposal_drawer_title');
+    return `<div class="drawer-backdrop" data-rm-proposal-close></div><aside class="drawer open rm-proposal-drawer" data-testid="rm-proposal-drawer" aria-label="${esc(title)}">
+      <div class="drawer-head"><h2 class="drawer-title">${esc(title)}</h2><button class="btn sm ghost" type="button" data-rm-proposal-close aria-label="${esc(t('common.close'))}">✕</button></div>
+      <div class="drawer-body"><p class="small muted">${esc(t('backlog_roadmap.paste_the_product_owner_s_build'))}</p>
+        <label class="rm-proposal-label small" for="rm-proposal">${esc(t('backlog_roadmap.proposal_field_label'))}</label>
+        <textarea id="rm-proposal" rows="12" class="mono small" spellcheck="false"></textarea></div>
+      <div class="drawer-foot modal-actions"><button class="btn sm ghost" type="button" data-rm="replace">${esc(t('backlog_roadmap.replace_the_roadmap'))}</button><button class="btn sm primary" type="button" data-rm="propose">${esc(t('backlog_roadmap.add_to_roadmap'))}</button></div>
+    </aside>`;
+  }
   async function baseCheckTerm({ ctx, target }, btn) {
     const msg = await termAction(btn, { sessionId: ctx.projectId, runId: null, label: t('backlog_roadmap.base_check') });
     const line = target.closest('.rm-base-check')?.querySelector('[data-term-msg]');
@@ -187,6 +205,8 @@
     baseCheckTerm,
     mergeState,
     patch,
+    proposalButtonHtml,
+    proposalDrawerHtml,
     readLight,
     statsHtml,
     testedHtml,

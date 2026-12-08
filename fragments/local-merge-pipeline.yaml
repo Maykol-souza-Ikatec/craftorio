@@ -1,6 +1,6 @@
 # The local merge of a composed development workflow (#487, packages/engine/domains/workflow/workflow-compose.js), adapted from
-# software-development-local-hero: the change lands with `merge: local` (on the transition the
-# composition writes after verify_change or the owner's approval); a merge that fails goes to
+# software-development-local-hero: the change lands with `merge: local` (#425: from clean_history, which
+# verify_change or the owner's approval goes to); a merge that fails goes to
 # resolve_merge (the developer rebases and resolves on the run's branch), and merge_blocked asks the
 # owner when that cannot go on. Once merged, push_main pushes the local base (#630; the engine, #861). A step `{ id, fragment: local-merge-pipeline }`
 # gets the body under its id; the step's own keys win (packages/engine/engine/run/load.js, expandFragments).
@@ -8,6 +8,57 @@
 # else the developer step's (templates.js developer_output), so a workflow with no develop step (deps, security) names it.
 
 steps:
+  # #425: the change lands only through here: the merge agent (resolve_merge's agent) writes the clean commits'
+  # messages from the diff and the issue's Tasks; after its turn the engine squashes the run's branch into them
+  # (`squash_history`, history-guard.js squashRunHistory → worktree.js cleanHistory: deterministic git, the tree checked
+  # identical, never the base) and the step's output gets `history` { status: cleaned | unchanged | refused }.
+  # A refusal (a message off the project's commit convention, a `through` not on the branch) comes back here; the
+  # merge itself refuses a branch that still has a WIP commit (worktree.js mergeLocally, code wip_commits), which
+  # the engine sends back here from any merging step (run/transitions.js).
+  clean_history:
+    display: Clean the history
+    squash_history: true
+    prompt: |
+      Before branch `{{ run_branch or (steps | developer_output).branch }}` lands on the local `{{ inputs.base_branch }}`, its history is cleaned:
+      no work-in-progress commit (the engine's `WIP: uncommitted work of run …`, a "wip …" commit) ever reaches {{ inputs.base_branch }}.
+      {% if steps.clean_history.output and steps.clean_history.output.history and steps.clean_history.output.history.status == 'refused' %}Your previous messages were refused: {{ steps.clean_history.output.history.reason }}
+      {% endif %}{% if inputs.issue %}The issue: {{ inputs.issue }} (its Tasks).
+      {% endif %}1. Read the branch's commits and change: `git log --reverse --format='%h %s' {{ inputs.base_branch }}..HEAD` and
+         `git diff --stat {{ inputs.base_branch }}...HEAD`.
+      2. Write the clean commits, oldest first: one per task of the issue (one for the whole issue when it is small).
+         Each message follows the project's commit convention: `type(area): subject (#n)` in the repository's content
+         language, a short body (why), then the footers the commits had (`Closes #n`, `Co-Authored-By`). Never "wip".
+         Each entry's `through` is the hash of the last original commit it covers (the last entry covers the rest).
+      Change nothing yourself: no commit, no rebase, no edit. The orchestrator squashes the branch into your commits
+      after your answer and checks the tree stays byte-identical. Answer status: ready with the commits; status: blocked
+      with the reason in summary only when nothing can be described (e.g. the branch holds no commit of this run).
+    # `status`: an enum whose first value is the way on (a simulated run answers ready, never blocked)
+    output_schema:
+      type: object
+      required: [commits, status, summary]
+      properties:
+        commits:
+          type: array
+          items:
+            type: object
+            required: [message]
+            properties:
+              message: { type: string }
+              through: { type: string }
+        status: { type: string, enum: [ready, blocked] }
+        summary: { type: string }
+    transitions:
+      - when: "output.status == 'blocked'"
+        goto: merge_blocked
+      - when: "output.history and output.history.status == 'refused'"
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: merge_blocked
+      - when: "true"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+
   resolve_merge:
     display: Resolve the merge
     # a rebase replays the tests' commits: resolving their conflicts is part of the job
@@ -41,6 +92,7 @@ steps:
 
   merge_blocked:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.local_merge_pipeline_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     display: Merge blocked
     # #117: in the interface language (engine.merge_blocked_*); what git and the developer said stays as it came

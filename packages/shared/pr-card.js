@@ -25,8 +25,10 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   const TEXTS = {
-    // no CI on a GitLab merge request (#230) speaks of merge requests, not of PRs
-    ci: (c, pr) => (c.status === 'failed' ? t('pr_card.ci.failed', { jobs: names(c.failed) || '?' })
+    // no CI on a GitLab merge request (#230) speaks of merge requests, not of PRs; #447: failed checks with others
+    // still running say so ("failed (quick) · 1 running")
+    ci: (c, pr) => (c.status === 'failed' && c.running?.length ? t('pr_card.ci.failed_running', { jobs: names(c.failed) || '?', count: c.running.length })
+      : c.status === 'failed' ? t('pr_card.ci.failed', { jobs: names(c.failed) || '?' })
       : c.status === 'none' && isGitlab(pr?.url) ? t('pr_card.ci.none_mr')
       : ['passed', 'running', 'manual', 'none'].includes(c.status) ? t(`pr_card.ci.${c.status}`) : String(c.status || '')),
     review: (r) => (r.status === 'changes_requested' ? t('pr_card.review.changes_requested', { who: names(r.by) || '?' })
@@ -236,14 +238,23 @@
   // the Roadmap's); a click is handled by pr-monitor-card.js (data-pr-action, data-run, data-confirm). No merge or
   // close without the run they act on (a past run's card); Open on GitHub / GitLab always. `blocked` is drawn here
   // only when the card has no band (the band shows it, bodyHtml)
-  function actionsHtml({ buttons: list = [], blocked: why = '', mergeError = null, closeError = null, url = '' } = {}, { runId = '' } = {}) {
+  // #422: the run's auto-merge (the `pr.monitor` event's auto_merge { state, reason? }): what it waits for, and the
+  // platform's reason when it refused (the run keeps waiting)
+  function autoMergeHtml(a) {
+    if (!a?.state) return '';
+    const warn = a.state === 'refused' || a.state === 'cancelled' || a.state === 'conflict';
+    const text = t(`pr_card.auto_merge.${a.state}`) + (a.reason && warn ? ` · ${a.reason}` : '');
+    return `<div class="small ${warn ? 'warn-text' : 'muted'}" data-testid="pr-auto-merge" role="status"${a.reason ? ` title="${esc(a.reason)}"` : ''}>${esc(text)}</div>`;
+  }
+
+  function actionsHtml({ buttons: list = [], blocked: why = '', mergeError = null, closeError = null, url = '', autoMerge = null } = {}, { runId = '' } = {}) {
     // #811: Ask for a fix sits with the requests it sends (pr-monitor-card.js fixHtml), not in this row
     const shown = (runId ? list || [] : []).filter((b) => b.id !== 'ask_fix');
     const row = rowHtml(shown, url, (b) => ` data-pr-action="${esc(b.id)}" data-run="${esc(runId)}"`);
     const blockedLine = why ? `<div class="small muted" data-testid="pr-merge-blocked">${esc(t('pr_card.merge_blocked', { what: why }))}</div>` : '';
     const error = (mergeError ? `<div class="small warn-text" data-testid="pr-merge-error" role="status">${esc(t('pr_card.merge_failed', { error: mergeError }))}</div>` : '')
       + (closeError ? `<div class="small warn-text" data-testid="pr-close-error" role="status">${esc(t('pr_card.close_failed', { error: closeError }))}</div>` : '');
-    return blockedLine + error + row;
+    return autoMergeHtml(autoMerge) + blockedLine + error + row;
   }
 
   const api = {
