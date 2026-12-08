@@ -28,15 +28,20 @@ function writeJsonSafe(file, data, { validate } = {}) {
 
 /**
  * Writes a text or binary file whole or not at all (temp file + rename), without a .bak: the
- * discovery store's card files (#256, packages/engine/domains/discovery/discovery.js).
+ * discovery store's card files (#256, packages/engine/domains/discovery/discovery.js), the control
+ * channel's endpoint.json (#443: its readers parse it as soon as it exists; `mode` 0600, set on the
+ * temp file before the rename, so the file never exists with wider permissions).
  * @param {string} file
  * @param {string | Buffer} content
+ * @param {{ mode?: number }} [opts]
  */
-function writeFileAtomic(file, content) {
+function writeFileAtomic(file, content, { mode } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tmp, content);
+    fs.writeFileSync(tmp, content, mode === undefined ? undefined : { mode });
+    // the mode only applies to a new file: a temp file left by a crash keeps its own
+    if (mode !== undefined) fs.chmodSync(tmp, mode);
   } catch (e) {
     fs.rmSync(tmp, { force: true }); // a write cut short (disk full) leaves no temp file
     throw e;
