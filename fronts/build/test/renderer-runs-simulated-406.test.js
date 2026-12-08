@@ -82,6 +82,87 @@ test('Runs: unticking "Show simulated" shows a visible line with the hidden coun
   assert.match(line, /<button\b[^>]*>\s*Show\s*<\/button>/, 'a Show button on the line');
 });
 
+// a click on the hidden line's Show button, through the box's delegated listener (the fake DOM does not
+// bubble): the target carries the data-* attributes the button has in the drawn markup
+async function clickShowOnHiddenLine(app) {
+  const btn = /<button\b([^>]*)>\s*Show\s*<\/button>/.exec(hiddenLine(app) || '');
+  assert.ok(btn, 'no Show button on the hidden line');
+  const dataset = {};
+  for (const [, k, v] of btn[1].matchAll(/data-([a-z0-9-]+)="([^"]*)"/g)) dataset[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
+  const el = { dataset, tagName: 'BUTTON', closest: (sel) => (/\[data-rb-|button/.test(sel) ? el : null) };
+  const target = { ...el, closest: (sel) => (sel === 'a[href]' ? null : el.closest(sel)) };
+  for (const fn of app.el('#runsboard-body').listeners.click || []) await fn({ type: 'click', target, preventDefault() {}, stopPropagation() {} });
+  await app.settle(20);
+}
+
+test('Runs: the Show action of the hidden line reads the runs again with simulated runs and ticks the box', async () => {
+  const app = loadApp({ api: api() });
+  await openRuns(app);
+  await untickSim(app);
+  const before = boardCalls(app).length;
+  await clickShowOnHiddenLine(app);
+  assert.ok(boardCalls(app).length > before, 'Show reads the board again');
+  assert.equal(boardCalls(app).at(-1).showSim, true);
+  assert.match(simBox(app), /\schecked\b/, 'the "Show simulated" box is ticked again');
+  assert.equal(hiddenLine(app), null, 'the hidden line is gone');
+});
+
+// Simulation mode turned on or off in Settings during the session (settings.js: the setting saved, then applySimulationMode())
+const setSimulationMode = (app, on) => app.run(`state.settings.simulationMode = ${on}; applySimulationMode()`);
+async function backToRuns(app) {
+  app.run("showWorkflowsTab('definitions')");
+  await app.settle(20);
+  app.run("showWorkflowsTab('runs')");
+  await app.settle(20);
+}
+
+test('Runs and Artifacts: Simulation mode turned on in Settings during the session lists simulated runs (Runs visited before)', async () => {
+  const app = loadApp({ api: api(simOff) });
+  await openRuns(app);
+  assert.equal(!!boardCalls(app).at(-1).showSim, false, 'off at first: no simulated runs');
+  await setSimulationMode(app, true);
+  await app.settle(20);
+  app.run("showView('artifacts')");
+  await app.settle(20);
+  assert.equal(artCalls(app).at(-1)?.showSim, true, 'Artifacts lists simulated runs');
+  assert.equal(app.el('#art-show-sim').checked, true, 'Artifacts\' "Show simulated" box is ticked');
+  app.run("state.workflowsTab = 'runs'; showView('workflows')");
+  await app.settle(20);
+  assert.equal(boardCalls(app).at(-1).showSim, true, 'Runs lists simulated runs');
+  assert.match(simBox(app), /\schecked\b/, 'Runs\' "Show simulated" box is ticked');
+});
+
+test('Runs: Simulation mode turned off in Settings during the session stops listing simulated runs', async () => {
+  const app = loadApp({ api: api({ appInfo: async () => ({ simulationOnly: false }), getSettings: async () => ({ simulationMode: true }) }) });
+  await openRuns(app);
+  assert.equal(boardCalls(app).at(-1).showSim, true, 'on at first: simulated runs listed');
+  await setSimulationMode(app, false);
+  await app.settle(20);
+  await backToRuns(app);
+  assert.equal(!!boardCalls(app).at(-1).showSim, false, 'the next read leaves simulated runs out');
+});
+
+test('Runs: a query set before the first show (Home\'s setQuery) keeps its showSim, the Simulation mode default does not override it', async () => {
+  const app = loadApp({ api: api() });
+  await app.boot();
+  app.run("window.RunsBoard.setQuery({ status: 'running', showSim: false })");
+  app.run("state.workflowsTab = 'runs'; showView('workflows')");
+  await app.settle(20);
+  const first = boardCalls(app)[0];
+  assert.equal(first.status, 'running');
+  assert.equal(!!first.showSim, false, 'the asked showSim: false is kept');
+});
+
+test('Runs: a deep link to a run before the first show lists simulated runs even with Simulation mode off', async () => {
+  const app = loadApp({ api: api(simOff) });
+  await app.boot();
+  app.run("showRunInList('sim1')");
+  await app.settle(20);
+  const first = boardCalls(app)[0];
+  assert.equal(first.open, 'sim1');
+  assert.equal(first.showSim, true, 'the linked run is listed whatever it is');
+});
+
 // Artifacts reads its run groups through api.listArtifacts({ summary: true, showSim, ... })
 async function openArtifacts(app) {
   await app.boot();
