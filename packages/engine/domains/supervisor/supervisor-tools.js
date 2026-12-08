@@ -69,6 +69,10 @@ function dedupeCapabilities(agents) {
     return [name, { ...a, capabilities: s.replace(BASH, ` bash: as ${lists.get(list)}`) }];
   }));
 }
+// Nor the `tools: ` every summary starts with (#425: refactor.yaml's clean_history step pushed the list over MAX_CHARS
+// again): the field is already the capabilities, `read, bash: git` reads the same. After the dedupe, which reads it.
+const TOOLS_WORD = /^tools: /;
+const withoutToolsWord = (agents) => Object.fromEntries(Object.entries(agents).map(([name, a]) => [name, typeof a.capabilities === 'string' ? { ...a, capabilities: a.capabilities.replace(TOOLS_WORD, '') } : a]));
 // Nor its empty skills (#287: revert.yaml pushed the list over MAX_CHARS again): an agent with no skills reads the
 // same, as compactStep drops a step's empty fields.
 // Nor an agent's provider when its model starts with `<provider>-` (#281): `claude-sonnet-5-5` already names claude.
@@ -95,7 +99,7 @@ function dedupeField(agents, field) {
   }));
 }
 const dedupeSkills = (agents) => dedupeField(dedupeField(agents, 'skills'), 'model');
-const compactAgents = (agents) => dedupeSkills(dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, oneSkill(Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x])))]))));
+const compactAgents = (agents) => dedupeSkills(withoutToolsWord(dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, oneSkill(Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x])))])))));
 // Nor the routes its `next` already lists (#285: ci.yaml and revert.yaml together pushed the list over MAX_CHARS
 // again): the roadmap card's station entries (packages/engine/service/areas/workflows.js); a route `next` lacks stays.
 const newRoutes = (step) => (Array.isArray(step?.routes) && Array.isArray(step.next) ? { ...step, routes: step.routes.filter((r) => !step.next.includes(r)) } : step);

@@ -166,9 +166,9 @@ test('list_workflows drops the default session and web/mcp summary and the input
   assert.equal(out.isError, false);
   const [w] = JSON.parse(out.text);
   assert.equal('session' in w.agents.writer, false);
-  assert.equal(w.agents.writer.capabilities, 'tools: read, edit');
+  assert.equal(w.agents.writer.capabilities, 'read, edit', '#425: without the `tools: ` every summary starts with');
   assert.equal(w.agents.filer.session, 'ephemeral');
-  assert.equal(w.agents.filer.capabilities, 'tools: read · web: on · mcp: github');
+  assert.equal(w.agents.filer.capabilities, 'read · web: on · mcp: github');
   assert.deepEqual(Object.keys(w.inputs.mode).sort(), ['enum', 'type']);
 });
 
@@ -191,12 +191,12 @@ test('list_workflows gives a repeated capabilities summary as "as <agent>" and a
     { file: 'one.yaml', name: 'one', agents, steps: [] },
     { file: 'two.yaml', name: 'two', agents: { z: agents.b }, steps: [] },
   ]);
-  assert.equal(first.agents.a.capabilities, 'tools: read, edit, bash: npm git');
+  assert.equal(first.agents.a.capabilities, 'read, edit, bash: npm git');
   assert.equal(first.agents.b.capabilities, 'as a');
-  assert.equal(first.agents.c.capabilities, 'tools: read, bash: as a · web: on');
-  assert.equal(first.agents.d.capabilities, 'tools: read, bash: *');
-  assert.equal(first.agents.e.capabilities, 'tools: edit, bash: * · web: on');
-  assert.equal(second.agents.z.capabilities, 'tools: read, edit, bash: npm git');
+  assert.equal(first.agents.c.capabilities, 'read, bash: as a · web: on');
+  assert.equal(first.agents.d.capabilities, 'read, bash: *');
+  assert.equal(first.agents.e.capabilities, 'edit, bash: * · web: on');
+  assert.equal(second.agents.z.capabilities, 'read, edit, bash: npm git');
 });
 
 // #333: write-doc's writers and reviewer repeat one long skill template, which pushed the list over MAX_CHARS
