@@ -119,6 +119,23 @@ test('#402 an infrastructure failure in the ci wait re-runs the failed jobs once
   assert.ok(events.some((e) => e.type === 'step.transition' && e.from === 'ci' && e.to === 'stuck'));
 });
 
+test('#402 green jobs the platform does not call passed (a manual job waiting) wake the agent with the platform\'s reason', { timeout: 60000 }, async (t) => {
+  const greenJobs = [job('test', 'completed', 'success'), job('e2e', 'completed', 'success')];
+  const { events, turns, finished } = await runWait(t, {
+    mockSequences: { ci_status: ['pending', 'pending'], state: ['ready'] },
+    probes: [
+      { state: 'failing', detail: 'the pipeline waits for a manual job', snapshot: snap({ jobs: greenJobs }) },
+      { state: 'passed', detail: 'all 2 checks passed', snapshot: snap({ head: 'a2', jobs: greenJobs }) },
+    ],
+  });
+  assert.equal(finished.status, 'success', finished.error);
+  const probes = events.filter((e) => e.type === 'step.probe' && e.step_id === 'ci');
+  assert.equal(probes[0].action, 'agent');
+  assert.equal(probes[0].reason, 'the jobs passed but the platform reports the pipeline waits for a manual job: calling the agent');
+  assert.equal(probes[0].reason_key ?? null, null, 'a raw reason, no catalog key');
+  assert.equal(turns('ci').length, 2, 'one turn to open the PR, one for the platform\'s state');
+});
+
 test('#402 the simulated PR read returns an object item of the probe sequence (a seeded snapshot) as the result', async () => {
   const { simulated } = require('../engine/machine-actions');
   const item = { state: 'failed', detail: 'checks failed: test', snapshot: snap({ jobs: [job('test', 'completed', 'failure'), job('e2e', 'in_progress')] }) };
