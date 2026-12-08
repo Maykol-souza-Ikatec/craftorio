@@ -163,6 +163,45 @@ test('#410 GitHub card: gh not signed in reads "Unavailable: GitHub CLI is not s
   assert.equal(visible.includes(RAW), false, 'gh\'s raw message is shown in the card');
 });
 
+test('#410 dollars mode: today\'s cost reads in US$ too ($0.93, the run is today)', async (t) => {
+  const page = await usagePage(t, { settings: { costUnit: 'dollars' } });
+  const today = stats(page, 'claude').find((s) => /^Cost today$/i.test(s.label));
+  assert.equal(today?.value, '$0.93');
+});
+
+// a saved model's row (the new-model row has a separate, older problem: its data-model="" wins over the
+// typed name in savePrice, so it answers "Enter a model name"; reported as a follow-up, not #410's)
+test('#410 price table: a labelled row still saves its prices', async (t) => {
+  const saved = [];
+  const u = usageOf(t);
+  const page = await loadPage({ api: { getUsage: async () => u, getSettings: async () => ({}), setPrice: async (model, price) => { saved.push({ model, price: { ...price } }); return u; } } });
+  page.sandbox.__u = u;
+  page.run("state.view = 'usage'; state.usageScope = 'orchestrator'; state.usage = __u; renderUsage();");
+  await settle(20);
+  const row = [...page.$('#usage-prices').querySelectorAll('tbody tr')].find((r) => r.getAttribute('data-model') === 'grok-4');
+  assert.equal(Boolean(row), true, 'no grok-4 row');
+  row.querySelector('[data-k="input"]').value = '2';
+  row.querySelector('[data-k="output"]').value = '8';
+  row.querySelector('[data-k="cache_read"]').value = '0.5';
+  row.querySelector('[data-save-price]').click();
+  await settle(20);
+  assert.equal(JSON.stringify(saved), JSON.stringify([{ model: 'grok-4', price: { input: 2, output: 8, cache_read: 0.5 } }]), `msg: ${clean(textOf(row.querySelector('.price-msg')))} errors: ${page.errors.map((e) => e.message).join('; ')}`);
+});
+
+test('#410 GitHub card: gh\'s "not logged into any GitHub hosts" also reads "GitHub CLI is not signed in"', async (t) => {
+  const page = await usagePage(t, { actions: { error: 'You are not logged into any GitHub hosts. To log in, run: gh auth login', includedMinutes: 2000 } });
+  assert.match(clean(textOf(card(page, 'actions'))), /Unavailable: GitHub CLI is not signed in/);
+});
+
+test('#410 GitHub card: another error keeps "Actions minutes unavailable" and no Agents & CLIs link', async (t) => {
+  const page = await usagePage(t, { actions: { error: 'network error', includedMinutes: 2000 } });
+  const c = card(page, 'actions');
+  const text = clean(textOf(c));
+  assert.match(text, /Actions minutes unavailable: network error/);
+  assert.doesNotMatch(text, /not signed in/);
+  assert.equal([...c.querySelectorAll('a, button')].some((e) => /Agents & CLIs/.test(clean(textOf(e)))), false);
+});
+
 test('#410 GitHub card: gh not signed in links to Settings › Agents & CLIs', async (t) => {
   const actions = await actionsNotSignedIn();
   const page = await usagePage(t, { actions });
