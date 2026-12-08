@@ -29,10 +29,13 @@ const scope = (mode) => ({
   output: { verdict: 'verified' },
 });
 
-// the first transition of verify_change whose `when` holds for a verified change in `mode`
+// the first transition of verify_change whose `when` holds for a verified change in `mode`; #425: through
+// clean_history (the branch's history cleaned) when it goes there
 function landing(wf, mode) {
-  const step = stepOf(wf, 'verify_change');
-  return (step.transitions || []).find((tr) => templates().evalExpr(String(tr.when ?? 'true'), scope(mode)));
+  const first = (id, s) => (stepOf(wf, id).transitions || []).find((tr) => templates().evalExpr(String(tr.when ?? 'true'), s));
+  const tr = first('verify_change', scope(mode));
+  if (tr?.goto !== 'clean_history') return tr;
+  return first('clean_history', { ...scope(mode), output: { commits: [], blocked: false, summary: '', history: { status: 'cleaned' } } });
 }
 
 const offered = (input) => [...(Array.isArray(input?.enum) ? input.enum : []), ...Object.keys(input?.options || {})].map(String);

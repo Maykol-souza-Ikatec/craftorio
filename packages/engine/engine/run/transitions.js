@@ -111,12 +111,9 @@ const methods = {
           mergeQueue.notifyMerged({ key, runId: this.runId });
         } else await act();
       } catch (e) {
-        // `on_error: <step>` on the transition: a failed check, action or merge goes there (the error
-        // is in the template context as `action_error`) instead of ending the run; with `recover:`
-        // the supervisor decides first whether to go back to one of those steps
-        // (`fatal`: a ship nobody may retry, e.g. the gate was not answered by the owner)
-        if (!t.on_error || this.abort.signal.aborted || e.fatal) throw e;
-        return this.recoverFromActionError(step, { on_error: t.on_error, recover: t.recover }, e);
+        const route = this.actionErrorRoute(step, t, e);
+        if (!route) throw e;
+        return this.recoverFromActionError(step, route, e);
       }
       // `set:` run variables for the next steps' templates (`vars.<name>`)
       // (#606: recorded on step.transition as `set`, so the run's vars are a function of its log)
@@ -547,6 +544,19 @@ const methods = {
     return this.worktree?.repo ? path.resolve(this.worktree.repo).toLowerCase() : 'default';
   },
 
+  // Where a failed transition action / merge goes (recoverFromActionError's route), null to end the run.
+  // `on_error: <step>` on the transition: a failed check, action or merge goes there (the error is in the
+  // template context as `action_error`) instead of ending the run; with `recover:` the supervisor decides
+  // first whether to go back to one of those steps (`fatal`: a ship nobody may retry, e.g. the gate was not
+  // answered by the owner). #425: a local merge refused for work-in-progress commits goes back to the
+  // history step (squash_history), whatever on_error says.
+  actionErrorRoute(step, t, e) {
+    if (this.abort.signal.aborted || e.fatal) return null;
+    const clean = e.code === 'wip_commits' ? this.wf.steps.find((s) => s.squash_history && s.id !== step.id) : null;
+    if (clean) return { on_error: clean.id };
+    return t.on_error ? { on_error: t.on_error, recover: t.recover } : null;
+  },
+
   // A failed transition action / merge / check with an error route. `action_error` in the template
   // context: { step, message, at, code? (#394 e.g. base_missing), check?, head?, supervisor?, diagnosis? }. With `recover:`, the
   // supervisor decides first (superviseActionError): back to one of those steps, with its record in
@@ -713,7 +723,9 @@ const methods = {
     const log = (level, message) => this.emitEvent('log', { level, message });
     // base_commit (#289): the base's tip before the merge, so run:diff can list the run's commits once
     // its branch is deleted, even after a rebase (ready.commit is then below the base's own commits)
-    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges });
+    // #425: WIP commits are refused only where a clean_history step (squash_history) can clean them
+    const refuseWip = this.wf.steps.some((s) => s.squash_history);
+    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges, refuseWip });
     if (r.skipped) {
       this.emitEvent('action.executed', { command: 'merge: local', skipped: true, output: r.output });
       return;

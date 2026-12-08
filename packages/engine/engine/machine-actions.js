@@ -16,9 +16,11 @@ const { exec } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const {
+  cleanHistory,
   git,
   mergeLocally,
   resolveBaseRef,
+  wipCommits,
 } = require('./worktree');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
 const {
@@ -184,11 +186,15 @@ function real() {
     git: (args, cwd) => git(args, cwd),
     // fast-forwards the local base to the run's branch (packages/engine/engine/worktree.js mergeLocally) →
     // its result with base_commit (#289), the base's tip before the merge
-    async mergeLocal({ repo, dir, base, log, keepMerges = false }) {
+    async mergeLocal({ repo, dir, base, log, keepMerges = false, refuseWip = true }) {
       if (!dir) throw new Error('merge: local needs the run\'s git worktree (orchestrator.worktree on a git repository).');
       const baseCommit = await git(['rev-parse', `refs/heads/${base}`], repo).then((s) => s.trim(), () => null);
-      return { ...(await mergeLocally({ repo, dir, base, log, keepMerges })), base_commit: baseCommit };
+      return { ...(await mergeLocally({ repo, dir, base, log, keepMerges, refuseWip })), base_commit: baseCommit };
     },
+    // #425: squashes the run's branch into the merge agent's clean commits (worktree.js cleanHistory, same tree)
+    cleanHistory: ({ dir, base, commits, own, log }) => cleanHistory({ dir, base, commits, own, log }),
+    // #425: the run's work-in-progress commits (worktree.js wipCommits), before a PR/MR step pushes
+    wipCommits: ({ dir, base, own }) => wipCommits({ dir, base, own }),
     ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
     // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)
     pushBase: ({ repo, base }) => pushBase({ repo, base }),
@@ -298,6 +304,8 @@ function simulated({ sequences = null } = {}) {
     // no git runs: an empty answer, whatever the folder
     git: () => Promise.resolve(''),
     mergeLocal: () => Promise.resolve({ skipped: true, output: '[mock] local merge not executed' }),
+    cleanHistory: () => Promise.resolve({ status: 'skipped', skipped: true, reason: '[mock] history not rewritten' }),
+    wipCommits: () => Promise.resolve([]),
     ship: () => Promise.resolve({ skipped: true, output: '[mock] release not pushed, not tagged' }),
     pushBase: () => Promise.resolve({ skipped: true, pushed: false, commits: [], output: '[mock] local base not pushed' }),
     pushDocs: ({ base }) => Promise.resolve({ kind: 'push_docs', status: 'waiting', pushed: false, findings: [], reason: '[mock] documents not pushed', message: `[mock] the documents' ${base} not pushed` }),

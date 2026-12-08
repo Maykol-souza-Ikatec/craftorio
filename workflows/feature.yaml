@@ -49,7 +49,7 @@
 # the acceptance tests written before it, and may add internal tests.
 # Everything below is inherited from Software Development, local hero:
 # -----------------------------------------------------------------------------
-#   develop ─► code_review ─► test ─► suite ─► build ─► evidence ─► verify_change ──merge: local──► end
+#   develop ─► code_review ─► test ─► suite ─► build ─► evidence ─► verify_change ─► clean_history ──merge: local──► end
 #     ▲            │            │        │        │                        │              │ conflict
 #     └────────────┴────────────┴────────┴────────┴────────────────────────┘              ▼
 #                  ▲                                                       resolve_merge (developer)
@@ -885,7 +885,7 @@ groups:
   - name: Validate
     steps: [test, suite, e2e, heal, check_failed, check_environment, test_failed, build, build_failed, evidence, verify_change, verify_failed, migration_notes, breaking_gate]
   - name: Merge
-    steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
+    steps: [clean_history, resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -3089,14 +3089,9 @@ steps:
         goto: breaking_gate
       - when: "breaking and output.verdict != 'not_verified'"
         goto: migration_notes
-      - when: "output.verdict != 'not_verified' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-      - when: "output.verdict != 'not_verified' and inputs.mode != 'local'"
-        goto: ci
+      # #425: the change lands (Local) or its PR/MR opens (Remote) only after clean_history
       - when: "output.verdict != 'not_verified'"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: clean_history
       - when: "output.verdict == 'not_verified'"
         delegate:
           agent: developer
@@ -3135,14 +3130,8 @@ steps:
     transitions:
       - when: "approved and breaking"
         goto: migration_notes
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-      - when: "approved and inputs.mode != 'local'"
-        goto: ci
       - when: "approved"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: clean_history
       - when: "rejected"
         goto: end
         status: failed
@@ -3158,21 +3147,22 @@ steps:
     display_key: workflow_texts.breaking_step_breaking_gate
     diff_base: "{{ inputs.base_branch }}"
     transitions:
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-      - when: "approved and inputs.mode != 'local'"
-        goto: ci
       - when: "approved"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: clean_history
       - when: "rejected"
         goto: end
         status: failed
 
+  # #425: the run's branch is cleaned (no WIP commit, clean conventional commits) before it lands or its
+  # PR/MR opens, by the merge agent (resolve_merge's); a failed local merge goes to resolve_merge, whose
+  # resolution comes back through verify_change and here
+  - id: clean_history
+    fragment: pr-pipeline
+    agent: developer
+
   # ============================ LOCAL MERGE ==================================
 
-  # The merge itself is automatic (merge: local on verify_change). When it fails, the error is
+  # The merge itself is automatic (merge: local on clean_history, #425). When it fails, the error is
   # in `action_error` (with `head`: the branch's commit that was last checked, which a failed merge
   # leaves as it was) and the developer resolves it on the run's branch; then only what the
   # resolution changed is reviewed, tested and verified (the build runs) before the next attempt.

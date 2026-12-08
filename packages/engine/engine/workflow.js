@@ -666,7 +666,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       await this.depsBeforeStep(step);
       const slow = this.watchSlowStep(step, st);
       try {
-        output = await this.agentStepAnswer(step, st); // #116: throws when a develop step did not commit
+        // #425 wip_guard: a branch with a WIP commit is never pushed (the turn skipped, back to clean_history)
+        output = await this.agentAnswerUnlessWip(step, st); // #116: throws when a develop step did not commit
       } catch (e) {
         this.lastStepError = e.message;
         if (this.endsRun(e)) throw e;
@@ -699,6 +700,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
         return step.on_error;
       }
       if (step.commit_tests) output = await this.commitLeftoverTests(step, st, output);
+      // #425: the clean_history step: the engine squashes the branch into the agent's clean commits
+      output = await this.squashRunHistory(step, output);
       st.output = output;
       // #567: the agent asked the owner (needs_human): the step runs again with the answer, no transition yet
       const asked = await this.agentQuestion(step, st, output, t0);

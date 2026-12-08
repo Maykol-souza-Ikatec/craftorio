@@ -42,6 +42,8 @@
 // (service/areas/pr-review.js) and approves at or above the threshold. Off by default; normalised by parsePrReview
 // (also a project's own `prReview`, which wins: projectPrReview; no Project Settings control sets it yet, only the
 // project patch), never an error.
+// #425: an optional `merge_method: squash | merge | rebase`, how the project's PRs/MRs are merged (null when
+// absent or unknown, never an error); auto_merge without a `method:` of its own follows it.
 
 const fs = require('fs');
 const path = require('path');
@@ -143,12 +145,13 @@ const AUTO_MERGE_METHODS = ['squash', 'merge', 'rebase'];
  * @param {*} v
  * @returns {{ enabled: boolean, method: string, require_review_score?: number }}
  */
-function parseAutoMerge(v) {
+function parseAutoMerge(v, mergeMethod = null) {
   const given = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const score = given.require_review_score;
+  const fallback = parseMergeMethod(mergeMethod) || AUTO_MERGE_METHODS[0];
   return {
     enabled: given.enabled === true,
-    method: AUTO_MERGE_METHODS.includes(given.method) ? given.method : AUTO_MERGE_METHODS[0],
+    method: AUTO_MERGE_METHODS.includes(given.method) ? given.method : fallback,
     ...(typeof score === 'number' && Number.isFinite(score) ? { require_review_score: score } : {}),
   };
 }
@@ -169,6 +172,15 @@ function parsePrReview(v) {
     threshold: num(given.threshold, PR_REVIEW_DEFAULTS.threshold),
     budget_usd: num(given.budget_usd, PR_REVIEW_DEFAULTS.budget_usd),
   };
+}
+/**
+ * #425: the manifest's `merge_method` (how the PR/MR is merged: squash | merge | rebase), null when absent
+ * or unknown. auto_merge without a method of its own follows it.
+ * @param {*} v
+ * @returns {string|null}
+ */
+function parseMergeMethod(v) {
+  return AUTO_MERGE_METHODS.includes(v) ? v : null;
 }
 const { validateTriggers } = require('../triggers/triggers');
 
@@ -336,7 +348,8 @@ function parseManifest(text, { appVersion } = {}) {
   out.productErrors = out.productErrors.map((e) => `${MANIFEST_FILE}: ${e}`);
   out.errors.push(...out.productErrors);
   out.docs = parseDocs(doc, out.errors);
-  out.auto_merge = parseAutoMerge(doc.auto_merge);
+  out.merge_method = parseMergeMethod(doc.merge_method);
+  out.auto_merge = parseAutoMerge(doc.auto_merge, out.merge_method);
   out.pr_review = parsePrReview(doc.pr_review);
   if (doc.release_flow != null) {
     if (Object.hasOwn(FLOW_OF, String(doc.release_flow))) out.release_flow = String(doc.release_flow);

@@ -25,8 +25,82 @@
 # in ci, or in stack_follow after pr_open, until the parent merges: only then does the run reach pr_monitor.
 
 steps:
+  # #425: the PR/MR opens or is updated only after this step: the merge agent writes the clean commits' messages
+  # from the diff and the issue's Tasks; after its turn the engine squashes the run's branch into them
+  # (`squash_history`, checkout.js squashRunHistory → worktree.js cleanHistory: deterministic git, the tree checked
+  # identical, never the base; only the run's own commits: origin/<base> in Remote, checkout.js runCommitRange) and
+  # the output gets `history` { status: cleaned | unchanged | refused }. ci and pr_open (`wip_guard`) never push a
+  # branch that still has a WIP commit: the engine skips their turn with wip_commits and comes back here.
+  # `status` is an enum whose first value is the way on (a simulated run answers ready).
+  # It goes on to ci (inputs.ci pr+release) or pr_open; a composed workflow writes its own transitions.
+  clean_history:
+    display: Clean the history
+    squash_history: true
+    prompt: |
+      {% set branch = run_branch or (steps | developer_output).branch %}{% set local = inputs.mode == 'local' %}{% set stacked = inputs.parent_branch and inputs.parent_branch != inputs.base_branch and inputs.mode != 'fork' %}{% set remote = 'upstream' if inputs.mode == 'fork' else 'origin' %}{% set since = inputs.base_branch if local else (remote ~ '/' ~ (inputs.parent_branch if stacked else inputs.base_branch)) %}Before branch `{{ branch }}` {{ 'lands on the local ' ~ inputs.base_branch if local else 'is pushed and its pull/merge request opened or updated' }}, its history is cleaned:
+      no work-in-progress commit (the engine's `WIP: uncommitted work of run …`, a "wip …" commit) ever reaches {{ inputs.base_branch if local else 'a PR/MR' }}.
+      {% if steps.clean_history.output and steps.clean_history.output.history and steps.clean_history.output.history.status == 'refused' %}Your previous messages were refused: {{ steps.clean_history.output.history.reason }}
+      {% endif %}{% if inputs.issue %}The issue: {{ inputs.issue }} (its Tasks).
+      {% endif %}1. Read the run's own commits and change{% if not local %} (`git fetch {{ remote }}` first; never the local `{{ inputs.base_branch }}`, it may be behind){% endif %}:
+         `git log --reverse --format='%h %s' {{ since }}..HEAD` and `git diff --stat {{ since }}...HEAD`.
+      2. Write the clean commits, oldest first: one per task of the issue (one for the whole issue when it is small).
+         Each message follows the project's commit convention: `type(area): subject (#n)` in the repository's content
+         language, a short body (why), then the footers the commits had (`Closes #n`, `Co-Authored-By`). Never "wip".
+         Each entry's `through` is the hash of the last original commit it covers (the last entry covers the rest).
+      Change nothing yourself: no commit, no rebase, no edit, no push. The orchestrator squashes the branch into your
+      commits after your answer and checks the tree stays byte-identical{% if not local %}; the next step pushes it. A PR/MR already
+      open (under review) is then updated only with `git push --force-with-lease`, never a plain force push, and a
+      comment on it says the history was tidied (same code, clean commits){% endif %}. Answer status: ready with the commits;
+      status: blocked with the reason in summary only when nothing can be described.
+    output_schema:
+      type: object
+      required: [commits, status, summary]
+      properties:
+        commits:
+          type: array
+          items:
+            type: object
+            required: [message]
+            properties:
+              message: { type: string }
+              through: { type: string }
+        status: { type: string, enum: [ready, blocked] }
+        summary: { type: string }
+    # by mode: a workflow with the local merge's steps (merge_blocked, push_main: feature.yaml, fix.yaml) lands
+    # here in Local mode (`if_step` keeps those transitions only there, load.js expandFragments)
+    transitions:
+      - when: "output.status == 'blocked' and inputs.mode == 'local'"
+        if_step: merge_blocked
+        goto: merge_blocked
+      - when: "output.status == 'blocked'"
+        goto: end
+        status: failed
+        message: "The branch's history could not be cleaned: {{ output.summary }}"
+      - when: "output.history and output.history.status == 'refused' and inputs.mode == 'local'"
+        if_step: merge_blocked
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: merge_blocked
+      - when: "output.history and output.history.status == 'refused'"
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: fail
+      - when: "inputs.mode != 'local' and inputs.ci == 'pr+release'"
+        goto: ci
+      - when: "inputs.mode != 'local'"
+        goto: pr_open
+      - when: "true"
+        if_step: push_main
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+      - when: "true"
+        goto: pr_open
+
   ci:
     display: Pull request and CI
+    # #425: before each turn the engine reads the run's commits: a WIP one skips it (output.wip_commits, checkout.js wipGuardOutput)
+    wip_guard: true
     goal:
       description: "{% set dev = steps | developer_output %}{% set branch = run_branch or dev.branch %}CI green on the PR/MR for branch {{ branch }}"
       until: "output.ci_status == 'success' or output.ci_status == 'untested'"
@@ -50,6 +124,8 @@ steps:
       {% set dev = steps | developer_output %}{% set branch = run_branch or dev.branch %}Branch: `{{ branch }}` → base `{{ inputs.base_branch }}`.
       {% if delegate_result %}The developer fixed a previous failure and pushed: {{ delegate_result.text }}
       Check CI for that new commit, not an older run.
+      {% endif %}
+      {# #425: the engine checked the run's commits before this turn (wip_guard): no WIP commit is left #}{% if steps.clean_history and steps.clean_history.output and steps.clean_history.output.history and steps.clean_history.output.history.status == 'cleaned' %}The history was just tidied (same tree, clean commits): a PR/MR already open is updated with `git push --force-with-lease`, never a plain force push, with a comment saying the history was tidied.
       {% endif %}
       {% if vars.tested == 'no tests' %}Nothing was tested in this run: the project has no tests (#71). Say so in the PR/MR body ("Not tested: the project has no tests"); never write that the tests failed or passed.
       {% elif vars.tested == 'no test command' %}Nothing was tested in this run: the project has no test runner (#81). Say so in the PR/MR body ("Not tested: no test command"); never write that the tests failed or passed.
@@ -117,6 +193,12 @@ steps:
         failure_class: { type: string, enum: [code, infra, unknown] }
         ci_note:       { type: string }
     transitions:
+      # #425: a branch that still has a WIP commit is never pushed (wip_guard: the engine's reading, not the agent's): back to the history step
+      - when: "output.wip_commits"
+        if_step: clean_history
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: ci_failed
       # #807 a stacked run keeps following its parent until it merges (transitions.js holdForStackParent)
       - when: "(output.ci_status == 'success' or output.ci_status == 'untested') and inputs.parent_branch and inputs.parent_branch != inputs.base_branch and inputs.mode != 'fork' and not steps.ci.parentMerged"
         goto: ci
@@ -168,9 +250,13 @@ steps:
   # #208: no URL ends the run (nothing to merge, or failed with the reason), never a pr_monitor wait
   pr_open:
     display: Pull request
+    # #425: before each turn the engine reads the run's commits: a WIP one skips it (output.wip_commits)
+    wip_guard: true
     prompt: |
       {% set dev = steps | developer_output %}{% set branch = run_branch or dev.branch %}Branch: `{{ branch }}` → base `{{ inputs.base_branch }}`.
       {% if delegate_result %}The developer resolved the conflict and pushed: {{ delegate_result.text }}
+      {% endif %}
+      {# #425: the engine checked the run's commits before this turn (wip_guard): no WIP commit is left #}{% if steps.clean_history and steps.clean_history.output and steps.clean_history.output.history and steps.clean_history.output.history.status == 'cleaned' %}The history was just tidied (same tree, clean commits): a PR/MR already open is updated with `git push --force-with-lease`, never a plain force push, with a comment saying the history was tidied.
       {% endif %}
       {% if vars.tested == 'no tests' %}Nothing was tested in this run: the project has no tests (#71). Say so in the PR/MR body ("Not tested: the project has no tests"); never write that the tests failed or passed.
       {% elif vars.tested == 'no test command' %}Nothing was tested in this run: the project has no test runner (#81). Say so in the PR/MR body ("Not tested: no test command"); never write that the tests failed or passed.
@@ -226,6 +312,12 @@ steps:
         conflict:  { type: boolean }
         detail:    { type: string }
     transitions:
+      # #425: a branch that still has a WIP commit is never pushed (wip_guard: the engine's reading): back to the history step
+      - when: "output.wip_commits"
+        if_step: clean_history
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: fail
       - when: "output.conflict"
         delegate:
           agent: developer

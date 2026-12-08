@@ -24,7 +24,7 @@ const yaml = require('js-yaml');
 const { isBreakingIssue } = require('@craftorio/shared/issue-types');
 const { projectFiles } = require('@craftorio/shared/project-dir');
 const { labelValue, names } = require('./issue-labels');
-const { git } = require('./worktree');
+const { git } = require('./git-exec');
 
 const TYPES = ['build', 'chore', 'ci', 'docs', 'feat', 'fix', 'perf', 'refactor', 'revert', 'style', 'test'];
 const HEADER = new RegExp(`^(${TYPES.join('|')})(\\(([^()\\s]+)\\))?(!)?: (\\S.*)$`);
