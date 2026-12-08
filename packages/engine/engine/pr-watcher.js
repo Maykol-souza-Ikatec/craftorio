@@ -19,6 +19,7 @@
 // - prWatchMethods.watchPr: pollStep's decision for a probe result with a snapshot (mixed into the run's methods;
 //   run/wait-probe.js probeAction calls it, #397's bare-state reading decides without a snapshot): a PR merged
 //   during the wait finishes the step with wait.output, a closed one goes to the agent.
+// - prWatchMethods.finishByProbe: pollStep's end when the check gave the wait.* output (decision log, finishStep).
 
 'use strict';
 
@@ -283,7 +284,16 @@ const QUIET_STATES = ['none', 'pending', 'unchanged'];
 // with a snapshot → { action: poll | agent | output, output }. The memory lives on the step's state (st.prWatch:
 // kept across the agent's turns, so the same event never wakes it twice); the reason goes on r (the step.probe event).
 const prWatchMethods = {
-  // run/wait-probe.js probeAction calls it for a probe result with a snapshot (the bare state decides without one)
+  // pollStep: the check finished the step with the wait.* output; the decision log names the key it came from
+  /** @this {any} @param {any} step @param {any} st @param {number} t0 @param {{ r: any, target: string, state: string, output: any, finishKey: string | null }} d */
+  finishByProbe(step, st, t0, { r, target, state, output, finishKey }) {
+    const w = step.wait;
+    const key = finishKey || { passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output';
+    this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[key])]]);
+    st.output = output;
+    return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
+  },
+
   /** @this {any} @param {any} step @param {any} st @param {any} r @param {{ target: string, grace: string, finishWith: (key: string) => any }} opts */
   async watchPr(step, st, r, { target, grace, finishWith }) {
     const w = step.wait;

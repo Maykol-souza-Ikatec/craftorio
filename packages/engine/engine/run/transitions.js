@@ -176,7 +176,7 @@ const methods = {
     if (action === 'poll' || action === 'rerun') return this.pollAgain(step, st, stats);
     if (action === 'output') {
       stats.completed++;
-      return this.finishByProbe(step, st, t0, { r, target, state, output, finishKey });
+      return this.finishByProbe(step, st, t0, { r, target, state, output, finishKey }); // ../pr-watcher.js
     }
     stats.agent_calls++;
     st.probeNews = { detail: [r.detail || state, r.failure_log && `the failed jobs' logs:\n${r.failure_log}`].filter(Boolean).join('\n'), polls: st.probePolls };
@@ -190,15 +190,6 @@ const methods = {
     if (this.exhausted?.target === next && this.wf.steps.find((s) => s.id === next)?.type !== 'human_approval') next = await this.superviseExhausted(step, st, next);
     if (next !== step.id) this.emitEvent('step.transition', { from: step.id, to: next, when: `/loop limit (${loopConfig(step).max_duration})` });
     return next;
-  },
-
-  // pollStep: the check finished the step with the wait.* output; the decision log names the key it came from (#402)
-  finishByProbe(step, st, t0, { r, target, state, output, finishKey }) {
-    const w = step.wait;
-    const key = finishKey || { passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output';
-    this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[key])]]);
-    st.output = output;
-    return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
   },
 
   // #738 / #807: what pollStep does before its own probe when the step waits for a parent PR/MR
