@@ -26,6 +26,7 @@ const { GATE } = require('./field-rules');
 const {
   offeredAnswer,
   parseRecommend,
+  shapedRecommend,
 } = require('../gate-summary');
 const { isLooping } = require('./load');
 const { DENIAL_WARN } = require('./turns');
@@ -52,18 +53,29 @@ const median = (xs) => {
 // #438: in the gate's fixed shape: what, recommend ({ option, reason }), options ([{ id, consequence }]), details.
 function gateDiagnosis(d, answers) {
   const ids = answers || [];
-  const offered = offeredAnswer(d.recommend?.option, ids);
+  const advice = shapedRecommend(d);
+  const offered = offeredAnswer(advice?.option, ids);
   const text = (s) => (typeof s === 'string' && s.trim() ? s.trim() : null);
   return {
     explanation: d.explanation,
     what: text(d.what),
-    recommend: offered ? { option: offered, reason: text(d.recommend?.reason) || '' } : null,
+    recommend: offered ? { option: offered, reason: text(advice.reason) || '' } : null,
     options: Array.isArray(d.options)
       ? d.options.filter((o) => o && typeof o === 'object' && offeredAnswer(o.id, ids) && text(o.consequence)).map((o) => ({ id: offeredAnswer(o.id, ids), consequence: text(o.consequence) }))
       : null,
     details: Array.isArray(d.details) ? d.details.map(text).filter(Boolean) : null,
     user_action: d.user_action || null,
   };
+}
+
+// #438: the shape fields the supervisor is asked for but a decision may lack (an older or shorter
+// answer): the decision is checked without them, and gateDiagnosis keeps only their valid parts.
+const SHAPE_FIELDS = ['what', 'recommend', 'options', 'details'];
+function tolerantSchema(schema) {
+  if (!schema?.properties || !SHAPE_FIELDS.some((f) => f in schema.properties)) return schema;
+  const properties = { ...schema.properties };
+  for (const f of SHAPE_FIELDS) delete properties[f];
+  return { ...schema, required: (schema.required || []).filter((f) => !SHAPE_FIELDS.includes(f)), properties };
 }
 
 // #124: whether a transition merges and pushes nothing: no merge, ship, action, precheck or delegated
@@ -562,7 +574,7 @@ const methods = {
       let res = await this.sendToAgent(cfg.agent, full, opts);
       for (let attempt = 0; ; attempt++) {
         let errs;
-        try { decision = extractJson(res.text); errs = validateSchema(decision, schema); } catch (e) { errs = [e.message]; }
+        try { decision = extractJson(res.text); errs = validateSchema(decision, tolerantSchema(schema)); } catch (e) { errs = [e.message]; }
         if (!errs.length) return decision;
         if (attempt >= 1) throw new Error(`invalid decision: ${errs.join('; ')}`);
         res = await this.sendToAgent(cfg.agent, this.retryPrompt(cfg.agent, full, res.text, schema, errs), opts);

@@ -90,6 +90,13 @@ function offeredAnswer(recommend, ids) {
   const want = String(recommend).toLowerCase();
   return ids.map(String).find((a) => a.toLowerCase() === want) || null;
 }
+// #438: a diagnosis's recommendation as { option, reason }, from the shaped field or an older diagnosis
+// (`recommend` the answer id, `recommendation` the reason); null when it names no option.
+function shapedRecommend(d) {
+  const r = d?.recommend;
+  if (r && typeof r === 'object') return r.option ? { option: r.option, reason: r.reason || '' } : null;
+  return r ? { option: String(r), reason: typeof d.recommendation === 'string' ? d.recommendation : '' } : null;
+}
 /** @param {{ message?: string, summary?: string, recommend?: string, diagnosis?: object | null, answers?: object[] }} [options] */
 function gateBrief({ message = '', summary = '', recommend = '', diagnosis = null, answers = [] } = {}) {
   const lines = String(summary || '').trim().split(/\r?\n/);
@@ -101,11 +108,12 @@ function gateBrief({ message = '', summary = '', recommend = '', diagnosis = nul
   let recommendation = null;
   // #124: an answer the supervisor held back for the owner (answered: false) keeps the workflow's
   // recommendation on the card; the screens show the held answer under it
-  // #438: the supervisor's recommend is { option, reason }
-  if (diagnosis && diagnosis.answered !== false && diagnosis.recommend?.option) {
-    const id = offeredAnswer(diagnosis.recommend.option, ids);
+  // #438: the supervisor's recommend is { option, reason } (an older diagnosis: the id and `recommendation`)
+  const advice = shapedRecommend(diagnosis);
+  if (diagnosis && diagnosis.answered !== false && advice) {
+    const id = offeredAnswer(advice.option, ids);
     // #117: a supervisor advising an answer the gate does not offer: no recommendation on the card
-    if (!(ids.length && !id)) recommendation = { answer: id, reason: clip(plain(diagnosis.recommend.reason || ''), REASON_MAX), source: 'supervisor' };
+    if (!(ids.length && !id)) recommendation = { answer: id, reason: clip(plain(advice.reason || ''), REASON_MAX), source: 'supervisor' };
   } else {
     const p = parseRecommend(recommend, ids);
     if (p) recommendation = { ...p, source: 'workflow' };
@@ -132,5 +140,6 @@ module.exports = {
   offeredAnswer,
   oneLine,
   parseRecommend,
+  shapedRecommend,
   suiteLines,
 };
