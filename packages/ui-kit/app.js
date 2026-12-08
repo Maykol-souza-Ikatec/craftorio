@@ -250,9 +250,6 @@ async function init() {
   const appInfo = await api.appInfo();
   state.simulationOnly = !!appInfo.simulationOnly;
   $('#sim-only-badge').classList.toggle('hidden', !state.simulationOnly);
-  // #406: in Simulation mode Artifacts lists simulated runs by default (set once here, not in
-  // applySimulationMode, which runs again and would undo the owner's choice)
-  state.art.showSim = simulationMode();
   applySimulationMode();
   applyDeveloperMode();
   [state.workflows, state.projects, state.skills] = await Promise.all([api.listWorkflows(), api.listProjects(), api.listSkills()]);
@@ -420,8 +417,14 @@ function wantsSimulation(box) {
   if (!simulationMode()) throw new Error('Simulation is checked but Simulation mode is off (Settings › Execution): turn it on or uncheck Simulation.');
   return true;
 }
+let paintedSimulationMode = null; // the mode Artifacts' simulated-runs default was last set for
 function applySimulationMode() {
-  document.body.classList.toggle('sim-mode', simulationMode());
+  const on = simulationMode();
+  // #406: Artifacts lists simulated runs by default in Simulation mode; reset only when the mode
+  // changes (boot, Settings), so the owner's own choice stays while it doesn't
+  if (paintedSimulationMode !== on) state.art.showSim = on;
+  paintedSimulationMode = on;
+  document.body.classList.toggle('sim-mode', on);
   for (const sel of ['#mock-toggle', '#duo-mock', '#arena-mock', '#resume-mock']) {
     const box = $(sel);
     if (!box) continue;

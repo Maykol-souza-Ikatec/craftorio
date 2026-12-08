@@ -24,8 +24,8 @@
   const D = () => window.RunsBoardData;
   const REFRESH_MS = 10000;
   const DEFAULT_QUERY = { status: 'all', workflow: 'all', origin: 'all', period: 'all', q: '', showSim: false, days: [], open: null };
-  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean, simDecided: boolean }} */
-  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false, simDecided: false };
+  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean, simFor: boolean | null }} */
+  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false, simFor: null };
   const wr = () => {
     const s = /** @type {Record<string, any>} */ (state.wr);
     if (!s.expanded) s.expanded = new Set();
@@ -430,16 +430,19 @@
     if (rb.soon || !visible()) return;
     rb.soon = setTimeout(() => { rb.soon = undefined; if (visible()) load(); }, Math.max(0, REFRESH_MS - (Date.now() - rb.lastLoad)));
   }
-  // #406: the first time it shows (after boot read the settings), Simulation mode lists simulated runs
+  // #406: Simulation mode lists simulated runs by default. Set when it first shows (after boot read
+  // the settings) and again when the mode changed since (Settings › Execution); the owner's own
+  // choice (the box, a setQuery, a deep link) stays while the mode doesn't change.
   function decideSim() {
-    if (rb.simDecided) return;
-    rb.simDecided = true;
-    rb.query.showSim = simulationMode();
+    const on = simulationMode();
+    if (rb.simFor === on) return;
+    rb.simFor = on;
+    rb.query.showSim = on;
   }
   function show() { wire(); decideSim(); render(); load(); startRefresh(); }
   // a deep link (app.js openPastRun, Home): every period, the run's day listed, its card open, scrolled to
   function showRun(runId) {
-    rb.simDecided = true;
+    rb.simFor = simulationMode();
     rb.query = { ...DEFAULT_QUERY, period: 'all', showSim: true, open: runId };
     rb.selected = runId;
     rb.scrollTo = runId;
@@ -448,7 +451,7 @@
     showView('workflows');
   }
   function setQuery(patch) {
-    if ('showSim' in patch) rb.simDecided = true;
+    if ('showSim' in patch) rb.simFor = simulationMode();
     rb.query = { ...rb.query, ...patch, days: [] };
   }
 
