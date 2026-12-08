@@ -9645,6 +9645,7 @@
   "workflow_texts.refactor_step_check_environment": "Ambiente da checagem",
   "workflow_texts.refactor_step_check_failed": "Checagem falhou",
   "workflow_texts.refactor_step_ci": "CI",
+  "workflow_texts.refactor_step_clean_history": "Limpar histórico",
   "workflow_texts.refactor_step_ci_failed": "CI falhou",
   "workflow_texts.refactor_step_dependency_check": "Checagem de dependências",
   "workflow_texts.refactor_step_dependency_found": "Dependência barrada",

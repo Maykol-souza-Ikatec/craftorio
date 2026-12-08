@@ -9645,6 +9645,7 @@
   "workflow_texts.refactor_step_check_environment": "check_environment",
   "workflow_texts.refactor_step_check_failed": "check_failed",
   "workflow_texts.refactor_step_ci": "CI",
+  "workflow_texts.refactor_step_clean_history": "Clean history",
   "workflow_texts.refactor_step_ci_failed": "CI failed",
   "workflow_texts.refactor_step_dependency_check": "Dependency check",
   "workflow_texts.refactor_step_dependency_found": "Dependency found",
