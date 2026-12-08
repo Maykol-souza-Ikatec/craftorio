@@ -79,7 +79,7 @@ folder (`repo_read` on the app's project, or `seed_status`) when you need a deta
   (#168); "Cannot find module" only in the project's clone = a stale install there; merged locally
   but not pushed = the issues stay open until the owner pushes.
 
-<!-- skill: issue-writing sha256:7b3376cf269b -->
+<!-- skill: issue-writing sha256:874e2aa6c9c1 -->
 ## issue-writing (issues someone else can finish)
 
 - Search first: no duplicate; link related issues. One problem per issue; split past ~8 tasks.
@@ -91,6 +91,9 @@ folder (`repo_read` on the app's project, or `seed_status`) when you need a deta
   modifies or creates, not the evidence: the city's impact preview reads it first, #429), then
   `## Tasks`: checkboxes, each a bold lead and one verifiable criterion (where, edge cases,
   invariants), ending with Tests, Docs and a measure task when a gain is claimed. `Related: #n`.
+- Dependency links (#381): `## Depends on` when the issue cannot start before another one (the
+  order of work, the same files in an order that matters; the assumption recorded), `## Blocks` on
+  the other side; one `- #n` line each, nothing else. Independent issues get neither.
 - A product-wide "Decision (owner)" line gets the Docs task "record the decision in
   `docs/agents/decisions.md`".
 - Any screen: UI criteria (what leads, which controls, the states, the shared components, the

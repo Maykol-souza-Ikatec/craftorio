@@ -44,10 +44,11 @@ const pairs = (number, links) => [
   ...(links.blocks || []).map((b) => [b, number]),
 ];
 
-async function writeNative(p, platform, repo, number, links, exec) {
+// the blocker's reference: its id when the adapter has an id lookup (GitHub), else its number (GitLab's iid)
+async function writeNative(p, repo, number, links, exec) {
   const api = apiTarget(p, repo);
   for (const [blocked, blocker] of pairs(number, links)) {
-    const ref = platform === 'github' ? parseId(await runCommand(exec, p.issueIdCommand(api, blocker))) : blocker;
+    const ref = p.issueIdCommand ? parseId(await runCommand(exec, p.issueIdCommand(api, blocker))) : blocker;
     await runCommand(exec, p.issueBlockedByCommand(api, blocked, ref));
   }
 }
@@ -72,7 +73,7 @@ async function writeIssueLinks({ platform, repo, number, body, links, exec = exe
   const p = adapterOf(platform);
   if (!p) throw new Error(`Issue links need GitHub or GitLab (the backlog's platform is ${platform || 'not set'}).`);
   try {
-    await writeNative(p, platform, repo, number, links, exec);
+    await writeNative(p, repo, number, links, exec);
     return { method: 'native', body: withIssueLinks(body ?? '', links) };
   } catch (e) {
     console.error(`issue links #${number}: native links refused, writing the body:`, e.message);
