@@ -354,9 +354,12 @@ function gateOptionsHtml(g, rows, attrsOf, { answered = false, chosenOf = () => 
   const name = `gate-pick-${String(g.approval_id || g.approvalId || '').replace(/\W/g, '')}-${++gateChoiceSeq}`;
   const row = (c, key, label, help) => {
     const on = !!rec && rec.key === key && !c.intent;
+    // the Recommended badge right after the label, inside the row's line (as in the mockups); the button's name stays the label
+    const badge = on ? ` <span class="badge gate-recommended-badge" data-testid="gate-recommended-badge">${esc(t('gate_panel.recommended_badge'))}</span>` : '';
     return `<div class="gate-option${on ? ' recommended' : ''}" data-testid="gate-option"${on ? ' data-recommended="true"' : ''}><input type="radio" class="gate-option-radio" name="${name}" aria-label="${esc(label)}"${on ? ' checked' : ''}${answered ? ' disabled' : ''}>`
-      + gateChoiceButtonHtml({ label, help, primary: on, chosen: chosenOf(c), attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` }).replace('<span class="gate-choice-help"', '<span data-testid="gate-option-consequence" class="gate-choice-help"')
-      + (on ? `<span class="badge gate-recommended-badge" data-testid="gate-recommended-badge">${esc(t('gate_panel.recommended_badge'))}</span>` : '')
+      + gateChoiceButtonHtml({ label, help, primary: on, chosen: chosenOf(c), attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` })
+        .replace('<span class="gate-choice-help"', '<span data-testid="gate-option-consequence" class="gate-choice-help"')
+        .replace(/<span class="gate-choice-label">[^<]*<\/span>/, (m) => `<span class="gate-choice-head">${m}${badge}</span>`)
       + `${on && rec.reason ? `<p class="gate-option-why small"><b>${esc(t('gate_panel.why_recommended'))}</b> ${esc(rec.reason)}</p>` : ''}</div>`;
   };
   const list = rows.map(({ c, key, label }) => row(c, key, label, c.intent ? '' : shape.options.find((x) => x.key === key)?.consequence || ''));
@@ -368,10 +371,12 @@ window.gateOptionsHtml = gateOptionsHtml;
 // collapsed Details, one fact per item, then the gate's report and release notes (#290, #224) when it has them
 // (extraHtml) and its whole message folded once more (fullHtml, "Full message").
 function gateFooterHtml(g, extraHtml = '', { answered = false, fullHtml = '' } = {}) {
-  const facts = gateShapeOf(g).details;
+  const shape = gateShapeOf(g), facts = shape.details;
   // the row stays when the gate is answered: the run chat's in-place redraw is positional (#206), so the
-  // Details the owner opened keeps its place and stays open
-  const confirm = answered ? '' : `<button type="button" class="btn primary gate-confirm" data-gate-confirm data-testid="gate-confirm">${esc(t('gate_panel.confirm'))}</button>`;
+  // Details the owner opened keeps its place and stays open. Confirm names the selected option ("Confirm: Stop the
+  // run", gatePickOption follows a new pick); its accessible name stays "Confirm".
+  const picked = shape.recommend ? shape.options.find((o) => o.key === shape.recommend.key)?.label || '' : '';
+  const confirm = answered ? '' : `<button type="button" class="btn primary gate-confirm" data-gate-confirm data-testid="gate-confirm" aria-label="${esc(t('gate_panel.confirm'))}">${esc(picked ? `${t('gate_panel.confirm')}: ${picked}` : t('gate_panel.confirm'))}</button>`;
   return `<div class="gate-confirm-row">${confirm}</div><details class="run-gate-full gate-details" data-testid="gate-details"><summary class="small">${esc(facts.length ? t('gate_panel.details_count', { count: facts.length }) : t('gate_panel.details'))}</summary>`
     + `${facts.length ? `<ul class="gate-details-list small">${facts.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${extraHtml}`
     + `${fullHtml ? `<details class="gate-full-message"><summary class="small muted">${esc(t('gate_panel.full_message'))}</summary>${fullHtml}</details>` : ''}</details>`;
@@ -386,6 +391,9 @@ function gatePickOption(card, target) {
     const btn = o.querySelector('.gate-choice');
     if (btn) btn.setAttribute('aria-checked', String(o.contains(radio)));
   });
+  const confirm = card.querySelector('[data-gate-confirm]');
+  // "Confirm: <option>" follows the pick (gateFooterHtml)
+  if (confirm) confirm.textContent = `${t('gate_panel.confirm')}: ${radio.getAttribute('aria-label') || ''}`;
   return true;
 }
 window.gatePickOption = gatePickOption;
