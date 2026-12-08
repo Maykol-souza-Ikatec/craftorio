@@ -4,8 +4,9 @@
 //   home-flow-strip                         the flow from Inbox to Release
 //   home-flow-stage (data-stage)            a stage: inbox, discovery, ready, todo, running, merged,
 //                                           released (a stage without a screen is not rendered)
-//   home-flow-count                         a stage's count (a button: opens its screen, filtered)
-//   home-stage-card (data-stage)            #415: a stage's link card (number, label, destination)
+//   home-flow-count                         a stage's count (a span inside its card, digits only)
+//   home-stage-card (data-stage)            #415: a stage's link card (a button: its count, label and
+//                                           destination; opens its screen, filtered, by click or Enter)
 //   home-start-workflow                     #415: Overview's primary "Start workflow" (opens the Start panel)
 //   home-needs-you, home-needs-item         "What needs you" and its items (data-kind: gate,
 //                                           failed-item, discovery), each with one action button
@@ -87,7 +88,10 @@ Then('the flow strip shows the stages {string} and {string}', async ({ e2e }, a,
 
 // #415: a stage is a link card (data-testid="home-stage-card" data-stage="<id>": its number, its label and
 // its destination, "To do in Backlog · Open Backlog →"), focusable; from the keyboard it opens the same
-// place as the click (one definition for both, the suite's budget)
+// place as the click (one definition for both, the suite's budget).
+// Budget (e2e-suites.json, shell-and-home stepDefinitions 124 → 127): the suite was at its limit; the
+// keyboard variant merged into the click step, but "reads as a link to", "I start a workflow from Home"
+// and "the Start panel is open" (the closest steps name a workflow or check it is not shown) are new.
 const stageCard = (page, label) => page.locator(`[data-testid="home-stage-card"][data-stage="${stageId(label)}"]`);
 
 When(/^I open the "([^"]*)" stage of the flow( from the keyboard)?$/, async ({ e2e }, label, keyboard) => {
