@@ -4,8 +4,8 @@
 //
 // Contract:
 // - the menu (data-testid="settings-tabs") lists eleven sections in order, each a button .settings-tab[data-stab]
-//   named by its label alone (aria-label), with an icon and a summary (data-testid="settings-summary-<id>"); the
-//   first is open (aria-current="page");
+//   named by its label alone (aria-label), with an icon; the first is open (aria-current="page"); the item is one
+//   line, its summary a tooltip or in the section's header (#412, renderer-settings-search-412.test.js);
 // - every section has its page (data-spage), all hidden but the first; no page without a menu item;
 // - each setting is in its section: the page of an input, by its id or data-setting;
 // - a long description shows its first sentence, the rest behind "more" (the details.help-more after it), all of
@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { t } = require('./settings-source-329');
-const { elements, visibleText } = require('./page-pieces');
+const { elements } = require('./page-pieces');
 const { t: translate } = require('@craftorio/shared/i18n');
 
 const DIR = path.join(__dirname, '..', 'views', 'settings');
@@ -35,7 +35,7 @@ function drawnMarkup() {
 const hasClass = (el, c) => String(el.attrs.class || '').split(/\s+/).includes(c);
 const pageOf = (el) => { for (let n = el?.parent; n; n = n.parent) if ('data-spage' in n.attrs) return n.attrs['data-spage']; return null; };
 
-test('the menu lists the eleven sections in order, each with a label, an icon and a summary; the first is open', () => {
+test('the menu lists the eleven sections in order, each with a label and an icon; the first is open', () => {
   const all = elements(drawnMarkup());
   const tabs = all.filter((e) => e.name === 'button' && hasClass(e, 'settings-tab'));
   assert.deepEqual(tabs.map((e) => e.attrs['data-stab']), SECTIONS);
@@ -43,8 +43,6 @@ test('the menu lists the eleven sections in order, each with a label, an icon an
     const id = tab.attrs['data-stab'];
     assert.equal(tab.attrs['aria-label'], t(`settings.tabs.${id}`).replace('&amp;', '&'), `${id}: named by its label alone`);
     assert.match(tab.inner, /<svg[^>]*aria-hidden="true"/, `${id}: an icon`);
-    const summary = elements(tab.outer).find((e) => e.attrs['data-testid'] === `settings-summary-${id}`);
-    assert.ok(summary && visibleText(summary.inner).length > 5, `${id}: a summary`);
     assert.equal(tab.attrs['aria-current'], id === 'general' ? 'page' : undefined, `${id}: aria-current`);
   }
 });
