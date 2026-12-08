@@ -21,7 +21,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const DECLARED ={ repo: 'o/shop-docs', folder: 'intents' };
 
 test('#475 an unanswered import whose manifest declares docs saves nothing and picks no answer', () => {
-  const docs = docsModule({ model: { source: 'url' }, docs: {}, manifest: { docs: DECLARED } });
+  const docs = docsModule({ model: { source: 'import' }, docs: {}, manifest: { docs: DECLARED } });
   assert.deepEqual(docs.declared(), DECLARED);
   assert.equal(docs.patch(), null);
   assert.equal(docs.complete(), true);
@@ -32,16 +32,55 @@ test('#475 an unanswered import whose manifest declares docs saves nothing and p
 });
 
 test('#475 an answered question wins over the manifest', () => {
-  const docs = docsModule({ model: { source: 'url' }, docs: { where: 'local' }, manifest: { docs: DECLARED } });
+  const docs = docsModule({ model: { source: 'import' }, docs: { where: 'local' }, manifest: { docs: DECLARED } });
   assert.equal(docs.declared(), null);
   assert.deepEqual(plain(docs.patch()), { mode: 'local' });
 });
 
 test('#475 an import without a manifest docs keeps local only by default', () => {
-  const docs = docsModule({ model: { source: 'url' }, docs: {}, manifest: { workflows: [] } });
+  const docs = docsModule({ model: { source: 'import' }, docs: {}, manifest: { workflows: [] } });
   assert.equal(docs.declared(), null);
   assert.deepEqual(plain(docs.patch()), { mode: 'local' });
   assert.match(docs.html(), /\[docs:local\]/);
+});
+
+// ---- the wizard's patch read back by the engine (review of #475) ----------------------------------------------
+// A real project record whose folder's .craftorio/project.yaml declares `docs`; the wizard's Finish patch goes
+// through projects.updateProject (cleanDocs), then docs-location.js says where the documents live and why (source).
+
+function importWithManifest(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wizard-docs-475-engine-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const folder = path.join(dir, 'shop');
+  fs.mkdirSync(path.join(folder, '.craftorio'), { recursive: true });
+  fs.writeFileSync(path.join(folder, '.craftorio', 'project.yaml'), 'docs:\n  folder: intents\n');
+  const projectsDir = path.join(dir, 'projects');
+  fs.mkdirSync(projectsDir);
+  fs.writeFileSync(path.join(projectsDir, 'shop.json'), JSON.stringify({ id: 'shop', name: 'Shop', folder }, null, 2));
+  return {
+    // Finish: the wizard's patch, when it gives one, saved on the record; then the engine's location
+    finish(docsPatch) {
+      const { updateProject } = require('@craftorio/engine/domains/project/projects');
+      if (docsPatch) updateProject(projectsDir, 'shop', { docs: docsPatch });
+      const loc = require('@craftorio/engine/domains/project/docs-location').docsLocation(projectsDir, 'shop');
+      return [loc.mode, loc.source];
+    },
+  };
+}
+
+test('#475 an import\'s untouched question with a manifest that declares docs leaves the manifest in charge', (t) => {
+  const docs = docsModule({ model: { source: 'import' }, docs: {}, manifest: { docs: { folder: 'intents' } } });
+  assert.deepEqual(importWithManifest(t).finish(plain(docs.patch())), ['project', 'manifest']);
+});
+
+test('#475 "This repository" clicked on an import wins over a manifest that declares docs', (t) => {
+  const docs = docsModule({ model: { source: 'import' }, docs: { where: 'project' }, manifest: { docs: { folder: 'intents' } } });
+  assert.deepEqual(importWithManifest(t).finish(plain(docs.patch())), ['project', 'settings']);
+});
+
+test('#475 "Local only" clicked on an import wins over a manifest that declares docs', (t) => {
+  const docs = docsModule({ model: { source: 'import' }, docs: { where: 'local' }, manifest: { docs: { folder: 'intents' } } });
+  assert.deepEqual(importWithManifest(t).finish(plain(docs.patch())), ['local', 'settings']);
 });
 
 test('#475 projects:manifest returns the docs a folder\'s manifest declares', async () => {
