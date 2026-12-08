@@ -332,15 +332,15 @@ window.gateShapeOf = gateShapeOf;
 
 // The card's border colour (#438): failed (a failure, an escalation), attention (a decision only the owner
 // takes), ready (a change to approve), waiting (anything else). One class, gate-status-<status>. The engine
-// records it (shape.status, run/gates.js gateStatus); an older record without it is guessed from its step.
+// records it (shape.status, run/gates.js gateStatus); an older record without it is guessed from its step with
+// the engine's rule (packages/shared/gate-facts.js gateStatusOf, loaded before this file).
 const GATE_STATUSES = ['attention', 'failed', 'ready', 'waiting'];
 function gateStatusClass(g) {
   if (GATE_STATUSES.includes(g?.shape?.status)) return `gate-status-${g.shape.status}`;
-  const step = String(g?.step_id || g?.stepId || '');
-  if (g?.kind === 'escalation' || /fail|blocked|error|conflict|stuck|limit|closed/.test(step)) return 'gate-status-failed';
-  if (g?.by === 'agent' || g?.dependencies || /secret|major|unproven|rotation|history|left_out|not_done|breaking/.test(step)) return 'gate-status-attention';
-  if (/check|review|approv|validate|ship|accept|soak|sync|merge|release|fixes|scope/.test(step)) return 'gate-status-ready';
-  return 'gate-status-waiting';
+  const status = window.GateFacts ? window.GateFacts.gateStatusOf({
+    id: g?.step_id || g?.stepId, kind: g?.kind, by: g?.by, dependencies: g?.dependencies, raw: g?.raw, diagnosed: !!g?.diagnosis,
+  }) : 'waiting';
+  return `gate-status-${status}`;
 }
 window.gateStatusClass = gateStatusClass;
 // The same status as a badge in the gate's header (Failed / Attention / Ready / Waiting), as in the mockups

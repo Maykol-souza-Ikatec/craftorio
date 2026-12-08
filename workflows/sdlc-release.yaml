@@ -178,6 +178,7 @@ steps:
   - id: approval
     type: human_approval
     recommend: "approve: {% filter translated('engine.sdlc_release_approval_recommend') %}the release record is ready to merge.{% endfilter %}"
+    summary: "{% filter translated('engine.sdlc_release_approval_what', { base: inputs.docs_branch or inputs.base_branch }) %}The release record waits for its merge into the local {{ inputs.docs_branch or inputs.base_branch }}.{% endfilter %}"
     message: |
       {{ steps.record.output.summary }}
       {{ steps.release.output.message }}

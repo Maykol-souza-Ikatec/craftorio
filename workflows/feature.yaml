@@ -2919,7 +2919,7 @@ steps:
     summary: |
       {% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}{% filter translated('engine.feature_build_failed_what_infra') %}The build failed because of the environment, not the code (no fix round was spent).{% endfilter %}{% else %}{% filter translated('engine.feature_build_failed_what') %}The build is still blocked after 3 rounds of fixes.{% endfilter %}{% endif %}
       - Build {{ steps.build.output.build_status }}{% if steps.build.output.failure_class %} ({{ steps.build.output.failure_class }}){% endif %}: {{ steps.build.output.report | one_line(120) }}
-    recommend: "{% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}retry: fix the environment first (stop what holds the worktree's files), then build again.{% else %}stop: the fix rounds ran out; read the build report before resuming the run.{% endif %}"
+    recommend: "{% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}retry: {% filter translated('engine.feature_build_failed_recommend_infra') %}fix the environment first (stop what holds the worktree's files), then build again.{% endfilter %}{% else %}stop: {% filter translated('engine.feature_build_failed_recommend') %}the fix rounds ran out; read the build report before resuming the run.{% endfilter %}{% endif %}"
     message: |
       {% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}The build failed because of the environment, not the code (no fix round was spent):{% else %}The build is still blocked after 3 rounds of fixes:{% endif %}
       {{ steps.build.output.report }}
@@ -3117,7 +3117,7 @@ steps:
       {% filter translated('engine.feature_verify_failed_what') %}Verification failed after 2 rounds of fixes: the change does not do everything the task asked.{% endfilter %}
       {% if steps.verify_change.output.issues %}{{ steps.verify_change.output.issues | issue_lines }}{% else %}- Claim: {{ steps.verify_change.output.claim | one_line(100) }}
       - Observed: {{ steps.verify_change.output.evidence | one_line(100) }}{% endif %}
-    recommend: "reject: merging would put unverified code on the local {{ inputs.base_branch }}; look at the evidence, then resume the run."
+    recommend: "reject: {% filter translated('engine.feature_verify_failed_recommend', { base: inputs.base_branch }) %}merging would put unverified code on the local {{ inputs.base_branch }}; look at the evidence, then resume the run.{% endfilter %}"
     approve_label: "Merge anyway"
     approve_help: "Merges the branch into the local {{ inputs.base_branch }} as it is, unverified (nothing is pushed)."
     reject_label: "Stop the run"

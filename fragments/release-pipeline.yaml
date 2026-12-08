@@ -55,6 +55,7 @@ steps:
     type: human_approval
     recommend: "approve: {% filter translated('engine.release_pipeline_approve_recommend') %}the release notes are ready; read them first.{% endfilter %}"
     display: Approve the release
+    summary: "{% filter translated('engine.release_pipeline_approve_what', { version: steps.prepare.output.version, previous: steps.prepare.output.previous_tag }) %}Release {{ steps.prepare.output.version }} (since {{ steps.prepare.output.previous_tag }}) waits for its tag.{% endfilter %}"
     message: |
       Release {{ steps.prepare.output.version }} (since {{ steps.prepare.output.previous_tag }}): {{ steps.prepare.output.summary }}
       {% if steps.suite.output %}Tests: {{ steps.suite.output.message }}{% endif %}
@@ -93,6 +94,7 @@ steps:
     type: human_approval
     recommend: "approve: {% filter translated('engine.release_pipeline_soak_recommend') %}approve once the release candidate has been tried.{% endfilter %}"
     display: Promote to stable
+    summary: "{% filter translated('engine.release_pipeline_soak_what', { tag: steps.tag_rc.output.tag, version: steps.prepare.output.version }) %}Release candidate {{ steps.tag_rc.output.tag }} is out; approve tags it as the stable {{ steps.prepare.output.version }}.{% endfilter %}"
     message: |
       Release candidate {{ steps.tag_rc.output.tag }} is out. Once it has been tried, approve to tag
       it as the stable {{ steps.prepare.output.version }}; reject to stop (fix and cut another rc).

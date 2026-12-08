@@ -53,7 +53,7 @@ steps:
     display: Breaking change
     display_key: workflow_texts.breaking_step_breaking_gate
     summary: |
-      Breaking change: {{ steps.migration_notes.output.summary | one_line(200) }}
+      {% filter translated('engine.breaking_pipeline_breaking_gate_what', { summary: steps.migration_notes.output.summary | one_line(200) }) %}Breaking change: {{ steps.migration_notes.output.summary | one_line(200) }}{% endfilter %}
     message: |
       This run carries a breaking change: users must change something to upgrade. The migration notes:
 

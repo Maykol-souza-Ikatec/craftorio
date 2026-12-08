@@ -18,8 +18,8 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.check_pipeline_check_failed_recommend') %}the rule checks still fail after the developer rounds.{% endfilter %}"
     summary: |
-      The project's rule checks still fail after {{ vars.check_returns or 0 }} developer round(s) (`{{ steps.rule_check.output.command }}`).
-      - {{ (steps.rule_check.output.cause or steps.rule_check.output.findings | last) | one_line(240) }}
+      {% filter translated('engine.check_pipeline_check_failed_what', { rounds: vars.check_returns or 0, command: steps.rule_check.output.command }) %}The project's rule checks still fail after {{ vars.check_returns or 0 }} developer round(s) (`{{ steps.rule_check.output.command }}`).{% endfilter %}
+      - {{ (steps.rule_check.output.cause or (steps.rule_check.output.findings or []) | last) | one_line(240) }}
     message: |
       The project's rule checks still fail after {{ vars.check_returns or 0 }} developer round(s): {{ steps.rule_check.output.cause }}
       {{ steps.rule_check.output.message }}

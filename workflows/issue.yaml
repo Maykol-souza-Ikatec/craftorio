@@ -469,6 +469,7 @@ steps:
       label_key: engine.issue_review_feedback
       placeholder: "e.g. Split the badges from the button; the owner decided: no new step type."
       placeholder_key: engine.issue_review_feedback_placeholder
+    summary: "{% filter translated('engine.issue_review_what', { impact: steps.analyze.output.impact.score, complexity: steps.analyze.output.complexity.score }) %}The issue draft is ready: impact {{ steps.analyze.output.impact.score }}/5, complexity {{ steps.analyze.output.complexity.score }}/5.{% endfilter %}"
     message: |
       {% if inputs.mode == 'auto' and steps.review.visits == 1 %}Automatic mode stopped here: the writer found an existing issue (#{{ steps.write.output.existing_issue }}) this may duplicate, and nothing is added to an existing issue without you.
       {% endif %}Impact {{ steps.analyze.output.impact.score }}/5: {{ steps.analyze.output.impact.reason }}

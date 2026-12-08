@@ -14,6 +14,7 @@
 
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
+const { gateStatusOf } = require('@craftorio/shared/gate-facts');
 const dependencyGuard = require('../../domains/security/dependency-guard');
 const { checkAttachments } = require('../providers');
 const gateSummary = require('../gate-summary');
@@ -91,16 +92,11 @@ function transitionConsequence(step, id, ctx) {
 // #438: the gate's status, the card's border colour (shape.status): failed (an escalation, a step the supervisor
 // could not unblock, the engine's own gates: a limit, a failed fix, a conflict), attention (a decision only the
 // owner takes: an agent's question, new dependencies, `kind: decision`), else from the workflow gate's own name:
-// ready (a change to approve) or waiting. An engine gate may set its own (`shape.status`).
+// ready (a change to approve) or waiting; one rule with the card's (packages/shared/gate-facts.js gateStatusOf).
+// An engine gate may set its own (`shape.status`).
 function gateStatus(step, diagnosis) {
   if (step.shape?.status) return String(step.shape.status);
-  if (step.by === 'agent' || step.kind === 'decision' || step.dependencies) return 'attention';
-  if (step.raw || step.kind === 'escalation' || diagnosis) return 'failed';
-  const id = String(step.id || '');
-  if (/fail|blocked|error|conflict|stuck|limit|closed/.test(id)) return 'failed';
-  if (/secret|major|unproven|rotation|history|left_out|not_done|breaking/.test(id)) return 'attention';
-  if (/check|review|approv|validate|ship|accept|soak|sync|merge|release|fixes|scope/.test(id)) return 'ready';
-  return 'waiting';
+  return gateStatusOf({ id: step.id, kind: step.kind, by: step.by, dependencies: step.dependencies, raw: step.raw, diagnosed: !!diagnosis });
 }
 
 // The gate's text field (`feedback: true | { label, placeholder, label_key?, placeholder_key? }` on the step), as

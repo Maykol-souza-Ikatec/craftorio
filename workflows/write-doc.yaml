@@ -572,6 +572,7 @@ steps:
   - id: approval
     type: human_approval
     recommend: "accept: {% filter translated('engine.write_doc_approval_recommend') %}the reviewer scored the document; read the summary first.{% endfilter %}"
+    summary: "{% filter translated('engine.write_doc_approval_what', { document: inputs.document, score: steps.review.output.score }) %}The reviewer scored the {{ inputs.document }} {{ steps.review.output.score }}/10; it waits for your sign-off.{% endfilter %}"
     message: |
       The reviewer scored the {{ inputs.document }} {{ steps.review.output.score }}/10: {{ steps.review.output.summary }}
       {% if inputs.document == 'spec' %}Sign off the spec{% elif inputs.document == 'plan' %}Accept the plan{% else %}Accept the intent{% endif %}, or send it back to the edit with the notes.

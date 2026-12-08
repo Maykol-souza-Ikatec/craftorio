@@ -337,6 +337,7 @@ steps:
   - id: approval
     type: human_approval
     recommend: "approve: {% filter translated('engine.sdlc_test_approval_recommend') %}the Test stage document is written; read it first.{% endfilter %}"
+    summary: "{% filter translated('engine.sdlc_test_approval_what', { item: inputs.item }) %}The Test stage of {{ inputs.item }} waits for the code owner's verdict.{% endfilter %}"
     message: |
       The code owner's gate of the Test stage of `{{ inputs.item }}`: read {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/test.md{% if inputs.docs_repo %} in the documents repository {{ inputs.docs_repo }}{% endif %}
       (the evidence rows of the runs and this run's summary) and approve by what was proven.
