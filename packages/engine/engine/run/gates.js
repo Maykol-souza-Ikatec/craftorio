@@ -88,6 +88,21 @@ function transitionConsequence(step, id, ctx) {
   return next;
 }
 
+// #438: the gate's status, the card's border colour (shape.status): failed (an escalation, a step the supervisor
+// could not unblock, the engine's own gates: a limit, a failed fix, a conflict), attention (a decision only the
+// owner takes: an agent's question, new dependencies, `kind: decision`), else from the workflow gate's own name:
+// ready (a change to approve) or waiting. An engine gate may set its own (`shape.status`).
+function gateStatus(step, diagnosis) {
+  if (step.shape?.status) return String(step.shape.status);
+  if (step.by === 'agent' || step.kind === 'decision' || step.dependencies) return 'attention';
+  if (step.raw || step.kind === 'escalation' || diagnosis) return 'failed';
+  const id = String(step.id || '');
+  if (/fail|blocked|error|conflict|stuck|limit|closed/.test(id)) return 'failed';
+  if (/secret|major|unproven|rotation|history|left_out|not_done|breaking/.test(id)) return 'attention';
+  if (/check|review|approv|validate|ship|accept|soak|sync|merge|release|fixes|scope/.test(id)) return 'ready';
+  return 'waiting';
+}
+
 // The gate's text field (`feedback: true | { label, placeholder, label_key?, placeholder_key? }` on the step), as
 // approval.requested carries it, or null without one. The run screen redesign (2026-11-28): its catalog keys go
 // along, as a choice's label_key, so the screens read it in the interface language (the YAML texts stay the fallback).
@@ -376,11 +391,12 @@ const methods = {
       consequenceOf: (id) => transitionConsequence(step, id, this.ctx) || fallback.consequence,
       noRecommendation: I18n.t('engine.gate_no_recommendation'),
     });
-    if (checkGateShape(shape, { language }).ok) return shape;
+    const status = gateStatus(step, diagnosis);
+    if (checkGateShape(shape, { language }).ok) return { ...shape, status };
     shape = repairShape(shape, { language, fallback });
     const { ok, problems } = checkGateShape(shape, { language });
     if (!ok) this.emitEvent('log', { level: 'warn', step_id: step.id, message: `Gate ${step.id}: its text is not in the gate's fixed shape (#438): ${problems.map((p) => p.message).join(' ')}` });
-    return shape;
+    return { ...shape, status };
   },
 
   // #165: a gate's message in the interface language. Its `message`, rendered (raw for the engine's own gates);

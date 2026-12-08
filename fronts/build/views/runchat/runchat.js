@@ -226,7 +226,9 @@
       return `data-testid="run-gate-choice" data-approval="${esc(it.approvalId)}" data-choice="${esc(c.id)}"${c.intent ? ` data-intent="${esc(c.intent)}"` : ''}${title ? ` title="${esc(title)}"` : ''}${c.feedback_required ? ' data-needs-text="1"' : ''}${off}`;
     };
     const chosenOf = (c) => !!it.resolved && String(c.id) === it.resolved.choice && (c.intent || null) === (it.resolved.intent || null);
-    const rows = choices.map((c) => ({ c, key: String(c.id) === 'true' ? 'approve' : String(c.id) === 'false' ? 'reject' : String(c.id), label: c.label }));
+    // the answer's key: gate-panel.js gateKeyOf (true → approve, false → reject); its rows are only drawn with it
+    const keyOf = window.gateKeyOf || String;
+    const rows = choices.map((c) => ({ c, key: keyOf(c.id), label: c.label }));
     const buttons = (window.gateOptionsHtml ? gateOptionsHtml(it, rows, attrsOf, { answered: !asking, chosenOf })
       : choices.map((c) => `<button type="button" class="btn sm" ${attrsOf(c)}>${esc(c.label)}</button>`).join(''))
       + (stale ? resumeButton() : '')

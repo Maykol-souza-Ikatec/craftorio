@@ -671,6 +671,7 @@ const UNCHECKED = [
   'packages/shared/doc-item-state.js',
   'packages/shared/doc-model.js',
   'packages/shared/findings-model.js',
+  'packages/shared/gate-facts.js',
   'packages/shared/globs.js',
   'packages/shared/i18n.js',
   'packages/shared/json-schema.js',

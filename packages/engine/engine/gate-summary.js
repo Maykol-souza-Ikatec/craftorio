@@ -20,9 +20,8 @@ const clip = (s, n) => {
 };
 // A text on one line, cut with an ellipsis: the `one_line` filter (a report or an error in a summary line)
 const oneLine = (s, n = 110) => clip(s, n);
-// Markdown marks and links out of a one-line text (a headline, a reason)
-// (issue refs like #186 and names like test_command are kept)
-const plain = (s) => String(s ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/, '');
+// Markdown marks and links out of a one-line text (a headline, a reason): the rule the card shares (#438)
+const { plain } = require('@craftorio/shared/gate-facts');
 
 // The first n sentences of a text, on one line; the part under a `---` (the supervisor's note) is left out.
 function firstSentences(text, n = 2) {

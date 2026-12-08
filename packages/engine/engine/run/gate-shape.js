@@ -16,6 +16,10 @@
 
 'use strict';
 
+// factsOf: the facts of a text, one rule with the card's (packages/shared/gate-facts.js)
+const { factsOf } = require('@craftorio/shared/gate-facts');
+const { oneLine } = require('../gate-summary');
+
 const WHAT_MAX_WORDS = 30;
 const PARAGRAPH_MAX_LINES = 3;
 // the characters of one line of the card, for the paragraph rule
@@ -111,18 +115,7 @@ const clipWords = (s, n) => {
   const ws = words(s);
   return ws.length > n ? `${ws.slice(0, n).join(' ')}…` : str(s);
 };
-const clipChars = (s, n) => {
-  const t = str(s).replace(/\s+/g, ' ');
-  return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
-};
 const unbanned = (s) => BANNED.reduce((t, re) => t.replace(new RegExp(`${re.source}[,:.]?\\s*`, 'gi'), ''), String(s ?? '')).replace(/\p{Extended_Pictographic}️?/gu, '').trim();
-
-// The facts of a text, one per item: its non-empty lines, without list marks, code fences and status symbols
-function factsOf(text) {
-  return String(text ?? '').split(/\r?\n/)
-    .map((l) => l.replace(/^\s*(?:[-*+]\s+|\d+\.\s+|>\s*|#{1,6}\s+)/, '').replace(/[✖✔✓✗]\s*/g, '').trim())
-    .filter((l) => l && !/^(```|---+|\*\*\*+)$/.test(l));
-}
 
 // The recommended option, first found of: the supervisor's diagnosis (when it answered), the engine gate's own,
 // the step's `recommend:`; each only when it names one of the gate's answers. Null when none does.
@@ -178,8 +171,9 @@ function buildShape({ answers, own = null, diagnosis = null, summary = '', messa
 }
 
 /**
- * Agent text that fails the check, rewritten once: what clipped to 30 words, a long or English paragraph moved
- * to Details (replaced by the fallback text), filler and emoji taken out. The fallbacks are in the interface
+ * Agent text that fails the check, rewritten once: what clipped to 30 words (kept in its language: its fact
+ * matters more), a long or English paragraph moved to Details (replaced by the fallback text), filler and
+ * emoji taken out. The fallbacks are in the interface
  * language: { what, reason, consequence, before }.
  * @param {any} shape
  * @param {{ language?: string, fallback?: { what?: string, reason?: string, consequence?: string, before?: string } }} [opts]
@@ -190,19 +184,20 @@ function repairShape(shape, { language = 'en', fallback = {} } = {}) {
   const pt = language === 'pt-BR';
   const fix = (text, fb, max) => {
     const t = unbanned(text);
-    if (pt && englishSentence(t)) { moved.push(t); return str(fb) || clipChars(t, max); }
-    if (linesOf(t) > PARAGRAPH_MAX_LINES) { moved.push(t); return clipChars(t, max); }
+    if (pt && englishSentence(t)) { moved.push(t); return str(fb) || oneLine(t, max); }
+    if (linesOf(t) > PARAGRAPH_MAX_LINES) { moved.push(t); return oneLine(t, max); }
     return t;
   };
+  // line 1 keeps its fact, even in the wrong language: a generic text would leave the person nothing to decide on
   if (s.what) {
     const t = unbanned(s.what);
-    if (pt && englishSentence(t)) { moved.push(t); s.what = str(fallback.what) || clipWords(t, WHAT_MAX_WORDS); } else if (words(t).length > WHAT_MAX_WORDS) { moved.push(t); s.what = clipWords(t, WHAT_MAX_WORDS); } else s.what = t;
+    if (words(t).length > WHAT_MAX_WORDS) { moved.push(t); s.what = clipWords(t, WHAT_MAX_WORDS); } else s.what = t;
   } else if (fallback.what) s.what = fallback.what;
   if (s.recommend?.reason) s.recommend.reason = fix(s.recommend.reason, fallback.reason, 140);
   if (s.no_recommendation) s.no_recommendation = fix(s.no_recommendation, fallback.reason, 140);
   if (s.before) {
     const t = unbanned(s.before);
-    if (linesOf(t) > PARAGRAPH_MAX_LINES) { moved.push(t); s.before = clipChars(t, 280); } else s.before = t;
+    if (linesOf(t) > PARAGRAPH_MAX_LINES) { moved.push(t); s.before = oneLine(t, 280); } else s.before = t;
   }
   s.options = (s.options || []).map((o) => ({ ...o, label: unbanned(o.label) || o.id, consequence: fix(o.consequence, fallback.consequence, 140) || str(fallback.consequence) }));
   s.details = [...moved, ...(s.details || []).map(unbanned)].filter((t, i, all) => t && all.indexOf(t) === i);
