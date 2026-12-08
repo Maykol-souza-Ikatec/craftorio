@@ -332,13 +332,17 @@ function openStore(ws) {
     },
     /**
      * #417: one item per run. Updates in place (same id, so the same place in the list, unread again) the
-     * latest row of `n.runId` whose type is one of `types` (the run's lifecycle notices), or adds the row
-     * when the run has none. A notice without a runId is always a new row.
+     * run's item: the latest row of `n.runId` marked as its item (`target.runItem`, set here) whose type is
+     * one of `types` (the run's lifecycle notices), or adds that row when the run has none. The mark, not
+     * the type, finds it: a chain's paused notice is a run.failed too, yet a row of its own. A notice
+     * without a runId is always a new row.
      */
     putRunNotification(n, types = []) {
       if (!n.runId || !types.length) return store.addNotification(n);
+      n = { ...n, target: { ...(n.target || {}), runItem: true } };
       return transaction(() => {
-        const found = db.prepare(`SELECT id FROM notifications WHERE run_id = ? AND type IN (${types.map(() => '?').join(', ')}) ORDER BY id DESC LIMIT 1`)
+        const found = db.prepare(`SELECT id FROM notifications WHERE run_id = ? AND json_extract(target, '$.runItem') = 1
+            AND type IN (${types.map(() => '?').join(', ')}) ORDER BY id DESC LIMIT 1`)
           .get(String(n.runId), ...types.map(String));
         if (!found) return store.addNotification(n);
         const createdAt = now();
