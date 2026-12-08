@@ -59,17 +59,18 @@
     main.addEventListener('input', () => { if (!chosen) picker.value = suggested(); });
   }
 
-  // #403: the New issue drawer's three plain choices; Other sends no type (the issue workflow's writer picks it)
-  /** @type {Array<[string, string]>} */
-  const TYPE_CHOICES = [['feat', 'backlog.new_issue_feature'], ['fix', 'backlog.new_issue_fix'], ['', 'backlog.new_issue_other']];
+  // #403: the New issue drawer's three plain choices; Other sends no type (the issue workflow's writer picks it).
+  // feat and fix are named by the issue_types catalog (name(type)), as the type chip is
+  const TYPE_CHOICES = ['feat', 'fix', ''];
+  const choiceName = (value) => (value ? name(value) : t('backlog.new_issue_other'));
   // the choice the request suggests: feat or fix (suggestIssueType), any other conventional type is Other
   const typeChoice = (text) => {
     const type = IssueTypes.suggestIssueType({ title: String(text || '').split('\n')[0], body: String(text || '') });
-    return TYPE_CHOICES.some(([v]) => v && v === type) ? type : '';
+    return TYPE_CHOICES.some((v) => v && v === type) ? type : '';
   };
   // the radios (data-testid="issue-type-picker", role radiogroup), each named by its label alone, its meaning on hover
-  function typeRadiosHtml(name, checked) {
-    const radio = ([value, key]) => `<label class="ni-type" title="${esc(value ? meaning(value) : t('backlog.new_issue_other_hint'))}"><input type="radio" name="${esc(name)}" value="${esc(value)}"${value === checked ? ' checked' : ''} />${esc(t(key))}</label>`;
+  function typeRadiosHtml(group, checked) {
+    const radio = (value) => `<label class="ni-type" title="${esc(value ? meaning(value) : t('backlog.new_issue_other_hint'))}"><input type="radio" name="${esc(group)}" value="${esc(value)}"${value === checked ? ' checked' : ''} />${esc(choiceName(value))}</label>`;
     return `<div class="ni-types" role="radiogroup" aria-label="${esc(t('backlog.new_issue_type'))}" data-testid="issue-type-picker">${TYPE_CHOICES.map(radio).join('')}</div>`;
   }
 

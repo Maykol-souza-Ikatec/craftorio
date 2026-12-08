@@ -11,7 +11,9 @@
 // Create starts the same run as before through the Start drawer's public API (start-drawer.js openDrawer, then
 // startRun, called when clicked): the issue workflow for the project, with request, issue_type, breaking and, for a
 // project with a repository, git_platform. "Create and write another" keeps this drawer open with an empty field.
-// A start error shows here (data-testid="new-issue-error"); a base notice (#805) is left to the Start drawer.
+// A start error shows here (data-testid="new-issue-error"), as does a workspace without the issue workflow (nothing
+// starts); a base notice (#805) is left to the Start drawer, this drawer closes. The root (#ni-root) is created once
+// with its delegated listeners; a second click while starting is ignored; Tab stays inside the dialog.
 // backlog.js calls window.BacklogNewIssue.open({ project, platform, kind, workflow, onOtherWorkflow }).
 /* global closeDrawer, errMsg, esc, openDrawer, startRun, t */
 (() => {
@@ -24,6 +26,7 @@
     if (!el) {
       ($n('.shell') || document.body).insertAdjacentHTML('beforeend', '<div id="ni-root"></div>');
       el = $n('#ni-root');
+      if (el) wire(el);
     }
     return el;
   }
@@ -99,10 +102,14 @@
   }
 
   // the run's inputs, as newIssue() sent them before #403: git_platform for a project with a repository; with none,
-  // emptied, so the Start drawer's hidden field (#39) does not send its default (the engine records `local`)
+  // emptied, so the Start drawer's hidden field (#39) does not send its default (the engine records `local`);
+  // spec and related emptied too (their workflow defaults), so values the Start drawer remembers from an earlier
+  // use never ride along unseen
   function inputs() {
     const type = radios().find((r) => r.checked)?.value || '';
     return {
+      related: '',
+      spec: '',
       request: field().value,
       issue_type: type,
       breaking: !!$n('#ni-breaking')?.checked,
@@ -110,17 +117,28 @@
     };
   }
 
-  // Create: the Start drawer's own start, on the issue workflow and the project; `another` keeps this drawer open
+  // Create: the Start drawer's own start, on the issue workflow and the project; `another` keeps this drawer open.
+  // `busy` guards a second click while the first one is still starting (one click, one run)
+  let busy = false;
   async function create(another) {
-    if (!ctx) return;
+    if (!ctx || busy) return;
     if (!field().value.trim()) { showError(t('backlog.new_issue_empty')); field().focus(); return; }
     showError('');
+    busy = true;
     setBusy(true);
     try {
       await openDrawer({ workflow: ctx.workflow, project: ctx.project.id, inputs: inputs() });
+      // a workspace without the issue workflow: the Start drawer fell back to another one, never start it unseen
+      if (/** @type {HTMLSelectElement | null} */ ($n('#wf-select'))?.value !== ctx.workflow) {
+        closeDrawer();
+        showError(t('backlog.new_issue_no_workflow', { workflow: ctx.workflow }));
+        return;
+      }
       await startRun(another ? { keepOpen: true } : {});
       const failed = $n('#start-error')?.textContent || '';
       if (failed) { closeDrawer(); showError(failed); return; }
+      // the Start drawer asks about a base behind origin (#805): nothing started, it keeps the request and asks
+      if ($n('[data-testid="start-base-notice"]')) { close(); return; }
       if (another && $n('#start-info')?.textContent) {
         closeDrawer();
         field().value = '';
@@ -136,13 +154,29 @@
       closeDrawer();
       showError(errMsg(e));
     } finally {
+      busy = false;
       setBusy(false);
     }
   }
 
+  // Tab stays inside the dialog (aria-modal), as file-view.js and image-viewer.js
+  function trapFocus(e) {
+    const drawer = $n('#ni-drawer');
+    if (!drawer) return;
+    const list = [...drawer.querySelectorAll('button:not([disabled]), textarea, input, summary')];
+    e.preventDefault();
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement);
+    const next = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : (i + 1) % list.length;
+    list[next].focus?.({ preventScroll: true });
+  }
+
+  // the root lives for the session and only its content is replaced: its delegated listeners are bound once (box)
   function wire(root) {
-    const req = field();
-    req.addEventListener('input', () => { if (!picked) check(window.BacklogIssueType.typeChoice(req.value)); });
+    root.addEventListener('input', (e) => {
+      const req = e.target?.closest?.('#ni-request');
+      if (req && !picked) check(window.BacklogIssueType.typeChoice(req.value));
+    });
     root.addEventListener('change', (e) => {
       const r = e.target?.closest?.('input[name="ni-type"]');
       if (!r) return;
@@ -158,7 +192,10 @@
       else if (id === 'new-issue-create-another') create(true);
       else if (id === 'new-issue-other-workflow') { const other = ctx?.onOtherWorkflow; close(); other?.(); }
     });
-    root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation?.(); close(); } });
+    root.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') trapFocus(e);
+      else if (e.key === 'Escape') { e.stopPropagation?.(); close(); }
+    });
   }
 
   /** @param {{ project: { id: string, name: string }, platform?: string | null, kind: string, workflow: string, onOtherWorkflow?: () => void }} opts */
@@ -168,7 +205,6 @@
     ctx = { ...opts, returnFocus: document.activeElement };
     picked = false;
     root.innerHTML = html(opts);
-    wire(root);
     setTimeout(() => field()?.focus({ preventScroll: true }), 0);
   }
 
