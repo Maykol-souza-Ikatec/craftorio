@@ -107,19 +107,22 @@ const ROUTINE_DECISIONS = new Set(['resume', 'retry']);
 
 /**
  * #416: the issue a finished run worked on, from its summary (backlog.recordedIssues: { number, url, title,
- * local? }): { key ("#12" or "L-3", roadmap-model issueLabel), number, title, local, url, more (other issues) },
- * or null (a run with no issue).
+ * local? }): { key ("#12" or "L-3", roadmap-model issueLabel), label (the run's default title, run-pr.js
+ * defaultTitle: "L-3 Title (+1)"), number, title, local, url, more (other issues) }, or null (a run with no issue).
  */
 function finishedIssue(ev) {
   const issues = Array.isArray(ev.summary?.issues) ? ev.summary.issues.filter((i) => i && i.number != null) : [];
   const first = issues[0];
   if (!first) return null;
+  const { defaultTitle } = require('../run/run-pr'); // lazily: run-pr loads the providers
+  const title = first.title ? clip(first.title, 160) : '';
   return {
     key: issueLabel(first),
+    label: defaultTitle({ issues: [{ ...first, title }, ...issues.slice(1)] }),
     local: isLocalRef(first),
     more: issues.length - 1,
     number: Number(first.number),
-    title: first.title ? clip(first.title, 160) : '',
+    title,
     url: first.url || null,
   };
 }
@@ -127,7 +130,8 @@ function finishedIssue(ev) {
 /**
  * #244: the code-only notice of a routine event (a run finished, cancelled or interrupted, a
  * supervisor retry or resume): { runId, status, costUsd, text }, posted with no model call; a finished
- * run's notice also carries `issue` (#416, finishedIssue, null with none). null: the
+ * run's notice also carries `event: 'finished'` (the feed groups only those, #416), `issue` (finishedIssue, null
+ * with none) and `error` (its failure, cut at 200 characters, '' with none). null: the
  * event needs a decision (a gate, a merge, a limit, a stall, invalid outputs) and wakes the model.
  * `nightWatch`: the Night watch is on; a failed or interrupted run then wakes the model, which may
  * repair it (a retry of a roadmap item) while nobody watches.
@@ -147,9 +151,10 @@ function routineNotice(ev, kind, { nightWatch = false } = {}) {
     // #416: the issue the run worked on leads the sentence (its key and title), not the run id; money in the
     // interface language (#387)
     const issue = finishedIssue(ev);
-    const params = { status, cost: I18n.formatCost(cost), error: ev.error ? ` (${clip(ev.error, 200)})` : '' };
-    const text = issue ? say('run_finished_issue', { ...params, issue: issue.key, title: issue.title || '' }) : say('run_finished', params);
-    return { ...of(ev.status || 'finished', text, cost), issue };
+    const error = ev.error ? clip(ev.error, 200) : '';
+    const params = { status, cost: I18n.formatCost(cost), error: error ? ` (${error})` : '' };
+    const text = issue ? say('run_finished_issue', { ...params, issue: issue.label }) : say('run_finished', params);
+    return { ...of(ev.status || 'finished', text, cost), event: 'finished', issue, error };
   }
   if (kind === 'interrupted') {
     if (ev.type === 'run.elsewhere') return of('elsewhere', say('run_elsewhere'));

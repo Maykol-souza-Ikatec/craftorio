@@ -222,41 +222,50 @@
 
   /**
    * #416: a run notice (kind 'notice', packages/engine/domains/oracle/oracle-wake.js routineNotice) as one sentence:
-   * { before, link: { label, target } | null, after, runId, status, title }. With the run's issue, the issue's key
-   * and title are the link (target as linkTarget's, + runId and repo) between `before` and `after`, the run id
-   * only in `title`; an older notice (no issue) is its own text. fmtCost: the app's money format (I18n.formatCost).
+   * { before, link: { label, target } | null, after, runId, status, title }. With the run's issue, its label (the
+   * engine's finishedIssue: "L-3 Title (+1)") is the link (target as linkTarget's, + key, runId and repo) between
+   * `before` and `after`, `title` says where the link goes, and the run's error ends the sentence; the sentence is
+   * the engine's own (oracle_wake.run_finished_issue). An older notice (no issue) is its own text, `title` too.
+   * fmtCost: the app's money format (I18n.formatCost).
    */
   function noticeView(m = {}, { fmtCost = (n) => I18nApi().formatCost(n) } = {}) {
     const base = { runId: m.runId || '', status: m.status || 'notice', title: m.text || '' };
     const issue = m.issue && m.issue.number != null ? m.issue : null;
     if (!issue) return { ...base, before: m.text || '', link: null, after: '' };
     const key = issue.key || Roadmap()?.issueLabel?.(issue) || `#${issue.number}`;
-    const label = `${key}${issue.title ? ` ${issue.title}` : ''}${issue.more > 0 ? ` (+${issue.more})` : ''}`;
     const fromUrl = issue.url ? linkTarget(issue.url) : null;
     const target = {
       kind: 'issue',
       number: Number(issue.number),
-      ...(issue.local ? { local: true } : {}),
+      ...(issue.local ? { local: true, key } : {}),
       ...(fromUrl?.kind === 'issue' && fromUrl.repo ? { repo: fromUrl.repo } : {}),
       ...(m.runId ? { runId: m.runId } : {}),
     };
     const status = I18nApi()?.translated?.(`status_pill.status_${m.status}`, m.status) ?? (m.status || '');
-    const [before, after = ''] = t('oracle_chat_model.run_finished_issue', { issue: SLOT, status, cost: fmtCost(m.runCostUsd || 0) }).split(SLOT);
-    return { ...base, before, link: { label, target }, after };
+    const error = m.error ? ` (${m.error})` : '';
+    const [before, after = ''] = t('oracle_wake.run_finished_issue', { issue: SLOT, status, cost: fmtCost(m.runCostUsd || 0), error }).split(SLOT);
+    return { ...base, title: t('oracle.open_issue_in_the_backlog', { issue: key }), before, link: { label: issue.label || key, target }, after };
   }
 
+  // #416: finished-run notices group when they arrived together: posted within this of each other (one wake-up's
+  // flush posts them at once; oracle-wake.js batches events for 30 s)
+  const GROUP_MS = 60e3;
+  const isFinishedNotice = (m) => m?.kind === 'notice' && m.event === 'finished';
+  const together = (a, b) => Math.abs(Date.parse(b?.ts) - Date.parse(a?.ts)) <= GROUP_MS;
+
   /**
-   * #416: run notices that arrive together (consecutive in the history, one wake-up's flush) as one group:
-   * { id (the first's), ts (the last's), role: 'system', kind: 'notice-group', items: [notice] }; a lone
-   * notice and every other message pass unchanged.
+   * #416: finished-run notices (event 'finished') that arrived together (consecutive in the history and within
+   * GROUP_MS) as one group: { id (the first's), ts (the last's), role: 'system', kind: 'notice-group', items:
+   * [notice] }; a lone notice, the other notices (a supervisor retry, an interruption) and every other message
+   * pass unchanged.
    */
   function groupNotices(messages = []) {
     const out = [];
     for (const m of messages) {
       const prev = out.at(-1);
-      if (m?.kind !== 'notice') { out.push(m); continue; }
-      if (prev?.kind === 'notice-group') { prev.items.push(m); prev.ts = m.ts; continue; }
-      if (prev?.kind === 'notice') { out[out.length - 1] = { id: prev.id, ts: m.ts, role: 'system', kind: 'notice-group', items: [prev, m] }; continue; }
+      if (!isFinishedNotice(m)) { out.push(m); continue; }
+      if (prev?.kind === 'notice-group' && together(prev.items.at(-1), m)) { prev.items.push(m); prev.ts = m.ts; continue; }
+      if (isFinishedNotice(prev) && together(prev, m)) { out[out.length - 1] = { id: prev.id, ts: m.ts, role: 'system', kind: 'notice-group', items: [prev, m] }; continue; }
       out.push(m);
     }
     return out;

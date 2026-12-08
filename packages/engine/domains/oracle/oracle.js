@@ -797,8 +797,9 @@ ${partial}` : ''}`, error: true });
       try { claim(); } catch { return { skipped: 'another-process' }; }
       if (busy && list.length) return { deferred: true };
       // the run's cost is `runCostUsd`: a notice itself costs nothing
-      // #416: a finished run's notice keeps its issue (key, title) for the feed's sentence and link
-      const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), ...(n.issue ? { issue: n.issue } : {}) }));
+      // #416: a finished run's notice keeps its marker (the feed groups only those), its issue (key, label) for
+      // the feed's sentence and link, and its error
+      const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), ...(n.event ? { event: String(n.event) } : {}), ...(n.issue ? { issue: n.issue } : {}), ...(n.error ? { error: String(n.error) } : {}) }));
       if (!list.length) return { message: null, notices: posted };
       const refused = refusal();
       if (refused) {

@@ -61,6 +61,8 @@
   const avatar = (cls = '') => `<span class="oracle-avatar ${cls}" aria-hidden="true">${Robots.svg('oracle', 'idle', { bubble: false, plaque: '' })}</span>`;
   const onDashboard = () => state.view === 'dashboard';
   const inView = () => or.drawer || onDashboard() || !!or.window;
+  // #416: the messages a feed draws: finished runs that arrived together as one group
+  const feed = () => M.groupNotices(or.messages);
   const view = () => M.chatView({ messages: or.messages, service: or.service, pending: or.pending, error: or.error, drafts: or.drafts, open: inView() });
   const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
   // #143: today's spending and cap ('' with no cap), in tokens (status today.spentTokens / limitTokens) or in US$
@@ -274,7 +276,8 @@
         currentId: window.BacklogActions?.projectId?.(),
       });
       window.BacklogActions?.focusProject?.(projectId);
-      window.BacklogActions?.focusIssue?.(target.number);
+      // #416: a local issue by its key ("L-3"), so the platform's #3 does not show with it
+      window.BacklogActions?.focusIssue?.(target.local && target.key ? target.key : target.number);
       showView('backlog');
     } else if (target.kind === 'file') {
       closeDrawer();
@@ -571,8 +574,7 @@
     for (const w of ALL_SURFACES) {
       if (!shownIn(w) || !chats[w]) continue;
       const chat = chats[w];
-      // #416: run notices that arrived together show as one group
-      chat.update({ messages: M.groupNotices(or.messages), turn: turnElsewhere(w) });
+      chat.update({ messages: feed(), turn: turnElsewhere(w) });
       localizeForm(w);
       const memBox = $(`#oracle-memory-${w}`);
       const editingHere = memBox.querySelector('textarea');
@@ -795,7 +797,7 @@
       // #273: the messages' times follow the chosen zone, in the surfaces not shown too (render skips
       // them, and coming back to one does not redraw it)
       TimeZone.onChange(() => {
-        for (const w of ALL_SURFACES) chats[w]?.update({ messages: or.messages, turn: turnElsewhere(w) });
+        for (const w of ALL_SURFACES) chats[w]?.update({ messages: feed(), turn: turnElsewhere(w) });
         render();
       });
       document.addEventListener('input', (/** @type {Event & { target: any }} */ e) => {
