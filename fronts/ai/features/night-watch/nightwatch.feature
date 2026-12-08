@@ -23,7 +23,8 @@ Feature: Night watch
   # #87: never saved, the checklist shows the defaults: Retry on, Skip off. Skip's help (data-testid
   # "nw-perm-help" in the row "nw-perm") says turning it on lets the night move on past a failed item,
   # and past a gate once the wait is over. The demo seed writes no night-permissions.json.
-  @issue-87
+  # #411: the descriptions and their Undo wrap in full, never cut with "…"
+  @issue-87 @issue-411
   Scenario: A workspace that never saved its permissions has Skip an item off and Retry on, and Skip says what it lets the night do
     Given the app is open
     And the workspace never saved its "Night watch permissions"
@@ -32,6 +33,8 @@ Feature: Night watch
     And the permission "Skip an item" is not ticked
     And the help of the permission "Skip an item" mentions "past a failed item"
     And the help of the permission "Skip an item" mentions "past a gate"
+    And the description and the Undo of the permission "Skip an item" show in full
+    And the description and the Undo of the permission "Retry a failed roadmap item" show in full
 
   @issue-239
   Scenario: Unticking every permission on purpose and saving keeps them all unticked
@@ -139,7 +142,8 @@ Feature: Night watch
   # duration per run, agent turn timeouts); the nightly budget (Settings › Budget) caps the night's
   # spending. The demo workspace sets no nightly budget (settings.budget.nightlyUsd is null).
   # journey (#220): the limits ×2 panel with no nightly budget, then the watch on keeps ×2
-  @issue-337
+  # #411: confirming is the status block's "Turn the night watch on"
+  @issue-337 @issue-411
   Scenario: Expanding all limits ×2 without a nightly budget shows the doubled limits, warns nothing caps tonight's spending, and keeps ×2 while the watch is on
     Given the app is open
     When I open "Night watch" in the sidebar
@@ -152,11 +156,16 @@ Feature: Night watch
     When I confirm turning the Night watch on
     Then the Night watch shows the active limits "×2"
 
-  @issue-337
+  # #411: the end time shows in the status block before the watch is turned on; turning it on still
+  # needs an end time in the future (the watch stays off)
+  @issue-337 @issue-411
   Scenario: With "Expand all limits" off, runs keep each workflow's limits
     Given the app is open
     When I open "Night watch" in the sidebar
-    And I start turning the Night watch on
+    Then the Night watch shows its end time before it is turned on
+    When I start turning the Night watch on
     Then the limits switch "Expand all limits" is off
     And the limits tonight say "Runs keep each workflow's limits"
     And the limits tonight do not say "tonight:"
+    When I turn the Night watch on with an end time in the past
+    Then the Night watch end time shows the error "Pick an end time in the future"

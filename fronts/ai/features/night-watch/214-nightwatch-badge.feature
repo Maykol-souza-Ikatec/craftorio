@@ -13,7 +13,8 @@ Feature: The Night watch item's moon badge reads on one line
   # not merged with the next scenario (#220): it shares the walk up to the confirm, but the next one switches
   # the interface language; the English and pt-BR checks stay apart so a pt-BR failure never hides the English
   # layout check
-  @issue-214
+  # #411: confirming is the status block's "Turn the night watch on"
+  @issue-214 @issue-411
   Scenario: In English, the Night watch item's moon badge and label each read on one line
     Given the app is open
     When I open "Night watch" in the sidebar
