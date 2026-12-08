@@ -47,11 +47,13 @@ const EVENTS = [
 
 const flat = (el) => textOf(el).replace(/\s+/g, ' ').trim();
 
-/** The Run screen showing a past run (openPastRun), its events from api.runEvents, in `lang`. */
-async function openRun(lang = 'en') {
+/** The Run screen showing a past run (openPastRun), its events from api.runEvents, in `lang`.
+ *  `byRun` gives other runs' events (api.runEvents(runId)); RUN_ID's default to EVENTS. */
+async function openRun(lang = 'en', byRun = {}) {
+  const all = { [RUN_ID]: EVENTS, ...byRun };
   const page = await loadPage({
     api: {
-      runEvents: async () => EVENTS.map((e) => JSON.parse(JSON.stringify(e))),
+      runEvents: async (id) => (all[id] || []).map((e) => JSON.parse(JSON.stringify(e))),
       listActiveRuns: async () => [],
       listRuns: async () => ({ runs: [] }),
     },
@@ -252,4 +254,99 @@ test('#407 pt-BR: the events\' chips are translated (not Steps, Sessions, Action
   const chips = panel.querySelectorAll('[data-testid="run-events-chip"]').map((c) => flat(c).replace(/\s*\d+$/, ''));
   assert.equal(chips.length >= 4, true, `four chips or more (found: ${chips.join(' | ')})`);
   assert.deepEqual(chips.filter((c) => /^(steps|sessions|actions)$/i.test(c)), []);
+});
+
+// ---- review round 1 ---------------------------------------------------------------------------------
+
+const OTHER_ID = '20261201-110000-cd407407';
+// another run with as many events as EVENTS (6), each naming "other-407"
+const OTHER_EVENTS = EVENTS.map((e) => ({ ...e, run_id: OTHER_ID, ...(e.message ? { message: 'other-407 log' } : {}), note: 'other-407' }));
+
+/** Opens another past run on the same page, the way the Runs list does (openPastRun). */
+async function openOther(page, id) {
+  page.sandbox.__otherId = id;
+  page.run('openPastRun(__otherId)');
+  await settle(30);
+  assert.equal(page.run('state.view'), 'run', 'the Run screen shows the other run');
+}
+
+test('#407 events: two runs with the same number of events, the Events tab shows the rows of the run on screen', { timeout: 60000 }, async () => {
+  const page = await openRun('en', { [OTHER_ID]: OTHER_EVENTS });
+  let panel = await openEvents(page);
+  assert.equal(rowsOf(panel).some((r) => /deps-407 installed/.test(flat(r))), true, 'the first run\'s log row');
+  await openOther(page, OTHER_ID);
+  panel = await openEvents(page);
+  const rows = rowsOf(panel);
+  assert.equal(rows.length, OTHER_EVENTS.length, 'one row per event of the run shown');
+  assert.equal(rows.some((r) => /deps-407 installed/.test(flat(r))), false, 'no row of the first run is left');
+  assert.equal(rows.some((r) => /other-407 log/.test(flat(r))), true, 'the shown run\'s log row');
+});
+
+test('#407 events: a workflow.finished row whose summary is an object never reads "[object Object]"', { timeout: 60000 }, async () => {
+  const finished = ev(7, 'workflow.finished', { status: 'success', summary: { steps: 2, cost_usd: 0.12, outcome: 'merged' } });
+  const page = await openRun('en', { [OTHER_ID]: [...OTHER_EVENTS, { ...finished, run_id: OTHER_ID }] });
+  await openOther(page, OTHER_ID);
+  const panel = await openEvents(page);
+  const row = rowsOf(panel).find((r) => /workflow\.finished/.test(flat(r))) || null;
+  assert.equal(row === null, false, 'a workflow.finished row');
+  assert.equal(flat(row).includes('[object Object]'), false, flat(row));
+});
+
+const SESSION_TYPES = ['session.opened', 'session.closed', 'session.message_sent', 'session.message_received'];
+const SESSION_EVENTS = [
+  { ...EVENTS[0], run_id: OTHER_ID },
+  ...[
+    ['session.opened', { session: { id: 's-dev', agent: 'developer', provider: 'claude', model: 'claude-opus-5-5', status: 'idle' } }],
+    ['session.message_sent', { step_id: 'develop', turn: 1, prompt: 'Implement the change' }],
+    ['session.message_received', { step_id: 'develop', turn: 1, duration_ms: 1200, usage: { input_tokens: 10, output_tokens: 5 }, session: { status: 'idle' } }],
+    ['session.closed', { status: 'closed', session: { status: 'closed' } }],
+  ].map(([type, extra], i) => ({ ...ev(i + 2, type, { session_id: 's-dev', ...extra }), run_id: OTHER_ID })),
+];
+
+/** The label of each type cell (the cell's text without its <code>), by raw type. */
+function typeLabels(panel) {
+  const out = {};
+  for (const r of rowsOf(panel)) {
+    const cell = r.querySelector('[data-testid="run-event-type"]');
+    const code = cell ? cell.querySelectorAll('code').map((x) => flat(x)).join(' ') : '';
+    if (cell && code) out[code] = flat(cell).replace(code, '').trim();
+  }
+  return out;
+}
+
+test('#407 pt-BR: session.opened, session.closed, session.message_sent and session.message_received have translated labels', { timeout: 60000 }, async () => {
+  const en = await openRun('en', { [OTHER_ID]: SESSION_EVENTS });
+  await openOther(en, OTHER_ID);
+  const enLabels = typeLabels(await openEvents(en));
+  const pt = await openRun('pt-BR', { [OTHER_ID]: SESSION_EVENTS });
+  await openOther(pt, OTHER_ID);
+  const tab = tabs(pt).find((t) => /^eventos\b/i.test(flat(t))) || null;
+  assert.equal(tab === null, false, 'an "Eventos" tab');
+  tab.click();
+  await settle(10);
+  const ptLabels = typeLabels(panelOf(pt, tab));
+  for (const type of SESSION_TYPES) {
+    const label = ptLabels[type] || '';
+    assert.match(label, /\p{L}{3,}/u, `${type}: a label next to its code (pt-BR: "${label}")`);
+    assert.equal(label.includes('.') || label.includes('_'), false, `${type}: not the raw code ("${label}")`);
+    assert.notEqual(label, enLabels[type], `${type}: the pt-BR label differs from the English one ("${label}")`);
+  }
+});
+
+test('#407 run chat: Summary, Sessions and Events open the Run screen on that tab', { timeout: 60000 }, async () => {
+  for (const name of ['summary', 'sessions', 'events']) {
+    const page = await openRun('en');
+    page.run('openRunChat({ runId: __runId, workflow: \'feature\' })');
+    await settle(20);
+    assert.equal(page.run('state.view'), 'runchat', 'the run chat shows');
+    const chatTab = page.$('#view-runchat').querySelectorAll('[role="tab"]').find((t) => new RegExp(`^${name}\\b`, 'i').test(flat(t))) || null;
+    assert.equal(chatTab === null, false, `the run chat's "${name}" tab`);
+    chatTab.click();
+    await settle(20);
+    assert.equal(page.run('state.view'), 'run', `"${name}" opens the Run screen`);
+    const selected = tabs(page).filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => flat(t).toLowerCase().replace(/\s*\d+$/, ''));
+    assert.deepEqual(selected, [name], `the Run screen opens on "${name}"`);
+    const panel = panelOf(page, tabNamed(page, new RegExp(`^${name}\\b`, 'i')));
+    assert.equal(panel !== null && !isHidden(panel), true, `the "${name}" panel shows`);
+  }
 });

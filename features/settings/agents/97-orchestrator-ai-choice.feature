@@ -14,7 +14,7 @@ Feature: The Setup and Settings choose which AI runs as the orchestrator
   # The demo workspace has a project, so the Setup is run again from Settings and its First project step
   # opens no wizard; Finish opens the Start panel. fix.yaml's orchestrator is on claude-sonnet-5-5 and its
   # developer on claude-opus-5-5: on Codex, gpt-6.1-terra and gpt-6.2-sol.
-  @issue-97
+  @issue-97 @issue-407
   Scenario: Picking Codex as the orchestrator in the Setup runs a simulated fix on Codex's models
     Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready
     When I open "Settings" in the sidebar

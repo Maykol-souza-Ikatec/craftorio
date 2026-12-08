@@ -252,9 +252,10 @@ Then("Agents & CLIs warns that the Codex account lacks Codex's models and will u
 // (data-agent="<id>", "Developer" → developer). Its badges read the provider and the model.
 Then("the Run screen's {string} session runs on {string} with the model {string}", async ({ e2e }, name, provider, model) => {
   const page = e2e.window;
-  const details = runTab(page, 'Details');
-  await expect(details).toBeVisible({ timeout: LOAD_TIMEOUT });
-  if ((await details.getAttribute('aria-selected')) !== 'true') await details.click();
+  // #407: the session cards show beside the Sessions tab's panel (one tab row)
+  const sessions = runTab(page, 'Sessions');
+  await expect(sessions).toBeVisible({ timeout: LOAD_TIMEOUT });
+  if ((await sessions.getAttribute('aria-selected')) !== 'true') await sessions.click();
   const selector = name === 'Orchestrator'
     ? '[data-testid="run-session-card"][data-id="orchestrator"]'
     : `[data-testid="run-session-card"][data-agent="${name.trim().toLowerCase().replace(/\s+/g, '_')}"]`;

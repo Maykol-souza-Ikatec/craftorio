@@ -1,9 +1,9 @@
-// Steps of fronts/build/features/run-tabs.feature (#410) and the tab row part of features/header.feature (#412):
-// the Run screen's first row is its tab row (data-testid run-tab-row) with the tablist "Run view"
-// (Chat | Details | 3D), the same row in the same place in Details and in the run chat; the run's
-// actions sit on that row on the right, and for a live run "Pause after current step" (run-pause) and
-// "Stop" (run-stop) at its right end. Details' right panel is a tablist "Run details" (Artifacts |
-// Session | Events, Artifacts open by default). The 3D tab (data-testid run-3d) opens the 3D overlay
+// Steps of fronts/build/features/run-tabs.feature (#410, #407) and the tab row part of features/header.feature (#412):
+// the Run screen's first row is its tab row (data-testid run-tab-row) with the one tablist "Run view"
+// (#407: Summary | Artifacts | Sessions | Events | Chat | 3D, each tab's aria-controls naming its tabpanel,
+// Artifacts open by default), the same row in the same place in the run chat; the run's breadcrumb
+// (data-testid run-breadcrumb) and actions sit on that row, and for a live run "Pause after current step"
+// (run-pause) and "Stop" (run-stop) at its right end. The 3D tab (data-testid run-3d) opens the 3D overlay
 // (data-testid run3d, closed by run3d-close) and closing it returns to the tab it came from; without
 // WebGL or the 3D bundle the tab is disabled and says why (its title or aria-description).
 // Locators are roles and data-testid only (skills/ui-conventions); the shared ones are in
@@ -18,18 +18,13 @@ const { LOAD_TIMEOUT, escapeRe, runAction, runTabRow, runTabs, runTab } = requir
 
 const ROW_TOLERANCE = 2;
 const overlay = (page) => page.getByTestId('run3d');
-const detailsTabs = (page) => page.getByRole('tablist', { name: 'Run details', exact: true }).filter({ visible: true }).first();
 // the row's buttons, by name (the "+ When it finishes…" link-button too); a glyph may lead the name ("◆ Watch")
 const rowButton = (page, name) => runTabRow(page).getByRole('button', { name: new RegExp(`(^|\\s)${escapeRe(name)}`) }).filter({ visible: true }).first();
 
-// the tabs, in this order, and nothing of the Run screen above the row (banners, gate cards, panels)
-Then('the Run screen\'s first row is the tab row {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
-  const page = e2e.window;
+// nothing of the Run screen above its tab row (banners, gate cards, panels), and a waiting gate card under it
+async function expectFirstRow(page) {
   const row = runTabRow(page);
   await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(runTabs(page)).toBeVisible();
-  const names = (await runTabs(page).getByRole('tab').allInnerTexts()).map((t) => t.trim().split(/\s+/)[0]);
-  expect(names).toEqual([a, b, c]);
   const above = await row.evaluate((el, tolerance) => {
     const view = el.closest('section') || el.parentElement;
     const top = el.getBoundingClientRect().top;
@@ -58,7 +53,7 @@ Then('the Run screen\'s first row is the tab row {string}, {string} and {string}
   if (await gate.count()) {
     expect((await gate.boundingBox()).y, 'the gate card is under the tab row').toBeGreaterThan((await row.boundingBox()).y);
   }
-});
+}
 
 Then('the {string} tab of the run is selected', async ({ e2e }, name) => {
   const page = e2e.window;
@@ -97,14 +92,6 @@ Then('the Run screen shows no {string} banner', async ({ e2e }, title) => {
   await expect(page.getByText(title, { exact: true }).filter({ visible: true })).toHaveCount(0);
 });
 
-Then('the run details\' side tabs read {string}, {string} and {string}, with {string} open', async ({ e2e }, a, b, c, open) => {
-  const tabs = detailsTabs(e2e.window);
-  await expect(tabs).toBeVisible({ timeout: LOAD_TIMEOUT });
-  const names = (await tabs.getByRole('tab').allInnerTexts()).map((t) => t.trim().split(/\s+/)[0]);
-  expect(names).toEqual([a, b, c]);
-  await expect(tabs.getByRole('tab', { name: new RegExp(`^${escapeRe(open)}\\b`) })).toHaveAttribute('aria-selected', 'true');
-});
-
 // ---- #407: one tab row, the breadcrumb, the Events table ----------------------------------------------
 // The Run screen holds one tablist ("Run view"), its tabs in the order given (" · " between them), each
 // tab's aria-controls naming an element with role=tabpanel; Details' old side tablist ("Run details") is
@@ -129,6 +116,7 @@ Then('the Run screen has one tab row {string}, each tab controlling its panel', 
     expect(controls, `the "${text}" tab names its panel`).toBeTruthy();
     await expect(page.locator(`[id="${controls}"]`), `the "${text}" tab's panel`).toHaveAttribute('role', 'tabpanel');
   }
+  await expectFirstRow(page);
 });
 
 Then('the run\'s breadcrumb starts with {string}', async ({ e2e }, start) => {
@@ -158,13 +146,6 @@ Then('the run\'s events table offers the type chips {string}, a search and how m
 
 // ---- the Events tab (#472) ----------------------------------------------------------------------------
 
-When('I open the run details\' {string} tab', async ({ e2e }, name) => {
-  const tab = detailsTabs(e2e.window).getByRole('tab', { name: new RegExp(`^${escapeRe(name)}\\b`) });
-  await expect(tab).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await tab.click();
-  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });
-});
-
 Then('the run\'s events name the commands it runs from the repository, including {string}', async ({ e2e }, command) => {
   const events = e2e.window.getByTestId('run-events').filter({ visible: true }).first();
   await expect(events).toBeVisible({ timeout: LOAD_TIMEOUT });
@@ -172,7 +153,7 @@ Then('the run\'s events name the commands it runs from the repository, including
   await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
-// ---- the row stays in place between Chat and Details ------------------------------------------------
+// ---- the row stays in place between Chat and the other tabs ------------------------------------------
 
 When('I note where the run\'s tab row is', async ({ e2e }) => {
   const tabs = runTabs(e2e.window);
