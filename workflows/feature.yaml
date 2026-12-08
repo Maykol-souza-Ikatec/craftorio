@@ -1908,7 +1908,7 @@ steps:
     # #715: rule_check (#404) runs between the screenshots and this gate; without screenshots nor a
     # check command the gate comes straight after develop or testid_check (or one of the gaps' gates)
     summary: |
-      The developer finished {% if previous_step in ['check_failed', 'develop', 'developer_screenshots', 'issue_not_done', 'requirements_left_out', 'rule_check', 'docs_check', 'secret_scan', 'dependency_check', 'dependency_gate', 'testid_check'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}your change request{% else %}the implementation{% endif %}: {{ steps.develop.output.summary | one_line(160) }}
+      {% if previous_step in ['check_failed', 'develop', 'developer_screenshots', 'issue_not_done', 'requirements_left_out', 'rule_check', 'docs_check', 'secret_scan', 'dependency_check', 'dependency_gate', 'testid_check'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}{% filter translated('engine.feature_developer_check_what_changes', { summary: steps.develop.output.summary | one_line(160) }) %}The developer finished your change request: {{ steps.develop.output.summary | one_line(160) }}{% endfilter %}{% else %}{% filter translated('engine.feature_developer_check_what', { summary: steps.develop.output.summary | one_line(160) }) %}The developer finished the implementation: {{ steps.develop.output.summary | one_line(160) }}{% endfilter %}{% endif %}
       {{ steps.develop.output.issues | issue_lines }}
       {% set nr = steps.develop.output | screen_not_reviewed(inputs) %}{% if nr %}Screen not reviewed: {{ nr }}{% endif %}
     message: |
@@ -1959,7 +1959,7 @@ steps:
     type: human_approval
     recommend: "stop: {% filter translated('engine.feature_requirements_left_out_recommend') %}requirements are missing; a run without them does not close the issue.{% endfilter %}"
     summary: |
-      {% set gaps = steps.develop.output.left_out | developer_gaps %}The developer left {{ gaps | length }} requirement{{ '' if gaps | length == 1 else 's' }} of the task out, even after being sent back once to finish them.
+      {% set gaps = steps.develop.output.left_out | developer_gaps %}{% filter translated('engine.feature_requirements_left_out_what', { count: gaps | length }) %}The developer left {{ gaps | length }} requirement(s) of the task out, even after being sent back once to finish them.{% endfilter %}
       {% for g in gaps %}{% if loop.index <= 4 %}- {{ g.requirement | one_line(80) }}: {{ g.reason | one_line(60) }}
       {% endif %}{% endfor %}
     message: |
@@ -2012,7 +2012,7 @@ steps:
     type: human_approval
     recommend: "continue: {% filter translated('engine.feature_issue_not_done_recommend') %}the other issues are done on the branch.{% endfilter %}"
     summary: |
-      The developer could not do every issue of this run; the others are done on branch `{{ steps.develop.output.branch }}`.
+      {% filter translated('engine.feature_issue_not_done_what', { branch: steps.develop.output.branch }) %}The developer could not do every issue of this run; the others are done on branch {{ steps.develop.output.branch }}.{% endfilter %}
       {{ steps.develop.output.issues | issue_lines }}
     message: |
       The developer could not do every issue of this run:
@@ -2361,7 +2361,7 @@ steps:
     recommend: "reject: {% filter translated('engine.feature_human_review_recommend') %}the reviewer still asks for changes after 3 rounds.{% endfilter %}"
     local_preview: true
     summary: |
-      The code review did not converge in 3 rounds: the reviewer still asks for changes.
+      {% filter translated('engine.feature_human_review_what') %}The code review did not converge in 3 rounds: the reviewer still asks for changes.{% endfilter %}
     approve_label: "Go on to testing anyway"
     approve_help: "The tests, the build and the verification run with the review's findings left open."
     reject_label: "Stop the run"
@@ -2917,7 +2917,7 @@ steps:
     kind: escalation   # the supervisor on call tries first
     # from the build's failure_class: infra (the environment) or still blocked after the fix rounds
     summary: |
-      {% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}The build failed because of the environment, not the code (no fix round was spent).{% else %}The build is still blocked after 3 rounds of fixes.{% endif %}
+      {% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}{% filter translated('engine.feature_build_failed_what_infra') %}The build failed because of the environment, not the code (no fix round was spent).{% endfilter %}{% else %}{% filter translated('engine.feature_build_failed_what') %}The build is still blocked after 3 rounds of fixes.{% endfilter %}{% endif %}
       - Build {{ steps.build.output.build_status }}{% if steps.build.output.failure_class %} ({{ steps.build.output.failure_class }}){% endif %}: {{ steps.build.output.report | one_line(120) }}
     recommend: "{% if steps.build.output.build_status == 'failed' and steps.build.output.failure_class == 'infra' %}retry: fix the environment first (stop what holds the worktree's files), then build again.{% else %}stop: the fix rounds ran out; read the build report before resuming the run.{% endif %}"
     message: |
@@ -3114,7 +3114,7 @@ steps:
     kind: escalation   # the supervisor on call tries first
     # the verifier's verdict per issue (verify_change.output.issues), else its claim and evidence
     summary: |
-      Verification failed after 2 rounds of fixes: the change does not do everything the task asked.
+      {% filter translated('engine.feature_verify_failed_what') %}Verification failed after 2 rounds of fixes: the change does not do everything the task asked.{% endfilter %}
       {% if steps.verify_change.output.issues %}{{ steps.verify_change.output.issues | issue_lines }}{% else %}- Claim: {{ steps.verify_change.output.claim | one_line(100) }}
       - Observed: {{ steps.verify_change.output.evidence | one_line(100) }}{% endif %}
     recommend: "reject: merging would put unverified code on the local {{ inputs.base_branch }}; look at the evidence, then resume the run."

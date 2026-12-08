@@ -23,7 +23,10 @@ const {
   repairShape,
 } = require('./gate-shape');
 const mergeQueue = require('../merge-queue');
-const { render } = require('./templates');
+const {
+  evalExpr,
+  render,
+} = require('./templates');
 const { parseDuration } = require('./load');
 const { extractJson, validateSchema } = require('./outputs');
 const { pausedError } = require('./resume');
@@ -64,13 +67,25 @@ function diagnosisText(diagnosis) {
     + `${diagnosis.user_action ? `\nAction only you can take: ${diagnosis.user_action}` : ''}`;
 }
 
-// #438: what an answer leads to when the gate does not say (its help): the step its transition goes to, or the end
-function transitionConsequence(step, id) {
-  const when = id === 'approve' ? 'approved' : id === 'reject' ? 'rejected' : `choice == '${id}'`;
-  const t = (step.transitions || []).find((x) => String(x.when ?? '').trim() === when) || (step.transitions || []).find((x) => String(x.when ?? '').trim().startsWith(when));
+// #438: what an answer leads to when the gate does not say (its help): the transition the answer takes in the run's
+// current values (the same scope the engine evaluates, supervision.js gateScope), what it does first (a local
+// merge, a release, the gate's command), then where the run goes; '' when no transition matches
+function transitionConsequence(step, id, ctx) {
+  // required here: supervision.js reads this module's methods
+  const { gateScope } = require('./supervision');
+  const { scope } = gateScope(ctx || {}, step, step.choices ? id : id === 'approve');
+  const t = (step.transitions || []).find((x) => {
+    try { return evalExpr(x.when, scope); } catch { return false; }
+  });
   if (!t?.goto) return '';
-  if (t.goto === 'end' || t.goto === 'fail') return I18n.t(t.goto === 'fail' || (t.status && t.status !== 'success') ? 'engine.gate_option_ends_failed' : 'engine.gate_option_ends');
-  return I18n.t('engine.gate_option_goes_to', { step: t.goto });
+  const ending = t.goto === 'fail' || (t.goto === 'end' && t.status && t.status !== 'success')
+    ? (t.status === 'cancelled' ? 'engine.gate_option_ends_cancelled' : 'engine.gate_option_ends_failed')
+    : t.goto === 'end' ? 'engine.gate_option_ends' : '';
+  const next = ending ? I18n.t(ending) : I18n.t('engine.gate_option_goes_to', { step: t.goto });
+  if (t.merge) return I18n.t('engine.gate_option_merge', { base: String(ctx?.inputs?.base_branch || 'base'), next });
+  if (t.ship) return I18n.t('engine.gate_option_ship', { next });
+  if (t.action) return I18n.t('engine.gate_option_action', { next });
+  return next;
 }
 
 // The gate's text field (`feedback: true | { label, placeholder, label_key?, placeholder_key? }` on the step), as
@@ -358,7 +373,7 @@ const methods = {
       answers, own: step.shape || null, diagnosis, message,
       summary: this.gateText(step, step.summary),
       recommend: gateSummary.parseRecommend(this.gateText(step, step.recommend), ids),
-      consequenceOf: (id) => transitionConsequence(step, id) || fallback.consequence,
+      consequenceOf: (id) => transitionConsequence(step, id, this.ctx) || fallback.consequence,
       noRecommendation: I18n.t('engine.gate_no_recommendation'),
     });
     if (checkGateShape(shape, { language }).ok) return shape;

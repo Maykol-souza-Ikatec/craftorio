@@ -428,6 +428,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.deps_build_failed_recommend') %}the updated branch does not build; read the build report.{% endfilter %}"
     display: Build failed
+    summary: "{% if steps.install.output and steps.install.output.install_status == 'failed' %}{% filter translated('engine.deps_build_failed_what_install', { branch: steps.update.output.branch }) %}The install of branch {{ steps.update.output.branch }} failed.{% endfilter %}{% elif steps.build.output and steps.build.output.build_status == 'success' %}{% filter translated('engine.deps_build_failed_what_audit', { branch: steps.update.output.branch }) %}The build of branch {{ steps.update.output.branch }} passes, but the dependency audit blocks it.{% endfilter %}{% else %}{% filter translated('engine.deps_build_failed_what', { branch: steps.update.output.branch }) %}The build of branch {{ steps.update.output.branch }} failed.{% endfilter %}{% endif %}"
     message: |
       {% if steps.install.output and steps.install.output.install_status == 'failed' %}The install of branch `{{ steps.update.output.branch }}` failed:
       {{ steps.install.output.report }}
@@ -478,6 +479,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.deps_suite_failed_recommend') %}the suite is red on the updated branch.{% endfilter %}"
     display: Suite failed
+    summary: "{% filter translated('engine.deps_suite_failed_what', { branch: steps.update.output.branch, status: steps.suite.output.status }) %}The whole suite does not pass on branch {{ steps.update.output.branch }} ({{ steps.suite.output.status }}); nothing was merged.{% endfilter %}"
     message: |
       The whole suite does not pass on branch `{{ steps.update.output.branch }}` ({{ steps.suite.output.status }}): {{ steps.suite.output.message }}
       Nothing was merged or pushed. Fix what is in the way (the environment, a flaky test), then approve to run the
@@ -522,7 +524,7 @@ steps:
     kind: decision
     display: Major upgrade
     summary: |
-      The major upgrade still fails after {{ vars.major_rounds or 0 }} developer round(s); read the changelog before you decide.
+      {% filter translated('engine.deps_major_gate_what', { rounds: vars.major_rounds or 0 }) %}The major upgrade still fails after {{ vars.major_rounds or 0 }} developer round(s); read the changelog before you decide.{% endfilter %}
     message: |
       The update took a major version: {{ steps.update.output.summary }}
       Changelog (breaking changes): {{ steps.update.output.changelog or 'none listed' }}

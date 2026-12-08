@@ -265,7 +265,7 @@ steps:
     type: human_approval
     recommend: "approve: {% filter translated('engine.analyze_project_gate_recommend') %}the plan was validated; Reject only if a part looks wrong.{% endfilter %}"
     summary: |
-      {% if steps.validate.output.refresh %}A refresh of the saved city plan{% else %}A new city plan{% endif %}: coverage {{ (steps.validate.output.coverage * 100) | round(1) }}%, {{ steps.validate.output.plan.zones | length }} zones, {{ steps.validate.output.plan.districts | length }} districts.
+      {% set plan_counts = { coverage: (steps.validate.output.coverage * 100) | round(1), zones: steps.validate.output.plan.zones | length, districts: steps.validate.output.plan.districts | length } %}{% if steps.validate.output.refresh %}{% filter translated('engine.analyze_project_gate_what_refresh', plan_counts) %}A refresh of the saved city plan: coverage {{ plan_counts.coverage }}%, {{ plan_counts.zones }} zones, {{ plan_counts.districts }} districts.{% endfilter %}{% else %}{% filter translated('engine.analyze_project_gate_what', plan_counts) %}A new city plan: coverage {{ plan_counts.coverage }}%, {{ plan_counts.zones }} zones, {{ plan_counts.districts }} districts.{% endfilter %}{% endif %}
       {% for z in steps.validate.output.plan.zones %}{% if loop.index <= 5 %}- {{ z.name }} ({{ z.kind }})
       {% endif %}{% endfor %}
     report: "{{ steps.validate.output.report }}"
@@ -357,7 +357,7 @@ steps:
     type: human_approval
     recommend: "approve: {% filter translated('engine.analyze_project_proposals_gate_recommend') %}the proposals are ranked; only the top ones get filed.{% endfilter %}"
     summary: |
-      {{ steps.prioritize.output.ranked | length }} new refactor proposal(s), the top {{ steps.prioritize.output.kept | length }} to file; {{ steps.propose.output.dropped | length }} finding(s) dropped as known.
+      {% filter translated('engine.analyze_project_proposals_gate_what', { ranked: steps.prioritize.output.ranked | length, kept: steps.prioritize.output.kept | length, dropped: steps.propose.output.dropped | length }) %}{{ steps.prioritize.output.ranked | length }} new refactor proposal(s), the top {{ steps.prioritize.output.kept | length }} to file; {{ steps.propose.output.dropped | length }} finding(s) dropped as known.{% endfilter %}
     message: |
       New refactor proposals, best first (the first {{ steps.prioritize.output.limit }} are filed):
       {% for p in steps.prioritize.output.ranked %}- {{ p.rank }}. {{ p.title }} ({{ p.files | join(', ') }}): {{ p.reason }}
