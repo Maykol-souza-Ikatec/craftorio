@@ -118,6 +118,94 @@ test('#417 unchanged: the OS notifications still show a run\'s start and end; No
   assert.equal((await itemsOf(s.api, quiet)).length >= 1, true, 'the center still lists the run');
 });
 
+// ---- the notification center's area on a real index: which notices update the run's item --------
+// Seam: packages/engine/service/areas/notifications.js's notify (what runs.js, the restart and the memory guard
+// call), with the workspace's own SQLite index; the notices come from the notifier's public builders.
+
+const { EventEmitter } = require('events');
+const { openStore } = require('../domains/workspace/store');
+const { setupWorkspace } = require('../domains/workspace/workspace');
+const notifier = require('../domains/workspace/notifications');
+
+function centre(t) {
+  const ws = setupWorkspace(fs.mkdtempSync(path.join(os.tmpdir(), 'notif-417-centre-')), { persist: false });
+  const store = openStore(ws);
+  t.after(() => { try { store.close(); } catch { /* closed */ } fs.rmSync(ws.root, { recursive: true, force: true }); });
+  const events = new EventEmitter();
+  const shown = [];
+  events.on('notify', (n) => shown.push(n));
+  const area = require('../service/areas/notifications')({ ws, store, events });
+  const list = () => store.notifications({ limit: 100 });
+  const titles = (runId) => list().filter((n) => n.runId === runId).map((n) => n.title);
+  return { area, store, list, titles, shown };
+}
+const RUN_INFO = { workflow: 'feature', project: 'demo-app', mock: true };
+const started = (runId) => notifier.runNotice({ type: 'workflow.started', run_id: runId }, RUN_INFO);
+const finished = (runId, status = 'success') => notifier.runNotice({ type: 'workflow.finished', run_id: runId, status }, RUN_INFO);
+
+test('#417 a gate\'s wait updates the run\'s one item, and its end updates the same item again (same id, unread again)', (t) => {
+  const c = centre(t);
+  c.area.notify(started('run-g'), { projectId: 'demo-app', issue: 'L-1' });
+  const [first] = c.list();
+  c.store.markRead([first.id]);
+  assert.equal(c.list()[0].readAt === null, false, 'read before the wait');
+  c.area.notify(notifier.runNotice({ type: 'approval.requested', run_id: 'run-g', step_id: 'review', message: 'Approve the plan' }, RUN_INFO), { projectId: 'demo-app', issue: 'L-1' });
+  assert.deepEqual(c.titles('run-g'), ['Waiting for you: feature']);
+  assert.equal(c.list()[0].id, first.id);
+  assert.equal(c.list()[0].readAt, null, 'the wait makes the item unread again');
+  c.area.notify(finished('run-g'), { projectId: 'demo-app', issue: 'L-1' });
+  assert.deepEqual(c.titles('run-g'), ['Run succeeded: feature']);
+  assert.equal(c.list()[0].id, first.id);
+});
+
+test('#417 memory, fallback, stray-process and chain notices stay items of their own; the run\'s end never overwrites them', (t) => {
+  const c = centre(t);
+  c.area.notify(started('run-m'));
+  c.area.notify(notifier.runNotice({ type: 'process.killed', run_id: 'run-m', notify: true, step_id: 'work', command_line: 'npm test', bytes: 3 * 1024 ** 3, limit_bytes: 2 * 1024 ** 3 }, RUN_INFO));
+  c.area.notify(notifier.runNotice({ type: 'agent.fallback', run_id: 'run-m', agent: 'dev', step_id: 'work', from: 'claude', to: 'codex', reason: 'usage limit' }, RUN_INFO));
+  c.area.notify(notifier.strayNotice({ pid: 42, runId: 'run-m', commandLine: 'node server.js', cpuShare: 0.5 }));
+  c.area.notify(notifier.chainNotice({ runId: 'run-m', workflow: 'feature', state: 'paused', message: 'the next run could not start' }));
+  const before = c.list().filter((n) => n.runId === 'run-m').map((n) => `${n.id} ${n.type} ${n.title}`);
+  assert.equal(before.length, 5, before.join(' | '));
+  c.area.notify(finished('run-m', 'failed'));
+  const after = c.list().filter((n) => n.runId === 'run-m');
+  assert.equal(after.length, 5, after.map((n) => n.title).join(' | '));
+  assert.deepEqual(after.filter((n) => !/^Run failed: feature/.test(n.title)).map((n) => `${n.id} ${n.type} ${n.title}`), before.slice(0, 4),
+    'the four notices after the start are untouched');
+  const lifecycleItem = after.find((n) => /^Run failed: feature/.test(n.title));
+  assert.ok(lifecycleItem, 'the started item now shows the run failed');
+  assert.equal(after.filter((n) => /^Run started/.test(n.title)).length, 0);
+  // the OS still showed every notice: start, memory, fallback, stray, chain, end
+  assert.equal(c.shown.filter((n) => n.target?.runId === 'run-m').length, 6);
+});
+
+test('#417 a run interrupted by a restart updates its started item and keeps its project and issue', (t) => {
+  const c = centre(t);
+  c.area.notify(started('run-i'), { projectId: 'demo-app', issue: 'L-3' });
+  c.area.notify(notifier.interruptedNotice({ runId: 'run-i', workflow: 'feature', project: 'demo-app', mock: true }));
+  const items = c.list().filter((n) => n.runId === 'run-i');
+  assert.equal(items.length, 1, items.map((n) => n.title).join(' | '));
+  assert.match(items[0].title, /interrupted/);
+  assert.equal(items[0].projectId, 'demo-app');
+  assert.equal(items[0].issue, 'L-3');
+});
+
+test('#417 notices without a run never merge, and two runs keep two items whatever their order', (t) => {
+  const c = centre(t);
+  c.area.notify(started('run-1'));
+  c.area.notify(started('run-2'));
+  c.area.notify(notifier.liveRoadmapNotice({ project: { id: 'demo-app', name: 'demo-app' }, refill: { status: 'added', added: 2 } }));
+  c.area.notify(notifier.liveRoadmapNotice({ project: { id: 'demo-app', name: 'demo-app' }, refill: { status: 'added', added: 1 } }));
+  c.area.notify(finished('run-1'));
+  c.area.notify(finished('run-2', 'cancelled'));
+  const items = c.list();
+  assert.equal(items.length, 4, items.map((n) => n.title).join(' | '));
+  assert.deepEqual(c.titles('run-1'), ['Run succeeded: feature']);
+  assert.deepEqual(c.titles('run-2'), ['Run cancelled: feature']);
+  // an updated item keeps its place in the list (newest first by when it was added)
+  assert.deepEqual(items.filter((n) => n.runId).map((n) => n.runId), ['run-2', 'run-1']);
+});
+
 // ---- the roadmap-finished notice ----------------------------------------------------------------
 
 const RUN = '20261208-090000-roadmap417';

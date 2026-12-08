@@ -96,3 +96,46 @@ test('openNotificationTarget: a plain backlog target (a push conflict, #69) neve
   openNotificationTarget({ view: 'backlog', projectId: 'proj-1' });
   assert.deepEqual(calls.openPO, []);
 });
+
+// ---- #417: where an item leads, in words (notificationDestination), with the real catalogue ----------
+
+const I18n = require('@craftorio/shared/i18n');
+
+function loadNotificationDestination() {
+  const fn = /function notificationDestination\(target\) \{[\s\S]*?\n\}/.exec(ncSrc)?.[0];
+  assert.ok(fn, 'notificationDestination not found in notification-center.js: the source moved');
+  const sandbox = { t: (key, vars) => I18n.t(key, vars) };
+  vm.createContext(sandbox);
+  vm.runInContext(`${fn}\nthis.notificationDestination = notificationDestination;`, sandbox);
+  return (target) => String(sandbox.notificationDestination(target));
+}
+
+test('#417 notificationDestination names where each kind of target leads, in the order openNotificationTarget follows', (t) => {
+  I18n.setLanguage('en');
+  const dest = loadNotificationDestination();
+  assert.equal(dest({ runId: 'r1', workflow: 'feature' }), 'Open run');
+  assert.equal(dest({ view: 'roadmap', projectId: 'p1' }), 'Open Roadmap');
+  assert.equal(dest({ view: 'backlog', projectId: 'p1' }), 'Open Backlog');
+  assert.equal(dest({ view: 'backlog', projectId: 'p1', openPO: true }), 'Open Product Owner');
+  assert.equal(dest({ view: 'nightwatch' }), 'Open Night watch');
+  assert.equal(dest({ openOracle: true }), 'Open Oracle');
+  assert.equal(dest({ terminalId: 't1' }), 'Open session');
+  // the same precedence as the click: a terminal wins over a run
+  assert.equal(dest({ terminalId: 't1', runId: 'r1' }), 'Open session');
+});
+
+test('#417 notificationDestination: a target that leads nowhere (empty, null) shows no destination', () => {
+  I18n.setLanguage('en');
+  const dest = loadNotificationDestination();
+  assert.equal(dest({}), '');
+  assert.equal(dest(null), '');
+  assert.equal(dest(undefined), '');
+});
+
+test('#417 notificationDestination follows the interface language (pt-BR)', (t) => {
+  t.after(() => I18n.setLanguage('en'));
+  I18n.setLanguage('pt-BR');
+  const dest = loadNotificationDestination();
+  assert.equal(dest({ runId: 'r1' }), 'Abrir execução');
+  assert.equal(dest({ view: 'roadmap', projectId: 'p1' }), 'Abrir Roadmap');
+});

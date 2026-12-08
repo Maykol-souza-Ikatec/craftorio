@@ -307,6 +307,11 @@ Then('the notification centre is open', async ({ e2e }) => {
 // One item per run, updated in place with its final state (no "Run started" item left beside a "Run
 // succeeded" one), keyed like the Backlog ("L-1" for a local issue, not "#1") and titled with its issue, and
 // one item for the roadmap's end, in the interface language ("Roadmap finished: demo-app").
+// Budget (e2e-suites.json, shell-and-home stepDefinitions 127 → 132): the suite had no step that sets up a
+// roadmap, runs it or reads the centre's items, so "the demo roadmap holds only one stage, planning the local
+// issues", "shows the notice … naming …, with the destination", "lists {int} item(s) with the destination" and
+// "the notification centre's item of … shows the issue key …" are new, and "I run stage {int} of the roadmap
+// as a simulation" comes from the backlog-local suite (+1); no step of the suite says the same, nor could two merge.
 // What the centre exposes (the renderer's contract for these steps):
 // - data-testid="notification-item" (NEW): one item of the centre (inside the dialog "Notifications");
 // - data-testid="notification-issue-key" (NEW): inside a run's item, its issue's key as the Backlog shows it;
