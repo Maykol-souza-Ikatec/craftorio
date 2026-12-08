@@ -128,8 +128,8 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   `loopWait` again (never counted as blocked); `passed` + `output` → the agent's last output with
   `output` over it, validated, then `finishStep` (goal + transitions, `step.finished` with `probe`,
   an `orchestrator` row in `decisions.tsv`); `quota_exhausted` (pr_checks on github.com with no
-  check or failed checks, when the `actionsQuota` constructor option says the owner's Actions
-  minutes ran out) + `infra_output` → the same, with `infra_output` (its templates see
+  check started on a private or internal repository, when the `actionsQuota` constructor option
+  says the owner's Actions minutes ran out; #441: a failed, failing or pending check never does) + `infra_output` → the same, with `infra_output` (its templates see
   `probe.detail`; `software-development` routes it to `ci_failed` as `failure_class: infra`);
   anything else, or a probe error (`probe_error` warn) →
   the agent turn, whose prompt says why (`st.probeNews`). `none` + `no_trigger_output` (#184): before the

@@ -161,7 +161,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   answer, a PR monitor's fix round): the service's slot queue (service/areas/runs.js). Default: at once.
   //   fixRequest: the PR monitor's fix prompt for a red check or a conflict (#423, run-pr.js buildFixRequest). Default: the note.
   // actionsQuota: (owner) => Promise<string | null>, the message when that GitHub account's Actions quota is
-  //   exhausted (packages/engine/domains/usage/actions-usage.js), passed to the probe as `quota`: pr_checks then reports `quota_exhausted`.
+  //   exhausted (packages/engine/domains/usage/actions-usage.js), passed to the probe as `quota`: pr_checks then reports `quota_exhausted` (#441: no check started, private repository).
   // peerSessions: () => [{ provider, model, tokens, costUsd, cliOnlyUsd }], the sessions of the other runs in progress (and of
   //   those that finished after `budget` was computed): the per-turn budget check counts them too (concurrent runs).
   // idleWarnMs: an agent silent this long while a tool call is open gets an `agent_idle` warning (packages/engine/engine/idle.js).

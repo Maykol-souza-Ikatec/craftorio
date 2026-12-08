@@ -4,7 +4,8 @@
 // A probe reads the state of a pull/merge request or a CI run with `gh` / `glab` and returns
 // { state, detail, fingerprint? }:
 //   pr_checks     pending | none (no check registered) | passed | failed | conflict | merged | closed
-//                 | quota_exhausted (GitHub Actions minutes ran out: no check will start this month)
+//                 | quota_exhausted (GitHub Actions minutes ran out: no check will start this month; #441 only
+//                 with no check started on a private repository)
 //                 | failing (#397, GitHub: a check failed while others still run; the engine keeps waiting)
 //                 | runner_failed (#397, GitHub: every failed job's log shows a runner failure; `reruns`: the
 //                 commands that re-run the failed jobs, which the engine runs once before calling an agent);
@@ -40,7 +41,7 @@ const { installHint } = require('../domains/machine/install-commands');
 const { execShim } = require('../domains/machine/shell');
 const github = require('@craftorio/shared/platforms/github');
 const gitlab = require('@craftorio/shared/platforms/gitlab');
-const { PLATFORMS, findPlatform, resolvePlatform } = require('@craftorio/shared/platforms');
+const { PLATFORMS, findPlatform, knownVisibility, resolvePlatform } = require('@craftorio/shared/platforms');
 // defined with the field rules (wait.probe), which load without Node (#488)
 const { PROBES } = require('./run/field-rules');
 
@@ -196,15 +197,20 @@ function run(cmd, args, { cwd, signal, timeout = 60000, text = false }) {
 
 const GH_PR_FIELDS = 'state,mergeable,mergeStateStatus,headRefOid,statusCheckRollup';
 
-// pr_checks on github.com with no check started, or failed checks: when the owner's Actions quota is
-// exhausted (`quota(owner)` answers the message), none will run before the month resets, so the
-// state becomes `quota_exhausted`. A quota that cannot be read changes nothing.
-async function withQuota(result, t, quota) {
+// pr_checks on github.com with no check started (#441: only `none`; a check that ran or runs proves minutes are left)
+// on a private or internal repository (#441: Actions minutes are free on a public one): when the owner's Actions
+// quota is exhausted (`quota(owner)` answers the message), none will run before the month resets, so the state
+// becomes `quota_exhausted`. `visibility()` → the repository's 'public' | 'private' | 'internal' | null. A quota or a
+// visibility that cannot be read changes nothing.
+async function withQuota(result, t, quota, visibility) {
   const p = findPlatform(t.platform);
-  if (!quota || !p?.actionsQuota || t.host !== p.host || !['none', 'failed', 'failing'].includes(result.state)) return result;
+  if (!quota || !visibility || !p?.actionsQuota || t.host !== p.host || result.state !== 'none') return result;
   let message = null;
   try { message = await quota(t.repo.split('/')[0]); } catch { /* unknown quota */ }
-  return message ? { ...result, state: 'quota_exhausted', detail: message } : result;
+  if (!message) return result;
+  let seen = null;
+  try { seen = knownVisibility(await visibility()); } catch { /* unknown visibility */ }
+  return seen === 'private' || seen === 'internal' ? { ...result, state: 'quota_exhausted', detail: message } : result;
 }
 
 // a CLI's text output (#402: a job's log or trace; machine-actions.js prCommand: a merge, a close, a re-run) →
@@ -288,7 +294,10 @@ async function runProbe({ probe, target, cwd, signal, quota, snapshot = false })
   // #397 runner_failed reads the failed jobs' logs; #402 with the watcher, prSnapshot reads them once instead
   const readLog = watch ? async () => null : (ids) => { const c = p.jobLogCommand(t, ids); return run(c.cli, c.args, { cwd, signal, text: true }); };
   const raw = await read(p.requestViewCommand(t, fields));
-  const res = await REQUEST_PROBES[p.id](raw, { probe, t, quota, readLog });
+  // #441: the repository's visibility (`gh api repos/<path>`), read only once the quota is exhausted
+  const info = p.repoInfoCommand(t.repo);
+  const visibility = async () => p.parseVisibility?.(await read({ cli: info.cli, args: [...info.args, ...p.apiHostArgs({ host: t.host })] }));
+  const res = await REQUEST_PROBES[p.id](raw, { probe, t, quota, visibility, readLog });
   if (!watch || res.state === 'quota_exhausted') return res;
   const snap = await prSnapshot(p, t, raw, { read, cwd, signal });
   return snap ? { ...res, snapshot: snap } : res;
@@ -298,10 +307,10 @@ async function runProbe({ probe, target, cwd, signal, quota, snapshot = false })
 const RUN_STATES = { [github.id]: ghRunState, [gitlab.id]: glPipelineState };
 // a request's JSON → the probe's result, per platform
 const REQUEST_PROBES = {
-  [github.id]: async (pr, { probe, t, quota, readLog }) => {
+  [github.id]: async (pr, { probe, t, quota, visibility, readLog }) => {
     const state = ghPrState(pr);
     if (probe === 'pr_mergeable') return mergeableState(state, { mergeState: pr.mergeStateStatus });
-    return probe === 'pr_checks' ? withRunnerFailure(await withQuota(state, t, quota), pr, t, readLog) : state;
+    return probe === 'pr_checks' ? withRunnerFailure(await withQuota(state, t, quota, visibility), pr, t, readLog) : state;
   },
   [gitlab.id]: (mr, { probe }) => (probe === 'pr_mergeable' ? mergeableState(glMrState(mr), { glStatus: mr.detailed_merge_status }) : glMrState(mr)),
 };

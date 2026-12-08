@@ -77,28 +77,41 @@ test('runProbe refuses a target that is not a URL of the right kind (no CLI is s
   await assert.rejects(runProbe({ probe: 'nope', target: 'https://github.com/acme/app/pull/1' }), /unknown probe/);
 });
 
-test('withQuota: a GitHub PR with no check started, or failed checks, reports an exhausted Actions quota', async () => {
+test('withQuota (#441): a private GitHub repository with no check started reports an exhausted Actions quota', async () => {
   const gh = parseTarget('https://github.com/acme/app/pull/42');
   const owners = [];
   const exhausted = async (owner) => { owners.push(owner); return 'GitHub Actions quota exhausted until 2026-10-01'; };
-  for (const state of ['none', 'failed']) {
-    assert.deepEqual(await withQuota({ state, detail: 'x', head: 'abc' }, gh, exhausted),
-      { state: 'quota_exhausted', detail: 'GitHub Actions quota exhausted until 2026-10-01', head: 'abc' }, state);
+  for (const visibility of ['private', 'internal', 'PRIVATE']) {
+    assert.deepEqual(await withQuota({ state: 'none', detail: 'x', head: 'abc' }, gh, exhausted, async () => visibility),
+      { state: 'quota_exhausted', detail: 'GitHub Actions quota exhausted until 2026-10-01', head: 'abc' }, visibility);
   }
-  assert.deepEqual(owners, ['acme', 'acme']);
+  assert.deepEqual(owners, ['acme', 'acme', 'acme']);
 });
 
-test('withQuota: running or green checks, other hosts and an unknown quota change nothing', async () => {
+test('withQuota: started or green checks, other hosts and an unknown quota change nothing', async () => {
   const gh = parseTarget('https://github.com/acme/app/pull/42');
   const exhausted = async () => 'GitHub Actions quota exhausted until 2026-10-01';
-  for (const state of ['pending', 'passed', 'conflict', 'merged']) {
-    assert.equal((await withQuota({ state, detail: 'x' }, gh, exhausted)).state, state);
+  const isPrivate = async () => 'private';
+  // #441: a check that ran (failed) or runs (failing, pending) proves the quota is not exhausted
+  for (const state of ['pending', 'failing', 'failed', 'passed', 'conflict', 'merged']) {
+    assert.equal((await withQuota({ state, detail: 'x' }, gh, exhausted, isPrivate)).state, state);
   }
-  assert.equal((await withQuota({ state: 'none' }, parseTarget('https://ghe.example.com/acme/app/pull/1'), exhausted)).state, 'none');
-  assert.equal((await withQuota({ state: 'none' }, parseTarget('https://gitlab.com/acme/app/-/merge_requests/1'), exhausted)).state, 'none');
-  assert.equal((await withQuota({ state: 'none' }, gh, async () => null)).state, 'none');
-  assert.equal((await withQuota({ state: 'none' }, gh, async () => { throw new Error('no scope'); })).state, 'none');
-  assert.equal((await withQuota({ state: 'none' }, gh, undefined)).state, 'none');
+  assert.equal((await withQuota({ state: 'none' }, parseTarget('https://ghe.example.com/acme/app/pull/1'), exhausted, isPrivate)).state, 'none');
+  assert.equal((await withQuota({ state: 'none' }, parseTarget('https://gitlab.com/acme/app/-/merge_requests/1'), exhausted, isPrivate)).state, 'none');
+  assert.equal((await withQuota({ state: 'none' }, gh, async () => null, isPrivate)).state, 'none');
+  assert.equal((await withQuota({ state: 'none' }, gh, async () => { throw new Error('no scope'); }, isPrivate)).state, 'none');
+  assert.equal((await withQuota({ state: 'none' }, gh, undefined, isPrivate)).state, 'none');
+});
+
+test('withQuota (#441): a public repository, or one whose visibility cannot be read, never reads as quota exhausted', async () => {
+  const gh = parseTarget('https://github.com/acme/craftorio-demo/pull/45');
+  const exhausted = async () => 'GitHub Actions quota exhausted until 2027-01-01 (11,179 of 2,000 minutes used)';
+  for (const visibility of [async () => 'public', async () => null, async () => 'secret', async () => { throw new Error('gh api failed'); }, undefined]) {
+    assert.equal((await withQuota({ state: 'none' }, gh, exhausted, visibility)).state, 'none');
+  }
+  let read = 0;
+  await withQuota({ state: 'none' }, gh, async () => null, async () => { read += 1; return 'private'; });
+  assert.equal(read, 0, 'the visibility is read only once the quota is exhausted');
 });
 
 test('withQuota (#441): a failed check with another still running stays failing, the watcher keeps waiting', async () => {
@@ -110,7 +123,7 @@ test('withQuota (#441): a failed check with another still running stays failing,
   ] };
   const state = ghPrState(pr);
   assert.equal(state.state, 'failing');
-  assert.equal((await withQuota(state, gh, exhausted)).state, 'failing', 'a running check proves the quota is not exhausted');
+  assert.equal((await withQuota(state, gh, exhausted, async () => 'private')).state, 'failing', 'a running check proves the quota is not exhausted');
 });
 
 test('loadWorkflow validates wait:', () => {
