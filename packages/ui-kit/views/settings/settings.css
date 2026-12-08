@@ -49,3 +49,8 @@ input.s-fallbacks { width: min(26rem, 100%); font-family: var(--mono); font-size
 .acct-enabled { display: inline-flex; align-items: center; gap: 6px; }
 .acct-login code { font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
 .acct-provider > [data-testid="settings-account-add"] { justify-self: start; align-self: flex-start; }
+/* Settings › Agents & CLIs: #413 the saved orchestrator that cannot run (amber, as .setup-models-warn), a
+   not-installed CLI's reason next to its disabled radio */
+.settings-orchestrator-warn { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; font-size: 12px; color: var(--amber); }
+#set-orchestrator .s-ctrl { display: flex; align-items: center; gap: 10px; }
+.settings-orchestrator-reason { font-size: 12px; color: var(--muted); }

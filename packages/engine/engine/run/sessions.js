@@ -220,7 +220,7 @@ const methods = {
     const base = this.worktree?.base;
     let diff = [];
     // a diff that cannot be read: the steps' outputs still say what changed (else every language)
-    try { diff = this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base) : []; } catch (e) {
+    try { diff = this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base, { remote: this.worktree?.remote !== false }) : []; } catch (e) {
       this.emitEvent('log', { level: 'warn', message: `Could not list the files this run changed (language skills): ${e.message}` });
     }
     const changed = [...diff, ...filesChangedByOutputs(this.ctx.steps)];
@@ -383,6 +383,18 @@ const methods = {
     return [];
   },
 
+  // #427: what the PRs and commits of this run's agents say about who made them ({ pr, commit }), for a CLI whose
+  // settings flag carries an attribution (Claude Code's `attribution`); none in a simulation, nor when the workflow's
+  // own arguments hold that flag (the CLI takes one, #43)
+  sessionAttribution({ providerType, ownArgs }) {
+    const flag = registry.byType(providerType)?.settingsFlag;
+    if (!flag || this.machine.simulated || ownArgs.some((a) => String(a).split('=')[0] === flag)) return null;
+    return {
+      pr: `🤖 Opened by Craftorio (run ${this.runId}) · built with Claude Code`,
+      commit: `Generated-by: Craftorio (run ${this.runId}) with Claude Code`,
+    };
+  },
+
   // opts.attachments: images for this turn ([{ name, path }] in the run folder, #129); a provider that
   // cannot open images still gets their paths, with one warning per step and agent.
   async agentTurn(agentName, prompt, turnOpts = {}) {
@@ -497,12 +509,13 @@ const methods = {
     const own = { providerType, isolated, ownArgs: [...cliArgs, ...(provider?.args || [])] };
     const instructionsFile = this.sessionInstructions(session, agent, own);
     const instructionsExcludes = this.workspaceExcludes(session, own);
+    const attribution = this.sessionAttribution(own);
     // #116: a linked worktree's git metadata lives outside its folder; a sandboxed writer must reach it to commit
     // #200 (#89): and the shared Cargo target, outside the worktree, to build
     const wt = this.worktree;
     const cargo = buildEnv.CARGO_TARGET_DIR;
     const writableRoots = [...new Set([...gitWritableRoots(wt), ...(cargo && !(wt?.dir && isUnder(wt.dir, cargo)) ? [cargo] : [])])];
-    const { args: capArgs, notes } = capabilities.providerArgs(providerType, { caps, isolated, mcpServers: this.wf.mcp_servers || {}, denyEdits, denyCommands, runDir: runDirs.length ? this.runDir : null, env: agentEnv, instructionsFile, instructionsExcludes, writableRoots });
+    const { args: capArgs, notes } = capabilities.providerArgs(providerType, { caps, isolated, mcpServers: this.wf.mcp_servers || {}, denyEdits, denyCommands, runDir: runDirs.length ? this.runDir : null, env: agentEnv, instructionsFile, instructionsExcludes, writableRoots, attribution });
     // #302: only a CLI with a request limit per turn can stop a turn after n requests (claude --max-turns)
     const enforced = budget && !!registry.byType(providerType)?.requestLimit;
     if (budget && providerType && !enforced) notes.push(`max_requests (${budget}) not enforceable: ${providerType} has no request limit per turn`);

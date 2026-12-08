@@ -1,0 +1,22 @@
+{
+  "language": "pt-BR",
+  "gate": {
+    "what": "A verificação falhou em 1 de 2 issues.",
+    "recommend": {
+      "option": "reject",
+      "reason": "Vale ressaltar que o verificador não encontrou a tela nova."
+    },
+    "options": [
+      {
+        "id": "approve",
+        "label": "Aprovar",
+        "consequence": "segue para o merge."
+      },
+      {
+        "id": "reject",
+        "label": "Rejeitar",
+        "consequence": "volta ao desenvolvedor."
+      }
+    ]
+  }
+}

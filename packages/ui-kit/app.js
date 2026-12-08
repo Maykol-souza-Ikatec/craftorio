@@ -300,6 +300,8 @@ async function loadActiveRuns() {
     }
     // #368: pausing after the current turn, as the engine says (a reloaded window included)
     if (v.run && a.pause !== undefined) v.run.pause = a.pause;
+    // #443: whether it holds a run slot (#423: one that only waits does not), the Start drawer's rule
+    if (v.run && typeof a.holdsSlot === 'boolean') v.run.holdsSlot = a.holdsSlot;
   }
   for (const [runId, v] of state.runs) {
     if (live.has(runId) || v.run?.status !== 'running' || hydrating.has(runId)) continue;
@@ -373,24 +375,7 @@ function reportNotifyContext() {
 }
 window.reportNotifyContext = reportNotifyContext;
 
-// Where a notification leads (desktop click or the notification center): its terminal, the
-// project's Backlog (a push conflict; with the Product Owner's drawer open for its answer, #149),
-// or its run; an Oracle's action under Night watch (#123) opens the Oracle.
-function openNotificationTarget(t) {
-  if (t.terminalId) { window.SessionsView?.focusTerminal(t.terminalId); return; }
-  if (t.openOracle) { window.OracleChat?.open(); return; }
-  // a Night watch's morning summary (#172)
-  if (t.view === 'nightwatch') { showView('nightwatch'); return; }
-  // (a roadmap's notice opens the Roadmap screen, #254)
-  if (t.view === 'backlog' || t.view === 'roadmap') {
-    window.BacklogActions?.focusProject(t.projectId);
-    showView(t.view);
-    if (t.openPO) window.BacklogPO?.open();
-    return;
-  }
-  if (t.runId) showRun(t.runId, { workflow: t.workflow });
-}
-
+// a notification's click leads where openNotificationTarget (notification-center.js) says
 function initNotifications() {
   window.addEventListener('focus', reportNotifyContext);
   // gates answered or requested while the window was in the background, or while the browser UI
@@ -420,15 +405,26 @@ function wantsSimulation(box) {
   if (!simulationMode()) throw new Error('Simulation is checked but Simulation mode is off (Settings › Execution): turn it on or uncheck Simulation.');
   return true;
 }
+let paintedSimulationMode = null; // the mode Artifacts' simulated-runs default was last set for
 function applySimulationMode() {
-  document.body.classList.toggle('sim-mode', simulationMode());
+  const on = simulationMode();
+  // #406: Artifacts lists simulated runs by default in Simulation mode; reset only when the mode
+  // changes (boot, Settings), so the owner's own choice stays while it doesn't
+  const modeChanged = paintedSimulationMode !== on;
+  if (modeChanged) state.art.showSim = on;
+  paintedSimulationMode = on;
+  document.body.classList.toggle('sim-mode', on);
   for (const sel of ['#mock-toggle', '#duo-mock', '#arena-mock', '#resume-mock']) {
     const box = $(sel);
     if (!box) continue;
     box.checked = simulationMode();
     box.dispatchEvent(new Event('change'));
   }
-  if (state.view === 'artifacts') window.renderArtifactList?.(); // simulated runs are listed only in Simulation mode
+  if (state.view !== 'artifacts') return;
+  // simulated runs are listed only in Simulation mode: a changed mode reads the open screen's runs
+  // again (loadArtifacts redraws it, the "Show simulated" box included)
+  if (modeChanged && window.loadArtifacts) window.loadArtifacts();
+  else window.renderArtifactList?.();
 }
 // Developer mode (#215, Settings › Execution, independent of Simulation mode): the lab screens (a nav
 // entry with `lab: true`, view-registry.js, and the Findings button) show in the menu with a LAB
@@ -779,7 +775,7 @@ function showGateToast(v, ev) {
   const shown = state.view === 'run' && state.runId === ev.run_id;
   if (shown || window.duoShowsRun?.(ev.run_id) || window.arenaShowsRun?.(ev.run_id) || window.runChatShowsRun?.(ev.run_id)) return;
   // the gate's "What happened" line (#213)
-  showToast(t('app.approval_waiting_run', { run: runLabel(v.run) }), t('app.gate_toast_click_to_open', { what: ev.brief?.headline || t('app.step_id', { step: ev.step_id }) }), ev.run_id, ev);
+  showToast(t('app.approval_waiting_run', { run: runLabel(v.run) }), t('app.gate_toast_click_to_open', { what: ev.shape?.what || ev.brief?.headline || t('app.step_id', { step: ev.step_id }) }), ev.run_id, ev);
 }
 
 // Runs picked up mid-way (a reload, a window opened while runs are in progress) and past runs

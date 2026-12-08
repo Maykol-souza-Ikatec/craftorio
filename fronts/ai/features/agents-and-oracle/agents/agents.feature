@@ -4,7 +4,9 @@ Feature: Agents, how the agents look
   workflow, the workflows' own agents. A workflow's agent is read-only there except for its look:
   its card's "Customize look" opens the agent editor with a large robot preview. An agent whose
   look was never customised draws its provider's robot painted in its role's colour (the agent's
-  `color` in the workflow YAML), so two agents of the same provider tell apart.
+  `color` in the workflow YAML), so two agents of the same provider tell apart. A search field and
+  origin filters (System, Mine, Workflows) narrow the list (#409), and the Skills screen lists each
+  skill with the agents that use it.
 
   # Assumes the demo workspace has the bundled workflow feature (#777: features/support/workflows.js), whose agents
   # "Developer" (developer, #4C7DFF) and "Reviewer" (reviewer, #A06BFF) both run on claude and
@@ -31,13 +33,46 @@ Feature: Agents, how the agents look
     And I open the "Agents" Analytics tab
     Then the robots of the Analytics agent cards "Oracle", "Product Owner" and "Supervisor" are 44x44 pixels
 
-  @issue-297
-  Scenario: Two uncustomised workflow agents of the same provider are painted in their role colours
+  # #409: the Agents screen has a search field and origin filters (System, Mine, Workflows); the
+  # Skills screen a search field, a "Used by" column and, in each skill's ⋯ menu, "Move to trash",
+  # whose confirmation names the agents that use the skill. Assumes the bundled security.yaml, whose
+  # agents "Dependency fixer" and "Code fixer" both use the bundled skill security-fix, and the
+  # system agent "Oracle".
+  @issue-297 @issue-409
+  Scenario: Workflow agents are painted in their role colours, and the Agents and Skills screens filter their lists
     Given the app is open
     When I open "Agents" in the sidebar
     Then the card robot of the workflow agent "developer" of "feature.yaml" is painted "#4C7DFF"
     And the card robot of the workflow agent "reviewer" of "feature.yaml" is painted "#A06BFF"
     And the card robots of the workflow agents "developer" and "reviewer" of "feature.yaml" look different
+    When I search the Agents screen for "Code fixer"
+    Then the Agents screen lists "Code fixer" and not "Developer"
+    When I search the Agents screen for ""
+    And I filter the Agents screen by origin "Workflows"
+    Then the Agents screen lists "Developer" and not "Oracle"
+    When I filter the Agents screen by origin "System"
+    Then the Agents screen lists "Oracle" and not "Developer"
+    When I open "Skills" in the sidebar
+    And I search the Skills screen for "security-fix"
+    Then the Skills screen lists "security-fix" and not "commit-message"
+    And the skill "security-fix" is used by "Dependency fixer" and "Code fixer"
+    When I choose "Move to trash" in the ⋯ menu of the skill "security-fix"
+    Then the confirm dialog names "Dependency fixer" and "Code fixer"
+
+  # #409: every action is a focusable button with an accessible name: from the search field, Tab
+  # reaches the workflow agent's "Duplicate as mine" and Enter duplicates it, opening the copy in
+  # the editor; the copy is then listed under "Mine".
+  @issue-409
+  Scenario: From the keyboard, a workflow agent is duplicated as mine
+    Given the app is open
+    When I open "Agents" in the sidebar
+    And I search the Agents screen for "Developer"
+    And I reach "Duplicate as mine" of the workflow agent "developer" of "feature.yaml" with Tab and press Enter
+    Then the agent editor is titled "Edit Developer"
+    When I close the agent editor
+    And I search the Agents screen for ""
+    And I filter the Agents screen by origin "Mine"
+    Then the Agents screen lists "Developer" and not "Oracle"
 
   # #309: each colour row of the editor (Main color, Shell, Visor, Glow) takes any colour typed as a
   # hex (#RRGGBB) in its field, next to the preset swatches and the "+" picker: the custom swatch is

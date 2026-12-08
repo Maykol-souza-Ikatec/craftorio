@@ -27,7 +27,8 @@ The inputs that choose the run:
   main); `remote` pushes the branch, opens a PR/MR and waits for its CI (`git_platform`: `gh` or `gl`);
   the team merges it on the platform. **Auto-merge** (#422, Project Settings › Advanced › Runs, or
   `.craftorio/project.yaml` `auto_merge: { enabled, method: squash|merge|rebase, require_review_score }`,
-  off by default): once every required check is green and no review is pending, Craftorio merges the
+  off by default; `merge_method: squash|merge|rebase` sets the PR's merge method, which auto-merge
+  follows when it has no `method` of its own, #425): once every required check is green and no review is pending, Craftorio merges the
   PR/MR itself with the project's method (`gh pr merge --squash` / `glab mr merge --squash`); only
   when the GitHub repository already has native auto-merge on does it ask for that instead (`--auto`).
   No repository setting is needed, and it never bypasses branch protection or required reviews: a

@@ -94,6 +94,7 @@ const WF_GROUPS = {
 };
 // #289: the bundled workflows not tied to an issue type
 const WF_SHIP = [
+  'pr-review.yaml',
   'release.yaml',
   'security.yaml',
   'sync-fork.yaml',
@@ -665,7 +666,7 @@ registerView({
           <div id="workflows-list" class="wf-list"></div>
         </div>
         <div data-wpage="builder" class="hidden">
-          <div id="wb" class="wb">
+          <div id="wb" class="wb" data-testid="workflow-builder">
             <div class="wb-bar">
               <input type="text" id="wb-name" class="wb-name" placeholder="${t('workflows.workflow_name')}" aria-label="${t('workflows.workflow_name')}" spellcheck="false" />
               <select id="wb-category" aria-label="${t('workflows.category')}"></select>
@@ -673,8 +674,10 @@ registerView({
               <select id="wb-open" aria-label="${t('workflows.open_a_workflow_in_the_builder')}"></select>
               <button id="wb-new" class="btn ghost sm" type="button">${t('workflows.new')}</button>
               <button id="wb-clone" class="btn ghost sm hidden" type="button" title="${t('workflows.make_your_own_copy_of_this')}">${t('workflows.clone')}</button>
-              <button id="wb-save" class="btn sm" type="button">${t('common.save')}</button>
-              <button id="wb-run" class="btn primary sm" type="button" title="${t('workflows.save_and_open_the_start_panel')}">${t('workflows.run')}</button>
+              <!-- #408: Save is primary; Run waits for a name and every step's task, the reason next to it -->
+              <button id="wb-save" class="btn primary sm" type="button">${t('common.save')}</button>
+              <button id="wb-run" class="btn sm" type="button" title="${t('workflows.save_and_open_the_start_panel')}" aria-describedby="wb-run-reason">${t('workflows.run')}</button>
+              <span id="wb-run-reason" class="muted small hidden" data-testid="wb-run-reason" role="status"></span>
             </div>
             <textarea id="wb-description" class="wb-description" rows="2" placeholder="${t('workflows.what_it_does_shown_when_you')}" aria-label="${t('workflows.description')}"></textarea>
             <p id="wb-banner" class="wb-banner small hidden"></p>

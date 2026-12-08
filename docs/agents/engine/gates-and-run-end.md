@@ -41,10 +41,18 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   reason, source }, options, user_action? }` on the gate record and its `approval.requested` event,
   plus `approve` / `reject: { label, help }` on an Approve / Reject gate and `help` on choices
   (packages/engine/engine/gate-summary.js). Without `summary:` (and on engine-made gates) the headline is the
-  first two sentences of the message; a summary that fails to render is logged and left out. The
-  supervisor on call's `recommend` (one of the gate's answers), `recommendation` (one line) and
-  `options` (up to 3) win over the workflow's `recommend:`; its full note stays under the message.
-  In the UI, an answer opposite to the recommendation asks once to confirm. The notification, the
+  first two sentences of the message; a summary that fails to render is logged and left out.
+  Every gate also carries `shape: { what, recommend: { option, reason } | null, no_recommendation?,
+  options: [{ id, consequence }], before?, details[], status }` (#438, packages/engine/engine/run/
+  gate-shape.js): line 1 what happened, line 2 the recommendation, one consequence per option,
+  details collapsed. `checkGateShape` runs before the gate opens (line 1 ≤ 30 words, a recommendation
+  that names an existing option or says what is missing, one consequence per option, no long
+  paragraph outside details, banned patterns, English prose in a pt-BR gate); agent text that fails
+  is repaired once, a template that fails breaks a test. The supervisor's diagnosis maps to it:
+  `what`, `recommend` (option + reason), `options` (one consequence per button) and `details[]`
+  (its reasoning, only in details); it wins over the workflow's `recommend:`. Options keep one
+  order (move forward first, Stop the run last); the card pre-selects the recommended option and
+  answers with one Confirm button. An answer opposite to the recommendation asks once to confirm. The notification, the
   toast, the roadmap's waiting badge and the Oracle's wake line use the headline.
 - Agent-raised gates (#567, 12-Factor Agents factor 7): an agent step with `ask_human: true` (one
   agent, an `output_schema`; load refuses it otherwise) gets the shared `needs_human: { question,
@@ -128,8 +136,8 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   `loopWait` again (never counted as blocked); `passed` + `output` → the agent's last output with
   `output` over it, validated, then `finishStep` (goal + transitions, `step.finished` with `probe`,
   an `orchestrator` row in `decisions.tsv`); `quota_exhausted` (pr_checks on github.com with no
-  check or failed checks, when the `actionsQuota` constructor option says the owner's Actions
-  minutes ran out) + `infra_output` → the same, with `infra_output` (its templates see
+  check started on a private or internal repository, when the `actionsQuota` constructor option
+  says the owner's Actions minutes ran out; #441: a failed, failing or pending check never does) + `infra_output` → the same, with `infra_output` (its templates see
   `probe.detail`; `software-development` routes it to `ci_failed` as `failure_class: infra`);
   anything else, or a probe error (`probe_error` warn) →
   the agent turn, whose prompt says why (`st.probeNews`). `none` + `no_trigger_output` (#184): before the
@@ -141,11 +149,22 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   becomes the baseline (`st.probeBaseline`), so the same fingerprint later is `unchanged` (no agent);
   `runner_failed` (every failed job's log matches `RUNNER_FAILURES`) → the engine runs the probe's
   `reruns` (`gh run rerun --failed`, the machine's `prCommand`) once per head commit and visit, action
-  `rerun`, and a second one reaches the agent. Probe polls do not count as visits
+  `rerun`, and a second one reaches the agent. `runner_failed` is only read without the PR watcher's
+  snapshot (#402): a real run's `pr_checks` wait always asks for the snapshot, and the watcher's
+  `classifyFailure` then re-runs the jobs itself (`machine.rerunJobs`). Both read the one
+  `RUNNER_FAILURES` list (`engine/check-logs.js`): extend it there. Probe polls do not count as visits
   (mock sequences stay per agent visit). Events `step.probe`; `summary.probes`. The `probe`
   constructor option replaces the run's machine adapter's (tests); simulations use `MOCK_PROBES`
   (packages/engine/engine/machine-actions.js) or
-  `mockSequences.probes: { step: [states] }`.
+  `mockSequences.probes: { step: [states] }` (#402: an object item is the whole result, e.g. `{ state, detail, snapshot }`).
+- #402 the PR watcher (`engine/pr-watcher.js`, no model): a `pr_checks` poll also reads the PR/MR's snapshot
+  (jobs with status/conclusion and the failed jobs' logs once no job runs, conflict, behind, base head, review
+  comments; GitHub and GitLab mapped the same, `probes.js prSnapshot`). With a snapshot, `watchPr` decides instead of
+  the bare state: the agent turn only for a failed job with its log and no job running (#397: else a poll), a
+  conflict that appears, a new review comment / change request, a base that moved with the PR behind; each event once
+  (memory `st.prWatch`, kept across turns); a new head waits for its checks. An infrastructure failure (`classifyFailure`)
+  is re-run once (`machine.rerunJobs`: `gh run rerun --failed` / the GitLab job retry), then `infra_output`. Every
+  `step.probe` carries `reason` (+ `reason_key`, `wake`); the Merge station shows it while the step polls.
 - How a run ends: a transition with `goto: end` may carry `status: success | failed | cancelled`
   (default success; also valid with `on_exhausted: end`; `loadWorkflow` rejects other values).
   Rejecting a failure gate → `failed`; rejecting `human_review`/`approve_merge` → `cancelled`.

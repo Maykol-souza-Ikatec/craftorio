@@ -387,7 +387,9 @@ steps:
 
   - id: tests_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.test_tests_failed_recommend') %}the new tests are not green or not stable.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.test_tests_failed_summary') %}The new tests are not green or not stable over three runs.{% endfilter %}"
     message: |
       {% if previous_step == 'stable' %}The new tests are still not stable over three runs:
       {{ steps.stable.output.message }}
@@ -411,6 +413,7 @@ steps:
 
   - id: merge_blocked
     type: human_approval
+    recommend: "approve: {% filter translated('engine.test_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came.
     # #394: a missing local base (action_error.code base_missing) fails every Approve until it exists: said so

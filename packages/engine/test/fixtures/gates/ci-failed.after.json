@@ -1,0 +1,25 @@
+{
+  "language": "pt-BR",
+  "gate": {
+    "what": "O CI falhou no pull request: 1 job de 5 (lint).",
+    "recommend": {
+      "option": "reject",
+      "reason": "o job de lint falhou em um arquivo da mudança."
+    },
+    "options": [
+      {
+        "id": "approve",
+        "label": "Aprovar",
+        "consequence": "a execução segue com o CI vermelho."
+      },
+      {
+        "id": "reject",
+        "label": "Rejeitar",
+        "consequence": "volta ao desenvolvedor com o log do job."
+      }
+    ],
+    "details": [
+      "Job: lint (eslint, 2 erros em src/router.js)"
+    ]
+  }
+}

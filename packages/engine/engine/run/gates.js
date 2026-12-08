@@ -14,14 +14,52 @@
 
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
+const { gateStatusOf } = require('@craftorio/shared/gate-facts');
 const dependencyGuard = require('../../domains/security/dependency-guard');
 const { checkAttachments } = require('../providers');
 const gateSummary = require('../gate-summary');
+const {
+  buildShape,
+  checkGateShape,
+  englishSentence,
+  fitsWhat,
+  repairShape,
+} = require('./gate-shape');
 const mergeQueue = require('../merge-queue');
-const { render } = require('./templates');
+const {
+  evalExpr,
+  render,
+} = require('./templates');
 const { parseDuration } = require('./load');
 const { extractJson, validateSchema } = require('./outputs');
 const { pausedError } = require('./resume');
+const { gateScope } = require('./supervision');
+
+// #423: an answer that only ends the run needs no slot: the Stop of the engine's own gates (their `stop`
+// choice: context limit, stuck step, restack), or a workflow gate's answer whose transition goes to `end` with no
+// action, delegate, merge, ship or precheck (a reject, a timeout). An agent's question goes back to its next turn,
+// whatever the answer. Anything else (or an expression that fails) is work.
+function answerEnds(ctx, step, v) {
+  if (!v || !('answer' in v)) return false;
+  if (step.raw) return step.by !== 'agent' && v.answer === 'stop';
+  try {
+    const t = takenTransition(ctx, step, v.answer, v.feedback || '');
+    return !!t && t.goto === 'end' && !t.action && !t.delegate && !t.merge && !t.ship && !t.precheck;
+  } catch {
+    return false;
+  }
+}
+
+// The transition a gate's answer takes in the run's current values (the scope the engine evaluates,
+// supervision.js gateScope), or undefined. A `when` that fails to evaluate throws, or is skipped with `skipErrors`.
+function takenTransition(ctx, step, answer, feedback = '', { skipErrors = false } = {}) {
+  if (!step.transitions?.length) return undefined;
+  const { scope } = gateScope(ctx || {}, step, answer, feedback);
+  return step.transitions.find((x) => {
+    if (!skipErrors) return evalExpr(x.when, scope);
+    try { return evalExpr(x.when, scope); } catch { return false; }
+  });
+}
 
 // #10: a gate's requested_at, now; the gate a recovery asks again keeps the time it was first asked
 // (its wait_ms counts it all), once, in the recovered step's first visit (runStep forgets it after)
@@ -31,13 +69,39 @@ function firstAskedAt(run, stepId) {
   return new Date(reasked ? reasked.requestedAt : Date.now()).toISOString();
 }
 
-// What the supervisor on call found, under a gate's message ('' without a diagnosis)
+// What the supervisor on call found, under a gate's message ('' without a diagnosis): the record's text for the
+// timeline and the phone. #438: the card shows the gate's shape instead (the explanation only in its Details).
 function diagnosisText(diagnosis) {
   if (!diagnosis) return '';
   return `\n\n---\nSupervisor on call${diagnosis.note ? ` (${diagnosis.note})` : ''}: ${diagnosis.explanation}`
-    + `${diagnosis.recommendation ? `\nRecommendation${diagnosis.recommend ? ` (${diagnosis.recommend})` : ''}: ${diagnosis.recommendation}` : ''}`
-    + `${diagnosis.options?.length ? `\nOptions:\n${diagnosis.options.map((o, i) => `${i + 1}. ${o}`).join('\n')}` : ''}`
+    + `${diagnosis.recommend?.reason ? `\nRecommendation (${diagnosis.recommend.option}): ${diagnosis.recommend.reason}` : diagnosis.recommendation ? `\nRecommendation: ${diagnosis.recommendation}` : ''}`
     + `${diagnosis.user_action ? `\nAction only you can take: ${diagnosis.user_action}` : ''}`;
+}
+
+// #438: what an answer leads to when the gate does not say (its help): the transition the answer takes in the run's
+// current values (the same scope the engine evaluates, supervision.js gateScope), what it does first (a local
+// merge, a release, the gate's command), then where the run goes; '' when no transition matches
+function transitionConsequence(step, id, ctx) {
+  const t = takenTransition(ctx, step, step.choices ? id : id === 'approve', '', { skipErrors: true });
+  if (!t?.goto) return '';
+  const ending = t.goto === 'fail' || (t.goto === 'end' && t.status && t.status !== 'success')
+    ? (t.status === 'cancelled' ? 'engine.gate_option_ends_cancelled' : 'engine.gate_option_ends_failed')
+    : t.goto === 'end' ? 'engine.gate_option_ends' : '';
+  const next = ending ? I18n.t(ending) : I18n.t('engine.gate_option_goes_to', { step: t.goto });
+  if (t.merge) return I18n.t('engine.gate_option_merge', { base: String(ctx?.inputs?.base_branch || 'base'), next });
+  if (t.ship) return I18n.t('engine.gate_option_ship', { next });
+  if (t.action) return I18n.t('engine.gate_option_action', { next });
+  return next;
+}
+
+// #438: the gate's status, the card's border colour (shape.status): failed (an escalation, a step the supervisor
+// could not unblock, the engine's own gates: a limit, a failed fix, a conflict), attention (a decision only the
+// owner takes: an agent's question, new dependencies, `kind: decision`), else from the workflow gate's own name:
+// ready (a change to approve) or waiting; one rule with the card's (packages/shared/gate-facts.js gateStatusOf).
+// An engine gate may set its own (`shape.status`).
+function gateStatus(step, diagnosis) {
+  if (step.shape?.status) return String(step.shape.status);
+  return gateStatusOf({ id: step.id, kind: step.kind, by: step.by, dependencies: step.dependencies, raw: step.raw, diagnosed: !!diagnosis });
 }
 
 // The gate's text field (`feedback: true | { label, placeholder, label_key?, placeholder_key? }` on the step), as
@@ -91,7 +155,10 @@ const methods = {
     });
     try {
       const res = await pending;
-      return res.withdrawn ? { recover: await this.gateCheckFailed(step, res.withdrawn, t0) } : res;
+      if (!res.withdrawn) return res;
+      // #423: the run held no slot at its open gate; its recovery route (an agent step, the supervisor) is work
+      await this.waitForSlot?.();
+      return { recover: await this.gateCheckFailed(step, res.withdrawn, t0) };
     } finally {
       off();
     }
@@ -124,13 +191,15 @@ const methods = {
   // packages/engine/domains/local/local-preview.js); it never answers the gate. `diff_base: <ref>` offers Show the diff (the
   // worktree's changes since that ref, in an embedded terminal).
   // diagnosis: the supervisor on call could not solve the problem of an escalation gate
-  // ({ explanation, recommendation, user_action, note }): it goes under the message and in `supervisor`.
-  /** @param {{ explanation?: string, recommend?: string | null, recommendation?: string | null, options?: string[] | null, user_action?: string | null, note?: string } | null} [diagnosis] */
+  // ({ explanation, what, recommend: { option, reason }, options: [{ id, consequence }], details, user_action, note }):
+  // it goes in `supervisor` and in the gate's shape (#438), the explanation under the message for the timeline.
+  /** @param {{ explanation?: string, what?: string, recommend?: { option: string, reason: string } | null, options?: { id: string, consequence: string }[] | null, details?: string[] | null, user_action?: string | null, note?: string } | null} [diagnosis] */
   requestApproval(step, diagnosis = null) {
     // #368: a run pausing after its current turn asks nothing more (a gate is never answered by a pause)
     if (this.pausing) return Promise.reject(pausedError());
     const id = `a${++this.nApproval}`;
-    let message = this.gateMessage(step) + diagnosisText(diagnosis);
+    const own = this.gateMessage(step);
+    let message = own + diagnosisText(diagnosis);
     // `report:` (#290): a Markdown document (e.g. the release summary) that leads the message; the
     // screens render it apart (the event's `report`), '' leaves the message as it is
     const report = this.gateText(step, step.report);
@@ -168,6 +237,9 @@ const methods = {
       // a gate with choices has no yes/no buttons
       answers: yesNo ? [{ id: 'approve', label: yesNo.approve.label }, { id: 'reject', label: yesNo.reject.label }] : /** @type {object[]} */ (choices),
     });
+    const shape = this.gateShape(step, own, diagnosis, yesNo
+      ? [{ id: 'approve', ...yesNo.approve }, { id: 'reject', ...yesNo.reject }]
+      : /** @type {any[]} */ (choices));
     const feedback = gateFeedback(step, this.ctx);
     const requestedAt = firstAskedAt(this, step.id);
     const timeout = parseDuration(step.timeout, null);
@@ -181,6 +253,7 @@ const methods = {
       ...(dependencies ? { dependencies } : {}),
       ...(environment ? { environment } : {}),
       brief,
+      shape,
       ...yesNo,
       ...(report ? { report } : {}),
       ...(workDir ? { work_dir: workDir } : {}),
@@ -189,6 +262,8 @@ const methods = {
       ...(step.local_preview && this.localPreview && workDir ? { local_preview: this.localPreview } : {}),
       ...(step.diff_base && workDir ? { diff_base: render(step.diff_base, this.ctx).trim() } : {}),
       ...(diagnosis ? { supervisor: diagnosis } : {}),
+      // #438: an engine gate (raw), for the card to guess an older record's status with the engine's rule
+      ...(step.raw ? { raw: true } : {}),
       // save_to_issue: <choice> (#125): a run about an issue also offers "<choice> and save to issue #n";
       // the answer is that choice (transitions unchanged) with intent save_to_issue
       ...(step.save_to_issue && this.issues?.[0] ? { save_to_issue: { choice: step.save_to_issue, issue: this.issues[0] } } : {}),
@@ -214,7 +289,14 @@ const methods = {
     });
     this.emitEvent('approval.requested', { approval_id: id, step_id: step.id, message, choices, feedback, ...extra });
     if (this.approvals.has(id)) this.setStatus(this.orchestrator, 'waiting'); // not answered by a listener already
-    return answered;
+    // #423: the one place every gate's answer comes back through: the run held no slot while a person decided
+    // (service onlyWaits), so it waits for a free one before working again. A gate of the PR monitor keeps the run
+    // waiting for its merge (no slot: runPrFix takes one for a fix), a withdrawn gate waits in openGate before its
+    // recovery route, and an answer that only ends the run (answerEnds) has no work to wait for.
+    return answered.then(async (v) => {
+      if (!this.prMonitor && !v?.withdrawn && !answerEnds(this.ctx, step, v)) await this.waitForSlot?.();
+      return v;
+    });
   },
 
   // #567: an agent step with `ask_human: true` whose answer has `needs_human.question` (12-Factor
@@ -247,14 +329,31 @@ const methods = {
     const options = (Array.isArray(q.options) ? q.options : [])
       .filter((o) => o && String(o.id ?? '').trim())
       .map((o) => ({ id: String(o.id), label: String(o.label || o.id) }));
-    const choices = options.length ? options : [{ id: 'answer', label: 'Send my answer' }];
+    const choices = options.length ? options : [{ id: 'answer', label: I18n.t('engine.needs_human_send') }];
     const def = q.default != null ? String(q.default) : null;
     const defLabel = def && options.find((o) => o.id === def)?.label;
     const agent = this.displayNames().agents[step.agent] || step.agent;
+    const offered = choices.some((c) => c.id === def) ? def : null;
+    // #438: the question is line 1 (lines 1-2 are enough to answer; repairShape clips a long one to 30 words, the
+    // whole question goes to Details); a question in English in a pt-BR interface stays in Details only (one
+    // language per card); a question line 1 shows whole is not repeated in Details; its default is the recommendation
+    const question = String(q.question).trim();
+    const foreign = I18n.getLanguage() === 'pt-BR' && englishSentence(question);
+    const what = I18n.t(foreign ? 'engine.needs_human_what_in_details' : 'engine.needs_human_what', { agent, question });
+    const shape = {
+      what,
+      ...(offered
+        ? { recommend: { option: offered, reason: I18n.t('engine.needs_human_recommend') } }
+        : { recommend: null, no_recommendation: I18n.t('engine.needs_human_no_recommendation') }),
+      options: choices.map((c) => ({ id: c.id, consequence: options.length ? I18n.t('engine.needs_human_option', { label: c.label }) : I18n.t('engine.needs_human_answer') })),
+      details: foreign || !fitsWhat(what) ? [question] : [],
+    };
     const { answer, feedback } = await this.requestApproval({
-      id: step.id, raw: true, by: 'agent', agent: step.agent, default: choices.some((c) => c.id === def) ? def : null,
+      id: step.id, raw: true, by: 'agent', agent: step.agent, default: offered, shape,
       message: `${agent} asks: ${String(q.question).trim()}${def ? `\n\nIts default: ${defLabel ? `${defLabel} (${def})` : def}` : ''}`,
-      choices, feedback: { label: options.length ? 'Your answer or more context (optional)' : 'Your answer' },
+      choices, feedback: options.length
+        ? { label: I18n.t('engine.needs_human_feedback'), label_key: 'engine.needs_human_feedback' }
+        : { label: I18n.t('engine.needs_human_feedback_required'), label_key: 'engine.needs_human_feedback_required' },
     });
     // a yes/no answer (an auto-approve): yes takes the agent's default
     const choice = typeof answer === 'boolean' ? (answer ? def : null) : answer;
@@ -281,6 +380,33 @@ const methods = {
       this.emitEvent('log', { level: 'warn', message: `Gate ${step.id}: its summary could not be rendered (${e.message}); the gate shows its message.` });
       return '';
     }
+  },
+
+  // #438: the gate's fixed shape (run/gate-shape.js), in the interface language: an engine gate's own (`shape:`
+  // on its raw step), else from the step's summary / recommend / message templates and the supervisor's
+  // diagnosis. answers: the buttons in order ({ id, label, help }). Checked before the gate opens: agent text
+  // that fails is rewritten once (repairShape); what still fails is logged (a template that fails breaks a test).
+  gateShape(step, message, diagnosis, answers) {
+    const ids = answers.map((a) => String(a.id));
+    const language = I18n.getLanguage();
+    const fallback = {
+      what: I18n.t('engine.gate_what_fallback', { step: String(step.id).split(':')[0] }),
+      reason: I18n.t('engine.gate_reason_fallback'),
+      consequence: I18n.t('engine.gate_option_fallback'),
+    };
+    let shape = buildShape({
+      answers, own: step.shape || null, diagnosis, message,
+      summary: this.gateText(step, step.summary),
+      recommend: gateSummary.parseRecommend(this.gateText(step, step.recommend), ids),
+      consequenceOf: (id) => transitionConsequence(step, id, this.ctx) || fallback.consequence,
+      noRecommendation: I18n.t('engine.gate_no_recommendation'),
+    });
+    const status = gateStatus(step, diagnosis);
+    if (checkGateShape(shape, { language }).ok) return { ...shape, status };
+    shape = repairShape(shape, { language, fallback });
+    const { ok, problems } = checkGateShape(shape, { language });
+    if (!ok) this.emitEvent('log', { level: 'warn', step_id: step.id, message: `Gate ${step.id}: its text is not in the gate's fixed shape (#438): ${problems.map((p) => p.message).join(' ')}` });
+    return { ...shape, status };
   },
 
   // #165: a gate's message in the interface language. Its `message`, rendered (raw for the engine's own gates);
@@ -352,7 +478,16 @@ const methods = {
     const attachments = this.copyAttachments(checkAttachments(opts.images || []), `${step.id}-request`);
     this.editRequests = (this.editRequests || 0) + 1;
     const hint = { stepId: step.id, visit: this.editRequests, schema, agent: step.agent, sequences: this.mockSequences };
-    const res = await this.sendToAgent(step.agent, prompt, { stepId: step.id, hint, attachments });
+    // #423: the gate stays open, but the agent's turn is work: it waits for a free slot and holds it meanwhile
+    // (`editing`, read by the service's onlyWaits; set first so no tick counts the run as only waiting)
+    this.editing = (this.editing || 0) + 1;
+    let res;
+    try {
+      await this.waitForSlot?.();
+      res = await this.sendToAgent(step.agent, prompt, { stepId: step.id, hint, attachments });
+    } finally {
+      this.editing--;
+    }
     if (!schema) return res;
     const output = extractJson(res.text);
     const errors = validateSchema(output, schema);
@@ -423,5 +558,6 @@ const methods = {
 };
 
 module.exports = {
+  answerEnds,
   methods,
 };

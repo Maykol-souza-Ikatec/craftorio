@@ -414,6 +414,8 @@ module.exports = {
   'roadmap:save': { setup: project, arg: ({ projectId }) => ({ projectId, stages: [] }), invalid: { arg: { projectId: 'p', stages: 'none' } } },
   'roadmap:versions': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'runs:active': { arg: null },
+  // #423: the slots in use vs the runs that only wait, of all projects (no projectId)
+  'runs:slots': { arg: {}, invalid: BAD_PROJECT },
   // #810: the contract run is not waiting in a PR monitor: refused (400)
   // the Runs board (LAB, packages/engine/fronts/build/channels/runs-board.js): read only
   'runs:board': { arg: { period: '7d', showSim: true }, invalid: { arg: { period: 'forever' } } },

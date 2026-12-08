@@ -135,6 +135,7 @@ function areaOf(file) {
 // Requires the table does not allow, each with why it stays for now. Only remove entries: a new
 // direction moves the shared code down instead (docs/agents/code-map.md, "Where a new module goes").
 const EXCEPTIONS = [
+  { from: 'packages/engine/engine/git-exec.js', to: 'packages/engine/domains/workspace/workspace.js', reason: 'a lazy read of the workspace\'s git credentials (gitAuthArgs) for the engine\'s git commands (moved out of worktree.js, #425)' },
   { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/releases/releases.js', reason: 'the real machine adapter (#353) writes the release version (writeReleaseVersion) and pushes and tags the local base for a transition\'s `ship: { tag }` (shipRelease), or only pushes it for a Local run\'s push_main (#861, pushBase re-exported there)' },
   { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'the simulated machine adapter answers a `type: dependency_check` step (#166) with the E2E hook\'s facts through the guard\'s simulatedInputs, next to the Security tab\'s runners' },
   { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/security/security-run.js', reason: 'the real machine adapter runs the security tools again for a `type: security_rerun` step (#159) with the Security tab\'s runners (runTool), and the simulated one reads their recorded outputs with the same parsers (recordedRun); security-run.js resolves the CLIs through engine/providers.js' },
@@ -155,7 +156,6 @@ const EXCEPTIONS = [
   { from: 'packages/engine/engine/run/templates.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'the dependency_findings, dependency_review and dependency_lines filters (#166) word a dependency_check\'s output for the developer, the reviewer and the gate with the guard\'s lines' },
   { from: 'packages/engine/engine/run/turns.js', to: 'packages/engine/domains/usage/usage.js', reason: 'sessionCost of the usage module prices each turn' },
   { from: 'packages/engine/engine/workflow.js', to: 'packages/engine/domains/agents/skills.js', reason: 'the templates\' skill_dir(name) resolves a skill\'s folder (workspace first, then bundled)' },
-  { from: 'packages/engine/engine/worktree.js', to: 'packages/engine/domains/workspace/workspace.js', reason: 'a lazy read of the workspace\'s git credentials (gitAuthArgs) for the worktree\'s git commands' },
 ];
 
 const posix = (p) => p.split(path.sep).join('/');

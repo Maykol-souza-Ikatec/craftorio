@@ -37,7 +37,7 @@ const methods = {
   // instead of every file that failed in the run (a red round's own failures).
   affectedSelection({ since = '', failed = null } = {}) {
     const base = since || this.worktree?.base || render(this.wf.orchestrator?.worktree?.base || '', this.ctx).trim();
-    return this.machine.affectedTests({ root: this.ctx.worktree_dir, base, failed: failed || this.suiteFailedFiles });
+    return this.machine.affectedTests({ root: this.ctx.worktree_dir, base, failed: failed || this.suiteFailedFiles, remote: this.worktree?.remote !== false });
   },
 
   // The numbers of the run's issues, for the engine's own commits (`(#n)`, #279; also run/format-check-step.js)

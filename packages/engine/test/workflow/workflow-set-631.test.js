@@ -41,9 +41,10 @@ const bundledIds = () => fs.readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/i.tes
 // #287: revert, a merged change undone, its regression proved gone, its issue reopened
 // #281: perf, a performance change measured before and after and gated on the issue's target
 // #285: ci, a CI or release-process change proved on the platform through a pull request
+// #421: pr-review, the review of a PR a person opened (score, line notes, approve / request changes)
 const CODE_AND_BUILD = [
   'analyze-project', 'backlog-refresh', 'chore', 'ci', 'deps', 'feature', 'fix', 'issue', 'perf',
-  'refactor', 'release', 'retrospective', 'revert', 'security', 'style', 'sync-fork', 'test', 'test-backfill',
+  'pr-review', 'refactor', 'release', 'retrospective', 'revert', 'security', 'style', 'sync-fork', 'test', 'test-backfill',
 ];
 // #633: the SDLC flows are not Code & Build
 // #625: the Mockups screen's workflows (a new screen, the visual kit) are Plan & Design tools too
@@ -81,10 +82,10 @@ function offered(input) {
 
 // ---- the bundled set -------------------------------------------------------------------------------
 
-test('#631 the bundled Code & Build set is the workflows of the spec (18 since #284, #282, #283, #287, #281 and #285)', () => {
+test('#631 the bundled Code & Build set is the workflows of the spec (19 since #284, #282, #283, #287, #281, #285 and #421)', () => {
   const ids = bundledIds().filter((id) => !PLANNING_TOOLS.includes(id));
   assert.deepEqual(ids, CODE_AND_BUILD);
-  assert.equal(ids.length, 18);
+  assert.equal(ids.length, 19);
 });
 
 for (const name of ['analyze-project', 'test-backfill', 'retrospective']) {

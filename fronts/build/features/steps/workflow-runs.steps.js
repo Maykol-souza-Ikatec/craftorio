@@ -10,8 +10,16 @@
 // A workflow is named in the steps as people read it ("AI development local hero"): it matches the
 // workflow's display name, its slug or its file name whatever the case and the separators.
 
+// #406 (Simulation mode on: the simulated runs are listed by default), the locators it adds:
+//   runsboard-simulated    the "Show simulated" checkbox (ticked by default when Simulation mode is on)
+//   runsboard-sim-hidden   NEW: the visible line shown while simulated runs are hidden, e.g.
+//                          "2 simulated runs hidden · Show", holding a button named "Show" that ticks the box
+//   runsboard-summary      the summary strip; its "Last 24 h" card reads "<n> succeeded · <m> failed"
+
+const fs = require('fs');
+const path = require('path');
 const { expect } = require('@playwright/test');
-const { When, Then } = require('../../../../features/steps/fixtures');
+const { Given, When, Then } = require('../../../../features/steps/fixtures');
 
 const LOAD_TIMEOUT = 30000;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -111,4 +119,83 @@ Then('the workflow filter counts as many runs for {string} as the list shows', a
     const count = countOf((await optionOf(page, name)).label);
     return count === await rows.count() ? 'same' : `option ${count}, rows ${await rows.count()}`;
   }, { timeout: LOAD_TIMEOUT }).toBe('same');
+});
+
+// ---- #406: simulated runs listed by default in Simulation mode ----------------------------------------
+
+// n finished simulated (mock: true) ai-development-local-hero runs of the demo project that succeeded in
+// the last hour, written in the runs folder as the engine writes them (packages/engine/engine/workflow.js,
+// like agent-providers.steps.js seeds its failed run). Their ids end in "-sim00001", "-sim00002"…, the
+// fragments the scenarios name. The Runs screen reads the runs folder when it opens: seed before opening it.
+Given('the workspace has {int} simulated runs that succeeded in the last hour', async ({ e2e }, count) => {
+  const min = 6e4;
+  for (let i = 1; i <= count; i++) {
+    const start = Date.now() - (60 - i) * min;
+    const runId = `${new Date(start).toISOString().slice(0, 10).replace(/-/g, '')}-0${String(i).padStart(5, '0')}-sim${String(i).padStart(5, '0')}`;
+    const dir = path.join(e2e.scratch, 'workspace', 'runs', runId);
+    const at = (m) => new Date(start + m * min).toISOString();
+    const workflow = 'ai-development-local-hero';
+    const task = `A simulated run (${i} of ${count})`;
+    const session = { id: 's-develop', agent: 'developer', provider: 'claude', model: 'claude-opus-5-5', status: 'success', turns: 1, cost_usd: 0 };
+    const events = [
+      { ts: at(0), type: 'workflow.started', workflow, file: `${workflow}.yaml`, project_id: e2e.project.id, mock: true, inputs: { task }, steps: [{ id: 'develop', type: 'agent', agent: 'developer' }] },
+      { ts: at(1), type: 'step.started', step_id: 'develop', step_type: 'agent', agent: 'developer', visit: 1 },
+      { ts: at(1), type: 'session.opened', session_id: 's-develop', session },
+      { ts: at(2), type: 'session.status', session_id: 's-develop', status: 'success', session },
+      { ts: at(2), type: 'step.finished', step_id: 'develop', status: 'success' },
+      { ts: at(3), type: 'workflow.finished', status: 'success' },
+    ].map((e, n) => ({ seq: n + 1, run_id: runId, ...e }));
+    const summary = {
+      run_id: runId, workflow, project_id: e2e.project.id, mock: true, inputs: { task }, status: 'success', started_at: at(0), finished_at: at(3), duration_ms: 3 * min, sessions: [session],
+    };
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'events.jsonl'), `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
+    fs.writeFileSync(path.join(dir, 'summary.json'), JSON.stringify(summary, null, 2));
+  }
+});
+
+const simulatedBox = (page, name) => page.getByRole('checkbox', { name, exact: true }).filter({ visible: true }).first();
+const simHiddenLine = (page) => page.getByTestId('runsboard-sim-hidden').filter({ visible: true }).first();
+// the "Last 24 h" card of the summary: "<n> succeeded · <m> failed"
+async function succeededLast24h(page) {
+  const summary = page.getByTestId('runsboard-summary').filter({ visible: true }).first();
+  await expect(summary).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const m = (await summary.innerText()).match(/(\d+)\s*succeeded/i);
+  expect(m, 'the runs summary gives the runs that succeeded in the last 24 h').toBeTruthy();
+  return Number(m[1]);
+}
+
+Then('the {string} box of the runs is ticked', async ({ e2e }, name) => {
+  const box = simulatedBox(e2e.window, name);
+  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(box).toBeChecked();
+});
+
+When('I untick {string} on the runs', async ({ e2e }, name) => {
+  const box = simulatedBox(e2e.window, name);
+  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await box.uncheck();
+});
+
+// a visible line (not a tooltip) says how many simulated runs are hidden and offers to show them
+Then('a line above the runs says {string} with a {string} action', async ({ e2e }, text, action) => {
+  const line = simHiddenLine(e2e.window);
+  await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(line).toContainText(text);
+  await expect(line.getByRole('button', { name: action, exact: true })).toBeVisible();
+});
+
+When('I click {string} on the hidden simulated runs line', async ({ e2e }, action) => {
+  const line = simHiddenLine(e2e.window);
+  await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await line.getByRole('button', { name: action, exact: true }).click();
+});
+
+When('I note how many runs succeeded in the last 24 hours, per the runs summary', async ({ e2e }) => {
+  e2e.runsSucceeded24h = await succeededLast24h(e2e.window);
+});
+
+Then('the runs summary counts {int} fewer runs succeeded in the last 24 hours than I noted', async ({ e2e }, fewer) => {
+  expect(e2e.runsSucceeded24h, 'noted in this scenario').toEqual(expect.any(Number));
+  await expect.poll(() => succeededLast24h(e2e.window), { timeout: LOAD_TIMEOUT }).toBe(e2e.runsSucceeded24h - fewer);
 });

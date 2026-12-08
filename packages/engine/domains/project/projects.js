@@ -63,6 +63,7 @@ const {
 const {
   cleanDocsFolder,
   parseAutoMerge,
+  parsePrReview,
   readManifest,
 } = require('./project-manifest');
 const { fits } = require('@craftorio/shared/run-inputs');
@@ -390,6 +391,8 @@ function updateProject(dir, id, patch, { workflowsOf = null } = {}) {
   patchFlags(next, patch);
   // #422: the run's auto-merge of the PR/MR ({ enabled, method, require_review_score? }), the manifest's rule
   if (patch.autoMerge !== undefined) next.autoMerge = parseAutoMerge(patch.autoMerge);
+  // #421: the PR review of the PRs people open (Project Settings' value, wins over the manifest's pr_review)
+  if (patch.prReview !== undefined) next.prReview = parsePrReview(patch.prReview);
   // how to run a run's worktree from a gate (Run locally); overrides the workflow's orchestrator.local_preview
   if (patch.localPreview !== undefined) next.localPreview = cleanLocalPreview(patch.localPreview);
   // the fingerprint of the declared run command the owner confirmed (#115): a changed one asks again

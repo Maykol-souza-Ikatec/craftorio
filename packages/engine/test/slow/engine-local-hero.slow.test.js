@@ -41,7 +41,7 @@ test('release workflow: a simulated E2E suite fails once, the developer fixes it
   // the developer only went through the fix loop once (max_rounds), so no regression_failed gate
   assert.ok(!events.some((e) => e.type === 'approval.requested' && e.step_id === 'regression_failed'));
 });
-test('feature workflow (local mode): a simulated run merges right after verify_change, pushes the local base at push_main and ends as success', { timeout: 120000 }, async () => {
+test('feature workflow (local mode): a simulated run cleans the history after verify_change, merges, pushes the local base at push_main and ends as success', { timeout: 120000 }, async () => {
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'runs-'));
   const run = new WorkflowRun({ file: path.join(root, 'workflows', 'feature.yaml'), inputs: simInputs({ task: 'Engine test', repo_path: root }), mock: true, runsDir });
   const events = [];
@@ -54,10 +54,16 @@ test('feature workflow (local mode): a simulated run merges right after verify_c
   const finished = events.find((e) => e.type === 'workflow.finished');
   assert.equal(finished.status, 'success', finished.error);
   const transitions = events.filter((e) => e.type === 'step.transition').map((e) => `${e.from}>${e.to}`);
-  // #630: the merge is on verify_change's transition; push_main (the developer's git push) ends the run
-  assert.deepEqual(transitions.slice(-2), ['verify_change>push_main', 'push_main>end'], transitions.join(' '));
+  // #425: a verified change goes to clean_history (the merge agent's clean commits), whose transition merges;
+  // push_main (the engine's push) ends the run
+  assert.deepEqual(transitions.slice(-3), ['verify_change>clean_history', 'clean_history>push_main', 'push_main>end'], transitions.join(' '));
+  // the simulated answer is ready; in simulation the squash is skipped (history skipped), never run
+  const cleaned = events.filter((e) => e.type === 'step.finished' && e.step_id === 'clean_history').map((e) => e.output);
+  assert.equal(cleaned.length, 1);
+  assert.equal(cleaned[0]?.status, 'ready');
+  assert.equal(events.some((e) => e.type === 'worktree.history_cleaned'), false);
   // no gate on the way to the merge; in simulation the merge is skipped, never run
-  assert.ok(!events.some((e) => e.type === 'approval.requested' && ['verify_change', 'resolve_merge', 'merge_blocked'].includes(e.step_id)));
+  assert.ok(!events.some((e) => e.type === 'approval.requested' && ['verify_change', 'clean_history', 'resolve_merge', 'merge_blocked'].includes(e.step_id)));
   assert.ok(events.some((e) => e.type === 'action.executed' && e.command === 'merge: local' && e.skipped));
   // #861: the engine pushes, not an agent: no prompt is sent at push_main, and its output keeps the
   // fields the agent's answer had (pushed, summary)

@@ -16,7 +16,9 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
   # refused start (#14), so it offers Resume; stages 2 to 5 have work left; tonight's runs already spent
   # money. Assumptions: the pill reads the app's existing state labels; the Simulated switch is a checkbox
   # entry of the ⋮ menu; the Releases filter only shows once the project has shipped releases.
-  @issue-266 @issue-268 @issue-269 @issue-750
+  # #405: the numbers say which is a total and which is left: "Planned" (what is left, in 4 stages), "Done",
+  # "Forecast" and "Spent" (an amount with its unit); no "Stages" total next to "Left".
+  @issue-266 @issue-268 @issue-269 @issue-750 @issue-405
   Scenario: The roadmap opens on the planned work of the last 24 hours, its header in bands, its filters on one row, its statuses as words
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -36,9 +38,10 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
     And the roadmap's state pill reads "Paused by a failure"
     And the roadmap header's controls are "Resume", "Stop" and the ⋮ menu, in that order
     And the roadmap header offers no "Simulated" checkbox outside its ⋮ menu
-    And the roadmap header's numbers are "Left", "Forecast", "Spent" and "Stages", in equal columns, each with its value
-    And the "Left" number of the roadmap header says "in 4 stages"
+    And the roadmap header's numbers are "Planned", "Done", "Forecast" and "Spent", in equal columns, each with its value
+    And the "Planned" number of the roadmap header says "in 4 stages"
     And the "Spent" number of the roadmap header says "so far"
+    And the "Spent" number of the roadmap header shows an amount with its unit
     And the roadmap's view band holds the date filter, the Planned and All switch and "Group by epic" on its left, and the item count on its right
     And every status on the roadmap reads as a capitalised label, not its id
     When I open the roadmap's ⋮ menu
@@ -47,6 +50,44 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
     And I open "Runs" in the sidebar
     And I search the runs for "run00013"
     Then the run list row of "run00013" shows the status "Failed" with the id "failed"
+
+  # ---- #405: the header of an empty roadmap and of a finished one ------------------------------------------
+  # Until #405 an empty or finished roadmap read "Stages 1" (a total) next to "Left 0 items in 0 stages", with a
+  # bare "—" for the Forecast; the Product Owner proposal was an unlabelled field folded at the page end, and the
+  # page's action was "New issue…". Assumptions: the proposal button sits in the header's state band, next to
+  # the ⋮ menu; "Plan Backlog issues" is the header's primary action while the roadmap has no stage.
+  # Budget (e2e-suites.json, build/roadmap-board): scenarios raised 13 -> 15 for #405: an empty roadmap and a
+  # finished one are two starting states no scenario of the suite reaches (the demo roadmap has planned and
+  # running work). stepDefinitions raised 118 -> 124: +6 new phrases (no existing phrase empties or finishes the
+  # roadmap, reads a header number's value or its unit, names the header's primary action or checks the proposal
+  # drawer's labelled field); "I click {string} on the roadmap bar" and the header's numbers steps are reused.
+  @issue-405
+  Scenario: An empty roadmap's header says nothing is planned, offers "Plan Backlog issues", and asks the Product Owner for a proposal in a drawer whose field has a label
+    Given the app is open
+    And the roadmap has no stages
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the roadmap header's numbers are "Planned", "Done", "Forecast" and "Spent", in equal columns, each with its value
+    And the "Planned" number of the roadmap header is "0"
+    And the "Forecast" number of the roadmap header is "No planned items"
+    And the "Spent" number of the roadmap header shows an amount with its unit
+    And the roadmap header's primary action is "Plan Backlog issues"
+    And the roadmap bar offers no "New issue…" button of its own
+    When I click "Ask the Product Owner for a proposal" on the roadmap bar
+    Then the proposal drawer opens, its field named by a visible label, with "Replace the roadmap" and "Add to roadmap"
+
+  @issue-405
+  Scenario: A finished roadmap's header says nothing is planned and counts the done items with their stages
+    Given the app is open
+    And the roadmap is finished, with 2 done items in 1 stage
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the roadmap's state pill reads "Done"
+    And the "Planned" number of the roadmap header is "0"
+    And the "Done" number of the roadmap header is "2"
+    And the "Done" number of the roadmap header says "in 1 stage"
+    And the "Forecast" number of the roadmap header is "No planned items"
+    And the "Spent" number of the roadmap header shows an amount with its unit
 
   # ---- #266 #270 #269: the run chips, the alerts at the top, Clear in the ⋮ menu ---------------------------
   # The demo workspace has an error (the roadmap paused: "Could not start #14: …") and an info (2 commits

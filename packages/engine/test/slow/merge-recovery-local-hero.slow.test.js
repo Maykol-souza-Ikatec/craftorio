@@ -64,8 +64,8 @@ async function runLocalHero(t, { mockSequences, answers = {}, patchAgent } = {})
 }
 
 // The slice of `transitions` from the failed merge onward (the happy path up to it is covered by
-// test/engine.test.js's own local-hero test).
-const sinceMerge = (transitions) => transitions.slice(transitions.indexOf('verify_change>resolve_merge'));
+// test/engine.test.js's own local-hero test). #425: the local merge is on clean_history's transition.
+const sinceMerge = (transitions) => transitions.slice(transitions.indexOf('clean_history>resolve_merge'));
 // #722: feature.yaml's whole local run (tests first, suite, e2e, push_main) took over 60 s under the
 // coverage suite's load; the same budget as ai-development-test-conflict-380's runs
 const RUN_TIMEOUT = 180000;
@@ -73,11 +73,11 @@ const RUN_TIMEOUT = 180000;
 describe('merge recovery runs (local hero)', { concurrency: true }, () => {
   test('local-hero: a merge conflict re-checks only the resolution (review, tests, verify), then merges', { timeout: RUN_TIMEOUT }, async (t) => {
     const { finished, transitions, prompt } = await runLocalHero(t, {
-      mockSequences: { action_errors: { verify_change: 1 }, blocked: [false], behaviour_changed: [false] },
+      mockSequences: { action_errors: { clean_history: 1 }, blocked: [false], behaviour_changed: [false] },
     });
     assert.equal(finished.status, 'success', finished.error);
     assert.deepEqual(sinceMerge(transitions), [
-      'verify_change>resolve_merge', 'resolve_merge>code_review', 'code_review>test', 'test>build', 'build>verify_change', 'verify_change>push_main', 'push_main>end',
+      'clean_history>resolve_merge', 'resolve_merge>code_review', 'code_review>test', 'test>build', 'build>verify_change', 'verify_change>clean_history', 'clean_history>push_main', 'push_main>end',
     ]);
 
     const scopedReview = prompt('code_review').at(-1);
@@ -100,7 +100,7 @@ describe('merge recovery runs (local hero)', { concurrency: true }, () => {
   test('local-hero: a resolution touching many files runs the full suite, not a targeted one', { timeout: RUN_TIMEOUT }, async (t) => {
     const manyFiles = Array.from({ length: 6 }, (_, i) => `src/file${i}.js`);
     const { finished, prompt } = await runLocalHero(t, {
-      mockSequences: { action_errors: { verify_change: 1 } },
+      mockSequences: { action_errors: { clean_history: 1 } },
       patchAgent: (agentName, p, opts, original) => {
         if (opts.stepId !== 'resolve_merge') return original(agentName, p, opts);
         const out = { resolved: true, blocked: false, summary: 'Resolved a wide conflict.', files_changed: manyFiles, behaviour_changed: false, previous_head: 'abc0001', head: 'def0002' };
@@ -117,11 +117,11 @@ describe('merge recovery runs (local hero)', { concurrency: true }, () => {
   test('local-hero: a resolution that changes behaviour goes through the full review, tests and verification again', { timeout: RUN_TIMEOUT }, async (t) => {
     const { finished, transitions, prompt } = await runLocalHero(t, {
       // behaviour_changed left at its default (true): the merge is not just combining both sides
-      mockSequences: { action_errors: { verify_change: 1 }, blocked: [false] },
+      mockSequences: { action_errors: { clean_history: 1 }, blocked: [false] },
     });
     assert.equal(finished.status, 'success', finished.error);
     assert.deepEqual(sinceMerge(transitions), [
-      'verify_change>resolve_merge', 'resolve_merge>code_review', 'code_review>test', 'test>suite', 'suite>e2e', 'e2e>build', 'build>evidence', 'evidence>verify_change', 'verify_change>push_main', 'push_main>end',
+      'clean_history>resolve_merge', 'resolve_merge>code_review', 'code_review>test', 'test>suite', 'suite>e2e', 'e2e>build', 'build>evidence', 'evidence>verify_change', 'verify_change>clean_history', 'clean_history>push_main', 'push_main>end',
     ]);
     const fullReview = prompt('code_review').at(-1);
     assert.doesNotMatch(fullReview, /Review the RESOLUTION of a merge conflict/);
@@ -136,13 +136,13 @@ describe('merge recovery runs (local hero)', { concurrency: true }, () => {
 
   test('local-hero: conflicts that keep recurring stop at merge_blocked after 3 rounds, never merged automatically', { timeout: 2 * RUN_TIMEOUT }, async (t) => {
     const { finished, transitions, events } = await runLocalHero(t, {
-      mockSequences: { action_errors: { verify_change: 4 }, blocked: [false], behaviour_changed: [false] },
+      mockSequences: { action_errors: { clean_history: 4 }, blocked: [false], behaviour_changed: [false] },
       answers: { merge_blocked: 'stop' },
     });
     assert.equal(finished.status, 'failed');
     assert.match(finished.error, /ended as failed at step "merge_blocked"/);
     assert.equal(sinceMerge(transitions).filter((x) => x === 'resolve_merge>code_review').length, 3, 'max_visits: 3 successful rounds back to code_review');
-    assert.deepEqual(sinceMerge(transitions).slice(-3), ['verify_change>resolve_merge', 'resolve_merge>merge_blocked', 'merge_blocked>end']);
+    assert.deepEqual(sinceMerge(transitions).slice(-3), ['clean_history>resolve_merge', 'resolve_merge>merge_blocked', 'merge_blocked>end']);
     const gate = events.find((e) => e.type === 'approval.requested' && e.step_id === 'merge_blocked');
     assert.deepEqual(gate.choices.map((c) => c.id), ['retry', 'stop']);
     // the gate is a real human_approval: the run only ends once it is answered, never bypassed

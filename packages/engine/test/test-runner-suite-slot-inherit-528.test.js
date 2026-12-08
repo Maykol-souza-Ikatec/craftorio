@@ -18,6 +18,7 @@ const { SUITE_SLOT_ENV } = require('../engine/machine-slot');
 const root = path.join(__dirname, '..', '..', '..');
 const RUNNER = [
   'scripts/test.js', 'scripts/test-exit.js', 'scripts/test-reporter-agent.js', 'scripts/test-reporter-slowest.js',
+  'scripts/test-shard.js', // #428 CI's shards (CRAFTORIO_TEST_SHARD)
   'scripts/source-tree.js', 'package.json', // the workspaces' test folders (phase 2 of the reorganisation study)
   'packages/engine/engine/agent-test-report.js', 'packages/engine/engine/machine-slot.js', 'packages/engine/engine/test-timeouts.js', 'packages/engine/engine/affected-tests.js',
   // affected-tests.js runs git with the engine's safe arguments
@@ -26,6 +27,8 @@ const RUNNER = [
   'packages/engine/engine/suite-command-line.js',
   // #695: affected-tests.js reads the tests' file reads and shares the comment remover
   'packages/engine/engine/source-text.js', 'packages/engine/engine/test-reads.js',
+  // #444: affected-tests.js resolves a branch base in the order of the worktree's resolver
+  'packages/engine/engine/base-ref.js',
   // T2b: the runner bridges the old MULTIAGENT_* names first
   'packages/engine/domains/workspace/legacy-env.js',
 ];

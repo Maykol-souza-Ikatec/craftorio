@@ -2,7 +2,8 @@
 // What a `wait:` step's probe result means (split from transitions.js, #397, which keeps `pollStep`): the state
 // compared with what the agent last saw (`comparedWithLastTurn`: pr_changes news, pr_checks' failure already
 // handed over), the action it takes (`probeAction`: poll, re-run, finish with wait.output / infra_output /
-// no_trigger_output, or call the agent) and the engine's own re-run of jobs a runner lost (`rerunFailedJobs`).
+// no_trigger_output, or call the agent), the engine's own re-run of jobs a runner lost (`rerunFailedJobs`) and #447's
+// wait after the developer's CI fix push (`afterFixPush`: no agent while the new head's checks run).
 // transitions.js spreads `waitProbeMethods` into its methods.
 
 'use strict';
@@ -14,17 +15,22 @@ const { validateSchema } = require('./outputs');
 const CHECK_FAILURES = ['failed', 'runner_failed'];
 // A PR/MR with no check yet is polled this long after the agent's last turn, then the agent is called (`wait.grace`; #184: only with a PR trigger, ciRunsOnPrs).
 const DEFAULT_WAIT_GRACE = '10m';
+// #447: polls after a delegation with the PR/MR's head unchanged before the agent is called (the fix never reached it)
+const FIX_PUSH_POLLS = 3;
 
 const waitProbeMethods = {
-  // What pollStep does with the probe's (compared) state → { action: poll | rerun | output | agent, output }.
+  // What pollStep does with the probe's (compared) state → { action: poll | rerun | output | agent, output, finishKey }.
   // `output`: the agent's last output with wait.output / infra_output / no_trigger_output over it, validated.
-  async probeAction(step, st, r, state) {
+  // #402: a result with a snapshot goes to the PR watcher (../pr-watcher.js watchPr), which keeps its own memory.
+  async probeAction(step, st, r, state, { target = '' } = {}) {
     const w = step.wait;
     const grace = w.grace ?? DEFAULT_WAIT_GRACE;
     let action = 'agent';
     let output = null;
     // the agent's last output with the given fields over it (templates see `probe`: { state, detail })
+    let finishKey = null; // #402: the wait.* key the output came from, for the decision log
     const finishWith = (key) => {
+      finishKey = key;
       const scope = { ...this.ctx, output: st.output, probe: { state, detail: r.detail || state } };
       const out = { ...st.output, ...Object.fromEntries(Object.entries(w[key]).map(([k, v]) => [k, typeof v === 'string' ? render(v, scope) : v])) };
       const errs = validateSchema(out, step.output_schema);
@@ -32,8 +38,9 @@ const waitProbeMethods = {
       this.emitEvent('log', { level: 'warn', message: `${step.id}: wait.${key} does not match the output schema (${errs.join('; ')}); calling the agent` });
       return null;
     };
+    if (r.snapshot) ({ action, output } = await this.watchPr(step, st, r, { target, grace, finishWith }));
     // #397: a check failed while others run (failing): its log is not served yet, wait for the whole CI run
-    if (state === 'pending' || state === 'unchanged' || state === 'failing') action = 'poll';
+    else if (state === 'pending' || state === 'unchanged' || state === 'failing') action = 'poll';
     else if (state === 'runner_failed') action = await this.rerunFailedJobs(step, st, r);
     else if (state === 'none') ({ action, output } = this.noCheckYet(w, st, grace, finishWith)); // #184
     else if (state === 'passed' && w.output) output = finishWith('output');
@@ -41,11 +48,35 @@ const waitProbeMethods = {
     else if (state === 'quota_exhausted' && w.infra_output) output = finishWith('infra_output');
     if (output) action = 'output';
     action = this.afterRestack(st, this.holdForStackParent(step, st, action, r), r, state);
+    action = this.afterFixPush(step, st, r, action);
     if (state === 'none' && action === 'agent') r.detail = `${r.detail}, ${grace} after your last turn`;
     // #397: the failure handed over (or re-run: GitHub may still show it failed on the next poll) is the baseline;
     // the agent is called again only when the PR/MR changes
-    if (['agent', 'rerun'].includes(action) && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
-    return { action, output };
+    if (!r.snapshot && ['agent', 'rerun'].includes(action) && w.probe === 'pr_checks' && CHECK_FAILURES.includes(state)) st.probeBaseline = r.fingerprint ?? null;
+    return { action, output, finishKey };
+  },
+
+  // #447: the polls of a pr_checks wait after a delegation (the developer's CI fix, st.delegate_result kept for the
+  // agent's prompt): the watcher's action stands (a poll while the new head's checks run, the re-run of an
+  // infrastructure failure, the agent for a failure with its log). A head that did not move for FIX_PUSH_POLLS polls
+  // (nothing pushed, or the platform never showed it) calls the agent; finished by the check, the result is dropped.
+  afterFixPush(step, st, r, action) {
+    const head = r.snapshot?.head ?? r.head ?? null;
+    const before = st.probeHead ?? null;
+    if (head) st.probeHead = head;
+    if (!st.delegate_result || step.wait.probe !== 'pr_checks') return action;
+    const fix = (st.fixPush ??= { head: before, polls: 0, moved: false });
+    if (head && head !== fix.head) fix.moved = true;
+    if (action === 'output') {
+      st.delegate_result = null;
+      st.fixPush = null;
+      return action;
+    }
+    if (action !== 'poll' || fix.moved || !head || !fix.head) return action;
+    if (++fix.polls < FIX_PUSH_POLLS) return action;
+    r.detail = `the developer's fix did not reach the PR/MR: its head is still ${head} after ${fix.polls} checks (${r.detail || r.state})`;
+    Object.assign(r, { reason: r.detail, reason_key: null });
+    return 'agent';
   },
 
   // pr_changes: news = the PR/MR differs from what the agent saw at the end of its last turn

@@ -44,14 +44,24 @@ Feature: Menu by the flow
     Then the list shows the issue "Refund a failed payment"
     And the list does not show the issue "Add a /health endpoint"
 
-  @issue-254
-  Scenario: The header holds the Oracle and the notifications bell
+  # #417: the centre kept two items per run ("Run started", then "Run succeeded"), "#1" for a local issue
+  # and an English-only "Roadmap finished"; now one item per run, updated in place with its final state,
+  # keyed like the Backlog (L-1) with its issue's title and where it leads, and a translated roadmap notice
+  @issue-254 @issue-417
+  Scenario: The header holds the Oracle and the notifications bell, whose centre keeps one item per run and the roadmap's end
     Given the app is open
+    And the demo roadmap holds only one stage, planning the local issues "Export the harvest" and "Print the planting log"
     Then the header offers "Oracle"
     And the header offers "Notifications"
     And the sidebar does not offer "Notifications"
-    When I open the notifications from the header bell
+    When I open "Roadmap" in the sidebar
+    And I run stage 1 of the roadmap as a simulation
+    And I open the notifications from the header bell
     Then the notification centre is open
+    And the notification centre shows the notice "Roadmap finished" naming "demo-app", with the destination "Open Roadmap"
+    And the notification centre lists 2 items with the destination "Open run"
+    And the notification centre's item of "Export the harvest" shows the issue key "L-1", the state "succeeded" and the destination "Open run"
+    And the notification centre's item of "Print the planting log" shows the issue key "L-2", the state "succeeded" and the destination "Open run"
 
   # No screen shows a Supervisor button in the header: the "app opens" journey of app.feature (#220)
 

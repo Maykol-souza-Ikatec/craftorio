@@ -117,7 +117,7 @@ describe('#138 acceptance findings runs (feature)', { concurrency: true }, () =>
 
   test('after a resolved rebase the test writer rechecks the acceptance files before each review; the 4th round goes to merge_blocked without it', { timeout: 2 * RUN_TIMEOUT }, async (t) => {
     const { finished, transitions, turns } = await runFeature(t, {
-      mockSequences: { verdict: ['approved'], suite: { red_check: ['fail'], suite: ['pass'] }, action_errors: { verify_change: 4 } },
+      mockSequences: { verdict: ['approved'], suite: { red_check: ['fail'], suite: ['pass'] }, action_errors: { clean_history: 4 } }, // #425: the merge is on clean_history's transition
       answers: { merge_blocked: 'stop' },
     });
     assert.equal(finished.status, 'failed');

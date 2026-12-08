@@ -22,11 +22,11 @@ const LOAD_TIMEOUT = 30000;
 const I18N_DIR = path.join(__dirname, '..', '..', 'packages', 'shared', 'i18n');
 const catalog = (code) => JSON.parse(fs.readFileSync(path.join(I18N_DIR, `${code}.json`), 'utf8'));
 
-// the Run screen's Details tab, whatever the interface language (runchat.details / run.details)
+// the run's details: its Artifacts tab (#407: the one tab row), whatever the interface language (run.artifacts; a count may follow)
 When('I switch the run to its details', async ({ e2e }) => {
-  const names = [...new Set(['en', 'pt-BR'].flatMap((code) => [catalog(code)['runchat.details'], catalog(code)['run.details']]).filter(Boolean))];
+  const names = [...new Set(['en', 'pt-BR'].map((code) => catalog(code)['run.artifacts']).filter(Boolean))];
   const tabs = e2e.window.getByTestId('run-tab-row').filter({ visible: true }).first().getByRole('tablist');
-  const tab = tabs.getByRole('tab', { name: new RegExp(`^(${names.map(escapeRe).join('|')})$`) }).first();
+  const tab = tabs.getByRole('tab', { name: new RegExp(`^(${names.map(escapeRe).join('|')})\\b`) }).first();
   await expect(tab).toBeVisible({ timeout: LOAD_TIMEOUT });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });

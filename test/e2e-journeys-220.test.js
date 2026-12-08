@@ -36,7 +36,9 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // draft and the permission-refused review; reason in 225-prs-list-states.feature), then to 17 scenarios and 114
 // steps (#229: the Checks tab, the failed log, rerun and the fix run), then to 18 scenarios and 116 steps (#230:
 // a GitLab project's merge requests, a new path), then to 117 steps (#231: the run's PR card opens the PR on the
-// PRs screen), so its ceiling follows main; build/projects' step budget rose to 68 (#267: the project settings in
+// PRs screen), then to 119 steps (#422: the PR's auto-merge state), then to 19 scenarios and 120 steps (#402: the Merge station shows why the deterministic PR watcher
+// did not wake the agent, from a seeded PR snapshot; a new path, reason in run-pr-checks-wait-184.feature),
+// so its ceiling follows main; build/projects' step budget rose to 68 (#267: the project settings in
 // sections and the per-kind workflow parameters, 8 scenarios: the new one opens a 1100x800 window from the start), then to 75 (#290: the
 // Documents section's "Commit and push automatically" switch and its public-repository warning, 4 new phrases
 // and 3 definitions the suite did not use yet; reason in projects.feature), then to 77 (#278: each issue type's
@@ -51,7 +53,10 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // "Show on the map"; the one new scenario walks the file view);
 // plan/documents' step budget rose to 76 (#308: a manifest naming a documents repository not in the workspace, its
 // Add button and the unreachable repository: 7 new phrases in docs.steps.js and 3 Project Settings definitions of
-// build/projects; two new scenarios, the paths start from another state)
+// build/projects; two new scenarios, the paths start from another state);
+// shell/shell-and-home's step budget rose to 132 (#417: the bell scenario sets up a one-stage roadmap, runs it and
+// reads the centre's items, their issue keys and destinations: 4 new phrases and the backlog-local suite's
+// "I run stage {int} of the roadmap as a simulation"; reason in features/steps/app.steps.js)
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
@@ -60,18 +65,18 @@ const TODAY = {
   'build/artifacts': { scenarios: 10, stepDefinitions: 32 },
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
-  'build/projects': { scenarios: 8, stepDefinitions: 80 }, // #422: the Project Settings auto-merge switch and its method / score controls (2 new phrases, extending the settings scenario)
+  'build/projects': { scenarios: 8, stepDefinitions: 81 }, // #422: the Project Settings auto-merge switch and its method / score controls (2 new phrases, extending the settings scenario); #433: the Mode tiles laid out without overlap (1 new phrase, extending two scenarios)
   'build/releases': { scenarios: 24, stepDefinitions: 96 }, // #285: the release flow switch's steps; #286: the Release process card's steps; #280: the version suggestion's reason step
-  'build/run-pull-requests': { scenarios: 18, stepDefinitions: 119 }, // #422: a project with auto-merge on and the PR's auto-merge state on the PRs screen (2 new phrases, extending the existing PR scenarios)
-  'build/runs-list': { scenarios: 14, stepDefinitions: 61 }, // #386: Pipelines is a tab of the one Workflows entry ("I open the {string} tab of the Workflows screen")
+  'build/run-pull-requests': { scenarios: 19, stepDefinitions: 123 }, // #421: the review's status, score and cost on the PRs screen (3 new phrases, extending the existing PR scenarios); #422: a project with auto-merge on and the PR's auto-merge state on the PRs screen (2 new phrases, extending the existing PR scenarios); #402: the Merge station's watcher reason (1 new scenario, 1 new phrase)
+  'build/runs-list': { scenarios: 14, stepDefinitions: 67 }, // #406: Simulation mode lists simulated runs by default, the hidden line with its count and its Show action, a new path (the workspace in Simulation mode): 1 scenario, 7 new phrases (60 → 67)
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
-  'plan/discovery': { scenarios: 18, stepDefinitions: 74 }, // #386: Pipelines is a tab of the one Workflows entry ("I open the {string} tab of the Workflows screen")
+  'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
   'plan/documents': { scenarios: 21, stepDefinitions: 130 }, // #325, #326: the editor redesign's new steps (90, 2026-12-06); #327: the open decisions' option cards, a new path (a draft with open decisions): 1 scenario, 5 new phrases; #331: the plan sign-off's scenario (no scenario accepted a plan): 1 scenario, 11 phrases; #328: the writer's queue in context and the run's moments from recorded events, a new path (a recorded run reopened): 1 scenario, 5 new phrases after the rebase on #329/#331 (106 → 111; #329's "with the review note's text" merged into the drawer-state step); #332: the document language preference, editing in pt-BR and the read-only original in the More menu, a new path (the preference set in Settings): 1 scenario, 5 new phrases (111 → 116); #376: the C5b sign-off (preview in the document's place, score band, one accept, creating line, row state and repository, skipped stepper stages, two Settings steps reused from features/steps), no scenario added (116 → 121 after the rebase on #332/#374: 8 phrases added, 3 merged away, see docs.feature "Budget (#376)"); #333: the intent interview before the draft, a new path (no scenario walks an interview): 1 scenario, 20 → 21, and 121 → 130 after the rebase on #376 (11 phrases added, 2 merged away; its "N decision cards" step stays its own, main had already rewritten that card step as "only the decision card"; reasons in docs.feature "Budget (#333)")
   'plan/inbox': { scenarios: 6, stepDefinitions: 24 },
   'plan/mockups': { scenarios: 23, stepDefinitions: 115 }, // #360: the toolbar as the frozen frame Ca: Draw | Interact pressed, the visual baseline's 1440x900 dark opening and its screenshot (3 new phrases); #343: the canvas shell's fit / zoom / pan / focus scenario: 11 new phrases, 1 removed; #344: the designer drawer, its drawing / queue / failed moments and the versions strip: 12 new phrases; #345: the UI kit inside the screen (frames Ci, Cj): kit build delay, build-kit next step with the draft hint, choose on the Mockups screen, the build's moments, no Freeze in the bar, a mockup with kit and new components, the Kit drawer's lists, outlined uses and outlines cleared (9 new phrases, extending existing scenarios)
   'shell/language': { scenarios: 42, stepDefinitions: 145 },
   'shell/setup-and-clis': { scenarios: 15, stepDefinitions: 70 },
-  'shell/shell-and-home': { scenarios: 30, stepDefinitions: 128 },
+  'shell/shell-and-home': { scenarios: 30, stepDefinitions: 132 },
 };
 const SUITES = Object.keys(TODAY);
 
@@ -86,7 +91,7 @@ const ISSUES = {
   'build/product-owner': [26, 95, 160, 161, 162, 234, 242, 481, 609, 670, 785, 806],
   'build/projects': [354, 730, 741, 742],
   'build/releases': [46, 171, 224, 260, 290, 376, 436, 454, 489, 556],
-  'build/run-pull-requests': [184, 225, 809, 810, 811, 812],
+  'build/run-pull-requests': [184, 225, 402, 809, 810, 811, 812],
   'build/runs-list': [199, 310, 378, 631, 634, 650],
   'build/workflows': [27, 40, 474, 485, 488, 554, 568, 729, 790, 791, 794],
   'plan/discovery': [166, 257, 258, 259, 311, 648, 649],

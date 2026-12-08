@@ -493,23 +493,30 @@ function pullNext(pull, below = null) {
   const first = NEXT_ORDER.find((code) => blockers.includes(code));
   if (first === 'draft' || first === 'conflict') return { key: first };
   if (first === 'changes_requested') return { key: 'changes', count: review.by?.length || 1 };
-  if (first === 'ci_failed') return { key: 'check_failed', check: ci.failed?.[0] || '' };
+  // #447: a failed check while others still run says how many run
+  if (first === 'ci_failed') return ci.running?.length ? { key: 'check_failed_running', check: ci.failed?.[0] || '', count: ci.running.length } : { key: 'check_failed', check: ci.failed?.[0] || '' };
   if (first) return { key: 'ci', passed: ci.passed ?? 0, total: ci.total ?? 0 };
   if (below) return { key: 'waits_for', number: below.number };
   if (state === 'ready' && !blockers.length) return { key: 'ready' };
   return { key: blockers.includes('approvals_missing') ? 'review' : 'open' };
 }
 
-// #422: a run's open PR of a project with auto-merge on → with `autoMerge` { state, reason? }, what the run's
-// merge waits for: the live run's own state when it waits in its PR monitor (`live`, its card's auto_merge:
-// refused with the platform's words, requested, cancelled, …), else autoMergeDecision's rule on the list's row
-// (a draft waits): waiting_checks | conflict | merging
-const AUTO_MERGE_STATES = { wait: 'waiting_checks', resolve: 'conflict', merge: 'merging', cancel: 'waiting_checks', fix: 'waiting_checks' };
-function pullAutoMerge(pull, live = null) {
+// #422, #439: a run's open PR → with `autoMerge` { state, reason? }, what the run's merge does, read from the run, not
+// the project setting. `live`: the live run waiting in its PR monitor (pulls.js), its card's auto_merge ({ state,
+// reason? }: refused with the platform's words, requested, cancelled, …, shown whatever the project says now) or
+// { enabled } (its own setting, no state yet); null: no live run waits in its monitor. `projectOn`: the project's
+// auto-merge. Without the run's state (project on): `off` when the run started without it, else autoMergeDecision's
+// rule on the list's row (a draft waits): waiting_checks | conflict, and a green PR `merging` only when a live run
+// with auto-merge on waits in its monitor (its next read merges), `no_run` when no run does.
+const AUTO_MERGE_STATES = { wait: 'waiting_checks', resolve: 'conflict', cancel: 'waiting_checks', fix: 'waiting_checks' };
+function pullAutoMerge(pull, live = null, projectOn = true) {
   if (!pull?.runId || prEnded(pull.state)) return pull;
   if (live?.state) return { ...pull, autoMerge: { state: live.state, ...(live.reason ? { reason: live.reason } : {}) } };
+  if (!projectOn) return pull;
+  if (live?.enabled === false) return { ...pull, autoMerge: { state: 'off' } };
   const d = autoMergeDecision(pull.draft ? { ...pull, state: 'draft' } : pull, { enabled: true });
-  return { ...pull, autoMerge: { state: AUTO_MERGE_STATES[d.action] || 'waiting_checks', ...(d.reason ? { reason: d.reason } : {}) } };
+  const state = d.action === 'merge' ? (live?.enabled ? 'merging' : 'no_run') : AUTO_MERGE_STATES[d.action] || 'waiting_checks';
+  return { ...pull, autoMerge: { state, ...(d.reason ? { reason: d.reason } : {}) } };
 }
 
 // #225: the filters the list keeps → whether a PR passes them (author people | bots, fromRun, ci, review, search:
@@ -643,10 +650,13 @@ async function withCommits(p, at, page, reader) {
 // review, CI and the text go to the platform's search too); `cursor` (a previous answer's nextCursor) and `limit`
 // read one page (readPullPage); `counts` { open, merged, closed } are the project's, whatever the state and filters,
 // read next to the page (withCounts false: not read, null; the default tab, the Home and Merge / Close need none).
-// `groups` only hold the open state's PRs. #422 `liveAutoMerge(runId)`: the auto-merge state ({ state, reason? })
-// of the live run waiting in that PR's monitor, null otherwise (pullAutoMerge).
-async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli) => !!resolveCommand(cli), state = 'open', filters = {}, cursor = null, limit = null, withCounts = true, liveAutoMerge = (/** @type {any} */ _runId) => null } = {}) {
+// `groups` only hold the open state's PRs. #422 `liveAutoMerge(runId)`: the live run waiting in that PR's monitor,
+// its auto-merge state ({ state, reason? }) or its own setting ({ enabled }, #439), null otherwise (pullAutoMerge). #421 `reviewOf(url)`: Craftorio's
+// review of a person's PR (the pr-review area's record: { status, score, threshold, costUsd, budgetUsd }), as the PR's
+// `craftorioReview`; null keeps what the platform's read gave.
+async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli) => !!resolveCommand(cli), state = 'open', filters = {}, cursor = null, limit = null, withCounts = true, liveAutoMerge = (/** @type {any} */ _runId) => null, reviewOf = (/** @type {any} */ _url) => null } = {}) {
   const runOf = runsByPull(runs);
+  const withReview = (x) => { const r = reviewOf(x.url); return r ? { ...x, craftorioReview: r } : x; };
   const which = PULL_STATES.includes(state) ? state : 'open';
   const f = filters && typeof filters === 'object' ? filters : {};
   const size = Number(limit) > 0 ? Math.floor(Number(limit)) : which === 'open' ? PULL_LIMIT : PAGE_LIMIT;
@@ -666,10 +676,11 @@ async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli
       if (!hasCli(p.cli)) return { ...out, reason: 'no_cli' };
       const target = p.cliTarget(at);
       const search = p.pullSearchTerms(f).join(' ');
-      const withAuto = which === 'open' && projectAutoMerge(project).enabled ? (x) => pullAutoMerge(x, x.runId ? liveAutoMerge(x.runId) : null) : (x) => x; // #422
+      const projectOn = projectAutoMerge(project).enabled;
+      const withAuto = which === 'open' ? (x) => pullAutoMerge(x, x.runId ? liveAutoMerge(x.runId) : null, projectOn) : (x) => x; // #422, #439
       const read = async (want) => {
         const c = p.pullListCommand(target, want, { state: which, search });
-        return p.parsePulls(await reader(c.cli, c.args)).map(withRun).map(withAuto);
+        return p.parsePulls(await reader(c.cli, c.args)).map(withRun).map(withAuto).map(withReview);
       };
       const [counts, listed] = await Promise.all([
         withCounts ? readPullCounts(p, at, target, reader) : null,

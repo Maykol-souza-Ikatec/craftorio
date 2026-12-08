@@ -2,7 +2,7 @@
 # Workflow: Refactor (#355): one refactor, done safely, in any language
 # -----------------------------------------------------------------------------
 #   pin_behaviour ─► green_check ─► refactor ─► rule_check ─► suite ─► build ─► review ─┬─ Local:       merge: local ─► end
-#        ▲               │             ▲             │          │        │        │      └─ Remote|Fork: ci (PR + CI) ─► pr_monitor ─► end
+#        ▲               │             ▲             │          │        │        │      └─ Remote|Fork: clean_history ─► ci (PR + CI) ─► pr_monitor ─► end
 #        └──(red: fails on the unchanged code)       └──────────┴────────┴────────┘ (behaviour changed, or not simpler)
 #
 # Structure only gets worse when every run adds behaviour: this workflow improves it, one target at a
@@ -45,7 +45,7 @@ kind: Workflow
 metadata:
   name: refactor
   version: 0.1.0
-  description: "One refactor, done safely, in any language: the test writer pins the target's current behaviour first (characterization tests, green on the unchanged code), the developer changes structure only (no test may change), then the full suite, the build audit and a review of \"same behaviour, simpler structure?\" from before/after figures. Local mode: merged into the local base branch. Remote mode: a pull request and its CI. Fork + PR: a pull request from your fork against the original."
+  description: "One refactor, done safely, in any language: the test writer pins the current behaviour (characterization tests), the developer changes structure only (no test may change), then the suite, the build audit and a before/after review. Local mode: merged into the local base branch. Remote mode: a pull request and its CI. Fork + PR: a pull request from your fork."
   tags: [dev, refactor, test, build, local, remote, worktree]
   # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
   category: build
@@ -216,7 +216,7 @@ agents:
     session: persistent
     max_context: 120k
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true }
-    skills: ["unit-test-writer-{{ inputs.language }}", context-economy, commit-message]
+    skills: ["unit-test-writer-{{ inputs.language }}", context-economy, commit-message, gate-text]
     system_prompt: |
       You are the test writer of a refactor: you pin the CURRENT behaviour of the target with
       characterization tests before anyone changes its structure, following the test skill for
@@ -240,7 +240,7 @@ agents:
     protect_files:
       - "{{ steps.pin_behaviour.output.tests_added }}"
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message]
+    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message, gate-text]
     system_prompt: |
       You are a senior software engineer doing a REFACTOR: you change the structure of the code,
       never its behaviour. The behaviour is pinned by characterization tests written before you
@@ -276,7 +276,7 @@ agents:
     session: persistent
     # read-only by role: the toolchains only to measure (line counts, a complexity tool)
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the reviewer of a refactor. You answer one question: same behaviour, simpler
       structure? Follow the code-review skill for the correctness axis, and measure the target
@@ -289,7 +289,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: ["build-audit-{{ inputs.language }}"]
+    skills: ["build-audit-{{ inputs.language }}", gate-text]
     system_prompt: |
       You are the builder. You build the application and check its dependencies for
       vulnerabilities, following the build skill for this language. You do not change
@@ -318,7 +318,7 @@ groups:
   - name: Review
     steps: [review, review_blocked, migration_notes, breaking_gate]
   - name: Merge
-    steps: [merge_blocked, ci, ci_failed, pr_open, stack_follow, pr_monitor]
+    steps: [clean_history, merge_blocked, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -400,7 +400,9 @@ steps:
 
   - id: pin_failed
     type: human_approval
+    recommend: "stop: {% filter translated('engine.refactor_pin_failed_recommend') %}the characterization tests still fail; the behaviour is not pinned.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.refactor_pin_failed_summary') %}The characterization tests do not pass: the behaviour is not pinned.{% endfilter %}"
     message: |
       {% if steps.green_check.output and steps.green_check.output.status == 'blocked' %}The characterization tests could not run:
       {{ steps.green_check.output.reason }}
@@ -587,7 +589,9 @@ steps:
 
   - id: tests_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.refactor_tests_failed_recommend') %}the suite is red; the refactor is not tested green.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_suite_red_summary') %}The project's test suite is not green with the change.{% endfilter %}"
     message: |
       {% if steps.suite.output and steps.suite.output.status == 'blocked' %}The project's test suite could not run:
       {{ steps.suite.output.reason }}
@@ -662,7 +666,9 @@ steps:
 
   - id: build_failed
     type: human_approval
+    recommend: "stop: {% filter translated('engine.refactor_build_failed_recommend') %}the build is not green; read the build report.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_build_failed_summary') %}The build or its dependency audit does not pass.{% endfilter %}"
     message: |
       {% if steps.build.output.build_status == 'success' %}The build passes but the dependency audit blocks it (a refactor upgrades no dependency):{% else %}The build is still failing:{% endif %}
       {{ steps.build.output.report }}
@@ -774,11 +780,9 @@ steps:
       # #288: a breaking change writes its migration notes and waits for the owner before it lands
       - when: "breaking"
         goto: migration_notes
-      # #130 Remote / Fork + PR: the pull-request half, no local merge
-      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
+      # #130 Remote / Fork + PR: the pull-request half, no local merge (#425: after clean_history)
       - when: "inputs.mode != 'local'"
-        goto: ci
+        goto: clean_history
       - when: "true"
         merge: local
         goto: end
@@ -787,6 +791,8 @@ steps:
   # a human gate in every mode: in Remote / Fork + PR its Approve pushes and opens the pull request
   - id: review_blocked
     type: human_approval
+    recommend: "reject: {% filter translated('engine.refactor_review_blocked_recommend') %}the reviewer finds no simpler structure after 3 rounds.{% endfilter %}"
+    summary: "{% filter translated('engine.refactor_review_blocked_summary') %}After 3 rounds the reviewer finds no simpler structure with the same behaviour.{% endfilter %}"
     message: |
       The reviewer still does not find the same behaviour with a simpler structure after 3 rounds:
       same behaviour: {{ steps.review.output.same_behaviour }}, simpler structure: {{ steps.review.output.simpler_structure }}.
@@ -796,10 +802,8 @@ steps:
     transitions:
       - when: "approved and breaking"
         goto: migration_notes
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
       - when: "approved and inputs.mode != 'local'"
-        goto: ci
+        goto: clean_history
       - when: "approved"
         merge: local
         goto: end
@@ -817,10 +821,8 @@ steps:
     display_key: workflow_texts.breaking_step_breaking_gate
     diff_base: "{{ inputs.base_branch }}"
     transitions:
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
       - when: "approved and inputs.mode != 'local'"
-        goto: ci
+        goto: clean_history
       - when: "approved"
         merge: local
         goto: end
@@ -829,8 +831,40 @@ steps:
         goto: end
         status: failed
 
+  # #425: the branch's history is cleaned before its PR/MR opens (Remote / Fork + PR). Local merges straight
+  # from the review (#130), and a local merge refused for a work-in-progress commit comes here
+  # (run/transitions.js actionErrorRoute): it then lands with merge: local, as the review would have.
+  - id: clean_history
+    fragment: pr-pipeline
+    agent: developer
+    transitions:
+      # (never `inputs.mode == 'local'` on the way to merge_blocked: the card would read it as a Local gate)
+      - when: "output.status == 'blocked' and inputs.mode != 'local'"
+        goto: end
+        status: failed
+        message: "The branch's history could not be cleaned: {{ output.summary }}"
+      - when: "output.status == 'blocked'"
+        goto: merge_blocked
+      - when: "output.history and output.history.status == 'refused' and inputs.mode == 'local'"
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: merge_blocked
+      - when: "output.history and output.history.status == 'refused'"
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: fail
+      - when: "inputs.mode != 'local' and inputs.ci == 'pr+release'"
+        goto: ci
+      - when: "inputs.mode != 'local'"
+        goto: pr_open
+      - when: "true"
+        merge: local
+        goto: end
+        on_error: merge_blocked
+
   - id: merge_blocked
     type: human_approval
+    recommend: "approve: {% filter translated('engine.refactor_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came
     message: |

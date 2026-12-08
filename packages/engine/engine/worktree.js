@@ -21,48 +21,22 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
 const { unlinkBuildTarget } = require('./build-cache');
 const { unlinkDeps } = require('./deps-cache');
-const { engineGitEnv, withSafeGit } = require('./engine-git');
+const {
+  currentBranch,
+  FALLBACK_IDENTITY,
+  git,
+  gitStderr,
+  identityArgs,
+  tryGit,
+} = require('./git-exec');
+const { WIP_SUBJECT, cleanHistory, wipCommits } = require('./history-clean');
+const { baseRefCandidates, validBranchName } = require('./base-ref');
 const { ownerAlive, readOwner } = require('../domains/run/run-owner');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
 
 const FETCH_TIMEOUT_MS = 60e3;
-const GIT_TIMEOUT_MS = 120e3;
-
-// Credential helper args for private GitHub repositories over https (gh auth), as for cloning.
-function authArgs() {
-  try { return require('../domains/workspace/workspace').gitAuthArgs(); } catch { return []; }
-}
-
-// the engine's git in a clone or worktree: no fsmonitor, no hook, the allowlisted environment (engine-git.js);
-// #198: `env` (the SSH probe's GIT_SSH_COMMAND, push-access.js sshProbe) is added on top; prompts stay off
-function git(args, cwd, { timeout = GIT_TIMEOUT_MS, auth = false, env: extraEnv = {} } = {}) {
-  const env = engineGitEnv(process.env, extraEnv);
-  return new Promise((resolve, reject) => {
-    execFile('git', withSafeGit([...(auth ? authArgs() : []), ...args]), { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-      // no stderr: say how it ended (exit code, signal or timeout), not only the command line
-      if (err) reject(new Error(`git ${gitCommand(args)} failed: ${gitStderr(stderr) || `${err.message.trim()} (${err.killed ? 'killed after the timeout' : `exit code ${err.code ?? '?'}${err.signal ? `, signal ${err.signal}` : ''}`})`}`));
-      else resolve(String(stdout).trim());
-    });
-  });
-}
-const tryGit = (...a) => git(...a).catch(() => null);
-
-// Git for Windows' bash warns (no /tmp) before git's own line: keep git's lines first (#610)
-const SHELL_WARNING = /^\S*\bba?sh(\.exe)?: warning:/i;
-function gitStderr(stderr) {
-  const lines = String(stderr).trim().split('\n');
-  const kept = lines.filter((l) => !SHELL_WARNING.test(l.trim()));
-  return (kept.length ? kept : lines).join('\n').trim();
-}
-// The git command an error names: past the `-c key=value` pairs (identityArgs) (#610)
-function gitCommand(args) {
-  let i = 0;
-  while (args[i] === '-c') i += 2;
-  return args[i] ?? args[0];
-}
 
 /**
  * Canonical form of a path, for comparing (or relativizing) our paths with the ones git prints.
@@ -142,13 +116,7 @@ async function localOrigin(root, base) {
 const isWorktree = async (repo, dir) => fs.existsSync(dir) && (await listWorktrees(repo)).some((w) => samePath(w.dir, dir));
 const refExists = async (repo, ref) => !!(await tryGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], repo));
 
-// A branch name git would accept (git check-ref-format --branch rules): the base comes from the
-// run's inputs (base_branch), and one starting with `-` would reach `git fetch origin <base>` as an
-// option (`--upload-pack=<program>` runs a program, SEC-23)
-function validBranchName(name) {
-  const s = String(name);
-  return !!s && !s.startsWith('-') && !/[\0- ~^:?*[\\\x7f]|\.\.|@\{|\/\/|\/\.|^\.|^\/|[/.]$|\.lock$|\.lock\//.test(s) && s !== '@';
-}
+// validBranchName (base-ref.js): a branch name git would accept (SEC-23: never an option of `git fetch`)
 function checkBase(base) {
   if (base && !validBranchName(base)) throw new Error(`worktree: "${base}" is not a valid branch name for the base.`);
 }
@@ -158,11 +126,11 @@ function checkBase(base) {
  * origin/<base> then the local <base> for a remote run, the local <base> then origin/<base> for a local one;
  * null when neither exists (or <base> is no valid branch name). baseRef (the worktree's start) and the dependency
  * check (machine-actions.js realDependencyInputs) both read it, so the check compares with the run's own start.
+ * #444: the order is base-ref.js baseRefCandidates, also read by affected-tests.js changedFiles (synchronous git).
  * @returns {Promise<string|null>}
  */
 async function resolveBaseRef(repo, base, { remote = true } = {}) {
-  if (!base || !validBranchName(base)) return null;
-  for (const ref of remote ? [`origin/${base}`, base] : [base, `origin/${base}`]) {
+  for (const ref of baseRefCandidates(base, { remote })) {
     if (await refExists(repo, ref)) return ref;
   }
   return null;
@@ -481,9 +449,6 @@ async function prepareWorktree({ repo, base, dir, branch = null, log = () => {},
   return info;
 }
 
-/** Branch checked out in the worktree (null when detached). */
-const currentBranch = (dir) => tryGit(['symbolic-ref', '--short', '-q', 'HEAD'], dir);
-
 /**
  * True when `branch` is in `base`: an ancestor (merge / rebase / fast-forward) or its whole diff
  * is already there as one commit (squash merge: `git cherry` against a synthetic squash commit).
@@ -552,8 +517,7 @@ async function runBranch({ dir, runId }) {
   return branch;
 }
 
-// The subject of the commit that keeps an ended run's uncommitted work (a resume restores it).
-const WIP_SUBJECT = 'WIP: uncommitted work of run';
+// The commit that keeps an ended run's uncommitted work (a resume restores it); WIP_SUBJECT: history-clean.js
 const wipMessage = (runId) => `${WIP_SUBJECT} ${runId}\n\nSaved by the orchestrator when the run ended without success, before its worktree folder was removed. Resume from step restores it as uncommitted work.`;
 
 /**
@@ -609,16 +573,6 @@ async function prepareBaseWorktree({ repo, base, dir, log = () => {}, remote = t
   return info;
 }
 
-// Committer identity for the rebase below: the user's own when git has one, otherwise a fixed
-// one (a machine or CI with no user.name/email must not make the merge fail). run: another git (#632, the
-// onboarding's injected one), answering null on an error.
-async function identityArgs(repo, run = tryGit) {
-  const email = await run(['config', 'user.email'], repo);
-  return email ? [] : [...FALLBACK_IDENTITY];
-}
-// the fixed identity of identityArgs (#304: projects.js initLocalDocs uses it in its synchronous commit)
-const FALLBACK_IDENTITY = Object.freeze(['-c', 'user.name=Craftorio', '-c', 'user.email=orchestrator@localhost']);
-
 // A rebase stopped half-way (a conflict) leaves one of these folders in the worktree's git dir
 async function rebaseInProgress(dir) {
   for (const name of ['rebase-merge', 'rebase-apply']) {
@@ -672,9 +626,11 @@ async function mergeInto(dir, ref, root) {
  * #197 keepMerges (the transition's `keep_merges: true`, workflows/sync-fork.yaml): step 2 merges the moved base
  * into the branch instead (a merge commit), so a branch that carries a merge (the original merged into a fork)
  * keeps it; a rebase would replay the merged commits as copies and drop its conflict resolutions.
+ * #425 refuseWip (default on): a branch that still has a work-in-progress commit is refused (error code
+ * wip_commits); off for a workflow with no clean_history step to clean it (run/transitions.js mergeWorktreeLocally).
  * @returns {Promise<{ branch, base, commit, checkout, rebased, merged? }>} merged: only with keepMerges
  */
-async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = false }) {
+async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = false, refuseWip = true }) {
   const root = await repoRoot(repo);
   if (!root) throw new Error(`local merge: ${repo} is not a git repository.`);
   // #394 code: base_missing: the workflow's merge_blocked gate says Approve fails again until the base exists
@@ -684,6 +640,12 @@ async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = fals
   if (branch === base) throw new Error(`local merge: the run's worktree is on ${base} itself.`);
   if (await tryGit(['status', '--porcelain', '--untracked-files=no'], dir)) {
     throw new Error(`local merge: the run's worktree has uncommitted changes on ${branch}; commit them first.`);
+  }
+  // #425: a work-in-progress commit never lands (the clean_history step squashes them first). keepMerges
+  // (sync-fork) carries the original's commits, not the run's own: not checked
+  const wip = keepMerges || !refuseWip ? [] : await wipCommits({ dir, base });
+  if (wip.length) {
+    throw Object.assign(new Error(`local merge: ${branch} still has ${wip.length} work-in-progress commit(s) (${wip.map((c) => `${c.sha.slice(0, 8)} "${c.subject}"`).join(', ')}); clean its history first. ${base} was not touched.`), { code: 'wip_commits' });
   }
   let rebased = false;
   let merged = false;
@@ -960,6 +922,7 @@ module.exports = {
   FALLBACK_IDENTITY,
   baseCheckMessage,
   checkLocalBase,
+  cleanHistory,
   compareWithOrigin,
   compareWithRemote,
   fastForwardBase,
@@ -978,5 +941,6 @@ module.exports = {
   syncWithBase,
   tryGit,
   validBranchName,
+  wipCommits,
   worktreeRuns,
 };

@@ -49,7 +49,10 @@ Feature: The run screens of a run on Codex
   # at a gate, the language is switched there. The run panel's terminal buttons ("Live terminal", "Open in
   # CLI", packages/ui-kit/term-dock.js), the workflow input labels ("Mode") and the next turn of a Codex
   # session ("resumes (cache lifetime unknown)", packages/shared/session-cache.js) read in Portuguese.
-  @issue-117
+  # #438: one language per gate card: with the interface in Português (Brasil), the gate's band on the
+  # Run screen's details has no English label (its Confirm button, its Details, its recommendation and
+  # "Before answering" labels).
+  @issue-117 @issue-438
   Scenario: In Português (Brasil), the Run screen of a Codex run shows no English labels
     Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready
     When I open "Settings" in the sidebar
@@ -64,7 +67,13 @@ Feature: The run screens of a run on Codex
     And I choose "Português (Brasil)" as the "Interface" language
     And I go back to the run waiting at a gate from the sidebar
     And I switch the run to its details
-    And I select the run's "developer" session
+    Then a gate card waits for my approval
+    And the open screen shows none of these English texts:
+      | Confirm          |
+      | Details          |
+      | Recommended      |
+      | Before answering |
+    When I select the run's "developer" session
     Then the open screen shows none of these English texts:
       | Live terminal          |
       | Open in CLI            |

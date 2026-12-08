@@ -17,7 +17,8 @@ const board = (page) => page.getByTestId('backlog-board');
 
 When('I open the Board as a kanban', async ({ e2e }) => {
   const page = e2e.window;
-  await page.getByRole('tab', { name: 'Board', exact: true }).click();
+  // #404: the issues tab may read "Issues · N" (it read "Board" before)
+  await page.getByRole('tab', { name: /^(Board|Issues)\b/ }).first().click();
   await page.getByRole('group', { name: 'Board view' }).getByRole('button', { name: 'Kanban', exact: true }).click();
   await expect(board(page)).toBeVisible();
 });
@@ -126,10 +127,12 @@ Then('the board does not show the issue {string}', async ({ e2e }, title) => {
   await expect(board(page).getByRole('link', { name: title, exact: true })).toHaveCount(0);
 });
 
+// #404: the tab reads "Epics · 0" (its count), and a backlog with no epic shows its "No epics yet" empty state
 When('I open the Epics view', async ({ e2e }) => {
   const page = e2e.window;
-  await page.getByRole('tab', { name: 'Epics', exact: true }).click();
-  await expect(page.getByTestId('backlog-epic').first()).toBeVisible();
+  await page.getByRole('tab', { name: /^Epics\b/ }).filter({ visible: true }).first().click();
+  const empty = page.getByText('No epics yet', { exact: true }).filter({ visible: true });
+  await expect(page.getByTestId('backlog-epic').filter({ visible: true }).or(empty).first()).toBeVisible({ timeout: 30000 });
 });
 
 Then('the Epics view lists the epic {string} with its member {string}', async ({ e2e }, title, member) => {

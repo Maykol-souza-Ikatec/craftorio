@@ -4,7 +4,8 @@
 // Development's Warm Up step (#301), its affected suite's card and run report (#304), and the "Not
 // tested green" pill of a run built without a green suite (#396), a deterministic step's "Live
 // terminal" and "↗" on its card (#465), the Start panel's inputs of a
-// chosen workflow (fronts/build/features/pipelines.feature, #378). Locators are
+// chosen workflow (fronts/build/features/pipelines.feature, #378), the gate card's fixed shape and its
+// visual baseline (#438). Locators are
 // roles and data-testid only (skills/ui-conventions).
 
 const fs = require('fs');
@@ -13,6 +14,7 @@ const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
 const { LOAD_TIMEOUT: SCREEN_TIMEOUT, openStartPanel, runAction, runScreenStatus, runTab } = require('../../../../features/support/run-screen');
 const { fileOf } = require('../../../../features/support/workflows');
+const { fitToBaseline } = require('../../../../features/support/baseline-size');
 
 // a simulated run of feature (Validation "Validated") reaches its first gate in well under a minute
 const GATE_TIMEOUT = 120000;
@@ -65,6 +67,22 @@ Then('a gate card waits for my approval', async ({ e2e }) => {
   await expect(e2e.window.getByTestId('run-gate').first()).toBeVisible({ timeout: GATE_TIMEOUT });
 });
 
+// #423: a run that only waits (at a human gate, or for its PR's merge) holds no run slot. The Run
+// screen labels it: data-testid="run-queue-state", its text "Waiting · out of the queue".
+Then('the run says it is waiting, out of the run queue', async ({ e2e }) => {
+  const label = e2e.window.getByTestId('run-queue-state').filter({ visible: true }).first();
+  await expect(label).toContainText(/waiting/i, { timeout: SCREEN_TIMEOUT });
+  await expect(label).toContainText(/out of the queue/i);
+});
+
+// #423: Runs and the Roadmap show the slots in use against the runs waiting, data-testid=
+// "run-slots-summary", e.g. "3/3 working · 5 waiting for merge" (the maximum is the machine's, so any)
+Then('the run slots show {int} working and {int} waiting', async ({ e2e }, working, waiting) => {
+  const summary = e2e.window.getByTestId('run-slots-summary').filter({ visible: true }).first();
+  await expect(summary).toContainText(new RegExp(`(^|\\D)${working}/\\d+ working\\b`), { timeout: SCREEN_TIMEOUT });
+  await expect(summary).toContainText(new RegExp(`(^|\\D)${waiting} waiting\\b`));
+});
+
 Then('the gate card shows its summary and its buttons', async ({ e2e }) => {
   const card = e2e.window.getByTestId('run-gate').first();
   await expect(card).toContainText('Approval required');
@@ -72,6 +90,81 @@ Then('the gate card shows its summary and its buttons', async ({ e2e }) => {
   const buttons = card.getByTestId('run-gate-choice');
   await expect(buttons.first()).toBeEnabled();
   expect(await buttons.count()).toBeGreaterThanOrEqual(2);
+});
+
+// ---- #438: the gate card's fixed shape --------------------------------------------------------------
+// The waiting gate card in view: the Run screen's full-width band (run-gate) or the run chat's card
+// (run-chat-gate). In order: what happened as its title (gate-what), the recommendation in its own block
+// (gate-recommendation), a "Before answering" line when there is one (gate-before-answering), the options
+// as a choice list (gate-option, role radio, data-recommended="true" on the recommended one, pre-selected,
+// its reason right under it; each option's one-line consequence: gate-option-consequence) in a fixed order
+// (move forward first, "Stop the run" last), one Confirm button (gate-confirm), Details collapsed
+// (gate-details, a <details>); the status is the border's colour, no ✖ / ✔ in the text.
+// (escRe is this file's, further down)
+const shapedGate = (page) => page.locator('[data-testid="run-gate"], [data-testid="run-chat-gate"]').filter({ visible: true }).first();
+const topOf = async (locator) => (await locator.boundingBox()).y;
+
+Then('the gate card says {string} as its title, then offers these options in this order:', async ({ e2e }, what, table) => {
+  const card = shapedGate(e2e.window);
+  await expect(card).toBeVisible({ timeout: GATE_TIMEOUT });
+  const title = card.getByTestId('gate-what');
+  await expect(title).toHaveCount(1);
+  await expect(title).toContainText(what);
+  const labels = table.raw().map((r) => r[0]);
+  const options = card.getByTestId('gate-option');
+  await expect(options).toHaveCount(labels.length);
+  for (const [i, label] of labels.entries()) {
+    const option = options.nth(i);
+    // the option's label starts with the expected text ("Stop the run" also matches "Stop the run (branch kept to resume)")
+    await expect(option.getByRole('radio', { name: new RegExp(`^${escRe(label)}`) })).toHaveCount(1);
+    await expect(option.getByTestId('gate-option-consequence')).toHaveText(/\S/);
+  }
+  expect(await topOf(title), 'the title is above the options').toBeLessThan(await topOf(options.first()));
+});
+
+Then('the gate card recommends {string}, pre-selected with the reason {string} under it', async ({ e2e }, label, reason) => {
+  const card = shapedGate(e2e.window);
+  const block = card.getByTestId('gate-recommendation');
+  await expect(block).toBeVisible({ timeout: SCREEN_TIMEOUT });
+  await expect(block).toContainText(label);
+  const recommended = card.locator('[data-testid="gate-option"][data-recommended="true"]');
+  await expect(recommended).toHaveCount(1);
+  await expect(recommended.getByRole('radio', { name: new RegExp(`^${escRe(label)}`) })).toBeChecked();
+  await expect(recommended).toContainText(reason);
+  // the only option pre-selected is the recommended one, wherever it sits in the list
+  await expect(card.getByTestId('gate-option').getByRole('radio', { checked: true })).toHaveCount(1);
+  const title = card.getByTestId('gate-what');
+  const firstOption = card.getByTestId('gate-option').first();
+  expect(await topOf(block), 'the recommendation is under the title').toBeGreaterThan(await topOf(title));
+  expect(await topOf(block), 'the recommendation is above the options').toBeLessThan(await topOf(firstOption));
+});
+
+Then('the gate card says {string} before its options', async ({ e2e }, text) => {
+  const card = shapedGate(e2e.window);
+  const line = card.getByTestId('gate-before-answering');
+  await expect(line).toBeVisible({ timeout: SCREEN_TIMEOUT });
+  await expect(line).toContainText(text);
+  expect(await topOf(line), '"Before answering" is above the options').toBeLessThan(await topOf(card.getByTestId('gate-option').first()));
+});
+
+Then('the gate card has one {string} button, its Details collapsed and no ✖ or ✔ in its text', async ({ e2e }, confirm) => {
+  const card = shapedGate(e2e.window);
+  await expect(card).toBeVisible({ timeout: GATE_TIMEOUT });
+  const button = card.getByTestId('gate-confirm');
+  await expect(button).toHaveCount(1);
+  await expect(button).toBeEnabled();
+  await expect(card.getByRole('button', { name: confirm, exact: true })).toHaveCount(1);
+  const details = card.getByTestId('gate-details');
+  await expect(details).toHaveCount(1);
+  expect(await details.evaluate((d) => d.open), 'Details is collapsed').toBe(false);
+  expect(await card.innerText()).not.toMatch(/[✖✔]/);
+});
+
+Then('the gate card looks like the baseline {string}', async ({ e2e }, name) => {
+  const card = shapedGate(e2e.window);
+  await expect(card).toBeVisible({ timeout: GATE_TIMEOUT });
+  await fitToBaseline(card, name);
+  await expect(card).toHaveScreenshot(name);
 });
 
 // the redesign (2026-11-28): the Workflow panel shows three inputs and folds the others under "Inputs (n)"

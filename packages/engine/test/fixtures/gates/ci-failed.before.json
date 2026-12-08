@@ -1,0 +1,22 @@
+{
+  "language": "pt-BR",
+  "gate": {
+    "what": "O CI falhou no pull request.",
+    "recommend": {
+      "option": "reject",
+      "reason": "o job de lint falhou."
+    },
+    "options": [
+      {
+        "id": "approve",
+        "label": "Aprovar",
+        "consequence": ""
+      },
+      {
+        "id": "reject",
+        "label": "Rejeitar",
+        "consequence": ""
+      }
+    ]
+  }
+}

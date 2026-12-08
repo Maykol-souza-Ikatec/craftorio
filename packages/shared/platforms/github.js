@@ -21,7 +21,7 @@
   // #812: the PRs screen's list, the fields of a PR card (run-pr.js fetchPrMonitor's) and of a stack (the branches)
   // #225: and what the list shows of any PR, merged and closed ones too (dates, size, who merged it). Not `commits`:
   // gh reads it as commits(first:100) with their authors, too heavy for a list of 100 (pullCommitsCommand counts them)
-  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt';
+  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt,headRefOid';
   // #225: the list's states, as gh names them (gh's `closed` lists the merged PRs too: is:unmerged leaves them out)
   const PULL_STATES = ['open', 'merged', 'closed', 'all'];
   const PULL_TOTALS_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){open:pullRequests(states:OPEN){totalCount} merged:pullRequests(states:MERGED){totalCount} closed:pullRequests(states:CLOSED){totalCount}}}';
@@ -50,8 +50,11 @@
   // The CI line: none, failed (its checks), running or passed
   function pullCi(p) {
     const buckets = (p.statusCheckRollup || []).map(checkBucket);
-    const failed = (p.statusCheckRollup || []).filter((c, i) => buckets[i] === 'fail').map((c) => c.name || c.context || '?');
-    return { status: !buckets.length ? 'none' : failed.length ? 'failed' : buckets.includes('pending') ? 'running' : 'passed', failed };
+    const named = (bucket) => (p.statusCheckRollup || []).filter((c, i) => buckets[i] === bucket).map((c) => c.name || c.context || '?');
+    const failed = named('fail');
+    // #447: the checks still running, next to the failed ones (the card says "1 running")
+    const running = named('pending');
+    return { status: !buckets.length ? 'none' : failed.length ? 'failed' : running.length ? 'running' : 'passed', failed, running };
   }
 
   // The review line: changes requested (by whom), required, approved or none. A branch rule that requires no review
@@ -66,6 +69,8 @@
 
   // Whether the PR conflicts with its base
   const pullConflict = (p) => p.mergeable === 'CONFLICTING' || p.mergeStateStatus === 'DIRTY';
+  // #402: whether the PR is behind its base (the base protection wants it up to date)
+  const pullBehind = (p) => String(p.mergeStateStatus || '').toUpperCase() === 'BEHIND';
 
   // The state the lists show (run-pr.js PR_STATES): merged | closed | draft | conflict | failing | pending | ready | open
   function pullState(p, ci = pullCi(p), conflict = pullConflict(p)) {
@@ -97,6 +102,9 @@
       commits: Array.isArray(p.commits) ? p.commits.length : count(p.commits?.totalCount),
       changedFiles: count(p.changedFiles), additions: count(p.additions), deletions: count(p.deletions),
       mergedAt: p.mergedAt || null, mergedBy: p.mergedBy?.login || null, closedAt: p.closedAt || null,
+      // #421: the head commit (one Craftorio review per head) and a review record a reader already carries
+      ...(p.headRefOid ? { headSha: p.headRefOid } : {}),
+      ...(p.craftorioReview ? { craftorioReview: p.craftorioReview } : {}),
     };
   }
 
@@ -138,6 +146,7 @@
     GH_FAILED,
     GH_PASSED,
     checkBucket,
+    pullBehind,
     pullCi,
     pullConflict,
     pullReview,

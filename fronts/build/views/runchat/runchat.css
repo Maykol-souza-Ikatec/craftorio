@@ -46,6 +46,8 @@
 .rc-m.fail .rc-b { border-left-color: var(--red); }
 .rc-m.ok .rc-b { border-left-color: var(--green); }
 .rc-m-ask.waiting .rc-b { border-color: rgba(224, 169, 59, .55); border-left-color: var(--rc-ask); box-shadow: 0 0 0 3px rgba(250, 204, 21, .07); }
+/* #438: a waiting gate is a yellow card (gates-chat-mobile mockup), like the Run screen's yellow band (run.css .run-gates) */
+.rc-gate.waiting .rc-b { background: rgba(250, 204, 21, .06); border-color: rgba(250, 204, 21, .35); border-radius: 12px; }
 
 /* the agent's hover card (provider, model, effort, session): hover or focus the robot, or hover its name */
 .rc-who { flex: none; display: block; border-radius: 10px; outline: none; }

@@ -25,8 +25,10 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   const TEXTS = {
-    // no CI on a GitLab merge request (#230) speaks of merge requests, not of PRs
-    ci: (c, pr) => (c.status === 'failed' ? t('pr_card.ci.failed', { jobs: names(c.failed) || '?' })
+    // no CI on a GitLab merge request (#230) speaks of merge requests, not of PRs; #447: failed checks with others
+    // still running say so ("failed (quick) · 1 running")
+    ci: (c, pr) => (c.status === 'failed' && c.running?.length ? t('pr_card.ci.failed_running', { jobs: names(c.failed) || '?', count: c.running.length })
+      : c.status === 'failed' ? t('pr_card.ci.failed', { jobs: names(c.failed) || '?' })
       : c.status === 'none' && isGitlab(pr?.url) ? t('pr_card.ci.none_mr')
       : ['passed', 'running', 'manual', 'none'].includes(c.status) ? t(`pr_card.ci.${c.status}`) : String(c.status || '')),
     review: (r) => (r.status === 'changes_requested' ? t('pr_card.review.changes_requested', { who: names(r.by) || '?' })

@@ -4,7 +4,8 @@
 // steps sit side by side, human gates are answered inline (never automatically). Opened from the
 // runs lists ("Open chat"), the Backlog and the Run screen's Chat tab, and by every way of opening a
 // run while Chat is the remembered run view (showRun in app.js). Its header is the same tab row as
-// the Run screen's (#410: Chat | Details | 3D first, in the same place), then the title, status,
+// the Run screen's (#410, #407: Summary · Artifacts · Sessions · Events · Chat · 3D first, in the same place; the
+// first four open the Run screen on that tab, their aria-controls naming its tabpanels), then the title, status,
 // cost, Run folder and Stop. A run always
 // opens at its latest message; "Jump to latest" shows while scrolled up.
 // Write & Review and AI Arena runs keep their own chat screens (openChatFor routes them).
@@ -193,11 +194,23 @@
     if (envText) return `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>`;
     // #166: the "New dependency" gate's packages lead its card
     const deps = window.gateDependenciesHtml?.(it) || '';
-    if (it.brief?.headline) return deps + (window.gateCardHtml?.(chat.runId, open ? it : { ...it, runApp: false, localPreview: null }, full) || '');
+    if (it.shape || it.brief?.headline) return deps + (window.gateCardHtml?.(chat.runId, open ? it : { ...it, runApp: false, localPreview: null }, full) || '');
     return deps + (open ? window.gateBriefHtml?.(chat.runId, it, full) || '' : '');
   }
 
   function gateHtml(it) {
+    // Why a gate takes no answer here: the run ended, was interrupted, or waits in another app window
+    function gateStateNote(stale, away) {
+      if (it.resolved) return '';
+      if (it.closed) return `<p class="muted small">${t('runchat.the_run_ended_before_an_answer')}</p>`;
+      if (stale) return `<p class="muted small" data-testid="runchat-gate-interrupted">${t('runchat.this_gate_was_waiting_when_the')}</p>`;
+      return away ? `<p class="muted small" data-testid="runchat-gate-elsewhere">${t('runchat.this_gate_waits_in_another_app')}</p>` : '';
+    }
+    // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after
+    function gateStatePill(asking) {
+      if (asking) return `<span class="pill pill-warn" data-testid="run-chat-gate-state" data-state="waiting">${t('runchat.gate_waiting')}</span>`;
+      return it.resolved ? `<span class="pill pill-success" data-testid="run-chat-gate-state" data-state="answered">${t('runchat.gate_answered')}</span>` : '';
+    }
     const off = !chat.live || it.resolved || it.closed ? ' disabled' : '';
     // #288: a gate an interrupted run left waiting: nobody can take the answer, resuming brings it back
     const waits = !chat.live && !it.resolved && !it.closed;
@@ -206,17 +219,19 @@
     const why = away ? 'The run waits in another app window: answer this gate there' : 'The run was interrupted: resume it to answer this gate';
     // with "Accept and save to issue #n" when the run is about an issue (gateChoices in app.js, #125)
     const choices = typeof gateChoices === 'function' ? gateChoices({ choices: it.choices, save_to_issue: it.saveToIssue }) : it.choices;
-    // the choices as cards, each saying what it does while the gate waits (redesign 2026-11-28, gate-panel.js)
+    // #438: the choices as a list in the gate's order, the recommended one pre-selected and highlighted (not the
+    // first), each with its consequence (gate-panel.js gateOptionsHtml); the chosen one marked once answered
     const asking = !it.resolved && !it.closed && !waits;
-    const buttons = choices.map((c, i) => {
-      const chosen = it.resolved && String(c.id) === it.resolved.choice && (c.intent || null) === (it.resolved.intent || null);
+    const attrsOf = (c) => {
       const title = waits ? why : c.intent ? c.title : '';
-      const attrs = `data-testid="run-gate-choice" data-approval="${esc(it.approvalId)}" data-choice="${esc(c.id)}"${c.intent ? ` data-intent="${esc(c.intent)}"` : ''}${title ? ` title="${esc(title)}"` : ''}${c.feedback_required ? ' data-needs-text="1"' : ''}${off}`;
-      const help = asking && !c.intent ? window.gateHelpOf?.(it, c.id) || '' : '';
-      return window.gateChoiceButtonHtml
-        ? gateChoiceButtonHtml({ label: c.label, help, primary: !it.resolved && i === 0, chosen, attrs })
-        : `<button type="button" class="btn sm ${!it.resolved && i === 0 ? 'primary' : ''}${chosen ? ' chosen' : ''}" ${attrs}>${esc(c.label)}</button>`;
-    }).join('')
+      return `data-testid="run-gate-choice" data-approval="${esc(it.approvalId)}" data-choice="${esc(c.id)}"${c.intent ? ` data-intent="${esc(c.intent)}"` : ''}${title ? ` title="${esc(title)}"` : ''}${c.feedback_required ? ' data-needs-text="1"' : ''}${off}`;
+    };
+    const chosenOf = (c) => !!it.resolved && String(c.id) === it.resolved.choice && (c.intent || null) === (it.resolved.intent || null);
+    // the answer's key: gate-panel.js gateKeyOf (true → approve, false → reject); its rows are only drawn with it
+    const keyOf = window.gateKeyOf || String;
+    const rows = choices.map((c) => ({ c, key: keyOf(c.id), label: c.label }));
+    const buttons = (window.gateOptionsHtml ? gateOptionsHtml(it, rows, attrsOf, { answered: !asking, chosenOf })
+      : choices.map((c) => `<button type="button" class="btn sm" ${attrsOf(c)}>${esc(c.label)}</button>`).join(''))
       + (stale ? resumeButton() : '')
       // #183: "Interact with Oracle" at the end of the row
       + (window.GateOracle?.gateOracleButtonHtml({ approval_id: it.approvalId, run_id: chat.runId, step_id: it.stepId }) || '');
@@ -226,9 +241,7 @@
     // the text field: open when optional; closed until "Ask for changes" (an answer that needs it) is clicked
     const field = it.feedback && !it.resolved && !it.closed
       ? window.gateFeedbackHtml?.(it, { rows: 2, disabled: !!off, fallback: t('runchat.instructions_optional') }) ?? '' : '';
-    const state = it.resolved ? '' : it.closed ? `<p class="muted small">${t('runchat.the_run_ended_before_an_answer')}</p>`
-      : stale ? `<p class="muted small" data-testid="runchat-gate-interrupted">${t('runchat.this_gate_was_waiting_when_the')}</p>`
-        : away ? `<p class="muted small" data-testid="runchat-gate-elsewhere">${t('runchat.this_gate_waits_in_another_app')}</p>` : '';
+    const state = gateStateNote(stale, away);
     // every gate's summary card (#213), the long message in its Details; a gate that tries the change
     // (#108) also gets the run's Artifacts panel on the right while it waits
     // a report (#290: the release summary) leads the message, rendered on its own
@@ -237,13 +250,14 @@
     const notes = window.gateNotesParts?.(chat.runId, parts.message) || { notesHtml: '', message: parts.message };
     const full = `${parts.reportHtml}${notes.notesHtml}<div class="rc-body md">${md(notes.message)}</div>`;
     const card = gateSummaryHtml(it, open, full);
+    // #438: one Confirm and the collapsed Details (one fact per item, then the whole message) under the options
+    const footer = card && window.gateFooterHtml ? gateFooterHtml(it, parts.reportHtml + notes.notesHtml, { answered: !asking, fullHtml: `<div class="rc-body md">${md(notes.message)}</div>` }) : '';
     const side = open && typeof gateSideHtml === 'function' ? gateSideHtml(it, chat.runId) : '';
-    // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after
-    const pill = asking ? `<span class="pill pill-warn" data-testid="run-chat-gate-state" data-state="waiting">${t('runchat.gate_waiting')}</span>`
-      : it.resolved ? `<span class="pill pill-success" data-testid="run-chat-gate-state" data-state="answered">${t('runchat.gate_answered')}</span>` : '';
-    const main = `<div class="rc-h"><b class="rc-author">${t('runchat.question_for_you')}</b>${stepTag(it.stepId)}${pill}<time>${clock(it.ts)}</time></div>
-      ${card || full}${tools}<div class="row gate-choices">${buttons}</div>${field}${state}`;
-    return `<div class="rc-gate rc-m rc-m-ask${asking ? ' waiting' : ''}${side ? ' wide' : ''}" data-speaker="ask" data-item="${it.id}">${speakerAvatar('ask')}<div class="rc-b duo-ask${side ? ' run-gate-wide' : ''}" data-testid="run-chat-gate" data-gate="${esc(it.approvalId)}">
+    const pill = gateStatePill(asking);
+    const main = `<div class="rc-h"><b class="rc-author">${t('runchat.question_for_you')}</b>${asking ? window.gateStatusBadgeHtml?.(it) || '' : ''}${stepTag(it.stepId)}${pill}<time>${clock(it.ts)}</time></div>
+      ${card || full}${tools}<div class="row gate-choices">${buttons}</div>${field}${footer}${state}`;
+    const status = window.gateStatusClass ? ` ${gateStatusClass(it)}` : '';
+    return `<div class="rc-gate rc-m rc-m-ask${status}${asking ? ' waiting' : ''}${side ? ' wide' : ''}" data-speaker="ask" data-item="${it.id}">${speakerAvatar('ask')}<div class="rc-b duo-ask${side ? ' run-gate-wide' : ''}" data-testid="run-chat-gate" data-gate="${esc(it.approvalId)}">
       ${side ? `<div class="run-gate-main">${main}</div>${side}` : main}</div></div>`;
   }
 
@@ -722,7 +736,9 @@
       }
       if (e.target.closest('[data-gate-tool]')) { if (chat.live) onGateTool(e, chat.runId); return; }
       if (e.target.closest('[data-gate-feedback-cancel]')) { window.gateCloseFeedback?.(e.target.closest('.duo-ask')); return; }
-      const b = e.target.closest('button[data-approval]');
+      // #438: a radio picks an option; Confirm answers the picked one (the recommended one unless another was picked)
+      if (window.gatePickOption?.(e.target.closest('.duo-ask'), e.target)) return;
+      const b = e.target.closest('[data-gate-confirm]') ? window.gatePickedButton?.(e.target.closest('.duo-ask')) : e.target.closest('button[data-approval]');
       if (!b || !chat.live || b.disabled) return;
       // redesign (2026-11-28): "Ask for changes" first opens the request field; its Send answers the gate
       if (window.gateOpenFeedback?.(b.closest('.duo-ask'), b)) return;
@@ -741,7 +757,8 @@
         })
         .catch((err) => { buttons.forEach((x) => { x.disabled = false; }); showToast(t('run.could_not_answer_the_gate'), errMsg(err)); });
       const gate = chat.model.gates.get(b.dataset.approval);
-      if (!window.gateAgainstRecommendation?.(gate, answer)) { send(); return; }
+      // #438: Send of a written request (Ask for changes) is a deliberate pick: it never asks
+      if (b.hasAttribute('data-gate-feedback-send') || !window.gateAgainstRecommendation?.(gate, answer)) { send(); return; }
       window.confirmGateAnswer(gate, answer).then((ok) => (ok ? send() : buttons.forEach((x) => { x.disabled = false; })));
     });
     $c('#rc-stop').onclick = () => api.stopRun(chat.runId);
@@ -753,6 +770,12 @@
       if (state.runs.has(chat.runId)) selectRun(chat.runId);
       else openPastRun(chat.runId);
     };
+    // #407: Summary, Artifacts (the button above), Sessions and Events open the Run screen the same way, on that tab
+    // (openPastRun / selectRun set the tab before they await anything)
+    $c('#view-runchat').querySelectorAll('[data-rc-tab]').forEach((b) => b.addEventListener('click', () => {
+      if (b.id !== 'rc-details') $c('#rc-details').onclick();
+      switchTab(b.dataset.rcTab);
+    }));
     $c('#run-mode-chat').onclick = () => {
       if (!state.run) return;
       setRunView('chat');
@@ -779,12 +802,15 @@
   registerView({
     id: 'runchat',
     markup: () => `
-      <section id="view-runchat" class="view hidden">
+      <section id="view-runchat" class="view hidden" role="tabpanel" aria-label="${t('runchat.chat')}">
         <header class="duo-chat-head run-tab-row" data-testid="run-tab-row">
           <div class="tabs" role="tablist" aria-label="${t('runchat.run_view')}">
-            <button class="tab active" type="button" role="tab" aria-selected="true">${t('runchat.chat')}</button>
-            <button id="rc-details" class="tab" type="button" role="tab" aria-selected="false" title="${t('runchat.sessions_prompts_and_events_of_this')}">${t('runchat.details')}</button>
-            <button id="rc-3d" class="tab" type="button" role="tab" aria-selected="false" data-run3d="chat" data-testid="run-3d" title="${t('runchat.show_this_run_in_3d')}">3D</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="summary" aria-controls="run-panel-summary">${t('run.summary')}</button>
+            <button id="rc-details" class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="artifacts" aria-controls="tab-artifacts" title="${t('runchat.sessions_prompts_and_events_of_this')}">${t('run.artifacts')}</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="detail" aria-controls="tab-detail">${t('run.sessions')}</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="events" aria-controls="tab-events">${t('run.events')}</button>
+            <button class="tab active" type="button" role="tab" aria-selected="true" aria-controls="view-runchat">${t('runchat.chat')}</button>
+            <button id="rc-3d" class="tab" type="button" role="tab" aria-selected="false" aria-controls="run-panel-3d" data-run3d="chat" data-testid="run-3d" title="${t('runchat.show_this_run_in_3d')}">3D</button>
           </div>
           <div id="rc-title" class="rc-title"></div>
           <span id="rc-status" class="pill" data-testid="run-screen-status"></span>

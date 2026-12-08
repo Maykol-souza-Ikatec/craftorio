@@ -35,6 +35,13 @@
 // readPullChecks answers the MR's source branch, state and fork flag the same way.
 
 const path = require('path');
+const {
+  checkRunOf,
+  logExcerpt,
+  readCheckLog,
+  readJobLog,
+  traceExcerpt,
+} = require('../../engine/check-logs');
 const { parseTarget } = require('../../engine/probes');
 const github = require('@craftorio/shared/platforms/github');
 const gitlab = require('@craftorio/shared/platforms/gitlab');
@@ -70,7 +77,6 @@ const CHECK_BUCKETS = [
   'skipping',
 ];
 // #229: how many lines of a failed check's log the detail keeps (its end: where the error is)
-const LOG_LINES = 40;
 const TIMELINE_KINDS = ['checks', 'comment', 'commit', 'fix_round', 'gate', 'opened', 'review', 'run_started'];
 const GATE_STATUSES = ['approved', 'failed', 'passed', 'waiting'];
 const APP = 'craftorio';
@@ -184,47 +190,6 @@ function durationOf(c, bucket) {
   return Number.isNaN(start) || Number.isNaN(end) || end < start ? null : Math.round((end - start) / 1000);
 }
 
-// #229: a check's link → its workflow run and job ({ run, job }), or null: the GitHub adapter's (#397: one copy)
-const { checkRunOf } = github;
-
-// #229: a `gh run view --log-failed` line whole: job, step and time before its text
-const PREFIXED = /^[^\t]*\t[^\t]*\t\d{4}-\d\d-\d\dT/;
-
-// #229: `gh run view --log-failed`'s text → its last LOG_LINES lines, without the job, step and time prefixes. The
-// runner keeps only the output's end (machine-actions.js prCommand): a first line without its prefixes, under a
-// prefixed one, was cut there and is left out
-function logExcerpt(output) {
-  const raw = String(output || '').replace(/\r/g, '').split('\n');
-  if (raw.length > 1 && !PREFIXED.test(raw[0]) && PREFIXED.test(raw[1])) raw.shift();
-  const lines = raw
-    .map((l) => l.split('\t').slice(l.split('\t').length >= 3 ? 2 : 0).join('\t'))
-    .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ''));
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  return lines.length ? lines.slice(-LOG_LINES).join('\n') : null;
-}
-
-// #230: a GitLab job's trace → its last LOG_LINES lines, readable: no ANSI escapes, no section markers (the runner's
-// `section_start:<time>:<name>\r`), the text after a carriage return (what a terminal shows)
-function traceExcerpt(output) {
-  const lines = String(output || '')
-    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '')
-    .split('\n')
-    .map((l) => l.replace(/section_(?:start|end):\d+:[^\r\n]*\r/g, ''))
-    .map((l) => l.split('\r').filter((part) => part.trim()).pop() || '');
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  while (lines.length && !lines[0].trim()) lines.shift();
-  return lines.length ? lines.slice(-LOG_LINES).join('\n') : null;
-}
-
-// #230: a failed GitLab job's trace excerpt through the runner; null when unread
-async function readJobLog(t, check, run) {
-  const job = gitlab.jobIdOf(check.url);
-  if (!job || !run) return null;
-  const c = gitlab.jobTraceCommand(t, job);
-  const r = await Promise.resolve().then(() => run(c.cli, c.args)).catch(() => null);
-  return r && Number(r.exit_code) === 0 ? traceExcerpt(r.output) : null;
-}
-
 // #230: an MR's head pipeline's jobs → checks [{ name, bucket, durationSec, url, log? }] (the adapter's bucket; the
 // duration GitLab's, rounded; null while the job waits or runs); [] with no pipeline or when the jobs cannot be read
 async function glChecksOf(t, mr, reader, run) {
@@ -238,17 +203,6 @@ async function glChecksOf(t, mr, reader, run) {
     return { name: String(j.name || '?'), bucket, durationSec: bucket === 'pending' || j.duration == null || !Number.isFinite(secs) ? null : Math.round(secs), url: String(j.web_url || '') };
   });
   return Promise.all(checks.map(async (x) => (x.bucket === 'fail' ? { ...x, log: await readJobLog(t, x, run) } : x)));
-}
-
-// #229: a failed check's log excerpt through the runner (cli, args) → { exit_code, output }; null when unread
-// (#230: a GitLab job's trace on an MR)
-async function readCheckLog(t, check, run) {
-  if (t?.platform && resolvePlatform(t.platform).id === gitlab.id) return readJobLog(t, check, run);
-  const ids = checkRunOf(check.url);
-  if (!ids || !run) return null;
-  const c = github.jobLogCommand(t, ids);
-  const r = await Promise.resolve().then(() => run(c.cli, c.args)).catch(() => null);
-  return r && Number(r.exit_code) === 0 ? logExcerpt(r.output) : null;
 }
 
 // #229: the PR's checks [{ name, bucket, durationSec, url, log? }] (GitHub's JSON); `run` reads a failed one's log

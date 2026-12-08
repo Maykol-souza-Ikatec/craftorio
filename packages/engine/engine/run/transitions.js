@@ -13,13 +13,16 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const I18n = require('@craftorio/shared/i18n');
 const { engineGitEnv, withSafeGit } = require('../engine-git');
 const { sleep } = require('../providers');
 const { parseTarget } = require('../probes');
 const { ciTriggerMethods } = require('../ci-triggers');
+const { prWatchMethods } = require('../pr-watcher');
 const mergeQueue = require('../merge-queue');
 const { restackOnBase, restackOnParent } = require('../worktree');
 const { evalExpr, render, transitionEnd } = require('./templates');
+const { stackedGate } = require('./gate-shape'); // #438: the stacked-run gates in the fixed shape
 const { isLooping, loopConfig, parseDuration } = require('./load');
 const { decisionKey } = require('./outputs');
 const { prFixMethods } = require('./pr-fix');
@@ -110,12 +113,9 @@ const methods = {
           mergeQueue.notifyMerged({ key, runId: this.runId });
         } else await act();
       } catch (e) {
-        // `on_error: <step>` on the transition: a failed check, action or merge goes there (the error
-        // is in the template context as `action_error`) instead of ending the run; with `recover:`
-        // the supervisor decides first whether to go back to one of those steps
-        // (`fatal`: a ship nobody may retry, e.g. the gate was not answered by the owner)
-        if (!t.on_error || this.abort.signal.aborted || e.fatal) throw e;
-        return this.recoverFromActionError(step, { on_error: t.on_error, recover: t.recover }, e);
+        const route = this.actionErrorRoute(step, t, e);
+        if (!route) throw e;
+        return this.recoverFromActionError(step, route, e);
       }
       // `set:` run variables for the next steps' templates (`vars.<name>`)
       // (#606: recorded on step.transition as `set`, so the run's vars are a function of its log)
@@ -125,7 +125,9 @@ const methods = {
       // on_exhausted and the delegation is skipped (nothing would check that fix any more)
       let target = this.applyCounters(step, t);
       const delegated = t.delegate && target === t.goto ? await this.delegateTurn(step, t.delegate, scope) : null;
-      if (delegated) st.blocked = null; // another agent acted: the next check is a fresh start
+      // another agent acted: the next check is a fresh start; #447: its push starts the wait's "no check yet" grace
+      // again (ci-triggers.js noCheckYet), not the step's last turn from before the delegation
+      if (delegated) Object.assign(st, { blocked: null, ...(step.wait ? { lastAgentAt: Date.now() } : {}) });
       if (target === step.id && isLooping(step)) target = await this.loopWait(step, output, { probed: !!extra.probe });
       // a loop ran out: the supervisor on call first (a gate target: when the gate runs, runStep)
       if (this.exhausted?.target === target && this.wf.steps.find((s) => s.id === target)?.type !== 'human_approval') {
@@ -154,34 +156,34 @@ const methods = {
   },
 
   // ---- `wait:` deterministic checks between the agent's turns of a /loop (packages/engine/engine/probes.js) ----
-  // Returns the next step (poll again, /loop limit, or the step finished by the check), or null to
-  // run the agent turn: after a delegation or a supervisor note, and whenever the check has news
-  // (a failure, a conflict, a change on the PR/MR, an unknown state or a check that could not run).
+  // Returns the next step (poll again, /loop limit, or the step finished by the check), or null to run the agent turn: after a
+  // delegation or a supervisor note, and on news (a failure, a conflict, a PR/MR change, an unknown state or a failed check).
+  // #447: not after a delegation of a pr_checks wait (the developer's CI fix): the watcher waits for the new head's
+  // checks first (wait-probe.js afterFixPush); the agent gets the delegation's result when it is woken.
   async pollStep(step, st, t0) {
     const w = step.wait;
-    if (st.delegate_result || st.supervisorNote || !st.output || st.output.error) return null;
+    const fixPushed = !!st.delegate_result && w.probe === 'pr_checks';
+    if ((st.delegate_result && !fixPushed) || st.supervisorNote || !st.output || st.output.error) return null;
     const stats = (this.probeStats[step.id] ??= { polls: 0, agent_calls: 0, completed: 0, errors: 0 });
     const early = await this.parentStep(step, st, stats);
     if (early !== undefined) return early;
     const target = render(w.target, { ...this.ctx, output: st.output }).trim();
-    const r = await this.probeOrError(step, stats, { probe: w.probe, target, quota: this.actionsQuota }, 'the check could not run', target ? '' : `${w.probe}: no target yet (${w.target} is empty)`);
+    const r = await this.probeOrError(step, stats, { probe: w.probe, target, quota: this.actionsQuota, snapshot: true }, 'the check could not run', target ? '' : `${w.probe}: no target yet (${w.target} is empty)`);
     const state = this.comparedWithLastTurn(w, st, r);
-    const { action, output } = await this.probeAction(step, st, r, state);
+    // finishKey (#402): the wait.* key the output came from, for the decision log
+    const { action, output, finishKey } = await this.probeAction(step, st, r, state, { target }); // wait-probe.js, #402 ../pr-watcher.js
     st.probePolls = (st.probePolls || 0) + 1;
     this.emitEvent('step.probe', {
-      step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls,
-    });
+      step_id: step.id, probe: w.probe, target, state, detail: r.detail || state, action, iteration: st.iteration, polls: st.probePolls, reason: r.reason || r.detail || state, ...(r.reason_key ? { reason_key: r.reason_key } : {}), ...(r.snapshot ? { wake: !!r.wake } : {}) });
     if (state === 'error') this.emitEvent('log', { level: 'warn', kind: 'probe_error', step_id: step.id, message: `${step.id}: ${r.detail}; calling the agent instead` });
 
     if (action === 'poll' || action === 'rerun') return this.pollAgain(step, st, stats);
     if (action === 'output') {
       stats.completed++;
-      this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[{ passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output'])]]);
-      st.output = output;
-      return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
+      return this.finishByProbe(step, st, t0, { r, target, state, output, finishKey }); // ../pr-watcher.js
     }
     stats.agent_calls++;
-    st.probeNews = { detail: r.detail || state, polls: st.probePolls };
+    st.probeNews = { detail: [r.detail || state, r.failure_log && `the failed jobs' logs:\n${r.failure_log}`].filter(Boolean).join('\n'), polls: st.probePolls };
     return null;
   },
 
@@ -319,9 +321,14 @@ const methods = {
       return null;
     }
     this.prMonitorError = null;
+    const before = this.prMonitorCard;
     const card = this.notePrMonitorRead(r, base);
     if (this.prFix?.phase === 'sent') await this.prFixOutcome(step, r, base);
-    return r.state === 'merged' || r.state === 'closed' ? this.endPrMonitor(step, st, r, card, target, t0) : this.autoMergeStep(step, st, r, card, base, target, t0); // #422
+    if (r.state === 'merged' || r.state === 'closed') return this.endPrMonitor(step, st, r, card, target, t0);
+    const next = await this.autoMergeStep(step, st, r, card, base, target, t0); // #422: its own CI fix round first
+    if (next) return next;
+    this.prNewsFix(before, card); // #423: a check turned red or a conflict: back in the queue (run/pr-fix.js)
+    return null;
   },
 
   // #809: a read that worked → the card it gives, emitted as `pr.monitor` when it changed (else every 10 minutes)
@@ -463,11 +470,7 @@ const methods = {
     };
     if (r.state === 'merged') return onBase(`the parent PR/MR ${parent} merged into ${base}`);
     if (r.state === 'closed') {
-      const { answer } = await this.requestApproval({
-        id: `${step.id}:parent_closed`, raw: true,
-        message: `The parent PR/MR ${parent} was closed without merging: this stacked run does not go on on its branch (${parentBranch}).\n\nRebase onto ${base} (its PR/MR then targets ${base}), or stop the run (its branch keeps the work).`,
-        choices: [{ id: 'rebase_onto_base', label: `Rebase onto ${base}` }, { id: 'stop', label: 'Stop the run' }],
-      });
+      const { answer } = await this.requestApproval(stackedGate('parent_closed', { stepId: step.id, parent, base, branch: parentBranch }, I18n.t));
       if (answer === 'rebase_onto_base') return onBase(`the parent PR/MR ${parent} was closed and you chose to rebase onto ${base}`);
       return this.stopStacked('the parent PR/MR was closed');
     }
@@ -478,11 +481,7 @@ const methods = {
     } catch (e) {
       this.stackHold = null;
       const why = String(e?.message || e).split('\n')[0];
-      const { answer } = await this.requestApproval({
-        id: `${step.id}:restack_conflict`, raw: true,
-        message: `This stacked run could not rebase its branch onto the new commits of ${parentBranch} (${parent}): ${why}\n\nContinue to let the agent rebase it by hand, or stop the run (its branch keeps the work).`,
-        choices: [{ id: 'continue', label: 'Continue (the agent rebases)' }, { id: 'stop', label: 'Stop the run' }],
-      });
+      const { answer } = await this.requestApproval(stackedGate('restack_conflict', { stepId: step.id, parent, branch: parentBranch, why }, I18n.t));
       if (answer !== 'continue') return this.stopStacked('its branch could not be rebased onto its parent');
       stats.agent_calls++;
       st.probeNews = { detail: `the engine could not rebase the branch onto origin/${parentBranch} (${why}): rebase it yourself, resolve the conflicts and push it`, polls: st.probePolls };
@@ -504,6 +503,7 @@ const methods = {
   async afterAgentTurn(step, st) {
     st.lastAgentAt = Date.now();
     st.probePolls = 0;
+    st.fixPush = null; // #447: the agent saw the delegation's result
     if (step.wait.probe === 'pr_checks') return;
     st.probeBaseline = null;
     if (step.wait.probe !== 'pr_changes') return;
@@ -542,6 +542,19 @@ const methods = {
     const t = c && parseTarget(render(c.target, scope).trim());
     if (t) return `${t.host}/${t.repo}`.toLowerCase();
     return this.worktree?.repo ? path.resolve(this.worktree.repo).toLowerCase() : 'default';
+  },
+
+  // Where a failed transition action / merge goes (recoverFromActionError's route), null to end the run.
+  // `on_error: <step>` on the transition: a failed check, action or merge goes there (the error is in the
+  // template context as `action_error`) instead of ending the run; with `recover:` the supervisor decides
+  // first whether to go back to one of those steps (`fatal`: a ship nobody may retry, e.g. the gate was not
+  // answered by the owner). #425: a local merge refused for work-in-progress commits goes back to the
+  // history step (squash_history), whatever on_error says.
+  actionErrorRoute(step, t, e) {
+    if (this.abort.signal.aborted || e.fatal) return null;
+    const clean = e.code === 'wip_commits' ? this.wf.steps.find((s) => s.squash_history && s.id !== step.id) : null;
+    if (clean) return { on_error: clean.id };
+    return t.on_error ? { on_error: t.on_error, recover: t.recover } : null;
   },
 
   // A failed transition action / merge / check with an error route. `action_error` in the template
@@ -710,7 +723,9 @@ const methods = {
     const log = (level, message) => this.emitEvent('log', { level, message });
     // base_commit (#289): the base's tip before the merge, so run:diff can list the run's commits once
     // its branch is deleted, even after a rebase (ready.commit is then below the base's own commits)
-    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges });
+    // #425: WIP commits are refused only where a clean_history step (squash_history) can clean them
+    const refuseWip = this.wf.steps.some((s) => s.squash_history);
+    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges, refuseWip });
     if (r.skipped) {
       this.emitEvent('action.executed', { command: 'merge: local', skipped: true, output: r.output });
       return;
@@ -735,9 +750,9 @@ ${r.stderr || r.stdout}`.slice(0, 1500));
   },
 };
 // #811: the fix rounds from the PR monitor live in pr-fix.js, #422 its auto-merge in pr-auto-merge.js, #184 the CI
-// trigger read in ../ci-triggers.js, #397 what a `wait:` probe's state means in wait-probe.js (after the literal:
-// `this` stays the run's in each)
-Object.assign(methods, prFixMethods, prAutoMergeMethods, ciTriggerMethods, waitProbeMethods);
+// trigger read in ../ci-triggers.js, #397 what a `wait:` probe's state means in wait-probe.js, #402 the PR watcher in
+// ../pr-watcher.js (after the literal: `this` stays the run's in each)
+Object.assign(methods, prFixMethods, prAutoMergeMethods, ciTriggerMethods, waitProbeMethods, prWatchMethods);
 
 // #809: how often the PR monitor reads its PR/MR: about once a minute, every 5 minutes once nothing
 // changed for a day (a PR waiting for days is not read 1440 times a day)

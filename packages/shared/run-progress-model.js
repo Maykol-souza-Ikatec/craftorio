@@ -11,6 +11,7 @@
 // time of each step in past runs (typicalStepTimes), for the roadmap card's ring; runClock,
 // clockText and timerTone (#272): the card's run timer.
 // #184: a step polling a PR with no check yet carries `wait` (an i18n key) on its trail entry, its station and the estimate.
+// #402: so does a poll of the PR watcher that did not wake the agent (its reason: an i18n key or the sentence).
 // endingGroups, OPEN_PR and groupName (#792): the group where a run's work lands, named after how the run ends, and its name on screen.
 // Browser: window.RunProgress; Node: module.exports.
 // Loaded before the renderer's files, like every packages/shared/ module (app.js draws its run lists with it).
@@ -96,11 +97,14 @@
       entry.status = 'running';
     },
 
-    // #184: a step polling a PR/MR with no check yet says what it waits for (an i18n key)
+    // #184: a step polling a PR/MR with no check yet says what it waits for (an i18n key); #402: else why the PR
+    // watcher did not wake the agent (its i18n key, or its sentence as it came)
     'step.probe'(ev) {
       const entry = this.visitOf(baseStep(ev.step_id));
       if (!entry) return false;
-      const wait = ev.probe === 'pr_checks' && ev.state === 'none' && ev.action === 'poll' ? WAITING_PR_CHECKS_NONE : null;
+      const polled = ev.probe === 'pr_checks' && ev.action === 'poll';
+      const watched = polled && ev.wake !== undefined; // the watcher's polls carry `wake`
+      const wait = polled && ev.state === 'none' ? WAITING_PR_CHECKS_NONE : (watched && (ev.reason_key || ev.reason)) || null;
       if ((entry.wait || null) === wait) return false;
       if (wait) entry.wait = wait;
       else delete entry.wait;

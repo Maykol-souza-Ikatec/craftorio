@@ -1,0 +1,27 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "The build failed. Supervisor on call: both rounds failed on the same missing native module in the CI image; the module better-sqlite3 needs a compiler that the image does not have, and no agent can change the CI image from the run.",
+    "recommend": {
+      "option": "merge",
+      "reason": "the checks are green."
+    },
+    "options": [
+      {
+        "id": "continue",
+        "label": "Go on anyway",
+        "consequence": ""
+      },
+      {
+        "id": "retry",
+        "label": "Retry the build",
+        "consequence": ""
+      },
+      {
+        "id": "stop",
+        "label": "Stop the run",
+        "consequence": "the run ends; its branch keeps the work to resume it."
+      }
+    ]
+  }
+}

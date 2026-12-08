@@ -322,6 +322,40 @@ Then('the issue type {string} shows the workflow {string} badged {string}, with 
   await expect(row.getByTestId(`settings-type-proof-${type}`), `what the workflow of "${type}" proves`).toHaveText(/\S/);
 });
 
+// #433: the Mode column's tiles (feat's four, fix's two, perf's and refactor's Local merge / Remote PR) laid out in
+// the window as it is: in every shown row, no tile overlaps another, each tile's icon and words stay inside its box
+// (a word wider than its tile spills out of it: "Remote" over the next tile), and the tiles stay inside their cell
+// (never over "What proves it"). A tile is a button with aria-pressed in settings-type-mode-<type>.
+Then('the mode tiles of the issue types neither overlap nor spill out of their cells', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(typeTable(page), 'the "Workflow per issue type" table').toBeVisible({ timeout: LOAD_TIMEOUT });
+  const cells = visible(typeTable(page).getByTestId(/^settings-type-mode-(?!tile)/));
+  await expect(cells.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const problems = await cells.evaluateAll((els) => {
+    const out = [];
+    const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+    const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const textRect = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    for (const cell of els) {
+      const type = cell.getAttribute('data-testid').replace('settings-type-mode-', '');
+      const box = cell.getBoundingClientRect();
+      const tiles = [...cell.querySelectorAll('button[aria-pressed]')].filter((t) => t.getBoundingClientRect().width > 0);
+      const name = (t) => `${type} "${t.getAttribute('title') || t.textContent.replace(/\s+/g, ' ').trim()}"`;
+      tiles.forEach((t, i) => {
+        const r = t.getBoundingClientRect();
+        if (r.right > box.right + 1) out.push(`${name(t)} goes ${Math.round(r.right - box.right)}px past its cell`);
+        for (const part of t.children) {
+          const p = part.children.length ? part.getBoundingClientRect() : textRect(part);
+          if (p.width && !inside(p, r)) out.push(`${name(t)}: "${part.textContent.trim() || part.className}" spills out of the tile`);
+        }
+        tiles.slice(i + 1).filter((o) => overlap(r, o.getBoundingClientRect())).forEach((o) => out.push(`${name(t)} overlaps ${name(o)}`));
+      });
+    }
+    return out;
+  });
+  expect(problems, 'the mode tiles of the issue types, laid out').toEqual([]);
+});
+
 // the buttons above the table: a filter ("All", "Adjusted", "Not installed yet", then on) or "Restore defaults"
 // (one definition for both: the build/projects suite's step budget, #291 review)
 When('I choose {string} above the issue types in the project settings', async ({ e2e }, label) => {

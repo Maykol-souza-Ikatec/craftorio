@@ -45,7 +45,7 @@ const methods = {
   async cratesFirstRound(step, st, once, selection) {
     const command = step.command ? render(String(step.command), this.ctx).trim() : '';
     let narrowed = null;
-    try { narrowed = await this.machine.affectedCrates?.({ root: this.ctx.worktree_dir, base: this.worktree?.base, command, env: this.buildEnv }); } catch { narrowed = null; }
+    try { narrowed = await this.machine.affectedCrates?.({ root: this.ctx.worktree_dir, base: this.worktree?.base, command, env: this.buildEnv, remote: this.worktree?.remote !== false }); } catch { narrowed = null; }
     if (!narrowed) return null;
     const names = narrowed.crates.join(', ');
     const why = `${narrowed.crates.length} crate(s) the change reaches (${names}) first, then the whole workspace`;

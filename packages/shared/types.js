@@ -118,7 +118,7 @@
  */
 
 /**
- * @typedef {EventEnvelope & { type: 'workflow.started', workflow: string, version: any, project_id: string | null, file: string, inputs: Record<string, any>, mock: boolean, run_dir: string, cost_accounting: 'per_turn', agent_names: object, agents: Record<string, { provider: string, model: string, effort: string | null }>, display: object, steps: { id: string, type: string, agent: string | null }[], groups: any, issues?: object[], tests_plan?: object[], attachments?: object[], resumed_from?: { run_id: string, step: string }, then?: object, from?: object, parent_run?: object, personas?: object, agent_overrides?: object }} WorkflowStartedEvent
+ * @typedef {EventEnvelope & { type: 'workflow.started', workflow: string, version: any, project_id: string | null, file: string, inputs: Record<string, any>, mock: boolean, run_dir: string, cost_accounting: 'per_turn', agent_names: object, agents: Record<string, { provider: string, model: string, effort: string | null }>, display: object, steps: { id: string, type: string, agent: string | null }[], groups: any, issues?: object[], tests_plan?: object[], attachments?: object[], resumed_from?: { run_id: string, step: string }, then?: object, from?: object, parent_run?: object, personas?: object, agent_overrides?: object, run_settings?: { auto_merge?: object } }} WorkflowStartedEvent
  * @typedef {EventEnvelope & { type: 'workflow.finished', status: RunSummary['status'], error: string | null, summary: RunSummary, outputs?: Record<string, any>, then?: object }} WorkflowFinishedEvent
  * @typedef {EventEnvelope & { type: 'run.then', then: object, by: string }} RunThenEvent
  * @typedef {EventEnvelope & { type: 'log', level: string, message: string, kind?: string, step_id?: string, agent?: string, [field: string]: any }} LogEvent
@@ -126,11 +126,12 @@
  * @typedef {EventEnvelope & { type: 'step.finished', step_id: string, visit: number, iteration: number, output: any, duration_ms: number, error?: true, probe?: object }} StepFinishedEvent
  * @typedef {EventEnvelope & { type: 'step.transition', from: string, to: string, when: string, status?: string }} StepTransitionEvent
  * @typedef {EventEnvelope & { type: 'step.goal', step_id: string, goal: string, met: boolean, iteration: number }} StepGoalEvent
- * @typedef {EventEnvelope & { type: 'step.probe', step_id: string, probe: string, target: string, state: string, detail: string, action: string, iteration?: number, polls?: number }} StepProbeEvent
+ * @typedef {EventEnvelope & { type: 'step.probe', step_id: string, probe: string, target: string, state: string, detail: string, action: string, iteration?: number, polls?: number, reason?: string, reason_key?: string | null, wake?: boolean }} StepProbeEvent
  * @typedef {EventEnvelope & { type: 'step.waiting', step_id: string, until: string, interval_ms: number }} StepWaitingEvent
  * @typedef {EventEnvelope & { type: 'action.executed', command: string, output: string, skipped?: true, exit_code?: number }} ActionExecutedEvent
  * @typedef {EventEnvelope & { type: 'release.shipped', tag: string, base: string, commit: string, pushed: boolean, commits: number, issues: object[] }} ReleaseShippedEvent
  * @typedef {EventEnvelope & { type: 'worktree.merged', branch: string, base: string, commit: string, checkout: any, rebased: boolean, base_commit: string }} WorktreeMergedEvent
+ * @typedef {EventEnvelope & { type: 'worktree.history_cleaned', step_id: string, branch: string, before: string, after: string, replaced: number, commits: number }} WorktreeHistoryCleanedEvent
  * @typedef {EventEnvelope & { type: 'worktree.ready', dir: string, work_dir: string, repo: string, base: string, ref: string, commit: string, reused: boolean, recreated: boolean }} WorktreeReadyEvent
  * @typedef {EventEnvelope & { type: 'deps.ready', for: string, dir: string, after: any, status: string, hit: boolean, lockfile: any, manager: any, key: any, entry: any, seconds: number, waited: any, reason: any, workspace_links?: number, scripts_blocked: string[] }} DepsReadyEvent
  * @typedef {EventEnvelope & { type: 'worktree.removed', dir: string, removed: boolean, branch: string | null, branch_deleted: boolean, wip_commit?: string, by?: 'cleanup' }} WorktreeRemovedEvent
@@ -139,7 +140,7 @@
  * @typedef {EventEnvelope & { type: 'limit.exceeded', limit: string, value: number, current?: number, children?: number, paused?: boolean, worked_ms?: number, gate_wait_ms?: number }} LimitExceededEvent
  * @typedef {EventEnvelope & { type: 'limits.expanded', day: string, limits: object }} LimitsExpandedEvent
  * @typedef {EventEnvelope & { type: 'budget.exceeded', provider: string, usd: number, tokens: number, limit_usd: number | null, limit_tokens: number | null, blocked: boolean }} BudgetExceededEvent
- * @typedef {EventEnvelope & { type: 'approval.requested', approval_id: string, step_id: string, message: string, choices: object[] | null, feedback: object | null, brief: any, approve?: { label: string, help: string }, reject?: { label: string, help: string }, report?: string, work_dir?: string, run_app?: true, local_preview?: object, diff_base?: string, supervisor?: object, save_to_issue?: { choice: string, issue: object } }} ApprovalRequestedEvent
+ * @typedef {EventEnvelope & { type: 'approval.requested', approval_id: string, step_id: string, message: string, choices: object[] | null, feedback: object | null, brief: any, approve?: { label: string, help: string }, reject?: { label: string, help: string }, report?: string, work_dir?: string, run_app?: true, local_preview?: object, diff_base?: string, supervisor?: object, raw?: true, shape?: { what: string, recommend: { option: string, reason: string } | null, no_recommendation?: string, options: { id: string, label?: string, consequence: string }[], before?: string, details: string[], status: string }, save_to_issue?: { choice: string, issue: object } }} ApprovalRequestedEvent
  * @typedef {EventEnvelope & { type: 'approval.resolved', approval_id: string, step_id?: string, approved?: boolean, choice?: string, by: string, wait_ms?: number, withdrawn?: true, reason?: string, intent?: string, answered_by?: string, via?: string, device?: string, commit?: string, feedback?: string, attachments?: object[], confirmed_at_resume?: true, note?: string }} ApprovalResolvedEvent
  * @typedef {EventEnvelope & { type: 'file.saved', step_id: string, path: string, agent?: string }} FileSavedEvent
  * @typedef {EventEnvelope & { type: 'decision.logged', agent: string, step_id: string, count: number, path: string }} DecisionLoggedEvent
@@ -172,7 +173,7 @@
  * A line of events.jsonl: one of the event types above, told apart by `type`.
  * @typedef {WorkflowStartedEvent | WorkflowFinishedEvent | RunThenEvent | LogEvent | StepStartedEvent
  *   | StepFinishedEvent | StepTransitionEvent | StepGoalEvent | StepProbeEvent | StepWaitingEvent
- *   | ActionExecutedEvent | ReleaseShippedEvent | WorktreeMergedEvent | WorktreeReadyEvent | DepsReadyEvent
+ *   | ActionExecutedEvent | ReleaseShippedEvent | WorktreeMergedEvent | WorktreeHistoryCleanedEvent | WorktreeReadyEvent | DepsReadyEvent
  *   | WorktreeRemovedEvent | WorktreeKeptEvent | WorktreeProcessesStoppedEvent | LimitExceededEvent
  *   | LimitsExpandedEvent | BudgetExceededEvent | ApprovalRequestedEvent | ApprovalResolvedEvent
  *   | FileSavedEvent | DecisionLoggedEvent | ScreenshotsWaitingEvent | MemoryHoldEvent | ChildStartedEvent
@@ -416,6 +417,7 @@
     'workflow.child_started',
     'workflow.finished',
     'workflow.started',
+    'worktree.history_cleaned',
     'worktree.kept',
     'worktree.merged',
     'worktree.processes_stopped',

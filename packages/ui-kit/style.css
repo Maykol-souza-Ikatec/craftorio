@@ -690,6 +690,15 @@ details[open] > summary .label::after { content: " ▾"; }
 .u-table.compact th, .u-table.compact td { padding: 5px 0; }
 .u-table.compact th + th, .u-table.compact td + td { padding-left: 10px; }
 .u-table .pill { font-size: 10px; }
+/* #409: a list screen's toolbar (Agents, Skills; window.AgentCards.listToolbar): a search field and
+   the origin filters (a .seg of aria-pressed buttons, each with its count) */
+.list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.list-search {
+  flex: 1 1 240px; max-width: 360px; background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px;
+}
+.list-search:focus-visible, .list-toolbar .seg button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.list-toolbar .seg button [data-count]:empty { display: none; }
 
 /* ---------- usage: scope toggle, plan, orchestrator split ---------- */
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--panel-2); gap: 2px; }
@@ -1060,6 +1069,36 @@ body.resizing-dock .term-body { pointer-events: none; }
 .btn.primary.gate-choice .gate-choice-help { color: inherit; opacity: .85; }
 .gate-choice:not(:has(.gate-choice-help)) { flex: none; }
 .gate-choice[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+/* #438: the gate in its fixed shape (gates-band / gates-chat-mobile mockups): line 1 as the title, the options as a
+   choice list in one frame (radio | label over consequence | Recommended badge, the why under it), one Confirm */
+.gate-card .gate-card-what { font-size: 16px; line-height: 1.4; }
+.gate-option-list { flex: 1 1 100%; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); max-width: 760px; }
+.gate-option { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 10px 14px; }
+.gate-option + .gate-option { border-top: 1px solid var(--border); }
+.gate-option-radio { margin: 12px 0 0; width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.gate-option-radio:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.gate-choices .gate-option .btn.gate-choice { grid-column: 2; max-width: none; width: 100%; background: transparent; border-color: transparent; color: var(--text); padding: 6px 8px; }
+.gate-choices .gate-option .btn.gate-choice:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.gate-choices .gate-option .btn.primary.gate-choice { background: transparent; border-color: transparent; color: var(--text); }
+.gate-choices .gate-option .btn.primary.gate-choice .gate-choice-help { color: var(--muted); opacity: 1; }
+.gate-choice-head { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.gate-recommended-badge { font-family: var(--mono); font-size: 11px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: transparent; text-transform: uppercase; letter-spacing: .06em; }
+.gate-option-why { grid-column: 2; margin: 2px 0 0 8px; color: var(--accent); line-height: 1.4; }
+.gate-choices:has(.gate-option-list) { flex-direction: column; align-items: stretch; }
+.gate-choices:has(.gate-option-list) > .btn:not(.gate-choice) { align-self: flex-start; }
+.btn.gate-confirm { align-self: flex-start; min-height: 32px; }
+.gate-confirm-row:empty { display: none; }
+.gate-details-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.gate-status-badge { font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.gate-status-badge-failed { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+.gate-status-badge-attention { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 40%, transparent); }
+.gate-status-badge-ready { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
+.gate-status-badge-waiting { color: var(--muted); }
+/* #438: the card's status on its left border, the badge's colour (gateStatusClass) */
+.gate-status-failed, .gate-status-attention, .gate-status-ready, .gate-status-waiting { border-left: 3px solid var(--muted); padding-left: 10px; }
+.gate-status-failed { border-left-color: var(--red); }
+.gate-status-attention { border-left-color: var(--orange); }
+.gate-status-ready { border-left-color: var(--green); }
 /* the request field an answer needs (Ask for changes): shown once that answer is clicked, Cancel / Send */
 .gate-feedback { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
 .gate-feedback-actions { justify-content: flex-end; gap: 8px; }
