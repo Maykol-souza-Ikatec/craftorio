@@ -22,6 +22,24 @@ const { render } = require('./templates');
 const { parseDuration } = require('./load');
 const { extractJson, validateSchema } = require('./outputs');
 const { pausedError } = require('./resume');
+const { gateScope } = require('./supervision');
+const { evalExpr } = require('./templates');
+
+// #423: an answer that only ends the run needs no slot: the Stop of the engine's own gates (their `stop`
+// choice: context limit, stuck step, restack), or a workflow gate's answer whose transition goes to `end` with no
+// action, merge, ship or precheck (a reject, a timeout). Anything else (or an expression that fails) is work.
+function answerEnds(ctx, step, v) {
+  if (!v || !('answer' in v)) return false;
+  if (step.raw) return v.answer === 'stop';
+  if (!step.transitions?.length) return false;
+  try {
+    const { scope } = gateScope(ctx, step, v.answer, v.feedback || '');
+    const t = step.transitions.find((x) => evalExpr(x.when, scope));
+    return !!t && t.goto === 'end' && !t.action && !t.merge && !t.ship && !t.precheck;
+  } catch {
+    return false;
+  }
+}
 
 // #10: a gate's requested_at, now; the gate a recovery asks again keeps the time it was first asked
 // (its wait_ms counts it all), once, in the recovered step's first visit (runStep forgets it after)
@@ -91,7 +109,10 @@ const methods = {
     });
     try {
       const res = await pending;
-      return res.withdrawn ? { recover: await this.gateCheckFailed(step, res.withdrawn, t0) } : res;
+      if (!res.withdrawn) return res;
+      // #423: the run held no slot at its open gate; its recovery route (an agent step, the supervisor) is work
+      await this.waitForSlot?.();
+      return { recover: await this.gateCheckFailed(step, res.withdrawn, t0) };
     } finally {
       off();
     }
@@ -216,10 +237,10 @@ const methods = {
     if (this.approvals.has(id)) this.setStatus(this.orchestrator, 'waiting'); // not answered by a listener already
     // #423: the one place every gate's answer comes back through: the run held no slot while a person decided
     // (service onlyWaits), so it waits for a free one before working again. A gate of the PR monitor keeps the run
-    // waiting for its merge (no slot: runPrFix takes one for a fix), and a withdrawn gate goes to its recovery route
-    // through the gate that follows.
+    // waiting for its merge (no slot: runPrFix takes one for a fix), a withdrawn gate waits in openGate before its
+    // recovery route, and an answer that only ends the run (answerEnds) has no work to wait for.
     return answered.then(async (v) => {
-      if (!this.prMonitor && !v?.withdrawn) await this.waitForSlot?.();
+      if (!this.prMonitor && !v?.withdrawn && !answerEnds(this.ctx, step, v)) await this.waitForSlot?.();
       return v;
     });
   },
@@ -439,5 +460,6 @@ const methods = {
 };
 
 module.exports = {
+  answerEnds,
   methods,
 };
