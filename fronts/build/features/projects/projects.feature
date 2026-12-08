@@ -147,7 +147,11 @@ Feature: Projects, a screen of the menu with a page per project
   # Budget (build/projects): stepDefinitions raised 78 -> 80 for #422, the suite was at its limit: +2 phrases no
   # existing one says (the methods offered with the one picked and the score, picking a method and a score); the
   # switch, Save, the reload and the "not offered" checks reuse the suite's definitions. Scenarios stay 8.
-  @issue-741 @issue-267 @issue-290 @issue-278 @issue-291 @issue-422
+  # #433: the Mode column's tiles (feat's four, fix's, perf's and refactor's two) fit the table at the default
+  # 1400 wide window with the sidebar open: no tile over another, no word out of its tile or over "What proves it".
+  # The narrow window (1100) is checked in the next scenario. Budget (build/projects): stepDefinitions raised
+  # 80 -> 81 for #433: +1 phrase no existing one says (the tiles laid out: a geometry check), scenarios stay 8.
+  @issue-741 @issue-267 @issue-290 @issue-278 @issue-291 @issue-422 @issue-433
   Scenario: Edit on a project card opens the project's settings in sections, a workflow per issue type picked there stays unsaved until Discard puts it back and is kept once saved until the defaults are restored, documents kept in another project's repository can be pushed automatically, and auto-merge, off by default, shows its merge method and minimum review score once on and keeps them saved
     Given the app is open
     And the workspace has a second project "team-docs" whose repository is public
@@ -164,6 +168,7 @@ Feature: Projects, a screen of the menu with a page per project
     And the issue type "refactor" shows the workflow "refactor" badged "default", with its mode and what it proves
     And the issue type "docs" shows the workflow "write-doc" badged "default", with its mode and what it proves
     And the issue type "perf" shows the workflow "perf" badged "default", with its mode and what it proves
+    And the mode tiles of the issue types neither overlap nor spill out of their cells
     And the project settings' Workflows section has a row for "Release" and "CI"
     And I pick "Remote PR · tests first" for the "Feature" workflow in the project settings
     Then the "Feature" workflow row of the project settings shows "Remote (pull request)" for "Mode"
@@ -209,12 +214,16 @@ Feature: Projects, a screen of the menu with a page per project
   # merge" shows only in the Local mode. Saved from the one save bar, the value is what the Start panel opens with
   # for that kind (still changeable per run). The window is the app's minimum (1100 wide), where the sections'
   # list becomes pills on top. Not merged with the scenario above: it needs that narrow window from the start.
-  @issue-267
+  # #433: at that narrow window the Mode column's tiles still neither overlap nor spill out of their cells (they
+  # wrap instead of shrinking).
+  @issue-267 @issue-433
   Scenario: A project's workflow parameter shows where its value comes from and only when it applies, and once saved is what the Start panel opens with
     Given the app is open in a 1100x800 window
     When I open "Projects" in the sidebar
     And I open the settings of the project "demo-app" from the Projects screen
     Then the project settings' sections are pills above the open section
+    When I open the "Workflows" section of the project settings
+    Then the mode tiles of the issue types neither overlap nor spill out of their cells
     When I open the "Workflow parameters" section of the project settings
     And I open the "Feature" tab of the project's workflow parameters
     Then the project's workflow parameter "mode" is "Local", from "workflow"
