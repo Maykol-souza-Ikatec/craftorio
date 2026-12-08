@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="../../../packages/ui-kit/occupancy-chip.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/paste-image.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/po-calibration.css" />
+  <link rel="stylesheet" href="../../../packages/ui-kit/run-queue.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/run3d.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/setup.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/voice.css" />
@@ -152,6 +153,12 @@
           <span id="nav-run-count" class="nav-run-count hidden"></span>
           <span id="nav-run-gates" class="nav-gates hidden" role="button" data-testid="nav-run-gates"></span>
         </button>
+        <!-- the run queue (#424, run-queue.js): "2 queued · 3 waiting", hidden at zero; a click opens the panel -->
+        <button id="nav-run-queue" class="nav-item nav-run-queue hidden" type="button" data-testid="sidebar-queue-indicator" aria-expanded="false" aria-controls="run-queue-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="20" y2="6" /><line x1="8" y1="12" x2="20" y2="12" /><line x1="8" y1="18" x2="20" y2="18" /><circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" /></svg>
+          <span class="nrq-text"></span>
+        </button>
+        <div id="run-queue-panel" class="run-queue-panel hidden" data-testid="run-queue-panel" role="dialog" aria-label="Run queue" data-i18n-aria-label="run_queue.panel_title"></div>
         <div id="nav-runs" class="nav-runs hidden" aria-label="Runs in progress" data-i18n-aria-label="shell.runs_in_progress"></div>
       </div>
     </nav>
@@ -449,6 +456,7 @@
   <script src="../../../packages/ui-kit/run-controls.js"></script>
   <script src="../../../packages/ui-kit/run-list.js"></script>
   <script src="../../../packages/ui-kit/run-meta.js"></script>
+  <script src="../../../packages/ui-kit/run-queue.js"></script>
   <script src="../../../packages/ui-kit/run3d-model.js"></script>
   <script src="../../../packages/ui-kit/run3d-replay.js"></script>
   <script src="../../../packages/ui-kit/run3d-theme.js"></script>

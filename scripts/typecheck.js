@@ -759,6 +759,7 @@ const UNCHECKED = [
   'packages/ui-kit/run-controls.js',
   'packages/ui-kit/run-list.js',
   'packages/ui-kit/run-meta.js',
+  'packages/ui-kit/run-queue.js',
   'packages/ui-kit/run3d-model.js',
   'packages/ui-kit/run3d-replay.js',
   'packages/ui-kit/run3d-theme.js',

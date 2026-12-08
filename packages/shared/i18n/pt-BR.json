@@ -8203,6 +8203,7 @@
   "run_queue.open_pr": "PR #{pr}",
   "run_queue.panel_empty": "Nada na fila nem aguardando.",
   "run_queue.panel_title": "Fila de execuções",
+  "run_queue.position": "Posição {n} na fila",
   "run_queue.reason_returning": "volta ao trabalho, aguardando vaga livre",
   "run_queue.reason_returning_pr": "volta para corrigir o PR #{pr}, aguardando vaga livre",
   "run_queue.reason_slot": "aguardando vaga livre",

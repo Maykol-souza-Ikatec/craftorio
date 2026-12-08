@@ -8203,6 +8203,7 @@
   "run_queue.open_pr": "PR #{pr}",
   "run_queue.panel_empty": "Nothing is queued or waiting.",
   "run_queue.panel_title": "Run queue",
+  "run_queue.position": "Position {n} in the queue",
   "run_queue.reason_returning": "going back to work, waiting for a free run slot",
   "run_queue.reason_returning_pr": "going back to fix PR #{pr}, waiting for a free run slot",
   "run_queue.reason_slot": "waiting for a free run slot",

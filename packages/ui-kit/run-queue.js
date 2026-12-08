@@ -46,6 +46,7 @@
     btn.classList.toggle('hidden', !text);
     const label = btn.querySelector('.nrq-text');
     if (label) label.textContent = text;
+    btn.title = t('run_queue.indicator_hint');
     if (!text) close();
     else if (!panel()?.classList.contains('hidden')) drawPanel();
   }
