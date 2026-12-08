@@ -56,6 +56,8 @@
 // 21 events of that ci turn are gone (the rest unchanged): 412.
 // #438: the developer loads gate-text (its summary goes into gates): one more "skill loaded" log
 // before develop's session opens: 413.
+// #432: code-review pulls human-writing through `uses`: one more "skill loaded" log before
+// code_review's session opens: 414.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -17,7 +17,8 @@
 // dependency_check, and the test writer loads commit-message (one more "skill loaded" log in
 // acceptance_tests): 206 events; #425 adds clean_history (the merge agent's turn) between verify_change and
 // push_main: re-recorded, two runs gave 223 events; #438: the developer loads gate-text (one more "skill
-// loaded" log in develop): 224 events. Its _comment says the same.
+// loaded" log in develop): 224 events; #432: code-review pulls human-writing through `uses` (one more
+// "skill loaded" log in code_review): 225 events. Its _comment says the same.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
