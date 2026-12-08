@@ -422,7 +422,8 @@ function applySimulationMode() {
   const on = simulationMode();
   // #406: Artifacts lists simulated runs by default in Simulation mode; reset only when the mode
   // changes (boot, Settings), so the owner's own choice stays while it doesn't
-  if (paintedSimulationMode !== on) state.art.showSim = on;
+  const modeChanged = paintedSimulationMode !== on;
+  if (modeChanged) state.art.showSim = on;
   paintedSimulationMode = on;
   document.body.classList.toggle('sim-mode', on);
   for (const sel of ['#mock-toggle', '#duo-mock', '#arena-mock', '#resume-mock']) {
@@ -431,7 +432,11 @@ function applySimulationMode() {
     box.checked = simulationMode();
     box.dispatchEvent(new Event('change'));
   }
-  if (state.view === 'artifacts') window.renderArtifactList?.(); // simulated runs are listed only in Simulation mode
+  if (state.view !== 'artifacts') return;
+  // simulated runs are listed only in Simulation mode: a changed mode reads the open screen's runs
+  // again (loadArtifacts redraws it, the "Show simulated" box included)
+  if (modeChanged && window.loadArtifacts) window.loadArtifacts();
+  else window.renderArtifactList?.();
 }
 // Developer mode (#215, Settings › Execution, independent of Simulation mode): the lab screens (a nav
 // entry with `lab: true`, view-registry.js, and the Findings button) show in the menu with a LAB
