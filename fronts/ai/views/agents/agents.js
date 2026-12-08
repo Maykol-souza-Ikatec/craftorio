@@ -69,7 +69,7 @@
   // `hexErrors`: per colour row, the message of an invalid hex typed in its field (#309)
   const ed = { agent: null, look: { ...DEFAULT_LOOK }, custom: true, skills: new Set(), state: 'idle', filter: '', hexErrors: {} };
   // #409: the list's search, origin filter and open ⋯ menu (its handle and the button that opened it)
-  const list = { q: '', origin: 'all', menu: null, anchor: null };
+  const listView = { q: '', origin: 'all', menu: null, anchor: null };
   let agents = [];
   let workflowLooks = {};
 
@@ -119,7 +119,7 @@
   }
   const EFFORTS = ['high', 'low', 'max', 'medium', 'xhigh'];
   const effortText = (e) => (EFFORTS.includes(e) ? t(`agents.effort_${e}`) : e);
-  const SESSIONS = { ephemeral: 'agents.session_ephemeral', persistent: 'agents.session_persistent' };
+  const SESSIONS = { ephemeral: 'agents.session_ephemeral', handoff: 'agents.session_handoff', persistent: 'agents.session_persistent' };
   const sessionText = (s) => (SESSIONS[s] ? t(SESSIONS[s]) : s || '');
   // #409: the engine's capabilities line ("tools: … · web: on|off · mcp: …|none", capabilities.js describe)
   // worded part by part; a part the screen does not know stays as it is
@@ -178,9 +178,9 @@
       </div>`;
   }
 
-  // #409: a workflow's agent as a row of its workflow's table (role=row: the class first, as the
-  // list's tests read it): robot and name, the worded facts, the skills, then its named buttons.
-  // "Edit" opens it in its workflow, only where the Workflows screen ships (#579).
+  // #409: a workflow's agent as a row of its workflow's table (role=row: a <div class="agent-card">,
+  // as every card, which the cards' tests read): robot and name, the worded facts, the skills, then its
+  // named buttons. "Edit" opens it in its workflow, only where the Workflows screen ships (#579).
   function workflowRow(a, skillIds) {
     const paint = cardPaint(a);
     return `
@@ -201,9 +201,43 @@
         </div>
       </div>`;
   }
-  // #409: a list screen's search field and origin filters (All / System / Mine / Workflows, aria-pressed,
-  // a count each): the Agents screen's, and the Skills screen's through window.AgentCards.listToolbar
+  // #409: the list screens' shared parts (the Agents screen's, and the Skills screen's through
+  // window.AgentCards): the origin filters an agent falls under, the toolbar (search field and origin
+  // filters, aria-pressed, a count each; .list-toolbar in style.css), the filters' repaint, the ⋯ menu.
   const ORIGINS = ['all', 'system', 'mine', 'workflows'];
+  const originOf = (a) => (a.system ? 'system' : a.workflow ? 'workflows' : 'mine');
+  // marks the current origin and writes each filter's count (countOf(origin))
+  function paintOrigins(group, current, countOf) {
+    for (const b of group.querySelectorAll('[data-origin]')) {
+      const on = b.dataset.origin === current;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+      const n = b.querySelector('[data-count]');
+      if (n) n.textContent = String(countOf(b.dataset.origin));
+    }
+  }
+  // the shared menu (packages/ui-kit/menu.js) under its ⋯ button; `holder` keeps the open menu and
+  // its button ({ menu, anchor }); `label`, `testid`: the menu's
+  function openListMenu(holder, { host, anchor, entries, label, testid, onPick }) {
+    closeListMenu(holder, host);
+    host.innerHTML = window.Menu.menuHtml(entries, { label, testid });
+    const menu = host.querySelector('.ui-menu');
+    anchor.setAttribute('aria-expanded', 'true');
+    holder.anchor = anchor;
+    window.Menu.place(menu, anchor);
+    holder.menu = window.Menu.bindLater(menu, {
+      anchor,
+      onPick: (id) => { closeListMenu(holder, host); onPick(id); },
+      onClose: (why) => { closeListMenu(holder, host); if (why === 'escape') anchor.focus({ preventScroll: true }); },
+    }, (opened) => holder.menu === opened);
+  }
+  function closeListMenu(holder, host) {
+    holder.menu?.close();
+    holder.menu = null;
+    holder.anchor?.setAttribute('aria-expanded', 'false');
+    holder.anchor = null;
+    if (host) host.innerHTML = '';
+  }
   function listToolbar(prefix) {
     return `<div class="list-toolbar" role="search">
           <input type="search" id="${prefix}-search" class="list-search" data-testid="${prefix}-search" autocomplete="off" aria-label="${esc(t(`${prefix}.search`))}" placeholder="${esc(t(`${prefix}.search_placeholder`))}" />
@@ -211,7 +245,14 @@
             `<button type="button" data-origin="${o}" class="${o === 'all' ? 'active' : ''}" aria-pressed="${o === 'all'}" aria-label="${esc(t(`agents.origin_${o}`))}">${t(`agents.origin_${o}`)} <span class="mono small muted" data-count></span></button>`).join('')}</div>
         </div>`;
   }
-  window.AgentCards = { card: agentCard, listToolbar };
+  window.AgentCards = {
+    card: agentCard,
+    closeListMenu,
+    listToolbar,
+    openListMenu,
+    originOf,
+    paintOrigins,
+  };
   window.Actions.register('agentCard', (a, opts) => agentCard(a, opts)); // the Workflow builder's picker asks for it (actions.js)
 
   // The workflows' agents, one heading and one table (#409) per workflow file; a file that doesn't
@@ -234,10 +275,9 @@
     }).join('');
   }
 
-  // #409: which origin filter an agent falls under, and whether it matches the search
-  const originOf = (a) => (a.system ? 'system' : a.workflow ? 'workflows' : 'mine');
+  // #409: whether an agent matches the search
   function matchesSearch(a) {
-    const q = list.q.trim().toLowerCase();
+    const q = listView.q.trim().toLowerCase();
     return !q || [a.name, a.description, a.key, a.workflow?.name].some((v) => String(v || '').toLowerCase().includes(q));
   }
 
@@ -259,17 +299,11 @@
     closeAgentMenu();
     const skillIds = new Set((state.skills || []).map((s) => s.id));
     const found = agents.filter(matchesSearch);
-    for (const b of $a('#agents-origin-filter').querySelectorAll('[data-origin]')) {
-      const on = b.dataset.origin === list.origin;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', String(on));
-      const n = b.querySelector('[data-count]');
-      if (n) n.textContent = String(b.dataset.origin === 'all' ? found.length : found.filter((a) => originOf(a) === b.dataset.origin).length);
-    }
-    const shown = found.filter((a) => list.origin === 'all' || originOf(a) === list.origin);
+    paintOrigins($a('#agents-origin-filter'), listView.origin, (o) => (o === 'all' ? found.length : found.filter((a) => originOf(a) === o).length));
+    const shown = found.filter((a) => listView.origin === 'all' || originOf(a) === listView.origin);
     const own = shown.filter((a) => !a.workflow);
     // the "create your first agent" card while there is none, unless a search or another origin hides "Mine"
-    const invite = !list.q.trim() && ['all', 'mine'].includes(list.origin) && !agents.some((a) => !a.workflow && !a.system);
+    const invite = !listView.q.trim() && ['all', 'mine'].includes(listView.origin) && !agents.some((a) => !a.workflow && !a.system);
     box.innerHTML = !shown.length && !invite ? `<div class="empty-state" data-testid="agents-no-match"><b>${t('agents.no_agent_matches')}</b></div>`
       : own.map((a) => agentCard(a, { skillIds, actions: true })).join('') + (invite ? `
       <div class="card agent-empty">
@@ -282,7 +316,7 @@
       const a = agents.find((x) => x.id === c.dataset.id);
       const btn = e.target.closest('[data-act]');
       const act = btn?.dataset.act;
-      if (act === 'menu') return list.anchor === btn ? closeAgentMenu() : openAgentMenu(a, btn);
+      if (act === 'menu') return listView.anchor === btn ? closeAgentMenu() : openAgentMenu(a, btn);
       if (act === 'open-workflow') return window.Actions.call('showWorkflowDefinition', a.workflow.file);
       if (act === 'duplicate') return duplicateAgent(a);
       openAgentModal(a);
@@ -291,29 +325,16 @@
 
   // #409: my agent's ⋯ menu (packages/ui-kit/menu.js), opened under its button, Move to trash inside
   function openAgentMenu(a, anchor) {
-    closeAgentMenu();
-    const host = $a('#agents-menu-host');
-    host.innerHTML = window.Menu.menuHtml([
-      { id: 'trash', label: t('agents.move_to_trash'), danger: true, testid: 'agent-menu-trash' },
-    ], { label: t('agents.menu_label'), testid: 'agent-menu' });
-    const menu = host.querySelector('.ui-menu');
-    anchor.setAttribute('aria-expanded', 'true');
-    list.anchor = anchor;
-    window.Menu.place(menu, anchor);
-    list.menu = window.Menu.bindLater(menu, {
+    openListMenu(listView, {
+      host: $a('#agents-menu-host'),
       anchor,
-      onPick: (id) => { closeAgentMenu(); if (id === 'trash') removeAgent(a); },
-      onClose: (why) => { closeAgentMenu(); if (why === 'escape') anchor.focus(); },
-    }, (opened) => list.menu === opened);
+      entries: [{ id: 'trash', label: t('agents.move_to_trash'), danger: true, testid: 'agent-menu-trash' }],
+      label: t('agents.menu_label'),
+      testid: 'agent-menu',
+      onPick: (id) => { if (id === 'trash') removeAgent(a); },
+    });
   }
-  function closeAgentMenu() {
-    list.menu?.close();
-    list.menu = null;
-    list.anchor?.setAttribute('aria-expanded', 'false');
-    list.anchor = null;
-    const host = $a('#agents-menu-host');
-    if (host) host.innerHTML = '';
-  }
+  const closeAgentMenu = () => closeListMenu(listView, $a('#agents-menu-host'));
 
   // "Duplicate as my agent": a user agent (editable) from a workflow's agent: its name, prompt,
   // skills (families) and look; then opens it in the editor.
@@ -589,11 +610,11 @@
       $a('#ag-skill-count').textContent = String(ed.skills.size);
     });
     // #409: the search and the origin filters redraw the list only
-    $a('#agents-search').value = list.q; // a redrawn screen (language change) keeps its search
-    $a('#agents-search').oninput =(e) => { list.q = e.target.value; renderAgentList(); };
+    $a('#agents-search').value = listView.q; // a redrawn screen (language change) keeps its search
+    $a('#agents-search').oninput = (e) => { listView.q = e.target.value; renderAgentList(); };
     $a('#agents-origin-filter').onclick = (e) => {
       const b = e.target.closest('[data-origin]');
-      if (b) { list.origin = b.dataset.origin; renderAgentList(); }
+      if (b) { listView.origin = b.dataset.origin; renderAgentList(); }
     };
     // the built-in agents' customized looks, for the screens that show them
     api.listAgents().then((list) => { agents = list; applySupervisorLook(); }).catch(() => {});

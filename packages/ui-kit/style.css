@@ -681,6 +681,15 @@ details[open] > summary .label::after { content: " ▾"; }
 .u-table.compact th, .u-table.compact td { padding: 5px 0; }
 .u-table.compact th + th, .u-table.compact td + td { padding-left: 10px; }
 .u-table .pill { font-size: 10px; }
+/* #409: a list screen's toolbar (Agents, Skills; window.AgentCards.listToolbar): a search field and
+   the origin filters (a .seg of aria-pressed buttons, each with its count) */
+.list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.list-search {
+  flex: 1 1 240px; max-width: 360px; background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px;
+}
+.list-search:focus-visible, .list-toolbar .seg button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.list-toolbar .seg button [data-count]:empty { display: none; }
 
 /* ---------- usage: scope toggle, plan, orchestrator split ---------- */
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--panel-2); gap: 2px; }

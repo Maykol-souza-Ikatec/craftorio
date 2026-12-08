@@ -6,14 +6,17 @@
 // buttons Edit and ⋯: the shared menu (window.Menu) with Folder and Move to trash, whose confirmation
 // names the agents that use the skill. Only #skills-list redraws, so the search keeps its focus.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
-// errMsg, dateOf, openModal, closeModal, confirmDialog, showToast).
-// load: after views/agents/agents.js (the toolbar, window.AgentCards.listToolbar)
+// errMsg, dateOf, openModal, closeModal, confirmDialog, showToast). Its table's styles: skills.css.
+// load: after views/agents/agents.js (the toolbar, origins and ⋯ menu, window.AgentCards)
 
 const skillList = { q: '', origin: 'all', agents: [], menu: null, anchor: null };
 
-// the agents whose skills name the skill (by id or name)
-const skillUsers = (s) => skillList.agents.filter((a) => (a.skills || []).some((k) => k === s.id || k === s.name));
-const skillOrigins = (s) => new Set(skillUsers(s).map((a) => (a.system ? 'system' : a.workflow ? 'workflows' : 'mine')));
+// a skill an agent's list names: by id or name; a workflow agent lists a family (the engine drops
+// the template, ci-pipeline-{{ inputs.git_platform }} is ci-pipeline), which names its ci-pipeline-* skills
+const namesSkill = (a, k, s) => k === s.id || k === s.name || (!!a.workflow && String(s.id).startsWith(`${k}-`));
+// the agents whose skills name the skill
+const skillUsers = (s) => skillList.agents.filter((a) => (a.skills || []).some((k) => namesSkill(a, k, s)));
+const skillOrigins = (s) => new Set(skillUsers(s).map(window.AgentCards.originOf));
 function skillMatches(s) {
   const q = skillList.q.trim().toLowerCase();
   return !q || [s.name, s.id, s.description].some((v) => String(v || '').toLowerCase().includes(q));
@@ -34,13 +37,7 @@ function renderSkillList() {
     return;
   }
   const found = state.skills.filter(skillMatches);
-  for (const b of $('#skills-origin-filter').querySelectorAll('[data-origin]')) {
-    const on = b.dataset.origin === skillList.origin;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-pressed', String(on));
-    const n = b.querySelector('[data-count]');
-    if (n) n.textContent = String(b.dataset.origin === 'all' ? found.length : found.filter((s) => skillOrigins(s).has(b.dataset.origin)).length);
-  }
+  window.AgentCards.paintOrigins($('#skills-origin-filter'), skillList.origin, (o) => (o === 'all' ? found.length : found.filter((s) => skillOrigins(s).has(o)).length));
   const shown = found.filter((s) => skillList.origin === 'all' || skillOrigins(s).has(skillList.origin));
   if (!shown.length) {
     box.innerHTML = `<div class="empty-state" data-testid="skills-no-match"><b>${t('skills.no_skill_matches')}</b></div>`;
@@ -72,31 +69,20 @@ function renderSkillList() {
 
 // #409: a skill's ⋯ menu (packages/ui-kit/menu.js): Folder, then Move to trash
 function openSkillMenu(s, anchor) {
-  closeSkillMenu();
-  const host = $('#skills-menu-host');
-  host.innerHTML = window.Menu.menuHtml([
-    { id: 'folder', label: t('skills.folder'), testid: 'skill-menu-folder' },
-    { divider: true },
-    { id: 'trash', label: t('skills.move_to_trash'), danger: true, testid: 'skill-menu-trash' },
-  ], { label: t('skills.menu_label'), testid: 'skill-menu-list' });
-  const menu = host.querySelector('.ui-menu');
-  anchor.setAttribute('aria-expanded', 'true');
-  skillList.anchor = anchor;
-  window.Menu.place(menu, anchor);
-  skillList.menu = window.Menu.bindLater(menu, {
+  window.AgentCards.openListMenu(skillList, {
+    host: $('#skills-menu-host'),
     anchor,
-    onPick: (id) => { closeSkillMenu(); if (id === 'folder') api.openPath(s.path); if (id === 'trash') trashSkill(s); },
-    onClose: (why) => { closeSkillMenu(); if (why === 'escape') anchor.focus(); },
-  }, (opened) => skillList.menu === opened);
+    entries: [
+      { id: 'folder', label: t('skills.folder'), testid: 'skill-menu-folder' },
+      { divider: true },
+      { id: 'trash', label: t('skills.move_to_trash'), danger: true, testid: 'skill-menu-trash' },
+    ],
+    label: t('skills.menu_label'),
+    testid: 'skill-menu-list',
+    onPick: (id) => { if (id === 'folder') api.openPath(s.path); if (id === 'trash') trashSkill(s); },
+  });
 }
-function closeSkillMenu() {
-  skillList.menu?.close();
-  skillList.menu = null;
-  skillList.anchor?.setAttribute('aria-expanded', 'false');
-  skillList.anchor = null;
-  const host = $('#skills-menu-host');
-  if (host) host.innerHTML = '';
-}
+const closeSkillMenu = () => window.AgentCards.closeListMenu(skillList, $('#skills-menu-host'));
 
 // #409: Move to trash, its confirmation naming the agents that use the skill
 async function trashSkill(s) {
@@ -186,7 +172,7 @@ registerView({
     $('#btn-sk-cancel').onclick = () => closeModal('#skill-modal');
     // #409: the search and the origin filters redraw the table only
     $('#skills-search').value = skillList.q; // a redrawn screen (language change) keeps its search
-    $('#skills-search').oninput =(e) => { skillList.q = e.target.value; renderSkillList(); };
+    $('#skills-search').oninput = (e) => { skillList.q = e.target.value; renderSkillList(); };
     $('#skills-origin-filter').onclick = (e) => {
       const b = e.target.closest('[data-origin]');
       if (b) { skillList.origin = b.dataset.origin; renderSkillList(); }

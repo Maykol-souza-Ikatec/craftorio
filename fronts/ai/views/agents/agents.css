@@ -1,14 +1,8 @@
 /* Agents screen › the agent editor dialog (views/agents/agents.js). The agent cards (.agent-card*,
    .agents-grid) and the skill picker (.ag-skills, .ag-skill*) are shared with the Builder's dialogs,
-   in style.css. #409: the list toolbar (search and origin filters, also the Skills screen's), the
-   workflows' agents tables (.agents-table, an ARIA table of grid rows) and the Skills table. */
-.list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
-.list-search {
-  flex: 1 1 240px; max-width: 360px; background: var(--panel-2); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px;
-}
-.list-search:focus-visible, .list-toolbar .seg button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.list-toolbar .seg button [data-count]:empty { display: none; }
+   in style.css. #409: the workflows' agents tables (.agents-table, an ARIA table of grid rows: each row
+   is a <div class="agent-card">, like every card the cards' tests read; the head mirrors .u-table th);
+   the list toolbar above them (.list-toolbar, shared with the Skills screen) is in style.css. */
 .agents-table { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden; }
 .agents-row {
   display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(200px, 1.6fr) minmax(120px, 1fr) auto;
@@ -19,13 +13,9 @@
 .agents-cell-name { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; }
 .agents-cell-facts { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .agents-cell-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; text-align: right; }
-.agent-avatar.sm { width: 32px; height: 32px; border-radius: 8px; }
+.agent-avatar.sm { width: 32px; height: 32px; border-radius: 8px; flex: none; }
 .agent-avatar.sm svg { width: 36px; height: 36px; margin: -2px; }
 .agents-row .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skills-table { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); border-collapse: separate; border-spacing: 0; }
-.skills-table .skills-cell-name { white-space: nowrap; }
-.skills-table .skills-cell-actions { text-align: right; white-space: nowrap; }
-.skills-table [data-testid="skill-used-by"] .badge { margin: 1px 0; }
 .modal-card.agent-editor { width: 980px; max-width: 94vw; height: 88vh; max-height: 88vh; padding: 0; display: flex; overflow: hidden; }
 .ag-preview {
   flex: none; width: 320px; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px;
