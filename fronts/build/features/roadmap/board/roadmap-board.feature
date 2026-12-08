@@ -254,3 +254,19 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
     Then the roadmap item "Planned item 1030" shows "Appended from elsewhere"
     And the roadmap item "Planned item 1030" was updated in place
     And the roadmap item "Planned item 1030" has not moved on the screen
+
+  # #481: the refresh keeps the keyboard focus too. A stage drawn the same keeps its element, and it is
+  # never taken out of the page meanwhile (an element taken out loses the focus, even when put back):
+  # the ⋮ button of stage 3, focused with the keyboard, still has the focus after a refresh that changed
+  # another stage.
+  @issue-481
+  Scenario: While a run is active, a refresh that changed another stage keeps the keyboard focus on a stage's ⋮ button
+    Given the app is open
+    And the roadmap has a stage of 3 planned items
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the roadmap item "Keyboard focus is lost after closing a dialog" shows a run chip reading "Running"
+    When I put the keyboard focus on the stage actions button of stage 3
+    And the issue "Appended from elsewhere" is added to the roadmap item "Planned item 1001" outside the app
+    Then the roadmap item "Planned item 1001" shows "Appended from elsewhere"
+    And the stage actions button of stage 3 still has the keyboard focus
