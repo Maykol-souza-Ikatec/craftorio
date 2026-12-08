@@ -138,10 +138,12 @@ const lastAsked = (events) => events.filter((e) => e.type === 'approval.requeste
 test('#416 two gates open at the same time count once; limit.exceeded carries the work and the gate time', (t) => {
   const { run, events } = newRun(t);
   work(t, 5 * H);
-  run.requestApproval({ id: 'dev:context_limit', raw: true, message: 'Continue?' }).catch(() => {});
+  // #309: every run has a context limit now (the guard rail), so two `:context_limit` gates would be one
+  // (#212 releaseContextGates): two other gates open at the same time
+  run.requestApproval({ id: 'dev:approve', raw: true, message: 'Continue?' }).catch(() => {});
   const first = lastAsked(events);
   t.mock.timers.tick(2 * H);
-  run.requestApproval({ id: 'qa:context_limit', raw: true, message: 'Continue?' }).catch(() => {});
+  run.requestApproval({ id: 'qa:approve', raw: true, message: 'Continue?' }).catch(() => {});
   const second = lastAsked(events);
   t.mock.timers.tick(3 * H);
   run.resolveApproval(first, 'continue', 'owner');
