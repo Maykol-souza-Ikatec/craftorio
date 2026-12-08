@@ -103,6 +103,14 @@ test('#421 uiFilesChanged: a screen or a stylesheet is a UI file', () => {
   );
 });
 
+test('#421 uiFilesChanged: a test file under a front or the UI kit is not a UI file', () => {
+  const { uiFilesChanged } = load();
+  assert.deepEqual(
+    [uiFilesChanged(['fronts/build/test/renderer-pulls-812.test.js']), uiFilesChanged(['packages/ui-kit/test/renderer-app-harness.js'])],
+    [false, false],
+  );
+});
+
 test('#421 uiFilesChanged: engine code, the README and no file are not UI files', () => {
   const { uiFilesChanged } = load();
   assert.deepEqual(
