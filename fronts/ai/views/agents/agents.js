@@ -290,7 +290,7 @@
       onClose: (why) => {
         view.menu = null;
         render();
-        if (why === 'escape') [...box.querySelectorAll(cardSelector)].find((c) => c.dataset.id === id)?.querySelector('[data-act="menu"]')?.focus();
+        if (why === 'escape') [...box.querySelectorAll(cardSelector)].find((c) => c.dataset.id === id)?.querySelector('[data-act="menu"]')?.focus({ preventScroll: true });
       },
     });
     menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
