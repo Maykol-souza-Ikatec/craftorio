@@ -53,7 +53,10 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // "Show on the map"; the one new scenario walks the file view);
 // plan/documents' step budget rose to 76 (#308: a manifest naming a documents repository not in the workspace, its
 // Add button and the unreachable repository: 7 new phrases in docs.steps.js and 3 Project Settings definitions of
-// build/projects; two new scenarios, the paths start from another state)
+// build/projects; two new scenarios, the paths start from another state);
+// shell/shell-and-home's step budget rose to 132 (#417: the bell scenario sets up a one-stage roadmap, runs it and
+// reads the centre's items, their issue keys and destinations: 4 new phrases and the backlog-local suite's
+// "I run stage {int} of the roadmap as a simulation"; reason in features/steps/app.steps.js)
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
@@ -73,7 +76,7 @@ const TODAY = {
   'plan/mockups': { scenarios: 23, stepDefinitions: 115 }, // #360: the toolbar as the frozen frame Ca: Draw | Interact pressed, the visual baseline's 1440x900 dark opening and its screenshot (3 new phrases); #343: the canvas shell's fit / zoom / pan / focus scenario: 11 new phrases, 1 removed; #344: the designer drawer, its drawing / queue / failed moments and the versions strip: 12 new phrases; #345: the UI kit inside the screen (frames Ci, Cj): kit build delay, build-kit next step with the draft hint, choose on the Mockups screen, the build's moments, no Freeze in the bar, a mockup with kit and new components, the Kit drawer's lists, outlined uses and outlines cleared (9 new phrases, extending existing scenarios)
   'shell/language': { scenarios: 42, stepDefinitions: 145 },
   'shell/setup-and-clis': { scenarios: 15, stepDefinitions: 70 },
-  'shell/shell-and-home': { scenarios: 30, stepDefinitions: 128 },
+  'shell/shell-and-home': { scenarios: 30, stepDefinitions: 132 },
 };
 const SUITES = Object.keys(TODAY);
 
