@@ -23,6 +23,7 @@ function showSettingsTab(name) {
   document.querySelectorAll('.settings-tab').forEach((b) => {
     const on = b.dataset.stab === tab;
     b.classList.toggle('active', on);
+    if (on) b.hidden = false; // a deep link opens a section a search had filtered out (#412)
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   document.querySelectorAll('.settings-page').forEach((p) => p.classList.toggle('hidden', p.dataset.spage !== tab));
@@ -39,15 +40,16 @@ function showSettingsTab(name) {
 // label's <b> and its controls' aria-label), each group caption and each section's name. Typing hides the menu
 // items with no match (and a caption left with none), the empty state when nothing matches; open (Enter)
 // opens the best match's section (exact, then starts with, then contains; case and accents ignored) with it in view.
-const settingsFold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+// Rows hidden by their switch (.hidden, [hidden]) are left out: they cannot be put in view.
 function searchSettings(query, open) {
-  const q = settingsFold(query);
-  const score = (name) => { const n = settingsFold(name); return !n || !n.includes(q) ? 0 : n === q ? 3 : n.startsWith(q) ? 2 : 1; };
+  const q = window.SelectSearch.fold(query);
+  const score = (name) => { const n = window.SelectSearch.fold(name); return !n || !n.includes(q) ? 0 : n === q ? 3 : n.startsWith(q) ? 2 : 1; };
   const hits = [];
   if (q) {
     document.querySelectorAll('.settings-page').forEach((page) => {
       const id = page.dataset.spage;
       page.querySelectorAll('.s-row, h3.s-subtitle').forEach((el) => {
+        if (el.closest('.hidden:not(.settings-page), [hidden]')) return;
         const names = [el.matches('.s-row') ? el.querySelector('.s-label b')?.textContent : el.textContent];
         if (el.matches('.s-row')) el.querySelectorAll('[aria-label]').forEach((c) => names.push(c.getAttribute('aria-label')));
         const best = Math.max(0, ...names.map(score));
@@ -74,6 +76,22 @@ function searchSettings(query, open) {
   const hit = hits.reduce((a, b) => (b.best > a.best ? b : a));
   showSettingsTab(hit.id);
   if (hit.el) hit.el.scrollIntoView({ block: 'center' });
+}
+
+// #412: About, Agents & CLIs and Notifications › Phone gates draw their rows only when opened: the search draws
+// them once per visit (on the field's first focus or key) before it reads the page, so their settings are found.
+let settingsLazyDrawn = null;
+function drawLazySettings() {
+  if (!settingsLazyDrawn) settingsLazyDrawn = Promise.allSettled([renderTools(), renderAbout(), window.PhoneGatesSettings.render()]);
+  return settingsLazyDrawn;
+}
+
+// a new visit starts with an empty search: the whole menu, no empty state, the lazy sections drawn again on search
+function resetSettingsSearch() {
+  settingsLazyDrawn = null;
+  const field = $('#set-search');
+  if (field) field.value = '';
+  searchSettings('', false);
 }
 
 // Settings › General › Time zone (#273, time-zone.js): the IANA list, the saved zone (else the
@@ -793,8 +811,9 @@ registerView({
   mount() {
     document.querySelectorAll('.settings-tab').forEach((b) => (b.onclick = () => showSettingsTab(b.dataset.stab)));
     // #412: typing filters the menu, Enter opens the best match
-    $('#set-search').oninput = (e) => searchSettings(e.target.value, false);
-    $('#set-search').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); searchSettings(e.target.value, true); } };
+    $('#set-search').onfocus = () => drawLazySettings();
+    $('#set-search').oninput = (e) => drawLazySettings().then(() => searchSettings(e.target.value, false));
+    $('#set-search').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); drawLazySettings().then(() => searchSettings(e.target.value, true)); } };
     $('#btn-ws-open').onclick = () => api.openWorkspace();
     $('#btn-ws-change').onclick = changeWorkspace;
     $('#btn-tools-refresh').onclick = renderTools;
@@ -874,5 +893,5 @@ registerView({
     for (const sel of ['#set-budget-day', '#set-budget-night']) $(sel).onchange = saveBudgetSettings;
     $('#set-oracle-wake').onchange = saveOracleWake;
   },
-  show: () => { window.SettingsClis.onShow(); renderSettings(); }, // #740: a visit not opened by the deep link drops it
+  show: () => { window.SettingsClis.onShow(); resetSettingsSearch(); renderSettings(); }, // #740: a visit not opened by the deep link drops it
 });

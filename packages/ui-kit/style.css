@@ -385,6 +385,7 @@ label:has(> input[type=checkbox]:disabled, > input[type=radio]:disabled) { curso
 .switch input:checked + span { background: var(--accent); }
 .switch input:checked + span::after { transform: translateX(16px); background: #fff; }
 .switch input:focus-visible + span { outline: var(--focus-ring); outline-offset: 2px; }
+.switch input:disabled { cursor: not-allowed; }
 .switch input:disabled + span { opacity: .45; cursor: not-allowed; }
 /* Keep awake (#162, keep-awake.js): the Workflows header's switch with its state, Settings › Execution's line */
 .keep-awake-head { align-items: flex-start; gap: 14px; flex: none; }

@@ -65,7 +65,7 @@
           <aside class="settings-nav" data-testid="settings-tabs" aria-label="${t('settings.nav.label')}">
             <h1>${t('settings.title')}</h1>
             <!-- #412: finds a setting by name across the sections (settings.js searchSettings) -->
-            <input type="search" id="set-search" class="settings-search" aria-label="${t('settings.search.label')}" placeholder="${t('settings.search.placeholder')}" autocomplete="off" data-testid="settings-search" />
+            <input type="search" id="set-search" class="list-search settings-search" aria-label="${t('settings.search.label')}" placeholder="${t('settings.search.placeholder')}" autocomplete="off" data-testid="settings-search" />
             <p class="muted small settings-search-empty" data-testid="settings-search-empty" hidden>${t('settings.search.empty')}</p>
             ${menu()}
           </aside>
