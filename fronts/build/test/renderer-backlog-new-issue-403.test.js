@@ -1,0 +1,258 @@
+// #403 acceptance, written before the code: the Backlog's "New issue" is the screen's primary action and opens a
+// drawer of its own (fronts/build/views/backlog/backlog-new-issue.js, listed in apps/desktop/renderer/index.html),
+// not the Start workflow drawer: role="dialog", headed "New issue", naming the project and the backlog kind
+// ("in demo-app · local backlog"), a labelled "What needs to be done?" textarea, the type as radios (Feature / Fix /
+// Other, backlog-issue-type.js), a "Breaks compatibility" checkbox, the workflow in a collapsed "How the issue is
+// created" section with "Use another workflow", one primary "Create issue", a secondary "Create and write another"
+// and Cancel. Create starts the same run as before (newIssue(): the issue workflow, issue.yaml, for the project,
+// with git_platform for a project with a repository, the request, issue_type and breaking) through the Start drawer's
+// public API (packages/ui-kit/start-drawer.js openDrawer / startRun, unchanged), so api.startRun receives it.
+// Through the whole page (agent-chat-page-harness: index.html's scripts in a vm over mini-dom), workflows/issue.yaml's
+// real inputs. The new module is loaded by each test's page. Strings, counts and booleans only.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const yaml = require('js-yaml');
+const { loadPage, settle } = require('@craftorio/ui-kit/test/agent-chat-page-harness');
+const { textOf } = require('@craftorio/ui-kit/test/mini-dom');
+
+const ROOT = path.join(__dirname, '..', '..', '..');
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const issueYaml = yaml.load(fs.readFileSync(path.join(ROOT, 'workflows', 'issue.yaml'), 'utf8'));
+const ISSUE_WORKFLOW = { file: 'issue.yaml', name: issueYaml.metadata.name, description: issueYaml.metadata.description, category: issueYaml.metadata.category, inputs: issueYaml.inputs };
+const LOCAL_PROJECT = { id: 'p1', name: 'demo-app', folder: 'C:/ws/projects/demo-app', exists: true, repo: null };
+const GITHUB_PROJECT = { id: 'p1', name: 'demo-app', folder: 'C:/ws/projects/demo-app', exists: true, repo: 'https://github.com/o/demo-app' };
+const issue = { number: 1, title: 'Show the totals', state: 'open', labels: [], assignees: [], body: '', tasks: { done: 0, total: 0 }, updatedAt: '2026-11-20T10:00:00Z' };
+const LOCAL_BACKLOG = { projectId: 'p1', issues: [issue] };
+const GITHUB_BACKLOG = { projectId: 'p1', platform: 'github', repo: GITHUB_PROJECT.repo, syncedAt: '2026-11-23T10:00:00Z', issues: [{ ...issue, url: `${GITHUB_PROJECT.repo}/issues/1` }] };
+const TASK = 'The totals row hides the last column on a small window';
+
+// The Backlog of `project`, the Start drawer's openDrawer / startRun wrapped (recorded, then the real ones run).
+async function backlog({ project = LOCAL_PROJECT, data = LOCAL_BACKLOG, lang = 'en' } = {}) {
+  const page = await loadPage({
+    api: {
+      listProjects: async () => [plain(project)],
+      listPipelines: async () => [],
+      listWorkflows: async () => [plain(ISSUE_WORKFLOW)],
+      getBacklog: async () => plain(data),
+      syncBacklog: async () => plain(data),
+      getSettings: async () => ({ setupDone: true, language: { interface: lang } }),
+      setSettings: async (s) => ({ setupDone: true, ...s }),
+      startRun: async () => ({ runId: 'r-403' }),
+    },
+  });
+  const drawerCalls = { openDrawer: [], startRun: [] };
+  for (const name of ['openDrawer', 'startRun']) {
+    const real = page.sandbox[name];
+    if (typeof real !== 'function') continue;
+    page.sandbox[name] = (...args) => { drawerCalls[name].push(JSON.stringify(args[0] ?? null)); return real(...args); };
+  }
+  page.run("showView('backlog')");
+  await settle(30);
+  return Object.assign(page, { drawerCalls });
+}
+
+/** Whether `el`, or an ancestor, is hidden (attribute, class, aria-hidden, display none, a closed <dialog>). */
+function isHidden(el) {
+  if (!el) return true;
+  for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
+    if (n.hasAttribute('hidden') || n.classList.contains('hidden') || n.getAttribute('aria-hidden') === 'true' || n.style?.display === 'none') return true;
+    if (n.localName === 'dialog' && !n.hasAttribute('open')) return true;
+  }
+  return false;
+}
+
+// The New issue drawer: the shown role="dialog" holding a textarea and the type radios (null when none is shown).
+const newIssueDialog = (page) => page.document.querySelectorAll('[role="dialog"]')
+  .find((d) => !isHidden(d) && d.querySelector('textarea') && d.querySelector('input[type="radio"]')) || null;
+
+function headingOf(page, dialog) {
+  if (!dialog) return '';
+  const by = dialog.getAttribute('aria-labelledby');
+  const labelled = by ? page.document.getElementById(by.split(/\s+/)[0]) : null;
+  if (labelled) return textOf(labelled);
+  const h = dialog.querySelector('h1, h2, h3');
+  return h ? textOf(h) : String(dialog.getAttribute('aria-label') || '');
+}
+
+// The text a control is read by: its <label for>, else the label around it, else its aria-label.
+function labelOf(dialog, control) {
+  if (!control) return '';
+  const forIt = control.id ? dialog.querySelectorAll('label').find((l) => l.getAttribute('for') === control.id) : null;
+  if (forIt) return textOf(forIt);
+  const around = control.closest('label');
+  return around ? textOf(around) : String(control.getAttribute('aria-label') || '');
+}
+
+const buttonsOf = (dialog) => (dialog ? dialog.querySelectorAll('button').filter((b) => !isHidden(b)) : []);
+const buttonNamed = (dialog, name) => buttonsOf(dialog).find((b) => textOf(b) === name) || null;
+const radioLabelled = (dialog, name) => (dialog ? dialog.querySelectorAll('input[type="radio"]').find((r) => labelOf(dialog, r) === name) : null) || null;
+const checkboxLabelled = (dialog, name) => (dialog ? dialog.querySelectorAll('input[type="checkbox"]').find((c) => labelOf(dialog, c).includes(name)) : null) || null;
+
+async function openNewIssue(page) {
+  const button = page.$('#btn-bl-new-issue');
+  assert.equal(button === null, false, 'the Backlog shows its New issue button');
+  button.click();
+  await settle(30);
+  return newIssueDialog(page);
+}
+
+async function click(el) {
+  el.click();
+  await settle(40);
+}
+
+// Fills the field, picks Fix, ticks Breaks compatibility (each step asserted, so a missing control says which).
+async function fillFixBreaking(page, dialog) {
+  const field = dialog.querySelector('textarea');
+  page.dom.type(field, TASK);
+  const fix = radioLabelled(dialog, 'Fix');
+  assert.equal(fix === null, false, 'the Fix radio');
+  await click(fix);
+  const breaking = checkboxLabelled(dialog, 'Breaks compatibility');
+  assert.equal(breaking === null, false, 'the Breaks compatibility checkbox');
+  await click(breaking);
+}
+
+const startRunPayloads = (page) => page.callsTo('startRun').map((a) => plain(a[0] || {}));
+
+test('#403 the Backlog\'s New issue is a primary button', async () => {
+  const page = await backlog();
+  const button = page.$('#btn-bl-new-issue');
+  assert.deepEqual([button === null, button?.classList.contains('primary'), button?.classList.contains('ghost')], [false, true, false], String(button?.className));
+});
+
+test('#403 New issue opens a dialog headed "New issue", not the Start workflow drawer', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'a shown role="dialog" with the New issue form');
+  assert.equal(headingOf(page, dialog), 'New issue');
+  assert.equal(textOf(dialog).includes('Start workflow'), false, textOf(dialog));
+  assert.equal(page.$('#drawer').classList.contains('open'), false, 'the Start workflow drawer stays closed');
+});
+
+test('#403 the New issue dialog names the project and the backlog kind (local backlog)', async () => {
+  const page = await backlog();
+  const text = textOf(await openNewIssue(page));
+  assert.deepEqual([text.includes('demo-app'), text.includes('local backlog')], [true, true], text);
+});
+
+test('#403 the New issue dialog has a textarea labelled "What needs to be done?"', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  const label = dialog.querySelectorAll('label').find((l) => textOf(l) === 'What needs to be done?') || null;
+  assert.equal(label === null, false, 'a <label> "What needs to be done?"');
+  const forId = String(label.getAttribute('for') || '');
+  const field = forId ? page.document.getElementById(forId) : label.querySelector('textarea');
+  assert.deepEqual([field === null, field?.localName, dialog.contains(field)], [false, 'textarea', true]);
+});
+
+test('#403 the New issue dialog offers the type as radios Feature / Fix / Other of one group', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  const radios = dialog.querySelectorAll('input[type="radio"]');
+  const names = [...new Set(radios.map((r) => String(r.getAttribute('name') || '')))];
+  assert.deepEqual(radios.map((r) => labelOf(dialog, r)), ['Feature', 'Fix', 'Other']);
+  assert.deepEqual([names.length, names[0] !== ''], [1, true], names.join(','));
+});
+
+test('#403 the New issue dialog has a "Breaks compatibility" checkbox, unticked', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  const box = checkboxLabelled(dialog, 'Breaks compatibility');
+  assert.deepEqual([box === null, box?.checked], [false, false]);
+});
+
+test('#403 the workflow sits in a collapsed "How the issue is created" section with "Use another workflow"', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  const details = dialog.querySelectorAll('details').find((d) => textOf(d.querySelector('summary')).includes('How the issue is created')) || null;
+  if (details) {
+    assert.deepEqual([details.open, textOf(details).includes('Use another workflow')], [false, true], textOf(details));
+    return;
+  }
+  // or a disclosure button (aria-expanded) over the region it controls
+  const toggle = dialog.querySelectorAll('[aria-expanded]').find((b) => textOf(b).includes('How the issue is created')) || null;
+  assert.equal(toggle === null, false, 'a "How the issue is created" <details> or disclosure button');
+  const region = page.document.getElementById(String(toggle.getAttribute('aria-controls') || ''));
+  assert.deepEqual([toggle.getAttribute('aria-expanded'), textOf(region).includes('Use another workflow')], ['false', true]);
+});
+
+test('#403 the New issue dialog has exactly one primary button, "Create issue", plus "Create and write another" and Cancel', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  const primaries = buttonsOf(dialog).filter((b) => b.classList.contains('primary')).map((b) => textOf(b));
+  assert.deepEqual(primaries, ['Create issue']);
+  const another = buttonNamed(dialog, 'Create and write another');
+  assert.deepEqual([another === null, another?.classList.contains('primary')], [false, false]);
+  assert.equal(buttonNamed(dialog, 'Cancel') === null, false, 'Cancel');
+});
+
+test('#403 Create issue starts the issue workflow through the Start drawer with the request, the type and breaking', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  await fillFixBreaking(page, dialog);
+  await click(buttonNamed(dialog, 'Create issue'));
+  const opened = page.drawerCalls.openDrawer.map((s) => JSON.parse(s) || {}).map((o) => [o.workflow, o.project]);
+  assert.deepEqual(opened, [['issue.yaml', 'p1']], 'through openDrawer, on the issue workflow and the project');
+  const runs = startRunPayloads(page);
+  assert.equal(runs.length, 1, JSON.stringify(runs));
+  const { file, projectId, inputs = {} } = runs[0];
+  assert.deepEqual([file, projectId, inputs.request, inputs.issue_type, inputs.breaking], ['issue.yaml', 'p1', TASK, 'fix', true]);
+  // #39: a project with no repository sends no platform (until #403 checked on the Start drawer, 39-73 test)
+  assert.equal(Boolean(inputs.git_platform), false, String(inputs.git_platform));
+});
+
+test('#403 Create issue on a GitHub project sends git_platform as New issue did', async () => {
+  const page = await backlog({ project: GITHUB_PROJECT, data: GITHUB_BACKLOG });
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  await fillFixBreaking(page, dialog);
+  await click(buttonNamed(dialog, 'Create issue'));
+  const runs = startRunPayloads(page);
+  assert.equal(runs.length, 1, JSON.stringify(runs));
+  const { file, inputs = {} } = runs[0];
+  assert.deepEqual([file, inputs.git_platform, inputs.request, inputs.issue_type, inputs.breaking], ['issue.yaml', 'gh', TASK, 'fix', true]);
+});
+
+test('#403 Cancel closes the New issue dialog and starts no run', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  const cancel = buttonNamed(dialog, 'Cancel');
+  assert.equal(cancel === null, false, 'Cancel');
+  await click(cancel);
+  assert.deepEqual([newIssueDialog(page) === null, startRunPayloads(page).length], [true, 0]);
+});
+
+test('#403 Create and write another starts the run and keeps the dialog open with an empty field', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  const another = buttonNamed(dialog, 'Create and write another');
+  assert.equal(another === null, false, 'Create and write another');
+  await click(another);
+  const runs = startRunPayloads(page);
+  const still = newIssueDialog(page);
+  assert.deepEqual(
+    [runs.length, runs[0]?.file, runs[0]?.inputs?.request, still === null, String(still?.querySelector('textarea')?.value ?? '(none)')],
+    [1, 'issue.yaml', TASK, false, ''],
+  );
+});
+
+test('#403 in Português (Brasil) the New issue dialog is headed in pt-BR, not the English "New issue"', async (t) => {
+  const page = await backlog({ lang: 'pt-BR' });
+  t.after(() => { try { page.run('I18n.setLanguage("en")'); } catch { /* the page is gone */ } });
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  const heading = headingOf(page, dialog);
+  assert.deepEqual([heading !== '', heading !== 'New issue'], [true, true], heading);
+});

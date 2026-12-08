@@ -122,22 +122,9 @@ for (const lang of LANGS) {
     assert.equal(shownText(page, '#bl-list').includes(proposal), true);
   });
 
-  test(`#39 ${lang}: New issue… on a project with no repository opens the Start drawer with no platform field`, async () => {
-    const page = await screen('backlog', lang);
-    page.$('#btn-bl-new-issue').click();
-    await settle(30);
-    assert.equal(page.$('#drawer').classList.contains('open'), true, 'the Start drawer is open');
-    assert.equal(page.$('#wf-select').value, 'issue.yaml');
-    assert.equal(shown(page, '#drawer [data-wi-input="git_platform"]', '#drawer'), false, 'no platform field');
-  });
-
-  test(`#39 ${lang}: New issue… on a project with a repository keeps its platform field (guard)`, async () => {
-    const page = await screen('backlog', lang, { repo: REPO });
-    page.$('#btn-bl-new-issue').click();
-    await settle(30);
-    assert.equal(page.$('#drawer [data-wi-input="git_platform"]') === null, false);
-    assert.equal(page.$('#drawer [data-wi-input="git_platform"]').value, 'gh');
-  });
+  // #403: New issue no longer opens the Start drawer (its own New issue drawer instead): the #39 checks (no platform
+  // for a project with no repository, "gh" for one with a GitHub repository) moved to the run's inputs in
+  // renderer-backlog-new-issue-403.test.js.
 
   const push = { local: { error: PUSH_ERROR, ahead: 0, behind: 0, commits: [], issues: [], checkedAt: '2026-11-20T10:00:00Z' } };
   test(`#73 ${lang}: the Backlog of a project with no remote shows no push status alert, even with a cached push error`, async () => {

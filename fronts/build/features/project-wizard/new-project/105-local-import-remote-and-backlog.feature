@@ -32,7 +32,8 @@ Feature: A local folder import keeps its real remote and its local backlog
     When I open "Projects" in the sidebar
     Then the Projects screen shows the repository "https://github.com/acme/widget.git" for the project "widget-105", not the folder's file URL
 
-  @issue-105
+  # #403: the Backlog's button reads "New issue" (until #403 "New issue…").
+  @issue-105 @issue-403
   Scenario: Importing a folder with git and no remote defaults step 3 to Local, and its Backlog is a local backlog that reads without error
     Given the app is open
     And a local git repository is ready to import
@@ -53,7 +54,7 @@ Feature: A local folder import keeps its real remote and its local backlog
     Then the page is described as kept in the workspace
     And the open screen does not say "not a recognizable git URL"
     And the Backlog does not offer "Sync"
-    And the Backlog offers "New issue…", enabled
+    And the Backlog offers "New issue", enabled
 
   # The simulated Oracle reports the sample repository's top hotspot as a finding (#730)
   @issue-105

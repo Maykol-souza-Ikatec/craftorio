@@ -3,8 +3,7 @@ Feature: Start workflow on a project opens the Start panel on the project's defa
   A project's "Start workflow" ("Iniciar workflow" in Portuguese), on its page or on its Projects card, opens the
   Start panel on the project's default workflow, the one its page shows as "Default workflow" ("Workflow padrão"),
   for a created project as for an imported one. Given a project and no workflow, the project's default comes
-  before the last workflow used; a workflow asked for by name, such as the Backlog's "New issue…" ("Nova issue…")
-  on the issue workflow, is still the one chosen (#27).
+  before the last workflow used (#27).
 
   # Until #27 the panel opened on analyze-project, the first workflow by name, right after the onboarding.
   @issue-27
@@ -45,12 +44,6 @@ Feature: Start workflow on a project opens the Start panel on the project's defa
     And I open the project "default-27" from the Projects screen and choose Start workflow
     Then the Start panel opens on the workflow "test-backfill"
 
-  @issue-27
-  Scenario: The Backlog's New issue still opens the Start panel on the issue workflow
-    Given the app is open
-    And the workspace has a project "shop-api" whose repository declares its own workflow "shop-triage", with "feature" for Features and "fix" in Remote mode for Fixes
-    And the backlog of "shop-api" has the open issue "Export orders as CSV"
-    When I open "Backlog" in the sidebar
-    And I choose the project "shop-api" in the header
-    And I choose "New issue…" on the Backlog
-    Then the Start panel opens on the workflow "issue"
+  # #403: the scenario "The Backlog's New issue still opens the Start panel on the issue workflow" was removed: the
+  # Backlog's New issue opens its own New issue drawer, which always starts the issue workflow
+  # (fronts/build/features/backlog/local/, renderer-backlog-new-issue-403.test.js).

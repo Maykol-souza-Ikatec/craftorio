@@ -40,15 +40,16 @@ Feature: The local backlog of a project with no repository shows no part of a pl
     And the open screen does not say "Product Owner proposal…"
 
   # Until #39 the run's inputs recorded git_platform "gh" and its Details showed "Platform: GitHub"
-  @issue-39
+  # #403: the issue run starts from the New issue drawer (until #403 from the Start panel)
+  @issue-39 @issue-403
   Scenario: The issue run of a project with no repository names no platform
     Given the app is open
     And the workspace has a project "garden-log" with no repository and the open local issue "Export the harvest"
     When I open "Backlog" in the sidebar
     And I choose the project "garden-log" in the header
-    And I choose "New issue…" on the Backlog
-    Then the Start panel opens on the workflow "issue"
-    When I start the issue run in simulation with the request "Let gardeners export their planting log as a CSV file"
+    And I choose "New issue" on the Backlog
+    And I write "Let gardeners export their planting log as a CSV file" in the "What needs to be done?" field of the "New issue" drawer
+    And I click "Create issue" in the "New issue" drawer
     Then the run is running
     And the run shows the pill "Mode: Validated"
     And the run shows no input pill "Platform"
