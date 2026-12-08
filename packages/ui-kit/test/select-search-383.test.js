@@ -1,7 +1,7 @@
 // #383: a select with more than 10 options gets a search box; typing filters the options by a
 // trimmed, case- and accent-insensitive substring of their label.
 // Seam: packages/ui-kit/select-search.js, UMD like status-pill.js (window.SelectSearch /
-// module.exports): { needsSearch(optionCount), matchOption(label, query) }.
+// module.exports): { needsSearch(optionCount), matchOption(label, query), fold(s) (#412) }.
 // The module is created by the change: it is loaded inside each test (tests first).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -47,4 +47,12 @@ test('#383 a query not in the label does not match', () => {
 test('#383 the query is trimmed', () => {
   const { matchOption } = load();
   assert.equal(matchOption('Asia/Tokyo', '  tokyo  '), true);
+});
+
+// #412: Settings' search compares the same folded text.
+test('#412 fold gives the compared text: trimmed, lower case, without accents', () => {
+  const { fold } = load();
+  assert.equal(fold('  Configurações Avançadas '), 'configuracoes avancadas');
+  assert.equal(fold('Développeur MODE'), 'developpeur mode');
+  assert.equal(fold(''), '');
 });
