@@ -57,7 +57,8 @@ async function setup(t, { max = 1, perProject = null } = {}) {
   Object.assign(ctx, require('../../service/areas/roadmap')(ctx));
   Object.assign(ctx, require('../../service/areas/recover')(ctx));
   // a live run: at work (default), in its PR monitor, at a human gate, or queued for a slot again (slotQueued)
-  const live = (runId, { prMonitor = null, gate = null, slotQueued = false, issue = null, pr = null, projectId = p.id } = {}) => ctx.active.set(runId, {
+  const live = (runId, { prMonitor = null, gate = null, slotQueued = false, issue = null, pr = null, projectId = p.id, ...extra } = {}) => ctx.active.set(runId, {
+    ...extra,
     runId, projectId, mock: false, status: 'running', prMonitor, stackHold: null, slotQueued, startedAt: Date.parse(TS),
     issues: issue ? [{ number: issue, title: `Issue ${issue}`, url: '' }] : [], pr: pr ? { number: pr, url: `https://example.test/pull/${pr}` } : null,
     approvals: new Map(gate ? [[gate.approval_id, {}]] : []), pendingGates: () => (gate ? [gate] : []),
@@ -169,6 +170,27 @@ test('#424 a run going back to work after a gate\'s answer (not in its PR monito
   s.live('r1', { slotQueued: true, pr: 42, issue: 1 }); // it opened a PR earlier, but goes back from a gate
   const first = s.ctx.runQueue?.()?.queued?.[0];
   assert.deepEqual([first?.runId, first?.reason, first?.returning, first?.pr ?? null], ['r1', 'returning', true, null]);
+});
+
+// review round 2: "since when" comes from the run's own marks (engine/run/transitions.js prMonitorSince: when the PR
+// monitor's wait for the merge began; areas/runs.js slotAgain slotQueuedAt: when it went back to the queue), not from
+// the first time the queue was read
+test('#424 since when: a returning run since it was queued again (slotQueuedAt), a merge since its PR monitor began (prMonitorSince)', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  s.live('r1', { slotQueued: true, slotQueuedAt: Date.parse('2026-12-07T09:15:00.000Z') });
+  s.live('m1', { prMonitor: 'pr_monitor', pr: 42, prMonitorSince: Date.parse('2026-12-06T08:30:00.000Z') });
+  const q = s.ctx.runQueue?.();
+  assert.deepEqual(
+    [q?.queued?.find((e) => e.runId === 'r1')?.since ?? null, q?.waiting?.find((w) => w.runId === 'm1')?.since ?? null],
+    ['2026-12-07T09:15:00.000Z', '2026-12-06T08:30:00.000Z'],
+  );
+});
+
+test('#424 since when: a run at a human gate waits since the gate was requested', async (t) => {
+  const s = await setup(t, { max: 3 });
+  s.live('g1', { gate: GATE });
+  assert.equal(s.ctx.runQueue?.()?.waiting?.find((w) => w.runId === 'g1')?.since ?? null, TS);
 });
 
 test('#424 a run in its PR monitor with an open gate waits for the gate\'s answer: waits gate, with the gate\'s id', async (t) => {
