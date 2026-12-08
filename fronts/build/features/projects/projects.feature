@@ -11,7 +11,15 @@ Feature: Projects, a screen of the menu with a page per project
 
   # journey (#220): #354's tabs, then #730's tab order (no Refactor and no Architecture tab, the City is the Code
   # tab's first view); #730's Portuguese tab names are checked by apps/desktop/test/i18n-ptbr-220.test.js
-  @issue-354 @issue-730
+  # #420: a repository's .craftorio/project.yaml may fix the language of its content (`language: en`): the project
+  # page then says "Repository content: English" and why (the repository's project file sets it). The demo project
+  # has no such file at first, so the line is not shown (the assumption: no `language`, no line); once the file sets
+  # `en` and the app reloads, the reopened page shows it. The check is in English (the demo workspace's interface
+  # language); the pt-BR copy "Conteúdo do repositório: English" is the renderer's i18n. Budget (build/projects):
+  # stepDefinitions raised 81 -> 84 for #420: +3 phrases no existing one says (the repository sets its content
+  # language, the page says it with the reason, the page does not say it); the reload and the Projects steps reuse
+  # the suite's definitions. Scenarios stay 8: this scenario was extended, none added.
+  @issue-354 @issue-730 @issue-420
   Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Security, Reports and Settings tabs in this order
     Given the app is open
     Then "Backlog" comes right after "Projects" in the sidebar
@@ -26,6 +34,7 @@ Feature: Projects, a screen of the menu with a page per project
     And the project page has no "Refactor" tab and no "Architecture" tab
     And the project tab "Summary" is selected
     And the Overview shows the repository "https://github.com/example/demo-app" and 2 commits not pushed
+    And the project page does not say which language its repository's content is written in
     When I open the "City" project tab
     Then the project tab "Code" is selected
     And the Code tab shows its "City"
@@ -34,6 +43,11 @@ Feature: Projects, a screen of the menu with a page per project
     Then the project tab "Code" is selected
     And the Code tab shows its "Conflict map"
     And the Conflict map tab says the project folder is not a git repository
+    When the repository of the project "demo-app" sets its content language to "en"
+    And I reload the app
+    And I open "Projects" in the sidebar
+    And I open the project "demo-app" from the Projects screen
+    Then the project page says its repository's content is written in "English", set by the repository's project file
 
   @issue-354
   Scenario: The Roadmap and Analytics › Performance link to the project's Conflict map instead of drawing one
