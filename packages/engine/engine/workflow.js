@@ -28,6 +28,8 @@ const { bundledDir } = require('../domains/workspace/app-root');
 const { resolveSkill, skillPrompt } = require('../domains/agents/skills');
 const evidence = require('../domains/evidence/evidence');
 const { writeResultSummary } = require('../domains/evidence/result-summary');
+// #432: the slop check on the fields a person reads (a step's `human_text`), sent back to the writer once
+const { humanTextHits, rewritePrompt } = require('../domains/writing/slop-check');
 const { stopProcessesIn } = require('./processes');
 const { sharedMemoryGuard } = require('./memory-guard');
 const machineActions = require('./machine-actions');
@@ -810,7 +812,27 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     let res = await this.sendToAgent(agentName, prompt, opts);
     countTools(res);
     st.lastAnswer = res.text;
+    // #432: the fields a person reads (`human_text`) pass the slop check; the hits go back to the writer once,
+    // and what the rewrite still has is logged, never retried again (true: a rewrite came back in `res`)
+    let slopSent = false;
+    const slopRewrite = async (output) => {
+      const found = step.human_text ? humanTextHits(output, step.human_text, { language: this.agentsLanguageCode() }) : [];
+      if (!found.length) return false;
+      const where = [...new Set(found.map((f) => f.field))].join(', ');
+      const count = found.reduce((n, f) => n + f.hits.length, 0);
+      if (slopSent || this.pausing) {
+        this.emitEvent('log', { level: 'warn', kind: 'slop_left', step_id: step.id, message: `${step.id}: ${count} AI slop pattern(s) left in ${where} after the rewrite.` });
+        return false;
+      }
+      slopSent = true;
+      this.emitEvent('log', { level: 'info', kind: 'slop_found', step_id: step.id, message: `${step.id}: ${count} AI slop pattern(s) in ${where}; ${agentName} rewrites them once.` });
+      res = await this.sendToAgent(agentName, this.followUpPrompt(agentName, prompt, res.text, rewritePrompt(found)), { ...opts, retry: true });
+      countTools(res);
+      st.lastAnswer = res.text;
+      return true;
+    };
     if (!schema) {
+      if (await slopRewrite({ text: res.text })) await slopRewrite({ text: res.text }); // the second one only logs
       this.saveOutput(step, scope, res.text, { text: res.text });
       return { text: res.text };
     }
@@ -825,6 +847,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
         errs = [e.message];
       }
       if (!errs.length) {
+        // #432: the rewrite is validated again; it does not count as a schema retry
+        if (await slopRewrite(out)) { attempt--; continue; }
         // outside the try: a refused save_as (#473) fails the step, it is not an invalid output to retry
         this.saveOutput(step, scope, JSON.stringify(out, null, 2), out);
         return out;

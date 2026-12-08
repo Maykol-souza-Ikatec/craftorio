@@ -25,11 +25,13 @@ const PARAGRAPH_MAX_LINES = 3;
 // the characters of one line of the card, for the paragraph rule
 const LINE_CHARS = 100;
 
+// #432: the slop check of every other text a person reads (domains/writing/slop-check.js) uses this list too.
+// "Ótima" starts with a non-ASCII letter: \b never matches before it, so a letter lookbehind instead.
 const BANNED = [
   /\bI hope this helps\b/i, /\bHope this helps\b/i, /\bGreat question\b/i, /\bAs mentioned (above|earlier|before)\b/i,
   /\bIt is worth noting\b/i, /\bIt's worth noting\b/i, /\bFeel free to\b/i, /\bLet me know if\b/i,
   /\bEspero ter ajudado\b/i, /\bVale ressaltar\b/i, /\bVale lembrar\b/i, /\bComo mencionado (acima|antes|anteriormente)\b/i,
-  /\bFico à disposição\b/i, /\bÓtima pergunta\b/i,
+  /\bFico à disposição\b/i, /(?<!\p{L})Ótima pergunta\b/iu,
 ];
 const EMOJI = /\p{Extended_Pictographic}/u;
 
@@ -120,7 +122,7 @@ const clipWords = (s, n) => {
   const ws = words(s);
   return ws.length > n ? `${ws.slice(0, n).join(' ')}…` : str(s);
 };
-const unbanned = (s) => BANNED.reduce((t, re) => t.replace(new RegExp(`${re.source}[,:.]?\\s*`, 'gi'), ''), String(s ?? '')).replace(/\p{Extended_Pictographic}️?/gu, '').trim();
+const unbanned = (s) => BANNED.reduce((t, re) => t.replace(new RegExp(`${re.source}[,:.]?\\s*`, re.unicode ? 'giu' : 'gi'), ''), String(s ?? '')).replace(/\p{Extended_Pictographic}️?/gu, '').trim();
 
 // The recommended option, first found of: the supervisor's diagnosis (when it answered), the engine gate's own,
 // the step's `recommend:`; each only when it names one of the gate's answers. Null when none does.
@@ -247,11 +249,15 @@ function stackedGateShape(kind, go, { parent, base, branch }, why, t) {
 }
 
 module.exports = {
+  BANNED,
   buildShape,
   checkGateShape,
+  EMOJI,
   englishSentence,
   factsOf,
   fitsWhat,
+  linesOf,
+  proseWords,
   repairShape,
   stackedGate,
 };

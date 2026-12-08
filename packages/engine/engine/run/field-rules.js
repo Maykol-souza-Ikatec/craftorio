@@ -243,6 +243,8 @@
     entry('steps[].choices', GATE, 'any', 'choices is only valid for human_approval.', { present: 'truthy' }),
     entry('steps[].full_suite', AGENT_STEPS, 'one of', 'full_suite must be "warn", on an agent step (a whole-suite command its agent starts is noted, #177).', { values: ['warn'] }),
     entry('steps[].commit_tests', AGENT_STEPS, 'one of', 'commit_tests must be true, on a single-agent step (the orchestrator commits the test files its agent left uncommitted, #209).', { values: [true] }),
+    // #432: the output fields a person reads (`issues[].body`, `text` for a text answer): the slop check sends hits back once
+    entry('steps[].human_text', AGENT_STEPS, 'field names', 'human_text must be a non-empty list of output field names (e.g. message, issues[].body), on an agent step.'),
     entry('steps[].base_worktree', AGENT_STEPS, 'boolean', 'base_worktree must be true or false, on an agent step of a workflow with orchestrator.worktree.'),
     // #425: after the turn the engine squashes the run's branch into the agent's output.commits (worktree.js cleanHistory)
     entry('steps[].squash_history', AGENT_STEPS, 'one of', 'squash_history must be true, on a single-agent step whose output has commits (the orchestrator squashes the run\'s branch into them, #425).', { values: [true] }),

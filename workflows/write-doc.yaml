@@ -241,12 +241,8 @@ agents:
       Documents service writes your answers into the files and commits them. Follow your skill's
       sections and rubric. Nobody answers questions during a turn: state an assumption, and give
       every open decision its **Recommended:** line.
-      Write for a person reading on a screen, in both files (#385): be brief, say each thing once,
-      no filler and no context repeated across sections. Paragraphs of at most 3 short lines, one
-      idea each; the first sentence of a section says its point. Three or more items (causes,
-      routes, users, requirements) are a bulleted list, each item starting with a **bold lead**.
-      Asides ("Why now", premises, assumptions) go on their own short line or list, never inside a
-      paragraph. Aim for a section you can read in under 30 seconds.
+      Write for a person reading on a screen, in both files: follow the human-writing skill (#385,
+      #432; its document rules too). Aim for a section you can read in under 30 seconds.
 
   # #648 Arena mode: the other writers of "Several writers", one per extra writer (ephemeral: each
   # drafts once, on its own); the writer above merges the best of their drafts.

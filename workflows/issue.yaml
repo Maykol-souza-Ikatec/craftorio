@@ -382,6 +382,8 @@ steps:
 
   - id: write
     agent: issue_writer
+    # #432: what the owner and the issue's readers read passes the slop check (hits go back to the writer once)
+    human_text: [message, "issues[].body", addition]
     save_as:
       - { path: "drafts/v{{ steps.write.visits }}.md", content: "{% for i in output.issues %}# {{ i.title }}\n\nLabels: {{ i.labels | join(', ') }}\n\n{{ i.body }}\n\n{% endfor %}" }
     prompt: |

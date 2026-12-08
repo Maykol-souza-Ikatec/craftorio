@@ -87,6 +87,8 @@ steps:
 
   - id: analyze
     agent: retro
+    # #432: the report a person reads passes the slop check (hits go back to the writer once)
+    human_text: [text]
     save_as:
       - retrospective.md
       - "{{ runs_dir }}/{{ inputs.run_id }}/retrospective.md"
