@@ -12,7 +12,16 @@
 // - data-testid="issue-type-picker" (NEW, #277): New issue's type picker in the Start panel (35-local-backlog.feature);
 // - data-testid="backlog-issue-state" (NEW, #404): a row's state as text ("Open", "Closed", "Archived") beside its colour;
 // - data-testid="backlog-list-header" (NEW, #404, or a role columnheader): the list's column headers ("Updated");
-// - data-testid="backlog-epics-help" (NEW, #404): the Epics view's help on how an epic is saved.
+// - data-testid="backlog-epics-help" (NEW, #404): the Epics view's help (a local project's names no git platform).
+//
+// e2e budget (#404): backlog-local's stepDefinitions went 82 -> 90 (+8). Six phrases of this file no step said in other
+// words: "the Backlog tabs read {string}" (tab counts), "the local backlog list has the column {string}, not repeated
+// on its rows", "the row of the issue {string} shows its title once, inside the list's width", "the issue {string}
+// shows the state {string}", "the Epics help speaks of the local backlog and names no git platform", "the Backlog
+// offers {string} once" (an exact count of one button); plus two definitions this suite now uses from other files:
+// "I open the Epics view" (backlog.steps.js) and "the app is open in {string} at its minimum window size"
+// (narrow-panels.steps.js, the row at the 1100px minimum width). No existing step checks a count, a column header, a
+// row's state text or the Epics help, and merging them into one parameterised step would mix unrelated checks.
 //
 // The project is written in the scratch workspace with the engine's own domain functions, then the app reloads to read
 // the project list again (as app.steps.js addProject). Its folder is no git repository, so the app never refreshes the
@@ -137,11 +146,18 @@ Then('the local backlog list has the column {string}, not repeated on its rows',
   for (const row of await rows.all()) await expect(row).not.toContainText(name);
 });
 
-// the row shows the issue's full title once (the run chip beside it holds only the run's state and step)
-Then('the row of the issue {string} shows its title once', async ({ e2e }, title) => {
-  const row = listed(e2e.window, title).first();
+// the row shows the issue's full title once (the run chip beside it holds only the run's state and step), and the
+// row stays inside the list's width (no horizontal overflow: the title wraps), also at the window's minimum width
+Then('the row of the issue {string} shows its title once, inside the list\'s width', async ({ e2e }, title) => {
+  const page = e2e.window;
+  const row = listed(page, title).first();
   await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect.poll(async () => (await row.innerText()).split(title).length - 1).toBe(1);
+  const overflow = await row.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow, 'the row has no horizontal overflow').toBeLessThanOrEqual(1);
+  const list = await page.getByTestId('backlog-list').filter({ visible: true }).first().boundingBox();
+  const box = await row.boundingBox();
+  expect(Math.round(box.x + box.width), 'the row ends inside the list').toBeLessThanOrEqual(Math.round(list.x + list.width) + 1);
 });
 
 // the state as text ("Open", "Closed", "Archived"), not only its colour
@@ -151,8 +167,9 @@ Then('the issue {string} shows the state {string}', async ({ e2e }, title, state
   await expect(row.getByTestId('backlog-issue-state')).toHaveText(state);
 });
 
-// a local project's Epics help says the epic is kept locally (in the workspace) and names no git platform
-Then('the Epics help says an epic is saved in the workspace', async ({ e2e }) => {
+// a local project's Epics help speaks of the local backlog (the word "local" or "workspace") and names no git
+// platform; it promises no particular way of saving an epic (the engine has no local epic record of its own)
+Then('the Epics help speaks of the local backlog and names no git platform', async ({ e2e }) => {
   const help = e2e.window.getByTestId('backlog-epics-help').filter({ visible: true });
   await expect(help).toContainText(/local|workspace/i, { timeout: LOAD_TIMEOUT });
   await expect(help).not.toContainText(/GitHub|GitLab|Bitbucket|sub-issue/i);

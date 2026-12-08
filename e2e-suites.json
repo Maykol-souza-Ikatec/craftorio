@@ -155,13 +155,14 @@
       "parent": "backlog",
       "folder": "fronts/build/features/backlog/local",
       "sources": [
+        "fronts/build/views/backlog/backlog-epics*",
         "fronts/build/views/backlog/backlog-issue-type*",
         "fronts/build/views/backlog/backlog-simulated*",
         "fronts/build/views/backlog/backlog.*"
       ],
       "budget": {
         "scenarios": 11,
-        "stepDefinitions": 89
+        "stepDefinitions": 90
       }
     },
     {

@@ -1,8 +1,9 @@
 // #404 acceptance, written before the code: the Backlog screen (fronts/build/views/backlog/) reads once.
 // A list row shows the issue's full title once (the run chip has the run's state and step, not the title
 // again), its state as a word ("Open", "Closed", "Archived", translated in pt-BR) and its date under one
-// "Updated" column header, not a label on every row; pt-BR never shows the English "the platform". The
-// Epics tab of a project with no repository explains how an epic is kept locally (no GitHub); its empty
+// "Updated" column header, not a label on every row; pt-BR never shows the English "the platform" (rows,
+// board, nor the Restore dialog of an archived local issue). The Epics tab of a project with no repository
+// speaks of the local backlog and names no git platform (no GitHub help); its empty
 // state has a single "Organize into epics…" and no "Auto-place new issues" until an epic exists; the page
 // tabs carry their counts ("Issues · 4", "Epics · 0").
 // Seams: the whole page (agent-chat-page-harness, as backlog-local-view-39-73.test.js) with the engine's
@@ -108,8 +109,19 @@ test('#404 pt-BR: a local project\'s list and board never show the English "the 
   assert.deepEqual([list.includes('the platform'), board.includes('the platform')], [false, false]);
 });
 
+test('#404 pt-BR: restoring an archived issue of a local project asks without the English "the platform"', async () => {
+  const page = await screen('pt-BR', { repo: null, data: localData([
+    localIssue(1), localIssue(2, { state: 'closed', column: 'done', labels: [{ name: 'archived' }] }),
+  ]) });
+  await listMode(page);
+  await click(page, '#bl-filters [data-f="all"]');
+  await click(page, '#bl-list [data-n="2"] [data-restore]');
+  const message = said(page, '#confirm-message');
+  assert.deepEqual([message.length > 0, message.includes('the platform')], [true, false], message);
+});
+
 for (const lang of ['en', 'pt-BR']) {
-  test(`#404 ${lang}: the Epics tab of a project with no repository explains a local epic and names no GitHub`, async () => {
+  test(`#404 ${lang}: the Epics tab of a project with no repository speaks of the local backlog and names no GitHub`, async () => {
     const page = await screen(lang, { repo: null, data: localData([localIssue(1)]) });
     await epicsTab(page);
     const text = said(page, '#bl-list');

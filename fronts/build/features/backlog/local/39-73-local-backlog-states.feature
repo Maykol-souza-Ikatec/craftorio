@@ -8,13 +8,14 @@ Feature: The local backlog of a project with no repository shows no part of a pl
   # sincronizadas da plataforma git", with a GitHub / GitLab / Bitbucket select, and the empty Roadmap ended with the
   # line "Proposta do Product Owner…". The Portuguese texts of these pages are checked by
   # apps/desktop/test/i18n-ptbr-220.test.js (#220).
-  # #404: a row shows its title once, its state as text and no "Updated" label of its own (a column header instead);
-  # the tabs carry their counts; the Epics view of a local project explains a local epic (until #404 it showed the
-  # GitHub help, "GitHub: an issue labelled epic, whose sub-issues are its members"), with one "Organize into
-  # epics…" (the empty state's) and no "Auto-place new issues" before the first epic
+  # #404: at the window's minimum width (1100px) a row shows its title once, inside the list's width, its state as
+  # text and no "Updated" label of its own (a column header instead); the tabs carry their counts; the Epics view of
+  # a local project speaks of the local backlog and names no git platform (until #404 it showed the GitHub help,
+  # "GitHub: an issue labelled epic, whose sub-issues are its members"), with one "Organize into epics…" (the empty
+  # state's) and no "Auto-place new issues" before the first epic
   @issue-39 @issue-404
   Scenario: In English, the Backlog and the Roadmap of a project with no repository are a local backlog
-    Given the app is open
+    Given the app is open in "English" at its minimum window size
     And the workspace has a project "garden-log" with no repository and the open local issue "Export the harvest"
     When I open "Backlog" in the sidebar
     And I choose the project "garden-log" in the header
@@ -24,10 +25,10 @@ Feature: The local backlog of a project with no repository shows no part of a pl
     And the page offers no git platform
     And the Backlog tabs read "Issues · 1 | Epics · 0"
     And the local backlog list has the column "Updated", not repeated on its rows
-    And the row of the issue "Export the harvest" shows its title once
+    And the row of the issue "Export the harvest" shows its title once, inside the list's width
     And the issue "Export the harvest" shows the state "Open"
     When I open the Epics view
-    Then the Epics help says an epic is saved in the workspace
+    Then the Epics help speaks of the local backlog and names no git platform
     And the open screen does not say "GitHub"
     And the Backlog offers "Organize into epics…" once
     And the open screen does not say "Auto-place new issues"
