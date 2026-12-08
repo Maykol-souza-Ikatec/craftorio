@@ -15,6 +15,7 @@
 
 const { DEFAULT_COMPLEXITY } = require('@craftorio/shared/issue-complexity');
 const { parseTokens } = require('./field-rules');
+const { DEFAULT_SETTINGS } = require('../../domains/workspace/settings');
 
 /**
  * @typedef {{ fixed: number | null, perPoint: number | null, floor: number | null, ceiling: number | null }} ContextLimits
@@ -43,8 +44,9 @@ function allowanceFor(limits, complexity) {
   return Math.min(limits.ceiling || Infinity, Math.max(limits.floor || 0, limits.perPoint * complexity));
 }
 
-// #309: the context guard rail (tokens of context read) when Settings set none
-const DEFAULT_GUARD_RAIL = 200e6;
+// #309: the context guard rail (tokens of context read) when Settings set none: the settings' own default (one value
+// for the runs, the Night watch, the Product Owner and Settings › Execution)
+const DEFAULT_GUARD_RAIL = DEFAULT_SETTINGS.contextGuardRail;
 
 /** @param {any} value Settings' contextGuardRail (tokens) @returns {number} */
 function guardRailOf(value) {

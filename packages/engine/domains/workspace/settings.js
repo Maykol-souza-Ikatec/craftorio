@@ -81,8 +81,9 @@ const DEFAULT_SETTINGS = {
   // warn when an agent shows no output for this long while a command it started is waiting; 0 = off
   idleWarningMinutes: 5,
   // #309 (packages/engine/engine/run/context-allowance.js): the context guard rail, tokens of context a run's agents
-  // may read before it pauses at the context-limit gate, for a workflow without its own context keys (every bundled one)
-  contextGuardRail: 200000000,
+  // may read before it pauses at the context-limit gate, for a workflow without its own context keys (every bundled one);
+  // the one default: context-allowance.js DEFAULT_GUARD_RAIL reads it
+  contextGuardRail: 200e6,
   // monthly limits per provider (see packages/engine/domains/usage/usage.js); null = no limit
   budgets: {},
   // the spending budget (#206, packages/engine/domains/usage/budget.js): US$ per local day and per Night watch night (null = no

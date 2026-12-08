@@ -184,18 +184,23 @@ const methods = {
   async askContextLimit(stepId, used, lim) {
     const m = (n) => `${(n / 1e6).toFixed(1)}M`;
     this.emitEvent('limit.exceeded', { limit: 'max_total_context', value: this.contextAllowance, current: used, paused: true });
-    // #309: past the guard rail, say why it pauses (an agent may be looping or reading without progress)
-    const why = this.contextAllowanceOf().guardRail
+    // #309: past the guard rail, say why it pauses (an agent may be looping or reading without progress): the card
+    // names the guard rail and recommends nothing, asking to check the step is not looping before Continue
+    const guardRail = this.contextAllowanceOf().guardRail;
+    const why = guardRail
       ? 'the context guard rail, Settings › Execution: a run reading this much may have an agent looping or reading without progress'
       : 'its allowance, orchestrator.limits';
+    const sizes = { used: m(used), limit: m(this.contextAllowance) };
+    const advice = guardRail
+      ? { what: I18n.t('engine.context_guard_rail_what', sizes), recommend: null, no_recommendation: I18n.t('engine.context_guard_rail_no_recommendation') }
+      : { what: I18n.t('engine.context_limit_what', sizes), recommend: { option: 'continue', reason: I18n.t('engine.context_limit_recommend') } };
     const { answer } = await this.requestApproval({
       id: `${stepId}:context_limit`, raw: true,
       message: `Paused: this run's agents have read ${m(used)} tokens of context, past its limit of ${m(this.contextAllowance)} (${why}).\n\nContinue to allow another ${m(lim)}, or stop the run (its branch keeps the work, so it can be resumed).`,
       choices: [{ id: 'continue', label: I18n.t('engine.context_limit_continue', { size: m(lim) }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
       // #438: the gate's fixed shape (run/gate-shape.js)
       shape: {
-        what: I18n.t('engine.context_limit_what', { used: m(used), limit: m(this.contextAllowance) }),
-        recommend: { option: 'continue', reason: I18n.t('engine.context_limit_recommend') },
+        ...advice,
         options: [
           { id: 'continue', consequence: I18n.t('engine.context_limit_continue_help', { size: m(lim) }) },
           { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },

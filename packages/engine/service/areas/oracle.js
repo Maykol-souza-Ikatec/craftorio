@@ -374,6 +374,7 @@ module.exports = (ctx) => {
       skillsDirs: [ctx.ws.skills, ctx.BUNDLED_SKILLS_DIR], resolveCommand,
       budget: sim ? null : usage.budgetBaseline({ runsDir: ctx.ws.runs, settings, extraRuns: ctx.agentUsageRuns() }),
       mock: sim, mode, timeZone: settings.timeZone,
+      contextGuardRail: settings.contextGuardRail, // #309
       runDefaults: runDefaultsNow(ctx, p), // #785
       language: settings.language, // #327, #328
     });

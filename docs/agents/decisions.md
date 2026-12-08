@@ -51,6 +51,16 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   and "Developer mode" meant simulation. Documents, a lab screen from #215, is a regular screen since
   #351 (2026-12-06): always under Plan & Design, no LAB badge. Why: it is where the SDLC flow starts,
   and a new user or a demo audience did not find it, or found it labelled "not ready".
+- **2026-12-05** (#309, replaces the per-complexity allowance of #147 for the bundled workflows): the
+  context limit is a **guard rail**, not a checkpoint every busy run hits. A workflow without context
+  keys in `orchestrator.limits` (every bundled one) pauses only past `settings.contextGuardRail`
+  (Settings › Execution › Context guard rail, 200M tokens of context read by default); its gate names
+  the guard rail and recommends nothing, asking to check the step is not looping before Continue. A
+  workflow with its own `max_total_context` or `context_per_point` keeps the #147 rule. Contract change:
+  a custom workflow without context keys, which had no limit before, now pauses at the guard rail;
+  there is no opt-out (`max_total_context: 0` reads as unset), only a higher value in Settings. The
+  Product Owner's size warning and the Night watch's day reference read the same value. Why: the owner
+  always chose Continue at the 60M gate (#291 paused at 61.4M one review round from the end) and never Stop.
 - **2026-11-28** (#142): a project whose repository has its own workflows (`.craftorio/workflows/*.yaml`)
   uses them by default: the wizard's step 3 shows them ("Repository workflows") instead of asking which
   of the app's workflows to use; the app's stay an option ("Also use the app's workflows", off by

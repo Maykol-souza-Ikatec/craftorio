@@ -143,6 +143,7 @@ module.exports = (ctx) => {
       // #206: the prices of the estimates
       prices: settings.prices || {},
       timeZone: settings.timeZone, // #273: the owner's zone in the turn's prompt
+      contextGuardRail: settings.contextGuardRail, // #309: the size warning's limit, as the runs get it
       runDefaults: p ? runDefaultsNow(ctx, p) : null, // #785: what the plan deduces from and never repeats
     };
   };

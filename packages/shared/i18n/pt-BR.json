@@ -3410,6 +3410,8 @@
   "engine.ci_release_gate_what_untested": "A CI não rodou em {url}: você escolheu seguir sem a prova da CI.",
   "engine.ci_validate_gate_recommend": "o lint ainda falha depois das rodadas do desenvolvedor.",
   "engine.ci_validate_gate_what": "O pipeline do branch {branch} ainda falha no lint local depois de {rounds} rodada(s) do desenvolvedor.",
+  "engine.context_guard_rail_no_recommendation": "uma execução que passou do guard rail pode ter um agente em loop: confira se a etapa ainda avança (commits novos, turnos diferentes) antes de continuar.",
+  "engine.context_guard_rail_what": "Os agentes leram {used} tokens de contexto, acima do guard rail de contexto de {limit} (Configurações › Execução).",
   "engine.context_limit_continue": "Continuar (mais {size})",
   "engine.context_limit_continue_help": "os agentes podem ler mais {size} tokens; a execução segue de onde parou.",
   "engine.context_limit_detail": "Pausada na etapa {step}.",
