@@ -548,13 +548,12 @@ select.po-wf { width: auto; max-width: 220px; padding: 3px 6px; font-size: 12px;
 .bl-card-head .bl-menu-wrap .btn { padding: 0 6px; line-height: 1.4; }
 
 /* The Roadmap, lighter (layout rework of 2026-11-27): the head. The page's title already says Roadmap; the four
-   numbers as wells, what is left first; a stage's estimate as quiet text. */
+   numbers as wells, in their DOM order (#405: Planned, Done, Forecast, Spent); a stage's estimate as quiet text. */
 .rm-head-row > b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rm-head-row .rm-state-dot { display: none; }
 .rm-head-stats { gap: 8px; padding: 8px 12px; }
 .rm-head-stat { background: var(--bg); border-radius: 8px; }
 .rm-head-stat + .rm-head-stat { border-left: 0; }
-.rm-head-stat:first-child { order: 4; }
 .rm-head-stat strong { font-weight: 600; }
 .rm-stage-head .badge.rm-estimate { padding: 0; border: 0; background: none; font-family: inherit; color: var(--muted); }
 /* #131: the "Disabled" badge is a button that turns the stage on: its look at rest, "· Enable" and the power icon on hover / focus */
