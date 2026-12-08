@@ -1,5 +1,4 @@
 ---
-"@craftorio/front-plan": patch
 "@craftorio/engine": patch
 "@craftorio/shared": patch
 ---

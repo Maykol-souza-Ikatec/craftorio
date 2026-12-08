@@ -1,5 +1,77 @@
 # @craftorio/desktop
 
+## 1.10.0
+
+### Patch Changes
+
+- f14cddc: The desktop app no longer crashes with an "EPIPE: broken pipe" error dialog when the terminal or redirected output it was started from goes away (#355): its console writes are dropped and the app keeps running.
+- b2cee23: PRs screen (#317): on a pull request your own account opened, Approve and Request changes are disabled with a line saying why and a Merge link next to it, and a review GitHub refuses shows a plain sentence in the app's language instead of its raw JSON, with that answer behind Details.
+- Updated dependencies [306dbf5]
+- Updated dependencies [218712c]
+- Updated dependencies [e9f6348]
+- Updated dependencies [8e7a90d]
+- Updated dependencies [c96d797]
+- Updated dependencies [a046836]
+- Updated dependencies [a92532b]
+- Updated dependencies [80ebcf5]
+- Updated dependencies [26baed7]
+- Updated dependencies [9129b12]
+- Updated dependencies [7273887]
+- Updated dependencies [c783fbe]
+- Updated dependencies [5f6e0d0]
+- Updated dependencies [8762ec2]
+- Updated dependencies [4902951]
+- Updated dependencies [df60884]
+- Updated dependencies [d3a7150]
+- Updated dependencies [e86b69b]
+- Updated dependencies [90f1cd4]
+- Updated dependencies [7d8a7e5]
+- Updated dependencies [ffad66f]
+- Updated dependencies [e798250]
+- Updated dependencies [6c4afed]
+- Updated dependencies [b2c2ab3]
+- Updated dependencies [1cea38e]
+- Updated dependencies [9793599]
+- Updated dependencies [0778f30]
+- Updated dependencies [5574ce6]
+- Updated dependencies [ce2db4e]
+- Updated dependencies [b1c0da8]
+- Updated dependencies [b1e7618]
+- Updated dependencies [6d4f98a]
+- Updated dependencies [b382495]
+- Updated dependencies [9052b71]
+- Updated dependencies [5ac634d]
+- Updated dependencies [b7d6df0]
+- Updated dependencies [a248d77]
+- Updated dependencies [72ac352]
+- Updated dependencies [b54ec63]
+- Updated dependencies [77ea9ae]
+- Updated dependencies [6c22566]
+- Updated dependencies [0f5b32c]
+- Updated dependencies [62aeac7]
+- Updated dependencies [b2cee23]
+- Updated dependencies [4c999df]
+- Updated dependencies [3c33815]
+- Updated dependencies [82545bd]
+- Updated dependencies [74b086d]
+- Updated dependencies [aa38703]
+- Updated dependencies [9ae8eb4]
+- Updated dependencies [a7df270]
+- Updated dependencies [75bd28f]
+- Updated dependencies [f8274f8]
+- Updated dependencies [f534b20]
+- Updated dependencies [26e21aa]
+- Updated dependencies [5515000]
+- Updated dependencies [0c32092]
+- Updated dependencies [48fd4c8]
+- Updated dependencies [4d7b730]
+  - @craftorio/front-ai@1.10.0
+  - @craftorio/ui-kit@1.10.0
+  - @craftorio/front-analyser@1.10.0
+  - @craftorio/front-build@1.10.0
+  - @craftorio/front-plan@1.10.0
+  - @craftorio/web@1.10.0
+
 ## 1.9.0
 
 ### Patch Changes

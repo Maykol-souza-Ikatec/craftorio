@@ -1,5 +1,4 @@
 ---
-"@craftorio/front-ai": patch
 "@craftorio/shared": patch
 ---
 
