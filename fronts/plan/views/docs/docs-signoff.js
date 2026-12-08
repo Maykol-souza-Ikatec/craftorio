@@ -18,7 +18,8 @@
 // issue's title carries it (fronts/plan/test/docs-signoff-331.test.js).
 // #376 frame C5b: the preview replaces the document's area (docs.js) under the heading "When you accept, these issues
 // will be created", the review's score band over it ("score 9.7 · Ready to accept", scoreBand(score)), Português first
-// in the language toggle and chosen by default for a pt-BR interface (defaultLanguage(uiLang, settings)), each row
+// in the language toggle and chosen by default for a pt-BR interface (defaultLanguage(uiLang, settings, repoLang):
+// #420 the repository's .craftorio/project.yaml `language` first, the toggle then locked with its reason), each row
 // saying "will be created" / "will not be created: <why>" with the repository (preview's heading, languages, repo
 // and rows' status; repoName(url) → "owner/name"); between the accept and the done state, "Creating the issues…" with
 // its progress and each row's state (creating({ issues, language, created })); the accept sends the execution mode
@@ -150,16 +151,19 @@
     status: s.skip ? t('docs.signoff_row_wont', { why: s.skip }) : t('docs.signoff_row_will'),
   }));
 
-  function preview({ issues, language, epic, stage, roadmap, repo }) {
+  // #420 repoLang: the repository's language (manifest.language): the toggle is locked on it, with the reason
+  function preview({ issues, language, epic, stage, roadmap, repo, repoLang }) {
     const rows = rowsOf(issues, language);
     const count = rows.filter((r) => !r.skipped).length;
     const running = roadmap?.state === 'running';
     let stageNote = t('docs.signoff_note_none');
     if (stage !== 'none') stageNote = running ? t('docs.signoff_note_running') : t('docs.signoff_note_stage');
+    const locked = !!repositoryLanguage(repoLang);
     return {
       count,
       heading: t('docs.signoff_heading'),
-      languages: LANGS.map(([id, key]) => ({ id, label: t(key), on: id === language })),
+      languages: LANGS.map(([id, key]) => ({ id, label: t(key), on: id === language, disabled: locked })),
+      languageNote: locked ? t('docs.signoff_write_in_repository', { file: '.craftorio/project.yaml' }) : '', // i18n-ignore
       repo: repoName(repo),
       rows,
       epicLabel: epic?.isNew === false ? epicRef(epic) : t('docs.signoff_epic_new', { title: epic?.title || '' }),
@@ -211,8 +215,15 @@
     return { score: shown, verdict, label: t('docs.signoff_score', { score: shown, verdict }) };
   }
 
-  // #376 the issues' language selected when the sign-off opens: an explicit setting, else the interface's
-  function defaultLanguage(uiLang, settings) {
+  // #420 the repository's language (its .craftorio/project.yaml `language`, the project's manifest.language) as one
+  // of the sign-off's languages: pt -> pt-BR, any other set one -> en (the plan's source); null when it sets none
+  const repositoryLanguage = (tag) => (tag ? (/^pt(-|$)/i.test(String(tag)) ? 'pt-BR' : 'en') : null);
+
+  // #376 the issues' language selected when the sign-off opens: an explicit setting, else the interface's;
+  // #420 the repository's language first, whatever the person's choices (the toggle is then locked)
+  function defaultLanguage(uiLang, settings, repoLang) {
+    const repository = repositoryLanguage(repoLang);
+    if (repository) return repository;
     const set = settings?.language?.issues;
     if (set === 'en' || set === 'pt-BR') return set;
     return /^pt/i.test(String(uiLang || '')) ? 'pt-BR' : 'en';
@@ -235,7 +246,7 @@
 
   const labelsHtml = (labels) => labels.map((l) => `<span class="badge" data-testid="signoff-issue-label">${esc(l)}</span>`).join(''); // i18n-ignore
   const group = (testid, aria, opts, attr) => `<div class="seg" role="group" data-testid="${testid}" aria-label="${esc(aria)}">${opts.map((o) => `
-    <button type="button" class="${o.on ? 'active' : ''}" aria-pressed="${o.on ? 'true' : 'false'}" ${attr}="${esc(o.id)}">${esc(o.label)}</button>`).join('')}</div>`; // i18n-ignore
+    <button type="button" class="${o.on ? 'active' : ''}" aria-pressed="${o.on ? 'true' : 'false'}" ${attr}="${esc(o.id)}"${o.disabled ? ' disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>`; // i18n-ignore
 
   // #376 C5b: the review's score band over the heading (none without a score)
   const scoreHtml = (score) => {
@@ -250,7 +261,7 @@
       <section class="docs-plan-signoff" data-testid="signoff-preview" aria-label="${esc(t('docs.signoff_title'))}">
         ${scoreHtml(score)}
         <div class="docs-plan-signoff-head"><h2 class="docs-plan-signoff-heading">${esc(v.heading)}</h2><span class="muted small">${t('docs.signoff_help')}</span></div>
-        <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_write_in')}</span>${group('signoff-language', t('docs.signoff_language'), v.languages, 'data-docs-signoff-lang')}</div>
+        <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_write_in')}</span>${group('signoff-language', t('docs.signoff_language'), v.languages, 'data-docs-signoff-lang')}${v.languageNote ? `<span class="muted small" data-testid="signoff-language-note">${esc(v.languageNote)}</span>` : ''}</div>
         <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_epic')}</span><b data-testid="signoff-epic" title="${esc(v.epicLabel)}">${esc(v.epicLabel)}</b>
           <span class="muted small">· ${t('docs.signoff_roadmap')}</span>${group('signoff-stage', t('docs.signoff_stage_group'), v.stageOptions, 'data-docs-signoff-stage')}</div>
         <p class="muted small" data-testid="signoff-stage-note">${esc(v.stageNote)}</p>
@@ -300,8 +311,9 @@
     // the open plan's sign-off: its choices and what it read (epics, roadmap), by item; the record after the accept
     let s = null;
     let timer = null;
-    // #376 Português for a pt-BR interface unless the settings name the issues' language
-    const issuesLanguage = () => defaultLanguage(g.I18n?.getLanguage?.(), typeof state !== 'undefined' ? state.settings : null); // app.js's state
+    // #376 Português for a pt-BR interface unless the settings name the issues' language;
+    // #420 the repository's language (ctx.repoLanguage: the project's manifest.language) first
+    const issuesLanguage = () => defaultLanguage(g.I18n?.getLanguage?.(), typeof state !== 'undefined' ? state.settings : null, ctx.repoLanguage?.()); // app.js's state
     // #366 the edit gate signs off too (it opens after the review)
     const isPlanGate = (o) => o?.doc === 'plan' && !!o.gate && !g.DocsPrimary.yesNoGate(o.gate);
     // #369 an accepted plan with no run on it whose issues are still to create (opened from its card): its sign-off
@@ -369,7 +381,7 @@
     function current(o) {
       const st = stateOf(o);
       if (!st?.ready || !shown(o)) return null;
-      return preview({ issues: issuesOf(o), language: st.language, epic: st.epic, stage: st.stage, roadmap: st.roadmap, repo: ctx.repo?.() });
+      return preview({ issues: issuesOf(o), language: st.language, epic: st.epic, stage: st.stage, roadmap: st.roadmap, repo: ctx.repo?.(), repoLang: ctx.repoLanguage?.() });
     }
 
     function html(o) {
@@ -504,7 +516,7 @@
         act(action.dataset.docsSignoffAction);
         return true;
       }
-      if (lang) s.language = lang.dataset.docsSignoffLang;
+      if (lang && !lang.disabled) s.language = lang.dataset.docsSignoffLang; // #420 locked on the repository's
       if (stage) s.stage = stage.dataset.docsSignoffStage;
       ctx.render();
       return true;

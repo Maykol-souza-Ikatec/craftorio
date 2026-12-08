@@ -3079,6 +3079,7 @@
   "docs.signoff_title": "Issues of the plan",
   "docs.signoff_where": "In stage {n} of the Roadmap",
   "docs.signoff_write_in": "Write the issues in:",
+  "docs.signoff_write_in_repository": "Set by the repository's {file}",
   "docs.sort": "Sort",
   "docs.sort_newest_first": "Newest first",
   "docs.sort_oldest_first": "Oldest first",

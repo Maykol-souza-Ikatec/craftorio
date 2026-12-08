@@ -49,7 +49,8 @@
 // parsePrFooter, never an error.
 // #420: an optional `language: <BCP-47>` (en, pt-BR): the language Craftorio writes into the repository in
 // (issues, PR/MR titles and bodies, commit messages, branch names, the documents' source file), whatever the
-// person's interface language. Absent: null, the person's choice as before; not a language tag: null and an error
+// person's interface language. Absent: null, the person's choice as before; not a language tag (any case), or a
+// language Craftorio does not write in (shared/language.js LANGUAGES, by primary subtag): null and an error
 // naming language. repositoryLanguage(folder) reads it for the runs and the channels (settings.language.repository).
 
 const fs = require('fs');
@@ -193,10 +194,11 @@ function parseMergeMethod(v) {
 }
 
 // #420: the content language's tag check and reader live in the engine layer (a run reads its worktree's)
-const { languageTag, repositoryLanguage } = require('../../engine/repository-language');
+const { languageTag, repositoryLanguage, supportedLanguage } = require('../../engine/repository-language');
+const Language = require('@craftorio/shared/language');
 /**
  * #420: the manifest's `language`, the repository's content language as written; null when absent, or
- * refused (not a string language tag) with an error naming language.
+ * refused with an error naming language: not a string language tag, or a language Craftorio does not write in.
  * @param {object} doc
  * @param {string[]} errors
  * @returns {string|null}
@@ -204,8 +206,12 @@ const { languageTag, repositoryLanguage } = require('../../engine/repository-lan
 function parseLanguage(doc, errors) {
   if (doc.language == null) return null;
   const given = languageTag(doc.language);
-  if (given) return given;
-  errors.push(`${MANIFEST_FILE}: language must be a BCP-47 language tag (e.g. en, pt-BR).`);
+  if (!given) {
+    errors.push(`${MANIFEST_FILE}: language must be a BCP-47 language tag (e.g. en, pt-BR).`);
+    return null;
+  }
+  if (supportedLanguage(given)) return given;
+  errors.push(`${MANIFEST_FILE}: language ${given} is not one Craftorio writes in (${Language.LANGUAGES.map((l) => l.code).join(', ')}).`);
   return null;
 }
 const { validateTriggers } = require('../triggers/triggers');

@@ -12,6 +12,8 @@
 // - LANGUAGES: [{ code, label }] for the Settings selects; SAME_AS_INTERFACE: both selects' default value;
 // - agentsLanguage(settings) / issuesLanguage(settings): the code each setting resolves to (unset: the
 //   interface's; 'en' when unknown); labelOf(code): its own name;
+// - repositoryCode(tag): #420 a repository's BCP-47 tag as one of LANGUAGES (by primary subtag), null when
+//   Craftorio does not write in it (the manifest refuses it);
 // - languageLine(settings): the one [Language] line every agent turn gets (engine steps, the Oracle,
 //   the Product Owner, the Supervisor), what follows each language and what never changes (a short
 //   line when both are English); its text changes only with the setting, so the prompt cache holds;
@@ -38,14 +40,16 @@
 
   const known = (code) => LANGUAGES.some((l) => l.code === code);
   const codeOf = (value) => (known(value) ? value : ENGLISH);
-  // #420: a BCP-47 tag (a repository's) as one of LANGUAGES: itself, else the first with its primary subtag
-  // (pt -> pt-BR, en-US -> en), else English
-  const tagCode = (tag) => {
+  // #420: a BCP-47 tag (a repository's, any case) as one of LANGUAGES: itself, else the first with its primary
+  // subtag (pt -> pt-BR, pt-PT -> pt-BR, EN-us -> en), else null (ru: a language Craftorio does not write in)
+  const repositoryCode = (tag) => {
     const given = String(tag || '');
-    if (known(given)) return given;
+    const same = LANGUAGES.find((l) => l.code.toLowerCase() === given.toLowerCase());
+    if (same) return same.code;
     const primary = given.split('-')[0].toLowerCase();
-    return (LANGUAGES.find((l) => l.code.split('-')[0].toLowerCase() === primary) || LANGUAGES[0]).code;
+    return LANGUAGES.find((l) => l.code.split('-')[0].toLowerCase() === primary)?.code || null;
   };
+  const tagCode = (tag) => repositoryCode(tag) || ENGLISH;
 
   // The computer's language with a catalog (#424): what an unset interface resolves to on the engine host.
   let computer = ENGLISH;
@@ -79,10 +83,13 @@
     if (agentsCode === ENGLISH && issuesCode === ENGLISH) return ENGLISH_LINE;
     const tail = ' code follows the project\'s conventions; closing keywords stay English (Closes #n).'
       + ' This line overrides what CLAUDE.md, AGENTS.md or a skill say about language.';
-    // #420: the repository's language (its .craftorio/project.yaml) for everything that goes into it
+    // #420: the repository's language (its .craftorio/project.yaml) for everything that goes into it; the
+    // documents' source file only when it is English (the documents flow writes an English source and a
+    // translation, write-doc.yaml): another repository language leaves the documents with the agents' language
     if (settings?.language?.repository) {
-      return `[Language] Write chat replies, the prose of step outputs, handoff notes and decision logs in ${labelOf(agentsCode)};`
-        + ` issues, issue comments, PR/MR descriptions, commit messages, branch names and documents (their source file) in ${labelOf(issuesCode)}, the repository's language (.craftorio/project.yaml).`
+      const docs = issuesCode === ENGLISH;
+      return `[Language] Write chat replies, the prose of step outputs, handoff notes${docs ? '' : ', decision logs'} and ${docs ? 'decision logs' : 'documents'} in ${labelOf(agentsCode)};`
+        + ` issues, issue comments, PR/MR descriptions, commit messages, branch names${docs ? ' and documents (their source file)' : ''} in ${labelOf(issuesCode)}, the repository's language (.craftorio/project.yaml).`
         + ' Keep JSON keys and enum values exactly as the schema names them, and paths, test ids and labels unchanged;'
         + tail;
     }
@@ -194,6 +201,7 @@
     languageLine,
     outputInstruction,
     relatedPattern,
+    repositoryCode,
     retryLanguage,
     setComputerLanguage,
   };
