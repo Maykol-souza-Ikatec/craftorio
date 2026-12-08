@@ -80,7 +80,7 @@ const { runCost } = require('@craftorio/shared/session-cost');
 const { childRunCost, childRunTotal, methods: costsMethods } = require('./run/costs');
 const { methods: gatesMethods } = require('./run/gates');
 const { methods: historyGuardMethods } = require('./run/history-guard');
-const { gateScope, methods: supervisionMethods } = require('./run/supervision');
+const { methods: supervisionMethods } = require('./run/supervision');
 const { methods: checkoutMethods } = require('./run/checkout');
 const { methods: commitCheckStepMethods } = require('./run/commit-check-step');
 const { methods: dependencyCheckStepMethods } = require('./run/dependency-check-step');
@@ -124,9 +124,6 @@ const testedFailures = (steps) => Object.entries(steps)
 // transition's `set: { tested: "not green" }`: the owner's policy or Continue at the gate; #71 "no tests":
 // the project has none), else {}
 const testedSummary = (ctx) => (ctx.vars?.tested ? { tested: ctx.vars.tested, tested_failures: testedFailures(ctx.steps) } : {});
-// the gates the supervisor on call tries first: an escalation, or one an exhausted loop leads to;
-// never a human_edit gate (#647), which only the person ends
-const supervisedGate = (step, exhausted) => step.type === 'human_approval' && (step.kind === 'escalation' || !!exhausted);
 
 /** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof commitCheckStepMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof formatCheckStepMethods & typeof gatesMethods & typeof historyGuardMethods & typeof machineStepsMethods & typeof measureStepMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
@@ -601,22 +598,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     if (step.type === 'pr_monitor') return this.runPrMonitor(step, st, t0);
     let output, scope;
     if (GATE.includes(step.type)) {
-      // `kind: escalation`, or a gate an exhausted loop leads to: the supervisor on call tries first; else the gate opens with its diagnosis or
-      // the answer it may not take alone (#124). A decision gate: it may only send the run back. A human_edit gate (#647) is the person's.
-      // #451: a restored gate was opened after its supervisor on call already tried: never a second try
-      const oc = !restored && supervisedGate(step, exhausted) ? await this.superviseEscalation(step, st, t0, { decision: step.kind !== 'escalation' }) : null;
-      if (oc?.goto) { exhausted?.refund(); return oc.goto; }
-      const routed = oc?.route !== undefined;
-      const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis, restored);
-      if (gate.recover) return gate.recover; // #423: an answered gate already waited for a free slot (requestApproval)
-      const { answer, feedback } = gate;
-      // who answered (#260): a `ship:` transition only follows the owner's own answer
-      st.answeredBy = routed ? 'supervisor' : gate.by || 'unknown';
-      // #124: a gate the supervisor answered alone says who, why and the answer's label
-      ({ output, scope } = gateScope(this.ctx, step, answer, feedback, routed ? oc.answer : {}));
-      const picked = (step.choices || []).find((c) => c.id === answer);
-      if (picked?.then !== undefined) this.thenFromChoice(step, picked);
-      st.output = output;
+      const gate = await this.runGateStep(step, st, t0, exhausted, restored); // run/gates.js
+      if (gate.next) return gate.next;
+      ({ output, scope } = gate);
     } else if (step.type === 'screenshots') {
       // no agent, no supervisor: whatever fails is in the output, for the gate that follows (#144)
       try {

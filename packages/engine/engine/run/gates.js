@@ -129,7 +129,32 @@ function gateDependencies(step, ctx) {
   };
 }
 
+// the gates the supervisor on call tries first: an escalation, or one an exhausted loop leads to;
+// never a human_edit gate (#647), which only the person ends
+const supervisedGate = (step, exhausted) => step.type === 'human_approval' && (step.kind === 'escalation' || !!exhausted);
+
 const methods = {
+  // A gate step's visit (runStep, packages/engine/engine/workflow.js): `kind: escalation`, or a gate an exhausted loop
+  // leads to: the supervisor on call tries first; else the gate opens with its diagnosis or the answer it may not take
+  // alone (#124). A decision gate: it may only send the run back. A human_edit gate (#647) is the person's.
+  // #451: a restored gate (takeRestoredGate) was opened after its supervisor on call already tried: never a second try.
+  // Resolves to { next: <step> } (the supervisor's goto, a failed check's recovery route) or { output, scope }.
+  async runGateStep(step, st, t0, exhausted, restored) {
+    const oc = !restored && supervisedGate(step, exhausted) ? await this.superviseEscalation(step, st, t0, { decision: step.kind !== 'escalation' }) : null;
+    if (oc?.goto) { exhausted?.refund(); return { next: oc.goto }; }
+    const routed = oc?.route !== undefined;
+    const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis, restored);
+    if (gate.recover) return { next: gate.recover }; // #423: an answered gate already waited for a free slot (requestApproval)
+    // who answered (#260): a `ship:` transition only follows the owner's own answer
+    st.answeredBy = routed ? 'supervisor' : gate.by || 'unknown';
+    // #124: a gate the supervisor answered alone says who, why and the answer's label
+    const { output, scope } = gateScope(this.ctx, step, gate.answer, gate.feedback, routed ? oc.answer : {});
+    const picked = (step.choices || []).find((c) => c.id === gate.answer);
+    if (picked?.then !== undefined) this.thenFromChoice(step, picked);
+    st.output = output;
+    return { output, scope };
+  },
+
   // A gate with `check:` (approve_merge): the PR/MR is checked right before the gate opens (its
   // message shows `check`), and again each time another run merges into the same repository while
   // it is open. With `check.on_fail`, a PR/MR that is not mergeable never reaches the person: the

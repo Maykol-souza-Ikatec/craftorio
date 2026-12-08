@@ -212,6 +212,14 @@ function recoveryStateFromEvents(events) {
   };
 }
 
+// #451: the gate a recovered run keeps as it was (its approval.requested, recoveryStateFromEvents' openGateEvent)
+// when it waited at a workflow gate it recovers at, else null: an agent's question or an engine gate is
+// asked again (their step does not open a gate by itself)
+function keptGateOf(wf, state) {
+  const gateStep = wf.steps.find((s) => s.id === state.openGate?.step);
+  return gateStep && GATE.includes(gateStep.type) && state.nextStep === gateStep.id ? state.openGateEvent : null;
+}
+
 // the turns still open after one event (`${session}\n${turn}` -> the turn): a message_sent opens one,
 // its message_received, its session's close or its step's end closes it
 function noteTurnEvent(turns, ev) {
@@ -333,11 +341,7 @@ const methods = {
     for (const ev of events) if (ev.type !== 'session.stream') this.trail.apply(ev);
     Object.assign(this, { seq: state.seq, nSession: state.nSession, nApproval: state.nApproval, prevStepId: state.lastFinished });
     this.attachments = events.find((e) => e.type === 'workflow.started')?.attachments || {};
-    // #451: a run that waited at a workflow gate keeps that gate as it was (keptGate: its approval.requested);
-    // an agent's question or an engine gate is asked again (their step does not open a gate by itself)
-    const gateStep = this.wf.steps.find((s) => s.id === state.openGate?.step);
-    const keptGate = gateStep && GATE.includes(gateStep.type) && state.nextStep === gateStep.id ? state.openGateEvent : null;
-    this.recovered = { nextStep: state.nextStep, lostTurns: state.lostTurns, startedAt: state.startedAt, worktree: recover.worktree || null, from: state.seq, openGate: clock.openGate, keptGate };
+    this.recovered = { nextStep: state.nextStep, lostTurns: state.lostTurns, startedAt: state.startedAt, worktree: recover.worktree || null, from: state.seq, openGate: clock.openGate, keptGate: keptGateOf(this.wf, state) };
     // #809: recovered in its PR monitor: it holds no run slot from the start (another recovered run may
     // start before its first read), with its last card and when it last changed
     if (this.wf.steps.find((s) => s.id === state.nextStep)?.type === 'pr_monitor') Object.assign(this, prMonitorSeed(events, state.nextStep));
