@@ -86,3 +86,50 @@ test('#409 a skill\'s named ⋯ menu offers "Move to trash", which names the age
   const said = `${menu.text} ${h.squash(h.visibleText(page.$('#confirm-modal')))}`;
   assert.deepEqual(['Security Auditor', 'Implementer'].filter((n) => !said.includes(n)), [], `moving code-review to the trash names the agents that use it (said: ${said})`);
 });
+
+// A workflow agent lists a family skill (`unit-test-writer-{{ inputs.language }}` in the YAML) by its
+// family, as the engine's listAgents gives it: `unit-test-writer`. The family's skills
+// (unit-test-writer-js) are used by that agent.
+function withFamilySkill(h) {
+  return {
+    agents: [...h.AGENTS(), h.workflowAgent({ key: 'test_writer', name: 'Test Writer', skills: ['unit-test-writer'] })],
+    skills: [...h.SKILLS(), { id: 'unit-test-writer-js', name: 'unit-test-writer-js', description: 'Unit tests in JavaScript.', body: '# Instructions', path: '/ws/skills/unit-test-writer-js', files: [] }],
+  };
+}
+
+test('#409 a family skill (unit-test-writer-js) names the workflow agent that lists its family in "Used by"', T, async () => {
+  const h = require('./list-screen-helpers-409');
+  const page = await h.openScreen('skills', withFamilySkill(h));
+  const row = h.squash(h.visibleText(h.itemOf(page.$(VIEW), 'unit-test-writer-js')));
+  assert.ok(row.includes('Test Writer'), `unit-test-writer-js' row names Test Writer (row: ${row})`);
+});
+
+test('#409 the "Workflows" filter keeps a family skill a workflow agent uses', T, async () => {
+  const h = require('./list-screen-helpers-409');
+  const { settle } = require('@craftorio/ui-kit/test/agent-chat-page-harness');
+  const page = await h.openScreen('skills', withFamilySkill(h));
+  const workflows = h.filterControl(page, VIEW, 'Workflows');
+  assert.ok(workflows, 'the Skills screen has a "Workflows" origin filter');
+  workflows.click();
+  await settle();
+  const text = h.visibleText(page.$(VIEW));
+  assert.ok(text.includes('unit-test-writer-js'), 'unit-test-writer-js is listed under "Workflows"');
+  assert.ok(!text.includes('release-notes'), 'release-notes (used only by my agent) is not listed under "Workflows"');
+});
+
+test('#409 moving a family skill to the trash names the workflow agent that lists its family', T, async () => {
+  const h = require('./list-screen-helpers-409');
+  const { settle } = require('@craftorio/ui-kit/test/agent-chat-page-harness');
+  const page = await h.openScreen('skills', withFamilySkill(h));
+  const more = h.menuButton(h.itemOf(page.$(VIEW), 'unit-test-writer-js'));
+  assert.ok(more, 'unit-test-writer-js has a ⋯ button that opens a menu');
+  more.click();
+  await settle();
+  const menu = h.openMenus(page.document);
+  const trash = menu.entries.find((e) => h.accessibleName(e, page.document) === 'Move to trash');
+  assert.ok(trash, `the menu has a "Move to trash" entry (menu: ${menu.text})`);
+  trash.click();
+  await settle();
+  const said = `${menu.text} ${h.squash(h.visibleText(page.$('#confirm-modal')))}`;
+  assert.ok(said.includes('Test Writer'), `moving unit-test-writer-js to the trash names Test Writer (said: ${said})`);
+});

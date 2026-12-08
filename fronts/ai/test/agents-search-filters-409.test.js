@@ -101,3 +101,35 @@ test('#409 a workflow agent\'s metadata (effort, lifetime, web, MCP) reads in pt
   const en = await textOf('en');
   assert.notEqual(pt, en, 'the metadata is shown, and in each language its own words');
 });
+
+test('#409 a workflow agent whose session is "handoff" reads it in pt-BR words, never the raw key', T, async () => {
+  const h = require('./list-screen-helpers-409');
+  const agents = [...h.AGENTS().filter((a) => a.name !== 'Implementer'), h.workflowAgent({ key: 'implementer', name: 'Implementer', session: 'handoff' })];
+  const page = await h.openScreen('agents', { lang: 'pt-BR', agents });
+  const row = h.itemOf(page.$(VIEW), 'Implementer');
+  assert.ok(row, 'the workflow agent is drawn with its action buttons');
+  const pt = h.squash(h.visibleText(row, { skip: 'button, [role="menu"]' }));
+  assert.doesNotMatch(pt, /\bhandoff\b/i, `the pt-BR row does not show the raw session "handoff" (row: ${pt})`);
+});
+
+// The origin filter buttons show where the keyboard is: a :focus-visible rule for them gives a visible
+// indicator. --focus-ring (packages/ui-kit/style.css) is an outline shorthand ("2px solid ..."), so
+// `box-shadow: var(--focus-ring)` draws nothing; `outline: none` then leaves no indicator at all.
+function cssRules(file) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', '..', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ file, selector: m[1].trim(), body: m[2] }));
+}
+
+test('#409 the origin filter buttons keep a visible keyboard focus indicator', () => {
+  const rules = ['fronts/ai/views/agents/agents.css', 'packages/ui-kit/style.css'].flatMap(cssRules);
+  const isFilterFocus = (sel) => sel.split(',').some((s) => /:focus-visible/.test(s) && /(\.list-toolbar|\.seg|data-origin|origin-filter)/.test(s) && /button|data-origin/.test(s));
+  const focus = rules.filter((r) => isFilterFocus(r.selector));
+  assert.ok(focus.length > 0, 'a :focus-visible rule styles the origin filter buttons');
+  const broken = focus.filter((r) => /box-shadow\s*:\s*var\(--focus-ring\)/.test(r.body)
+    || (/outline\s*:\s*(none|0)\b/.test(r.body) && !/box-shadow\s*:(?!\s*var\(--focus-ring\))\s*[^;]*\S/.test(r.body)));
+  assert.deepEqual(broken.map((r) => `${r.file}: ${r.selector}`), [], 'no focus rule of the filter buttons removes the outline or uses --focus-ring (an outline shorthand) as a box-shadow');
+  const shown = focus.filter((r) => /outline\s*:\s*(?!none|0\b)[^;]+/.test(r.body) || /box-shadow\s*:(?!\s*var\(--focus-ring\))\s*[^;]*\S/.test(r.body));
+  assert.ok(shown.length > 0, 'a focus rule of the filter buttons draws an outline or a box-shadow');
+});
