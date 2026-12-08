@@ -159,6 +159,7 @@ const CHECKED = [
   'packages/engine/engine/package-script.js',
   'packages/engine/engine/pr-review.js',
   'packages/engine/engine/pr-watcher.js',
+  'packages/engine/engine/project-document.js',
   'packages/engine/engine/project-instructions.js',
   'packages/engine/engine/project-version.js',
   'packages/engine/engine/providers.js',

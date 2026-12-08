@@ -194,7 +194,11 @@ function parseMergeMethod(v) {
 }
 
 // #420: the content language's tag check and reader live in the engine layer (a run reads its worktree's)
-const { languageTag, repositoryLanguage, supportedLanguage } = require('../../engine/repository-language');
+const {
+  languageTag,
+  repositoryLanguage,
+  supportedLanguage,
+} = require('../../engine/repository-language');
 const Language = require('@craftorio/shared/language');
 /**
  * #420: the manifest's `language`, the repository's content language as written; null when absent, or
