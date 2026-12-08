@@ -40,14 +40,23 @@ const { gateScope } = require('./supervision');
 function answerEnds(ctx, step, v) {
   if (!v || !('answer' in v)) return false;
   if (step.raw) return step.by !== 'agent' && v.answer === 'stop';
-  if (!step.transitions?.length) return false;
   try {
-    const { scope } = gateScope(ctx, step, v.answer, v.feedback || '');
-    const t = step.transitions.find((x) => evalExpr(x.when, scope));
+    const t = takenTransition(ctx, step, v.answer, v.feedback || '');
     return !!t && t.goto === 'end' && !t.action && !t.delegate && !t.merge && !t.ship && !t.precheck;
   } catch {
     return false;
   }
+}
+
+// The transition a gate's answer takes in the run's current values (the scope the engine evaluates,
+// supervision.js gateScope), or undefined. A `when` that fails to evaluate throws, or is skipped with `skipErrors`.
+function takenTransition(ctx, step, answer, feedback = '', { skipErrors = false } = {}) {
+  if (!step.transitions?.length) return undefined;
+  const { scope } = gateScope(ctx || {}, step, answer, feedback);
+  return step.transitions.find((x) => {
+    if (!skipErrors) return evalExpr(x.when, scope);
+    try { return evalExpr(x.when, scope); } catch { return false; }
+  });
 }
 
 // #10: a gate's requested_at, now; the gate a recovery asks again keeps the time it was first asked
@@ -71,12 +80,7 @@ function diagnosisText(diagnosis) {
 // current values (the same scope the engine evaluates, supervision.js gateScope), what it does first (a local
 // merge, a release, the gate's command), then where the run goes; '' when no transition matches
 function transitionConsequence(step, id, ctx) {
-  // required here: supervision.js reads this module's methods
-  const { gateScope } = require('./supervision');
-  const { scope } = gateScope(ctx || {}, step, step.choices ? id : id === 'approve');
-  const t = (step.transitions || []).find((x) => {
-    try { return evalExpr(x.when, scope); } catch { return false; }
-  });
+  const t = takenTransition(ctx, step, step.choices ? id : id === 'approve', '', { skipErrors: true });
   if (!t?.goto) return '';
   const ending = t.goto === 'fail' || (t.goto === 'end' && t.status && t.status !== 'success')
     ? (t.status === 'cancelled' ? 'engine.gate_option_ends_cancelled' : 'engine.gate_option_ends_failed')
@@ -328,9 +332,10 @@ const methods = {
     const defLabel = def && options.find((o) => o.id === def)?.label;
     const agent = this.displayNames().agents[step.agent] || step.agent;
     const offered = choices.some((c) => c.id === def) ? def : null;
-    // #438: the question is the agent's text (its language): Details; its default is the recommendation
+    // #438: the question is line 1 (lines 1-2 are enough to answer; repairShape clips a long one to 30 words, the
+    // whole question stays in Details); its default is the recommendation
     const shape = {
-      what: I18n.t('engine.needs_human_what', { agent }),
+      what: I18n.t('engine.needs_human_what', { agent, question: String(q.question).trim() }),
       ...(offered
         ? { recommend: { option: offered, reason: I18n.t('engine.needs_human_recommend') } }
         : { recommend: null, no_recommendation: I18n.t('engine.needs_human_no_recommendation') }),
@@ -340,7 +345,9 @@ const methods = {
     const { answer, feedback } = await this.requestApproval({
       id: step.id, raw: true, by: 'agent', agent: step.agent, default: offered, shape,
       message: `${agent} asks: ${String(q.question).trim()}${def ? `\n\nIts default: ${defLabel ? `${defLabel} (${def})` : def}` : ''}`,
-      choices, feedback: { label: options.length ? 'Your answer or more context (optional)' : 'Your answer' },
+      choices, feedback: options.length
+        ? { label: I18n.t('engine.needs_human_feedback'), label_key: 'engine.needs_human_feedback' }
+        : { label: I18n.t('engine.needs_human_feedback_required'), label_key: 'engine.needs_human_feedback_required' },
     });
     // a yes/no answer (an auto-approve): yes takes the agent's default
     const choice = typeof answer === 'boolean' ? (answer ? def : null) : answer;

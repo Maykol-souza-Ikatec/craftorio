@@ -402,7 +402,7 @@ const methods = {
       id: step.id, raw: true,
       message: `The step "${step.id}" seems stuck and the supervisor on call needs an action only you can take.\n\n${d.explanation}\n\nWhat to do:\n${d.user_action || '(no action given)'}`,
       choices: [{ id: 'continue', label: I18n.t('engine.step_stuck_continue', { step: next }) }, { id: 'retry', label: I18n.t('engine.step_stuck_retry') }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
-      feedback: { label: 'Your instruction for the new attempt (optional)' },
+      feedback: { label: I18n.t('engine.gate_feedback_retry'), label_key: 'engine.gate_feedback_retry' },
       shape: {
         what: I18n.t('engine.step_stuck_what', { step: step.id }),
         recommend: { option: 'retry', reason: I18n.t('engine.step_stuck_recommend') },
@@ -631,7 +631,7 @@ const methods = {
       choices: forward
         ? [{ id: 'resume', label: I18n.t('engine.step_failed_resume', { step: forward }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }]
         : [{ id: 'retry', label: I18n.t('engine.step_failed_retry') }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
-      ...(forward ? {} : { feedback: { label: 'Your instruction for the new attempt (optional, replaces the suggestion)' } }),
+      ...(forward ? {} : { feedback: { label: I18n.t('engine.gate_feedback_retry_replaces'), label_key: 'engine.gate_feedback_retry_replaces' } }),
       // #438: the supervisor's explanation and instruction are its own text: Details, never line 1
       shape: {
         what: I18n.t('engine.step_failed_what', { step: step.id }),

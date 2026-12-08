@@ -2357,10 +2357,10 @@ steps:
     local_preview: true
     summary: |
       {% filter translated('engine.feature_human_review_what') %}The code review did not converge in 3 rounds: the reviewer still asks for changes.{% endfilter %}
-    approve_label: "Go on to testing anyway"
-    approve_help: "The tests, the build and the verification run with the review's findings left open."
-    reject_label: "Stop the run"
-    reject_help: "Ends the run as cancelled; nothing is merged and its branch keeps the work to resume it."
+    approve_label: "{{ 'Go on to testing anyway' | translated('engine.feature_human_review_approve_label') }}"
+    approve_help: "{% filter translated('engine.feature_human_review_approve_help') %}The tests, the build and the verification run with the review's findings left open.{% endfilter %}"
+    reject_label: "{{ 'Stop the run' | translated('engine.gate_stop_label') }}"
+    reject_help: "{% filter translated('engine.feature_human_review_reject_help') %}Ends the run as cancelled; nothing is merged and its branch keeps the work to resume it.{% endfilter %}"
     message: |
       The review loop did not converge in 3 iterations.
       Go on to testing anyway: move on to testing. Stop the run: the run ends as cancelled.
@@ -3113,10 +3113,10 @@ steps:
       {% if steps.verify_change.output.issues %}{{ steps.verify_change.output.issues | issue_lines }}{% else %}- Claim: {{ steps.verify_change.output.claim | one_line(100) }}
       - Observed: {{ steps.verify_change.output.evidence | one_line(100) }}{% endif %}
     recommend: "reject: {% filter translated('engine.feature_verify_failed_recommend', { base: inputs.base_branch }) %}merging would put unverified code on the local {{ inputs.base_branch }}; look at the evidence, then resume the run.{% endfilter %}"
-    approve_label: "Merge anyway"
-    approve_help: "Merges the branch into the local {{ inputs.base_branch }} as it is, unverified (nothing is pushed)."
-    reject_label: "Stop the run"
-    reject_help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it."
+    approve_label: "{{ 'Merge anyway' | translated('engine.feature_verify_failed_approve_label') }}"
+    approve_help: "{% filter translated('engine.feature_verify_failed_approve_help', { base: inputs.base_branch }) %}Merges the branch into the local {{ inputs.base_branch }} as it is, unverified (nothing is pushed).{% endfilter %}"
+    reject_label: "{{ 'Stop the run' | translated('engine.gate_stop_label') }}"
+    reject_help: "{% filter translated('engine.feature_verify_failed_reject_help') %}Ends the run as failed; nothing is merged and its branch keeps the work to resume it.{% endfilter %}"
     message: |
       The change still does not do what the task asked after 2 rounds of fixes.
       Claim: {{ steps.verify_change.output.claim }}
