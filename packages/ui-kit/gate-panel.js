@@ -330,6 +330,12 @@ function gateStatusClass(g) {
   return 'gate-status-waiting';
 }
 window.gateStatusClass = gateStatusClass;
+// The same status as a badge in the gate's header (Failed / Attention / Ready / Waiting), as in the mockups
+function gateStatusBadgeHtml(g) {
+  const status = gateStatusClass(g).replace('gate-status-', '');
+  return `<span class="badge gate-status-badge gate-status-badge-${status}" data-testid="gate-status" data-status="${status}">${esc(t(`gate_panel.status_${status}`))}</span>`;
+}
+window.gateStatusBadgeHtml = gateStatusBadgeHtml;
 
 // The options as a choice list, in the gate's order (#438): each a row with its radio (the recommended one
 // pre-selected), its answer button (run-gate-choice: a click still answers at once) with its label and its
@@ -344,7 +350,8 @@ function gateOptionsHtml(g, rows, attrsOf, { answered = false, chosenOf = () => 
     const on = !!rec && rec.key === key && !c.intent;
     return `<div class="gate-option${on ? ' recommended' : ''}" data-testid="gate-option"${on ? ' data-recommended="true"' : ''}><input type="radio" class="gate-option-radio" name="${name}" aria-label="${esc(label)}"${on ? ' checked' : ''}${answered ? ' disabled' : ''}>`
       + gateChoiceButtonHtml({ label, help, primary: on, chosen: chosenOf(c), attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` }).replace('<span class="gate-choice-help"', '<span data-testid="gate-option-consequence" class="gate-choice-help"')
-      + `${on && rec.reason ? `<p class="gate-option-why small">${esc(rec.reason)}</p>` : ''}</div>`;
+      + (on ? `<span class="badge gate-recommended-badge" data-testid="gate-recommended-badge">${esc(t('gate_panel.recommended_badge'))}</span>` : '')
+      + `${on && rec.reason ? `<p class="gate-option-why small"><b>${esc(t('gate_panel.why_recommended'))}</b> ${esc(rec.reason)}</p>` : ''}</div>`;
   };
   const list = rows.map(({ c, key, label }) => row(c, key, label, c.intent ? '' : shape.options.find((x) => x.key === key)?.consequence || ''));
   return `<div class="gate-option-list" role="radiogroup" aria-label="${esc(shape.what)}">${list.join('')}</div>`;
@@ -357,7 +364,7 @@ window.gateOptionsHtml = gateOptionsHtml;
 function gateFooterHtml(g, extraHtml = '', { answered = false, fullHtml = '' } = {}) {
   const facts = gateShapeOf(g).details;
   const confirm = answered ? '' : `<button type="button" class="btn primary gate-confirm" data-gate-confirm data-testid="gate-confirm">${esc(t('gate_panel.confirm'))}</button>`;
-  return `${confirm}<details class="run-gate-full gate-details" data-testid="gate-details"><summary class="small">${esc(t('gate_panel.details'))}</summary>`
+  return `${confirm}<details class="run-gate-full gate-details" data-testid="gate-details"><summary class="small">${esc(facts.length ? t('gate_panel.details_count', { count: facts.length }) : t('gate_panel.details'))}</summary>`
     + `${facts.length ? `<ul class="gate-details-list small">${facts.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${extraHtml}`
     + `${fullHtml ? `<details class="gate-full-message"><summary class="small muted">${esc(t('gate_panel.full_message'))}</summary>${fullHtml}</details>` : ''}</details>`;
 }

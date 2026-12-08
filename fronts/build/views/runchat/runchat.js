@@ -243,7 +243,7 @@
     // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after
     const pill = asking ? `<span class="pill pill-warn" data-testid="run-chat-gate-state" data-state="waiting">${t('runchat.gate_waiting')}</span>`
       : it.resolved ? `<span class="pill pill-success" data-testid="run-chat-gate-state" data-state="answered">${t('runchat.gate_answered')}</span>` : '';
-    const main = `<div class="rc-h"><b class="rc-author">${t('runchat.question_for_you')}</b>${stepTag(it.stepId)}${pill}<time>${clock(it.ts)}</time></div>
+    const main = `<div class="rc-h"><b class="rc-author">${t('runchat.question_for_you')}</b>${asking ? window.gateStatusBadgeHtml?.(it) || '' : ''}${stepTag(it.stepId)}${pill}<time>${clock(it.ts)}</time></div>
       ${card || full}${tools}<div class="row gate-choices">${buttons}</div>${field}${footer}${state}`;
     const status = window.gateStatusClass ? ` ${gateStatusClass(it)}` : '';
     return `<div class="rc-gate rc-m rc-m-ask${status}${asking ? ' waiting' : ''}${side ? ' wide' : ''}" data-speaker="ask" data-item="${it.id}">${speakerAvatar('ask')}<div class="rc-b duo-ask${side ? ' run-gate-wide' : ''}" data-testid="run-chat-gate" data-gate="${esc(it.approvalId)}">
@@ -746,7 +746,8 @@
         })
         .catch((err) => { buttons.forEach((x) => { x.disabled = false; }); showToast(t('run.could_not_answer_the_gate'), errMsg(err)); });
       const gate = chat.model.gates.get(b.dataset.approval);
-      if (!window.gateAgainstRecommendation?.(gate, answer)) { send(); return; }
+      // #438: Send of a written request (Ask for changes) is a deliberate pick: it never asks
+      if (b.hasAttribute('data-gate-feedback-send') || !window.gateAgainstRecommendation?.(gate, answer)) { send(); return; }
       window.confirmGateAnswer(gate, answer).then((ok) => (ok ? send() : buttons.forEach((x) => { x.disabled = false; })));
     });
     $c('#rc-stop').onclick = () => api.stopRun(chat.runId);

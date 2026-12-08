@@ -45,8 +45,8 @@ function renderRunGates() {
     const envText = typeof gateEnvironmentText === 'function' ? gateEnvironmentText(g) : '';
     // #166: the "New dependency" gate's packages lead its card; #438: the card in its fixed shape, Details last
     const card = envText ? `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>` : (typeof gateDependenciesHtml === 'function' ? gateDependenciesHtml(g) : '') + gateCardHtml(g.run_id, g);
-    const main = `<div class="run-gate-head"><b>${t('run.approval_required')}</b><span class="muted small mono">${esc(`${v.run ? `${runLabel(v.run)} · ` : ''}step: ${g.step_id}`)}</span></div>
-      ${card}${gateToolsHtml(g)}<div class="row gate-choices run-gate-actions">${buttons}</div>${field}${gateFooterHtml(g, parts.reportHtml + notes.notesHtml, { fullHtml: message })}`;
+    const main = `<div class="run-gate-head"><b>${t('run.approval_required')}</b>${window.gateStatusBadgeHtml?.(g) || ''}<span class="muted small mono">${esc(`${v.run ? `${runLabel(v.run)} · ` : ''}step: ${g.step_id}`)}</span></div>
+      ${card}${gateToolsHtml(g)}<div class="row gate-choices run-gate-actions">${buttons}</div>${field}${envText ? gateFooterHtml({ ...g, message: '', brief: null, shape: g.shape && { ...g.shape, details: [] } }) : gateFooterHtml(g, parts.reportHtml + notes.notesHtml, { fullHtml: message })}`;
     const side = gateSideHtml(g), rec = gateShapeOf(g).recommend?.key;
     return `<div class="run-gate ${gateStatusClass(g)}${side ? ' run-gate-wide' : ''}" data-testid="run-gate" data-approval="${esc(g.approval_id)}" data-run="${esc(g.run_id)}"${rec ? ` data-recommend="${esc(rec)}"` : ''}>${side ? `<div class="run-gate-main">${main}</div>${side}` : main}</div>`;
   }).join('') + answered.map(({ gate: g, note }) => `<div class="run-gate run-gate-answered" data-testid="run-gate" data-approval="${esc(g.approval_id)}" data-run="${esc(g.run_id)}"><div class="run-gate-head"><b>${esc(note)}</b><span class="muted small mono">${esc(`step: ${g.step_id}`)}</span></div></div>`).join('');
@@ -96,7 +96,7 @@ function onRunGateClick(e) {
   // the answer opposite to the gate's recommendation asks once (#213); any other is sent at once
   // (data-recommend on the card: the recommended answer, approve / reject or a choice id)
   const key = typeof answer === 'boolean' ? (answer ? 'approve' : 'reject') : String(answer);
-  if (!card.dataset.recommend || key === card.dataset.recommend) { send(); return; }
+  if (!card.dataset.recommend || key === card.dataset.recommend || b.hasAttribute('data-gate-feedback-send')) { send(); return; }
   confirmGateAnswer(selectedView().approvals.get(card.dataset.approval), answer).then((ok) => (ok ? send() : buttons.forEach((x) => (x.disabled = false))));
 }
 

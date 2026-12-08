@@ -170,6 +170,7 @@ const CHECKED = [
   'packages/engine/engine/run/dependency-check-step.js',
   'packages/engine/engine/run/field-rules.js',
   'packages/engine/engine/run/format-check-step.js',
+  'packages/engine/engine/run/gate-shape.js',
   'packages/engine/engine/run/gates.js',
   'packages/engine/engine/run/history-guard.js',
   'packages/engine/engine/run/load.js',
