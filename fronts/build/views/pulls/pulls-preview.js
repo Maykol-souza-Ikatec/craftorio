@@ -172,9 +172,8 @@
     return '';
   }
 
-  // #422, #439: what the run does with its PR's merge (run-pr.js listPulls `autoMerge`, read from the run, not the
-  // project setting: merging only while a live run with auto-merge on waits in its monitor; off when the run started
-  // without it; no_run when no run waits to merge it); the platform's reason on hover
+  // #422, #439: what the run does with its PR's merge, read from the run, never the project setting (run-pr.js
+  // pullAutoMerge: merging, off, no_run, the monitor's states); the platform's reason on hover
   const AUTO_MERGE_TONE = { cancelled: 'warn', conflict: 'bad', merged: 'ok', merging: 'run', no_run: 'idle', off: 'idle', refused: 'warn', requested: 'run', waiting_checks: 'wait' };
   function autoMergeHtml(p) {
     const a = p.autoMerge;

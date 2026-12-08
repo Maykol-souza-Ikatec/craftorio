@@ -332,6 +332,10 @@ function analysisMarkdown(a, { question, model } = {}) {
   ].filter(Boolean).join('\n');
 }
 
+// #439: a run's inputs as its start gave them: its workflow.started inputs with its project-level settings
+// (run_settings: auto_merge, run/setup.js resolveRunSettings), which a resume or a recovery keeps
+const startedInputs = (started) => ({ ...(started.run_settings || {}), ...(started.inputs || {}) });
+
 /**
  * What a new run needs to resume a previous one from `fromStep`: the previous steps' outputs and
  * visits, the agents' provider conversations (so persistent agents keep their context) and their
@@ -368,8 +372,7 @@ function resumeSpec(runDir, fromStep) {
   }
   // attachments: the images attached to inputs (#129), the previous run's copies (the new run copies them again)
   // orchestrator (#97): the orchestrator AI the run recorded, which its resume keeps (run/orchestrator-choice.js)
-  // #439: the run's project-level settings (run_settings: auto_merge) go back with its inputs, as its start gave them
-  return { runId: path.basename(runDir), file: started.file, inputs: { ...(started.run_settings || {}), ...(started.inputs || {}) }, attachments: started.attachments || null, mock: !!started.mock, projectId: started.project_id || null, orchestrator: started.orchestrator_ai,
+  return { runId: path.basename(runDir), file: started.file, inputs: startedInputs(started), attachments: started.attachments || null, mock: !!started.mock, projectId: started.project_id || null, orchestrator: started.orchestrator_ai,
     // runs recorded before groups have a single `issue`
     issues: started.issues || (started.issue ? [started.issue] : null), personas: started.personas || null, fromStep, stoppedAt: stoppedStep(events), steps, sessions, sessionAccounts, cliTotals, handoffs, worktree,
     childRuns: [...childRuns.values()], lightPath: lightPathOf(events), agentOverrides: Object.keys(agentOverrides).length ? agentOverrides : null };
