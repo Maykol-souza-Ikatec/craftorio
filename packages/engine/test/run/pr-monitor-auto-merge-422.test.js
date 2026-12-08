@@ -82,6 +82,7 @@ function fakeRun({ pr = GH, reads = [], commands = [], autoMerge = ON, extra = {
     },
     sendToAgent: async () => { seen.agents++; return { text: '' }; },
     requestApproval: async () => { seen.gates++; return { answer: 'stop' }; },
+    setStatus: () => {},
     runAction: async (cmd) => { seen.actions.push(cmd); },
     loopWait: async (s) => s.id,
     notePreexistingFailures: () => {},
@@ -239,6 +240,35 @@ test('#422 auto_merge on: a merge command that throws is a refusal with its mess
   const next = await run.pollPrMonitor(step, st);
   const a = lastAutoMerge(seen, st);
   assert.deepEqual([next, run.endStatus ?? null, a.state, String(a.reason || '').includes('ENOENT')], [null, null, 'refused', true]);
+});
+
+// ---- added after the code review (round 3): the automatic fix rounds ----------------------------------------------
+const MAX_FIX_ROUNDS = require('@craftorio/shared/pr-card').FIX_ROUNDS;
+const fixRequests = (seen) => seen.events.filter((e) => e.type === 'pr.fix' && e.status === 'requested');
+
+test('#422 auto_merge on: a red head gets one automatic fix round; the same head red again gets no second one', async () => {
+  const red = { ...FAILING, head: 'aaa111' };
+  const { run, step, seen } = fakeRun({ reads: [red, red, red] });
+  const st = {};
+  for (let i = 0; i < 4; i++) await run.pollPrMonitor(step, st); // queue, send to the developer, read: no new commit, read
+  assert.deepEqual([fixRequests(seen).length, fixRequests(seen)[0]?.by, mergeCommands(seen).length, run.endStatus ?? null], [1, 'auto-merge', 0, null]);
+});
+
+test('#422 auto_merge on: a new red head after a fix round gets its own automatic round', async () => {
+  const { run, step, seen } = fakeRun({ reads: [{ ...FAILING, head: 'aaa111' }, { ...FAILING, head: 'bbb222' }] });
+  const st = {};
+  for (let i = 0; i < 3; i++) await run.pollPrMonitor(step, st); // queue (aaa), send, read bbb: fixed → queue (bbb)
+  assert.deepEqual(fixRequests(seen).map((e) => e.round), [1, 2]);
+});
+
+test('#422 auto_merge on: past MAX_FIX_ROUNDS a red head gets no fix round and no gate, only a log, the run keeps waiting', async () => {
+  const heads = Array.from({ length: MAX_FIX_ROUNDS + 1 }, (_, i) => ({ ...FAILING, head: `head${i}` }));
+  const { run, step, seen } = fakeRun({ reads: heads });
+  const st = {};
+  let next = null;
+  for (let i = 0; i < MAX_FIX_ROUNDS * 2 + 1; i++) next = await run.pollPrMonitor(step, st);
+  const logged = seen.events.some((e) => e.type === 'log' && /no fix round sent/.test(String(e.message || '')));
+  assert.deepEqual([fixRequests(seen).length, seen.gates, logged, next, run.endStatus ?? null, run.prMonitor], [MAX_FIX_ROUNDS, 0, true, null, null, 'pr_monitor']);
 });
 
 test('#422 auto_merge on: a green GitLab MR is merged with glab mr merge <iid> --yes --squash and the run ends', async () => {
