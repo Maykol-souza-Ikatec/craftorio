@@ -54,6 +54,8 @@
 // verify_change and ci, with a session of its own: re-recorded, two runs gave 433 events.
 // #447: after the developer's CI fix the ci step goes back to the PR watcher's wait, not to an agent turn: the
 // 21 events of that ci turn are gone (the rest unchanged): 412.
+// #438: the developer loads gate-text (its summary goes into gates): one more "skill loaded" log
+// before develop's session opens: 413.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
