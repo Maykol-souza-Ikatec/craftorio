@@ -71,7 +71,7 @@
     drawPanel();
     box.classList.remove('hidden');
     button()?.setAttribute('aria-expanded', 'true');
-    /** @type {HTMLElement | null} */ (box.querySelector('.rqp-link'))?.focus();
+    /** @type {HTMLElement | null} */ (box.querySelector('.rqp-link'))?.focus({ preventScroll: true });
   }
   function close() {
     panel()?.classList.add('hidden');
@@ -120,7 +120,7 @@
       if (!panel()?.classList.contains('hidden') && !panel()?.contains(el) && !button()?.contains(el)) close();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !panel()?.classList.contains('hidden')) { close(); button()?.focus(); }
+      if (e.key === 'Escape' && !panel()?.classList.contains('hidden')) { close(); button()?.focus({ preventScroll: true }); }
     });
     api.onEvent?.(() => soon());
     timer = setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
