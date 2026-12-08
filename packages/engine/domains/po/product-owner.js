@@ -344,8 +344,7 @@ function runHistory(runs, issues) {
 // `workflow` (#235): the workflow the owner chose in the drawer: every group gets it (never another
 // one), with `inputs` (the owner's choices for its options) in its inputs; the Cost step is skipped
 // when it does not apply to that workflow (poCalibration.costApplies: tests first, or no such inputs). `runDefaults`: #785.
-// `workflowKinds` (#791): the project's { feature, fix: { name, inputs } }: one group per kind (po-kinds.js).
-// `contextGuardRail` (#309): Settings' context guard rail, the limit of a workflow without context keys (po-size.js contextLimitOf).
+// `workflowKinds` (#791): the project's { feature, fix: { name, inputs } }: one group per kind (po-kinds.js). `contextGuardRail`: #309.
 function normalizeAnswer(answer, { issues, history, workflows, epics: epicList = [], selection = [], mock = false, calibration = null, defaultWorkflow = null, cost = null, runs = null, prices = {}, workflow = null, inputs = null, spec = null, runDefaults = null, workflowKinds = null, contextGuardRail = null }) {
   // #207: issues by their issueKey ("L-<n>" a local one); an answer's bare number resolves against the backlog
   const keyOf = (v) => RoadmapModel.issueKeyOf(v, { issues });

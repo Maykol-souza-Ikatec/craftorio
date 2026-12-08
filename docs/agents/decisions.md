@@ -70,7 +70,7 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   PR), before the manifest's `default`. A repository without workflows of its own: asked as before.
   Why: the owner's decision (2026-11-28); importing a repository that brings its workflows still
   asked which of the app's to use, and only listed the repository's as waiting for acceptance.
-- **2026-11-28** (#130): the `refactor` workflow follows the way of working chosen in the new-project
+  Same day (#130): the `refactor` workflow follows the way of working chosen in the new-project
   wizard, like `feature` and `fix` (input `mode` from the project's run defaults): Local merges into
   the local base, Remote pushes the branch, opens a pull request and waits for its CI, Fork + PR opens
   it from the fork against the original (fragments/pr-pipeline.yaml). Replaces "always local, no push,
