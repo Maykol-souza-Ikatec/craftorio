@@ -1,6 +1,6 @@
 // @ts-check
 // The Run screen's tab row and what hangs on it (moved out of run.js, the redesign of 2026-11-28): the status pill
-// ("Waiting for you" at a gate), the run's title (#407: at the end of the breadcrumb "Runs › title"), its actions (runActionPlan: at most two buttons, the rest in the ⋮
+// ("Waiting for you" at a gate), the run's title (#407: at the end of the breadcrumb "Runs › workflow · #ref › title"), its actions (runActionPlan: at most two buttons, the rest in the ⋮
 // menu, each with its old element id), the stations row under it (the Roadmap lane's stations, time, cost, id) and the
 // fail banner (where it stopped, Resume from step…, Ask the supervisor). run.js calls them from renderRunScreen and
 // renderRunSummary; they use app.js globals ($, esc, state, selectedView, t…) and the UI kit's (Menu, RunProgress,
@@ -35,14 +35,21 @@ function runOnlyWaits(r, v) {
 
 // The run's title (editable, #84), what resumed it (#384), its PR, its tests' pill, the workflow, Simulated and
 // read-only (a past run opened from disk), on the tab row after the tabs. Not redrawn while the title is edited.
-// #407: the title is the end of a breadcrumb "Runs › title" whose "Runs" opens the Runs list (Workflows › Runs).
+// #407: the title is the end of a breadcrumb "Runs › workflow · #ref › title" whose "Runs" opens the Runs list
+// (Workflows › Runs); the workflow's version and the full run id on hover.
+// The breadcrumb's "#ref" of a run: its first issue's number, else the end of its id (unique, like a short commit)
+function runCrumbRef(r) {
+  const n = (r?.issues || [])[0]?.number ?? r?.issue?.number; // runInfo (app.js) gives the run its issues
+  return `#${n ?? String(r?.id || '').slice(-8)}`;
+}
 function renderRunTitle(r) {
   const box = $('#run-screen-title');
   if (!box || box.querySelector('.run-title-input') === document.activeElement) return;
   const past = selectedView().past;
-  const crumb = `<nav class="run-breadcrumb" data-testid="run-breadcrumb" aria-label="${t('run.breadcrumb')}"><button type="button" class="link-btn" data-crumb-runs>${t('workflows.runs')}</button><span class="run-breadcrumb-sep" aria-hidden="true">›</span><b class="run-screen-name">${runTitleHtml(r)}</b></nav>`;
+  const sep = '<span class="run-breadcrumb-sep" aria-hidden="true">›</span>';
+  const crumb = `<nav class="run-breadcrumb" data-testid="run-breadcrumb" aria-label="${t('run.breadcrumb')}"><button type="button" class="link-btn" data-crumb-runs>${t('workflows.runs')}</button>${sep}`
+    + `<span class="muted run-screen-wf" title="${esc(`${r.workflow || ''}${r.version ? ` v${r.version}` : ''} · ${r.id}`)}">${esc(r.workflow || '')} · <span class="mono">${esc(runCrumbRef(r))}</span></span>${sep}<b class="run-screen-name">${runTitleHtml(r)}</b></nav>`;
   const html = `${crumb}${StatusPill.resumedLink(resumedOfRun.get(r.id)?.by)} ${prBadge(r)}${testedPillHtml(r)}`
-    + `<span class="small muted run-screen-wf">${esc(r.workflow || '')}${r.version ? ` v${esc(r.version)}` : ''}</span>`
     + `${r.mock ? ` <span class="badge p-mock">${t('run.simulated')}</span>` : ''}`
     // #288: a breaking run (its input or a breaking issue): migration notes and a human gate before it lands
     + `${r.breaking ? ` <span class="badge p-breaking" data-testid="run-breaking-badge" title="${esc(t('issue_types.breaking_meaning'))}">${esc(t('issue_types.breaking'))}</span>` : ''}`

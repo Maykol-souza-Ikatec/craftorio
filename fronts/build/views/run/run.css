@@ -157,6 +157,7 @@
 .run-screen-title .run-breadcrumb > .run-screen-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 .run-breadcrumb > .link-btn { flex: none; font-size: 13px; }
 .run-breadcrumb-sep { flex: none; color: var(--muted); }
+.run-breadcrumb > .run-screen-wf { font-size: 13px; white-space: nowrap; }
 .run-summary .sup-btn { margin-top: 12px; }
 #view-run:not(.hidden) { display: flex; flex-direction: column; }
 #view-run .run-layout { flex: 1; min-height: 0; height: auto; }
