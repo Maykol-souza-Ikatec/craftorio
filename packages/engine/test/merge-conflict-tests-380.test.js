@@ -79,7 +79,10 @@ function rebaseAndResolve(repo, resolved) {
 // true, protect_files on the agent), on a run whose base branch is the local main.
 // `stopOnRefusal` (#456): the run is stopped at the first protected refusal, so a test about it does not
 // wait for the two send-backs that follow (each one a full protect_files check, seconds on a busy machine).
-async function runResolve(t, onTurn, { stopOnRefusal = false } = {}) {
+// `testWriter` (#252): a test writer and resolve_merge's `test_conflict` route to it, as in
+// workflows/feature.yaml; the developer's answer has no `test_conflict` (it did not hand the file over).
+// `answer(agent, prompt, send, repo)`: replaces the provider's answer of a turn (the real one is `send()`).
+async function runResolve(t, onTurn, { stopOnRefusal = false, testWriter = false, answer = null } = {}) {
   const repo = makeRepo(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-380-wf-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -97,6 +100,7 @@ async function runResolve(t, onTurn, { stopOnRefusal = false } = {}) {
     '  working_dir: "{{ inputs.repo_path }}"',
     'agents:',
     `  developer: { provider: claude, model: m, session: handoff, protect_files: ${JSON.stringify([FEATURE])}, capabilities: { tools: [read, edit, write, bash:git] } }`,
+    ...(testWriter ? ['  test_writer: { provider: claude, model: m, session: handoff, capabilities: { tools: [read, edit, write, bash:git] } }'] : []),
     'steps:',
     '  - id: resolve_merge',
     '    agent: developer',
@@ -104,15 +108,26 @@ async function runResolve(t, onTurn, { stopOnRefusal = false } = {}) {
     '    prompt: "Rebase onto main and resolve the conflicts."',
     '    output_schema: { type: object, required: [summary], properties: { summary: { type: string } } }',
     '    transitions:',
+    ...(testWriter ? [
+      '      - when: "output.test_conflict"',
+      '        delegate: { agent: test_writer, prompt: "Resolve the test conflict: {{ output.test_conflict }}" }',
+      '        goto: resolve_merge',
+      '        max_visits: 2',
+      '        on_exhausted: end',
+    ] : []),
     '      - { when: "true", goto: end }',
     '',
   ].join('\n'));
   const run = new WorkflowRun({ file, inputs: { repo_path: repo }, mock: true, runsDir: path.join(dir, 'runs'), skillsDirs: [] });
+  if (answer) {
+    const send = run.sendToAgent.bind(run);
+    run.sendToAgent = (agent, prompt, ...rest) => answer(agent, prompt, () => send(agent, prompt, ...rest), repo);
+  }
   const events = [];
   let turn = 0;
   run.on('event', (ev) => {
     events.push(ev);
-    if (ev.type === 'session.message_sent' && ev.step_id === 'resolve_merge') onTurn(repo, ++turn);
+    if (ev.type === 'session.message_sent' && String(ev.step_id).startsWith('resolve_merge')) onTurn(repo, ev.step_id === 'resolve_merge' ? ++turn : turn, ev.step_id);
     if (stopOnRefusal && ev.type === 'tests.refused' && ev.protected) run.stop();
   });
   await run.start();
@@ -142,6 +157,49 @@ test('protect_files: a conflicted protected test file resolved with a new line i
   assert.equal(refused.length, 1, 'the resolution that writes a new test line is refused (the run stops there)');
   assert.deepEqual(refused[0].files, [FEATURE]);
   assert.equal(refused[0].attempt, 1);
+});
+
+// ---- #252: the engine routes test conflicts, and a failure never leaves a half rebase ------------------
+
+const rebaseInProgress = (repo) => ['rebase-merge', 'rebase-apply'].some((d) => fs.existsSync(path.join(repo, '.git', d)));
+
+// #228's case: the developer resolved the shared scenario itself (a line neither side wrote, as the
+// duplicated tag line), staged it and stopped mid-rebase, without answering `test_conflict`.
+test('#252 resolve_merge: a protected test file the developer resolved with new lines goes to the test writer by itself; the developer is not refused', { timeout: 60000 }, async (t) => {
+  const { events, finished, repo } = await runResolve(t, (r, n, stepId) => {
+    if (stepId === 'resolve_merge' && n === 1) {
+      try { git(r, 'rebase', 'main'); } catch { /* the fixture conflicts */ }
+      write(r, FEATURE, BASE + MAIN_SIDE + BRANCH_SIDE + '    And a step neither side wrote\n');
+      git(r, 'add', FEATURE);
+    } else if (stepId === 'resolve_merge:delegate') {
+      write(r, FEATURE, BASE + MAIN_SIDE + BRANCH_SIDE); // the test writer combines both sides
+      git(r, 'add', FEATURE);
+    } else if (stepId === 'resolve_merge' && rebaseInProgress(r)) {
+      git(r, 'rebase', '--continue'); // the developer finishes the rebase
+    }
+  }, { stopOnRefusal: true, testWriter: true });
+  assert.deepEqual(events.filter((e) => e.type === 'tests.refused' && e.protected).map((e) => e.files), [], 'the developer is never refused for a test conflict');
+  assert.ok(events.some((e) => e.type === 'session.message_sent' && e.step_id === 'resolve_merge:delegate'), 'the test writer got the conflict');
+  assert.equal(finished.status, 'success', finished.error);
+  assert.equal(fs.readFileSync(path.join(repo, FEATURE), 'utf8'), BASE + MAIN_SIDE + BRANCH_SIDE);
+  assert.equal(rebaseInProgress(repo), false);
+});
+
+test('#252 resolve_merge: a failed step leaves no rebase in progress; the branch is back on its last commit', { timeout: 60000 }, async (t) => {
+  let head = null;
+  const { finished, repo } = await runResolve(t, () => {}, {
+    answer: async (agent, prompt, send, r) => {
+      if (agent !== 'developer') return send();
+      if (!head) {
+        head = git(r, 'rev-parse', 'HEAD');
+        try { git(r, 'rebase', 'main'); } catch { /* the fixture conflicts: left mid-rebase */ }
+      }
+      return { text: 'I could not finish the rebase.' }; // no json: the step fails
+    },
+  });
+  assert.notEqual(finished.status, 'success');
+  assert.equal(rebaseInProgress(repo), false, 'the failed resolve_merge aborted the rebase');
+  assert.equal(git(repo, 'rev-parse', 'HEAD'), head, 'the branch is on its last commit: Retry starts a clean rebase');
 });
 
 // ---- workflows/feature.yaml: a real test change goes to the test writer --------------
