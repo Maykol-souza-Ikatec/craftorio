@@ -5,7 +5,8 @@
 // traceExcerpt: a GitLab job's trace → its last LOG_LINES readable lines (no ANSI escapes, no section markers);
 // readJobLog / readCheckLog: one failed check's excerpt through a text runner (cli, args) → { exit_code, output },
 // null when it cannot be read. RUNNER_FAILURES / runnerFailure(log): the one list of log lines that show a runner or
-// infrastructure failure, not the code (#397 probes.js runner_failed, #402 pr-watcher.js classifyFailure). Moved down from pull-detail.js (which re-exports them) so the engine area reads them
+// infrastructure failure, not the code (#397 probes.js runner_failed, #402 pr-watcher.js classifyFailure), read in
+// the job's output only (#442: not in the `run:` script GitHub echoes between `##[group]Run` and `##[endgroup]`). Moved down from pull-detail.js (which re-exports them) so the engine area reads them
 // without requiring the domains area.
 
 const github = require('@craftorio/shared/platforms/github');
@@ -83,10 +84,22 @@ const RUNNER_FAILURES = [
   /job failed \(system failure\)/i,
   /no space left on device/i,
 ];
-// a log → its first line matching RUNNER_FAILURES (trimmed), or null
+// #442: a GitHub log line's text without `gh run view --log-failed`'s job, step and time prefixes (or a raw log's time)
+const lineText = (l) => l.replace(/^[^\t]*\t[^\t]*\t(?=\d{4}-\d\d-\d\dT)/, '').replace(/^﻿?(?:\d{4}-\d\d-\d\dT[\d:.]+Z ?)?/, '');
+// #442: GitHub echoes a step's `run:` script from `##[group]Run …` to the next `##[endgroup]`: what the job was told
+// to do (a retry loop's `echo "…no space left on device…"`), not what it printed
+const SCRIPT_START = /^##\[group\]Run\b/;
+const GROUP_END = /^##\[endgroup\]/;
+// a log → its first output line matching RUNNER_FAILURES (trimmed), or null; the echoed scripts are skipped (#442)
 function runnerFailure(log) {
-  const line = String(log || '').split(/\r?\n/).find((l) => RUNNER_FAILURES.some((re) => re.test(l)));
-  return line ? line.trim().slice(0, 300) : null;
+  let script = false;
+  for (const l of String(log || '').split(/\r?\n/)) {
+    const text = lineText(l);
+    if (script) script = !GROUP_END.test(text);
+    else if (SCRIPT_START.test(text)) script = true;
+    else if (RUNNER_FAILURES.some((re) => re.test(l))) return l.trim().slice(0, 300);
+  }
+  return null;
 }
 
 module.exports = {

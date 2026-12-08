@@ -5,7 +5,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ghPrState, runnerFailure, withRunnerFailure } = require('../engine/probes');
-const { classifyFailure } = require('../engine/pr-watcher');
+const { classifyFailure, observe } = require('../engine/pr-watcher');
+const { logExcerpt } = require('../engine/check-logs');
 
 const check = (name, status, conclusion = '', job = 0) => ({
   __typename: 'CheckRun', name, status, conclusion, completedAt: status === 'COMPLETED' ? '2026-12-08T03:50:00Z' : null,
@@ -47,4 +48,28 @@ test('#442 withRunnerFailure: the job whose script mentions a runner pattern sta
   const r = await withRunnerFailure(ghPrState(p), p, target, async () => SCRIPT_LOG);
   assert.equal(r.state, 'failed', r.detail);
   assert.equal(r.reruns, undefined);
+});
+
+test('#442 the excerpt the PR watcher reads (no prefixes) and a raw log (time only) skip the echoed script too', () => {
+  assert.equal(runnerFailure(logExcerpt(SCRIPT_LOG)), null);
+  assert.equal(runnerFailure(SCRIPT_LOG.split('\n').map((l) => l.split('\t')[2]).join('\n')), null);
+});
+
+test('#442 PR watcher: the failure, before and after a re-run on the same head, wakes the agent as code, no re-run', () => {
+  const log = logExcerpt(SCRIPT_LOG);
+  const snap = (status, conclusion) => ({
+    state: 'open', head: 'a1', base: { ref: 'main', head: 'b1' }, behind: false, conflict: false, comments: [],
+    jobs: [{ id: 'explore', name: 'explore', status, conclusion, log_available: !!conclusion && conclusion !== 'success', log: conclusion === 'failure' ? log : null }],
+  });
+  let memory = null;
+  const rs = [snap('completed', 'failure'), snap('in_progress', null), snap('completed', 'failure')].map((s) => {
+    const r = observe(memory, s);
+    memory = JSON.parse(JSON.stringify(r.memory ?? null));
+    return r;
+  });
+  for (const i of [0, 2]) {
+    assert.notEqual(rs[i].action, 'rerun', `poll ${i}`);
+    assert.equal(rs[i].wake, true, `poll ${i}`);
+    assert.equal(rs[i].failure_class, 'code', `poll ${i}`);
+  }
 });
