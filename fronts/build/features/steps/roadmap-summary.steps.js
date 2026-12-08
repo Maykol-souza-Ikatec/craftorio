@@ -6,7 +6,7 @@
 // batch"). Locators are roles and data-testid only (skills/ui-conventions).
 //
 // What the screen exposes (the renderer's contract for these steps, new for #421):
-// - #750: the header's numbers band data-testid="roadmap-stats": the "Left" column "n items" / "in m stages", the
+// - #750: the header's numbers band data-testid="roadmap-stats": the "Planned" column (#405, "Left" before) "n items" / "in m stages", the
 //   "Forecast" column "≈ T" / "≈ $X" (+ "+ n without estimate"; its title says "work time; gates not included"),
 //   then the "Spent" column "$Y".
 // - data-testid="roadmap-summary-by-release": the "By release" toggle (a button, aria-expanded) of the view band
@@ -44,12 +44,12 @@ Given('the roadmap has no cut lines', async ({ e2e }) => {
   fs.renameSync(tmp, file);
 });
 
-// Forecast: "≈ T" and "≈ $X"; Left: "n items", "in m stages"
+// Forecast: "≈ T" and "≈ $X"; Planned (#405, "Left" until then): "n items", "in m stages"
 Then('the roadmap bar shows the planned cost and time of what is left, with its items and stages', async ({ e2e }) => {
   const page = e2e.window;
   await expect(stats(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(column(page, 'Forecast')).toContainText(new RegExp(String.raw`≈\s*\S[\s\S]*≈\s*${MONEY}`));
-  await expect(column(page, 'Left')).toContainText(/\d+ items?[\s\S]*in \d+ stages?/);
+  await expect(column(page, 'Planned')).toContainText(/\d+ items?[\s\S]*in \d+ stages?/);
 });
 
 // the demo's test-batch item has no estimate (no past test-batch run)

@@ -1,0 +1,20 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "The developer added 2 packages. One of them, left-pad-ng, was published less than 30 days ago, has very few weekly downloads and a maintainer changed recently, which are signs worth a look before it goes into the lockfile of the project.",
+    "recommend": null,
+    "no_recommendation": "",
+    "options": [
+      {
+        "id": "approve",
+        "label": "Approve the packages",
+        "consequence": "the run goes on with them."
+      },
+      {
+        "id": "refuse",
+        "label": "Refuse",
+        "consequence": "back to the developer."
+      }
+    ]
+  }
+}

@@ -162,14 +162,16 @@ test('#750 band 1: a stage run on its own keeps its scope badge, parked items th
   assert.ok(H.findEl(row, (e) => e.attrs['data-testid'] === 'roadmap-parked-count'), 'the parked badge');
 });
 
+// #405: "Pedir uma proposta ao Product Owner" (the proposal drawer's button) sits right before the ⋮
 test('#750 band 1: the controls per state, last in the row: running Pausar Parar ⋮, paused Retomar Parar ⋮, planned/done Iniciar ⋮', (t) => {
   const out = load();
   lang(t, out, 'pt-BR');
+  const po = 'Pedir uma proposta ao Product Owner';
   const cases = [
-    [{ state: 'running' }, ['pause', 'stop', 'menu'], 'Pausar Parar ⋮'],
-    [{ state: 'paused' }, ['start', 'stop', 'menu'], 'Retomar Parar ⋮'],
-    [{ state: 'planned' }, ['start', 'menu'], 'Iniciar ⋮'],
-    [{ state: 'done' }, ['start', 'menu'], 'Iniciar ⋮'],
+    [{ state: 'running' }, ['pause', 'stop', 'menu'], `Pausar Parar ${po} ⋮`],
+    [{ state: 'paused' }, ['start', 'stop', 'menu'], `Retomar Parar ${po} ⋮`],
+    [{ state: 'planned' }, ['start', 'menu'], `Iniciar ${po} ⋮`],
+    [{ state: 'done' }, ['start', 'menu'], `Iniciar ${po} ⋮`],
   ];
   const got = cases.map(([r]) => {
     const row = band(html(out, example(r)), 'rm-head-row');
@@ -217,15 +219,16 @@ test('#750 band 1: Pausar keeps its menu (pause after this stage, or now)', asyn
 
 // ---------- band 2: the four stats ----------
 
-test('#750 stats (pt-BR): four columns Etapas, Faltam, Previsão, Gasto with their values and details', (t) => {
+// #405: Planejados (what is left) and Concluídos replace the total Etapas and Faltam
+test('#750 stats (pt-BR): four columns Planejados, Concluídos, Previsão, Gasto with their values and details', (t) => {
   const out = load();
   lang(t, out, 'pt-BR');
   const cols = stats(html(out, example()));
   assert.equal(cols.length, 4, JSON.stringify(cols));
-  assert.deepEqual(cols.map((c) => c[0]), ['Etapas', 'Faltam', 'Previsão', 'Gasto']);
+  assert.deepEqual(cols.map((c) => c[0]), ['Planejados', 'Concluídos', 'Previsão', 'Gasto']);
   assert.deepEqual(cols.map((c) => c.length), [3, 3, 3, 3], JSON.stringify(cols));
-  assert.deepEqual([cols[0][1], cols[0][2]], ['6', '2 desativadas']);
-  assert.deepEqual([cols[1][1], cols[1][2]], ['3 itens', 'em 2 etapas']);
+  assert.deepEqual([cols[0][1], cols[0][2]], ['3 itens', 'em 2 etapas']);
+  assert.deepEqual([cols[1][1], cols[1][2]], ['2', 'em 2 etapas']);
   assert.match(cols[2][1], /^≈\s*18\s*h\s*15\s*min$/, cols[2][1]);
   assert.match(cols[2][2], /^≈\s*\D*301[.,]71\D*$/, cols[2][2]);
   assert.match(cols[3][1], /4[.,]215[.,]96/, cols[3][1]);
@@ -240,14 +243,17 @@ test('#750 stats (English): money in the interface locale: spent "$4,215.96", pl
   assert.equal(cols[2][2], '≈ $301.71');
 });
 
-test('#750 stats: an unknown value (no estimate, nothing spent) reads "—" and the four columns stay', (t) => {
+// #405: Spent always has its unit (nothing spent is an amount of 0), Forecast stays "—" while items left have no estimate
+test('#750 stats: no estimate reads "—", nothing spent an amount of 0 with its unit, and the four columns stay', (t) => {
   const out = load();
   lang(t, out, 'pt-BR');
   const d = example({ stages: [stage('st1', [it('i1', 'planned', 1), it('i2', 'planned', 2)])] });
   const cols = stats(html(out, d));
   assert.equal(cols.length, 4, JSON.stringify(cols));
-  assert.deepEqual(cols.map((c) => c[0]), ['Etapas', 'Faltam', 'Previsão', 'Gasto']);
-  assert.deepEqual([cols[2][1], cols[3][1]], ['—', '—'], JSON.stringify(cols));
+  assert.deepEqual(cols.map((c) => c[0]), ['Planejados', 'Concluídos', 'Previsão', 'Gasto']);
+  assert.equal(cols[2][1], '—', JSON.stringify(cols));
+  assert.match(cols[3][1], /^\D*0[.,]00\D*$/, JSON.stringify(cols));
+  assert.equal(cols[1][1], '0', 'nothing done');
 });
 
 // ---------- band 3: the background task ----------
@@ -424,7 +430,7 @@ test('#750 pt-BR: no English left in the header', (t) => {
   const d = example({}, { baseCheck: BASE_CHECK });
   d.roadmap.stages[2].release = { name: '1.0.0' };
   const text = H.visibleText(headOf(html(out, d)));
-  const english = /\b(Running|Paused|Planned|All|Stages|Spent|Left|Forecast|items|stages|disabled|apart|since|so far|Live terminal|Last \d|last \d|Group by epic|By release|Next release|Base check|Simulated|Start|Resume|Pause|Stop)\b/;
+  const english = /\b(Running|Paused|Planned|Done|Ask the Product Owner|All|Stages|Spent|Left|Forecast|items|stages|disabled|apart|since|so far|Live terminal|Last \d|last \d|Group by epic|By release|Next release|Base check|Simulated|Start|Resume|Pause|Stop)\b/;
   assert.equal(english.test(text), false, `English in "${text}": ${english.exec(text)?.[0]}`);
 });
 

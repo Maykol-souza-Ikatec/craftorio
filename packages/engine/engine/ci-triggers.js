@@ -204,7 +204,8 @@ const ciTriggerMethods = {
     return st.ciOnPrs;
   },
   // pollStep's `none` state (no check on the head commit yet): with no PR trigger, wait.no_trigger_output at once
-  // (no check can come); else polled until `grace` has passed since the agent's last turn, then the agent.
+  // (no check can come); else polled until `grace` has passed since the agent's last turn (#447: or the end of a
+  // delegation, the developer's push: transitions.js finishStep), then the agent.
   /** @this {any} @param {any} w @param {any} st @param {string} grace @param {(key: string) => any} finishWith */
   noCheckYet(w, st, grace, finishWith) {
     if (w.no_trigger_output && !this.ciRunsOnPrs(st)) return { action: 'agent', output: finishWith('no_trigger_output') };

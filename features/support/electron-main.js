@@ -426,4 +426,7 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
   };
 }
 
+// Windows reads appData from the user's profile, which features/support/app.js moved to the scratch home
+// (USERPROFILE); without this the host's app.getPath('appData'/'userData') throws (as scripts/screenshot.js, #428)
+if (process.platform === 'win32' && process.env.APPDATA) app.setPath('appData', process.env.APPDATA);
 require(path.join(__dirname, '..', '..', 'apps', 'desktop', 'host', 'main'));

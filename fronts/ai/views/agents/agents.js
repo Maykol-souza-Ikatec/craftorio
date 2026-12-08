@@ -8,6 +8,12 @@
 // "Duplicate as my agent". Their saved looks are shared through window.AgentLooks. An agent whose
 // look was never customised is drawn as the run draws it (#297): its provider's robot painted in its
 // role colour (window.AgentColors, agent-colors.js).
+// #409: a search field (name, description, key, workflow) and origin filters (All / System / Mine /
+// Workflows, aria-pressed) above the list; only #agents-list redraws, so the search keeps its focus.
+// System and my agents are cards whose buttons are the actions (Edit; my agent's rare actions, Move
+// to trash, in the shared ⋯ menu, window.Menu); each workflow is an ARIA table (role=table, a
+// `.agent-card` role=row per agent) with "Customize look", "Duplicate as mine" and "Edit" (opens it in
+// its workflow). The metadata (effort, session, tools, web, MCP) is worded through t().
 // Registers itself with registerView (view-registry.js), with the agent editor dialog.
 // Storage and validation are in packages/engine/domains/agents/agents.js. Uses app.js globals ($, esc, state, openModal,
 // closeModal, confirmDialog, errMsg, dateOf, showToast, showWorkflowDefinition) and window.Robots (robots.js).
@@ -62,6 +68,8 @@
   // `custom`: a workflow agent's look was customised (else it draws its provider's robot)
   // `hexErrors`: per colour row, the message of an invalid hex typed in its field (#309)
   const ed = { agent: null, look: { ...DEFAULT_LOOK }, custom: true, skills: new Set(), state: 'idle', filter: '', hexErrors: {} };
+  // #409: the list's search, origin filter and open ⋯ menu (its handle and the button that opened it)
+  const listView = { q: '', origin: 'all', menu: null, anchor: null };
   let agents = [];
   let workflowLooks = {};
 
@@ -76,7 +84,6 @@
   const cardPaint = (a) => (a.workflow && !a.appearance ? roleColor(a) : '');
   // "Open in workflow" needs the Workflows screen, which a composition may not ship (#579, actions.js)
   const canOpenWorkflow = (workflow) => !!workflow && window.Actions.has('showWorkflowDefinition');
-  const openWorkflowButton = () => (window.Actions.has('showWorkflowDefinition') ? `<button class="btn sm ghost" data-act="open-workflow">${t('agents.open_in_workflow')}</button>` : '');
   const isSystem = () => !!ed.agent?.system;
   const isWorkflow = () => !!ed.agent?.workflow;
   const isReadOnly = () => isSystem() || isWorkflow();
@@ -105,63 +112,173 @@
 
   // A workflow agent's model line: provider · model · effort, "picked at start" when the user picks
   // them when starting a run (the value shown is then the workflow's default).
+  // #409: worded through t(), never the raw "effort medium"
   function modelLine(a) {
-    const parts = [a.provider, a.model, a.effort && `effort ${a.effort}`].filter(Boolean).join(' · ') || 'no model set';
-    return a.pickedAtStart?.length ? `${parts} (picked at start)` : parts;
+    const parts = [a.provider, a.model, a.effort && t('agents.effort_value', { effort: effortText(a.effort) })].filter(Boolean).join(' · ') || t('agents.no_model_set');
+    return a.pickedAtStart?.length ? `${parts} ${t('agents.picked_at_start')}` : parts;
   }
+  const EFFORTS = ['high', 'low', 'max', 'medium', 'xhigh'];
+  const effortText = (e) => (EFFORTS.includes(e) ? t(`agents.effort_${e}`) : e);
+  const SESSIONS = { ephemeral: 'agents.session_ephemeral', handoff: 'agents.session_handoff', persistent: 'agents.session_persistent' };
+  const sessionText = (s) => (SESSIONS[s] ? t(SESSIONS[s]) : s || '');
+  // #409: the engine's capabilities line ("tools: … · web: on|off · mcp: …|none", capabilities.js describe)
+  // worded part by part; a part the screen does not know stays as it is
+  function capabilitiesText(line) {
+    return String(line || '').split(' · ').filter(Boolean).map((part) => {
+      const m = /^(tools|web|mcp): (.*)$/.exec(part);
+      if (!m) return part;
+      const [, kind, value] = m;
+      if (kind === 'web') return { on: t('agents.web_on'), off: t('agents.web_off') }[value] || part;
+      if (value === 'none') return t(`agents.${kind}_none`);
+      return kind === 'tools' ? t('agents.tools_list', { tools: value }) : t('agents.mcp_list', { servers: value });
+    }).join(' · ');
+  }
+  const factsLine = (a) => [modelLine(a), sessionText(a.session)].filter(Boolean).join(' · ');
+
+  const robotOf = (a, paint) => Robots.svg(variantOf(a), 'idle', { bubble: false, plaque: '', ...(paint ? { color: paint } : {}) });
+  const robotAttrs = (paint) => `data-testid="agent-card-robot"${paint ? ` data-color="${esc(paint)}"` : ''} aria-hidden="true"`;
+  function skillChips(a, skillIds) {
+    const fixed = a.system || a.workflow;
+    return `${(a.skills || []).slice(0, 4).map((s) =>
+      `<span class="agent-skill mono${fixed || skillIds.has(s) ? '' : ' missing'}" title="${fixed || skillIds.has(s) ? t('agents.skill') : t('agents.this_skill_is_not_in_the')}">${esc(s)}</span>`).join('')}${
+      a.skills?.length > 4 ? `<span class="muted small">+${a.skills.length - 4}</span>` : ''}`;
+  }
+  // #409: my agent's ⋯ button (its rare actions, the shared menu)
+  const moreButton = (a) => `<button type="button" class="btn sm ghost" data-act="menu" data-testid="agent-menu-button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('agents.more_actions_for', { name: a.name }))}" title="${esc(t('agents.more_actions_for', { name: a.name }))}">⋯</button>`;
 
   // One agent card: avatar, name, description and skills. Shared with the builder's agent picker
-  // (window.AgentCards). `actions`: the Agents screen's footer (Edit / Remove; View / Open in
-  // workflow / Duplicate for a workflow's agent); `selected` marks the current pick.
+  // (window.AgentCards), where the card itself is the control (tabindex, role=button). `actions`: the
+  // Agents screen's buttons (Customize or Edit, my agent's ⋯ menu); a workflow's agent is then a row of
+  // its workflow's table (workflowRow); `selected` marks the current pick.
   function agentCard(a, { skillIds = new Set((state.skills || []).map((s) => s.id)), actions = false, selected = false } = {}) {
-    const fixed = a.system || a.workflow;
+    if (actions && a.workflow) return workflowRow(a, skillIds);
     const paint = cardPaint(a);
     return `
       <div class="card clickable agent-card${selected ? ' selected' : ''}" data-id="${esc(a.id)}" data-testid="agent-card">
         <div class="agent-card-body">
-          <span class="agent-avatar" data-testid="agent-card-robot"${paint ? ` data-color="${esc(paint)}"` : ''} aria-hidden="true">${Robots.svg(variantOf(a), 'idle', { bubble: false, plaque: '', ...(paint ? { color: paint } : {}) })}</span>
+          <span class="agent-avatar" ${robotAttrs(paint)}>${robotOf(a, paint)}</span>
           <div class="agent-card-text">
             <div class="card-head">
-              <button type="button" class="link-btn card-title">${esc(a.name)}</button>
+              <button type="button" class="link-btn card-title" data-testid="agent-name">${esc(a.name)}</button>
               ${a.system ? `<span class="badge">${t('agents.system')}</span>` : ''}${a.workflow ? `<span class="badge" title="${t('agents.defined_in_the_name_workflow_read', { name: esc(a.workflow.name) })}">${t('agents.workflow')}</span>` : ''}${selected ? `<span class="badge">${t('agents.selected')}</span>` : ''}
             </div>
-            ${a.workflow ? `<p class="muted agent-facts mono">${esc(modelLine(a))} · ${esc(a.session)}</p>
-            <p class="muted agent-facts" title="${t('agents.capabilities')}">${esc(a.capabilities || '')}</p>`
+            ${a.workflow ? `<p class="muted agent-facts mono">${esc(factsLine(a))}</p>
+            <p class="muted agent-facts" title="${t('agents.capabilities')}">${esc(capabilitiesText(a.capabilities))}</p>`
               : `<p class="muted small clamp">${esc(a.error ? t('agents.error_error', { error: a.error }) : a.description || (a.prompt ? a.prompt.slice(0, 160) : t('agents.no_description')))}</p>`}
-            <div class="agent-skills">${(a.skills || []).slice(0, 4).map((s) =>
-              `<span class="agent-skill mono${fixed || skillIds.has(s) ? '' : ' missing'}" title="${fixed || skillIds.has(s) ? t('agents.skill') : t('agents.this_skill_is_not_in_the')}">${esc(s)}</span>`).join('')}${
-              a.skills?.length > 4 ? `<span class="muted small">+${a.skills.length - 4}</span>` : ''}</div>
+            <div class="agent-skills">${skillChips(a, skillIds)}</div>
           </div>
         </div>
-        ${actions && a.workflow ? `<div class="card-actions">
-          <span class="muted small">${esc(a.workflow.name)}</span>
-          <span class="spacer"></span>
-          <button class="btn sm ghost" data-act="edit">${t('agents.customize_look')}</button>
-          ${openWorkflowButton()}
-          <button class="btn sm ghost" data-act="duplicate">${t('agents.duplicate')}</button>
-        </div>` : actions ? `<div class="card-actions">
-          <span class="muted small">${a.system ? (a.calibration ? t('agents.look_model_and_planning_model', { model: esc(a.model) }) : a.model ? t('agents.look_and_model_model', { model: esc(a.model) }) : t('agents.look_only')) : a.updatedAt ? `updated ${esc(dateOf(a.updatedAt))}` : ''}</span>
+        ${actions ? `<div class="card-actions">
+          <span class="muted small">${a.system ? (a.calibration ? t('agents.look_model_and_planning_model', { model: esc(a.model) }) : a.model ? t('agents.look_and_model_model', { model: esc(a.model) }) : t('agents.look_only')) : a.updatedAt ? esc(t('agents.updated_date', { date: dateOf(a.updatedAt) })) : ''}</span>
           ${a.calibration ? `<span class="badge" title="${esc(PoCalibration.tooltip(a.calibration))}">${esc(PoCalibration.nameOf(a.calibration))}</span> <span class="badge" title="${esc(PoCalibration.cost.tooltip(a.cost))}">${esc(PoCalibration.cost.nameOf(a.cost))}</span>` : ''}
           <span class="spacer"></span>
-          <button class="btn sm ghost" data-act="edit">${a.system ? t('agents.customize') : t('agents.edit')}</button>
-          ${a.system ? '' : `<button class="btn sm ghost danger" data-act="remove">${t('common.remove')}</button>`}
+          <button type="button" class="btn sm ghost" data-act="edit">${a.system ? t('agents.customize') : t('agents.edit')}</button>
+          ${a.system ? '' : moreButton(a)}
         </div>` : ''}
       </div>`;
   }
-  window.AgentCards = { card: agentCard };
+
+  // #409: a workflow's agent as a row of its workflow's table (role=row: a <div class="agent-card">,
+  // as every card, which the cards' tests read): robot and name, the worded facts, the skills, then its
+  // named buttons. "Edit" opens it in its workflow, only where the Workflows screen ships (#579).
+  function workflowRow(a, skillIds) {
+    const paint = cardPaint(a);
+    return `
+      <div class="agent-card agents-row" role="row" data-id="${esc(a.id)}" data-testid="agent-card">
+        <div class="agents-cell-name" role="cell">
+          <span class="agent-avatar sm" ${robotAttrs(paint)}>${robotOf(a, paint)}</span>
+          <b class="ellipsis" data-testid="agent-name" title="${esc(a.name)}">${esc(a.name)}</b>
+        </div>
+        <div class="agents-cell-facts" role="cell">
+          <span class="mono small ellipsis" title="${esc(factsLine(a))}">${esc(factsLine(a))}</span>
+          <span class="muted small ellipsis" title="${esc(a.capabilities || '')}">${esc(capabilitiesText(a.capabilities))}</span>
+        </div>
+        <div class="agent-skills" role="cell">${skillChips(a, skillIds)}</div>
+        <div class="agents-cell-actions" role="cell">
+          <button type="button" class="btn sm ghost" data-act="edit">${t('agents.customize_look')}</button>
+          <button type="button" class="btn sm ghost" data-act="duplicate">${t('agents.duplicate_as_mine')}</button>
+          ${canOpenWorkflow(a.workflow) ? `<button type="button" class="btn sm" data-act="open-workflow" title="${esc(t('agents.edit_in_workflow'))}">${t('agents.edit')}</button>` : ''}
+        </div>
+      </div>`;
+  }
+  // #409: the list screens' shared parts (the Agents screen's, and the Skills screen's through
+  // window.AgentCards): the origin filters an agent falls under, the toolbar (search field and origin
+  // filters, aria-pressed, a count each; .list-toolbar in style.css), the filters' repaint, the ⋯ menu.
+  const ORIGINS = ['all', 'system', 'mine', 'workflows'];
+  const originOf = (a) => (a.system ? 'system' : a.workflow ? 'workflows' : 'mine');
+  // marks the current origin and writes each filter's count (countOf(origin))
+  function paintOrigins(group, current, countOf) {
+    for (const b of group.querySelectorAll('[data-origin]')) {
+      const on = b.dataset.origin === current;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+      const n = b.querySelector('[data-count]');
+      if (n) n.textContent = String(countOf(b.dataset.origin));
+    }
+  }
+  // the shared menu (packages/ui-kit/menu.js) under its ⋯ button; `holder` keeps the open menu and
+  // its button ({ menu, anchor }); `label`, `testid`: the menu's
+  function openListMenu(holder, { host, anchor, entries, label, testid, onPick }) {
+    closeListMenu(holder, host);
+    host.innerHTML = window.Menu.menuHtml(entries, { label, testid });
+    const menu = host.querySelector('.ui-menu');
+    anchor.setAttribute('aria-expanded', 'true');
+    holder.anchor = anchor;
+    window.Menu.place(menu, anchor);
+    holder.menu = window.Menu.bindLater(menu, {
+      anchor,
+      onPick: (id) => { closeListMenu(holder, host); onPick(id); },
+      onClose: (why) => { closeListMenu(holder, host); if (why === 'escape') anchor.focus({ preventScroll: true }); },
+    }, (opened) => holder.menu === opened);
+  }
+  function closeListMenu(holder, host) {
+    holder.menu?.close();
+    holder.menu = null;
+    holder.anchor?.setAttribute('aria-expanded', 'false');
+    holder.anchor = null;
+    if (host) host.innerHTML = '';
+  }
+  function listToolbar(prefix) {
+    return `<div class="list-toolbar" role="search">
+          <input type="search" id="${prefix}-search" class="list-search" data-testid="${prefix}-search" autocomplete="off" aria-label="${esc(t(`${prefix}.search`))}" placeholder="${esc(t(`${prefix}.search_placeholder`))}" />
+          <div id="${prefix}-origin-filter" class="seg sm" role="group" data-testid="${prefix}-origin-filter" aria-label="${esc(t(`${prefix}.origin_filter`))}">${ORIGINS.map((o) =>
+            `<button type="button" data-origin="${o}" class="${o === 'all' ? 'active' : ''}" aria-pressed="${o === 'all'}" aria-label="${esc(t(`agents.origin_${o}`))}">${t(`agents.origin_${o}`)} <span class="mono small muted" data-count></span></button>`).join('')}</div>
+        </div>`;
+  }
+  window.AgentCards = {
+    card: agentCard,
+    closeListMenu,
+    listToolbar,
+    openListMenu,
+    originOf,
+    paintOrigins,
+  };
   window.Actions.register('agentCard', (a, opts) => agentCard(a, opts)); // the Workflow builder's picker asks for it (actions.js)
 
-  // The workflows' agents, one heading per workflow file; a file that doesn't load shows its error
-  // once, in its heading.
-  function workflowSections(list, skillIds) {
-    const files = [...new Set(list.map((a) => a.workflow.file))];
+  // The workflows' agents, one heading and one table (#409) per workflow file; a file that doesn't
+  // load shows its error once, in its heading.
+  function workflowSections(rows, skillIds) {
+    const files = [...new Set(rows.map((a) => a.workflow.file))];
     return files.map((file) => {
-      const of = list.filter((a) => a.workflow.file === file);
+      const of = rows.filter((a) => a.workflow.file === file);
       const broken = of.find((a) => a.workflowError);
+      const ok = of.filter((a) => !a.workflowError);
       return `<div class="agents-group"><h3>${esc(of[0].workflow.name)}</h3><span class="muted small mono">${esc(file)}</span>${
-        broken ? `<p class="error small">${t('agents.could_not_load_this_workflow')} ${esc(broken.error)}</p>` : ''}</div>${
-        of.filter((a) => !a.workflowError).map((a) => agentCard(a, { skillIds, actions: true })).join('')}`;
+        broken ? `<p class="error small">${t('agents.could_not_load_this_workflow')} ${esc(broken.error)}</p>` : ''}</div>${ok.length ? `
+        <div class="agents-table" role="table" aria-label="${esc(of[0].workflow.name)}">
+          <div class="agents-row agents-head" role="row">
+            <span role="columnheader">${t('agents.col_agent')}</span><span role="columnheader">${t('agents.col_facts')}</span>
+            <span role="columnheader">${t('agents.col_skills')}</span><span role="columnheader" class="agents-cell-actions">${t('agents.col_actions')}</span>
+          </div>
+          ${ok.map((a) => agentCard(a, { skillIds, actions: true })).join('')}
+        </div>` : ''}`;
     }).join('');
+  }
+
+  // #409: whether an agent matches the search
+  function matchesSearch(a) {
+    const q = listView.q.trim().toLowerCase();
+    return !q || [a.name, a.description, a.key, a.workflow?.name].some((v) => String(v || '').toLowerCase().includes(q));
   }
 
   async function refreshAgents() {
@@ -173,26 +290,51 @@
       return;
     }
     applySupervisorLook();
-    const skillIds = new Set(state.skills.map((s) => s.id));
-    const own = agents.filter((a) => !a.workflow);
-    const custom = own.filter((a) => !a.system);
-    const fromWorkflows = agents.filter((a) => a.workflow);
-    box.innerHTML = own.map((a) => agentCard(a, { skillIds, actions: true })).join('') + (custom.length ? '' : `
+    renderAgentList();
+  }
+
+  // #409: the list under the search and the filters (only it redraws: the search keeps its focus)
+  function renderAgentList() {
+    const box = $a('#agents-list');
+    closeAgentMenu();
+    const skillIds = new Set((state.skills || []).map((s) => s.id));
+    const found = agents.filter(matchesSearch);
+    paintOrigins($a('#agents-origin-filter'), listView.origin, (o) => (o === 'all' ? found.length : found.filter((a) => originOf(a) === o).length));
+    const shown = found.filter((a) => listView.origin === 'all' || originOf(a) === listView.origin);
+    const own = shown.filter((a) => !a.workflow);
+    // the "create your first agent" card while there is none, unless a search or another origin hides "Mine"
+    const invite = !listView.q.trim() && ['all', 'mine'].includes(listView.origin) && !agents.some((a) => !a.workflow && !a.system);
+    box.innerHTML = !shown.length && !invite ? `<div class="empty-state" data-testid="agents-no-match"><b>${t('agents.no_agent_matches')}</b></div>`
+      : own.map((a) => agentCard(a, { skillIds, actions: true })).join('') + (invite ? `
       <div class="card agent-empty">
         <b>${t('agents.create_your_first_agent')}</b>
         <p class="muted small">${t('agents.give_it_a_look_a_prompt')}</p>
         <div><button class="btn primary sm" id="empty-new-agent" type="button">${t('agents.new_agent')}</button></div>
-      </div>`) + workflowSections(fromWorkflows, skillIds);
+      </div>` : '') + workflowSections(shown.filter((a) => a.workflow), skillIds);
     $a('#empty-new-agent')?.addEventListener('click', () => openAgentModal(null));
     box.querySelectorAll('.agent-card').forEach((c) => (c.onclick = async (e) => {
       const a = agents.find((x) => x.id === c.dataset.id);
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (act === 'remove') return removeAgent(a);
+      const btn = e.target.closest('[data-act]');
+      const act = btn?.dataset.act;
+      if (act === 'menu') return listView.anchor === btn ? closeAgentMenu() : openAgentMenu(a, btn);
       if (act === 'open-workflow') return window.Actions.call('showWorkflowDefinition', a.workflow.file);
       if (act === 'duplicate') return duplicateAgent(a);
       openAgentModal(a);
     }));
   }
+
+  // #409: my agent's ⋯ menu (packages/ui-kit/menu.js), opened under its button, Move to trash inside
+  function openAgentMenu(a, anchor) {
+    openListMenu(listView, {
+      host: $a('#agents-menu-host'),
+      anchor,
+      entries: [{ id: 'trash', label: t('agents.move_to_trash'), danger: true, testid: 'agent-menu-trash' }],
+      label: t('agents.menu_label'),
+      testid: 'agent-menu',
+      onPick: (id) => { if (id === 'trash') removeAgent(a); },
+    });
+  }
+  const closeAgentMenu = () => closeListMenu(listView, $a('#agents-menu-host'));
 
   // "Duplicate as my agent": a user agent (editable) from a workflow's agent: its name, prompt,
   // skills (families) and look; then opens it in the editor.
@@ -215,8 +357,13 @@
   }
 
   async function removeAgent(a) {
-    if (!(await confirmDialog(t('agents.remove_agent'), t('agents.move_the_agent_name_to_the', { name: a.name }), t('common.remove')))) return false;
-    try { await api.removeAgent(a.id); } catch (e) { $a('#ag-error').textContent = errMsg(e); return false; }
+    if (!(await confirmDialog(t('agents.remove_agent'), t('agents.move_the_agent_name_to_the', { name: a.name }), t('agents.move_to_trash')))) return false;
+    try { await api.removeAgent(a.id); } catch (e) {
+      // from the editor its error line, from the list's ⋯ menu a toast (#409)
+      if (!$a('#agent-modal').classList.contains('hidden')) $a('#ag-error').textContent = errMsg(e);
+      else showToast(t('agents.remove_agent'), errMsg(e));
+      return false;
+    }
     refreshAgents();
     return true;
   }
@@ -293,7 +440,7 @@
 
   function renderEffort() {
     $a('#ag-effort').innerHTML = ['default', ...(window.ChatModels?.EFFORTS || ['low', 'medium', 'high', 'xhigh'])]
-      .map((e) => `<button type="button" data-effort="${e}" class="${e === ed.effort ? 'active' : ''}">${e}</button>`).join('');
+      .map((e) => `<button type="button" data-effort="${e}" class="${e === ed.effort ? 'active' : ''}">${effortText(e)}</button>`).join('');
   }
 
   function renderStates() {
@@ -462,6 +609,13 @@
       e.target.closest('.ag-skill').classList.toggle('on', e.target.checked);
       $a('#ag-skill-count').textContent = String(ed.skills.size);
     });
+    // #409: the search and the origin filters redraw the list only
+    $a('#agents-search').value = listView.q; // a redrawn screen (language change) keeps its search
+    $a('#agents-search').oninput = (e) => { listView.q = e.target.value; renderAgentList(); };
+    $a('#agents-origin-filter').onclick = (e) => {
+      const b = e.target.closest('[data-origin]');
+      if (b) { listView.origin = b.dataset.origin; renderAgentList(); }
+    };
     // the built-in agents' customized looks, for the screens that show them
     api.listAgents().then((list) => { agents = list; applySupervisorLook(); }).catch(() => {});
   }
@@ -480,7 +634,9 @@
             <button id="btn-new-agent" class="btn primary nowrap">${t('agents.new_agent')}</button>
           </div>
         </div>
+        ${listToolbar('agents')}
         <div id="agents-list" class="card-grid agents-grid"></div>
+        <div id="agents-menu-host"></div>
       </section>`,
     modals: () => `
   <div id="agent-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="agent-modal-title">

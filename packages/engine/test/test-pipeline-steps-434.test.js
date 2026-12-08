@@ -46,7 +46,8 @@ test('feature: the steps outside the block that route into it', () => {
 // #232: a suite red caused by the environment (a blocked native module) goes to the check_environment gate
 // #288: a breaking run goes on to its migration notes (and their human gate) before it lands; back at verify_change
 // after a refused merge, its notes already written, straight to breaking_gate
-test('feature: the block leaves only to e2e, ci, pr_open, push_main, verify_failed, check_environment, migration_notes, breaking_gate and end', () => {
+// #425: it lands through clean_history (which goes on to ci, pr_open or push_main)
+test('feature: the block leaves only to e2e, clean_history, verify_failed, check_environment, migration_notes, breaking_gate and end', () => {
   const wf = load('feature');
   const out = new Set();
   for (const id of BLOCK) {
@@ -54,7 +55,7 @@ test('feature: the block leaves only to e2e, ci, pr_open, push_main, verify_fail
     for (const g of gotos(step)) if (!BLOCK.includes(g)) out.add(g);
     for (const c of step.choices || []) if (c.goto && !BLOCK.includes(c.goto)) out.add(c.goto);
   }
-  assert.deepEqual([...out].sort(), ['breaking_gate', 'check_environment', 'ci', 'e2e', 'end', 'migration_notes', 'pr_open', 'push_main', 'verify_failed']);
+  assert.deepEqual([...out].sort(), ['breaking_gate', 'check_environment', 'clean_history', 'e2e', 'end', 'migration_notes', 'verify_failed']);
 });
 
 test('feature: the test prompt checks pre-existing failures on the local base, not origin/', () => {

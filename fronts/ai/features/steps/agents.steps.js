@@ -16,6 +16,18 @@
 //   agent-color-custom     the custom swatch, selected (class active or aria-pressed) for a typed colour
 //   agent-color-hex-error  the message of an invalid hex
 // The preview (agent-editor-robot) is painted with the colour: its data-color, or the hex in its svg.
+// #409, the Agents and Skills screens' lists:
+//   agents-search / skills-search                  the screen's search field (a textbox)
+//   agents-origin-filter / skills-origin-filter    the origin filters: buttons (or radios) "System",
+//                                                  "Mine", "Workflows" (aria-pressed / aria-checked)
+//   agent-card                                     an agent's row or card, as above (also in the tables)
+//   agent-name / skill-name                        inside a row, the name as shown
+//   skill-row                                      a skill's row on the Skills screen (data-id: its id)
+//   skill-used-by                                  inside it, the "Used by" cell (column header "Used by")
+//   skill-menu                                     inside it, the ⋯ button (aria-haspopup="menu", an
+//                                                  accessible name) opening the shared menu (role menu)
+// Every action of a row is a <button> with an accessible name: Tab reaches it, Enter presses it.
+// The confirmation of "Move to trash" is the app's confirm dialog (confirm-modal).
 
 const { expect } = require('@playwright/test');
 const { When, Then } = require('../../../../features/steps/fixtures');
@@ -147,6 +159,79 @@ When('I save the agent editor', async ({ e2e }) => {
   const page = e2e.window;
   await editor(page).getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editorRobot(page)).toBeHidden();
+});
+
+// ---- search, origin filters, "Used by" and the ⋯ menu (#409) --------------------------------------------
+
+const SCREENS = { Agents: { prefix: 'agents', row: 'agent-card', name: 'agent-name' }, Skills: { prefix: 'skills', row: 'skill-row', name: 'skill-name' } };
+const screenOf = (word) => {
+  const s = SCREENS[word];
+  expect(s, `a known screen (${Object.keys(SCREENS).join(', ')})`).toBeTruthy();
+  return s;
+};
+// the rows of the screen whose shown name is exactly `name`
+const rowsNamed = (page, s, name) => page.getByTestId(s.row).filter({ visible: true })
+  .filter({ has: page.getByTestId(s.name).getByText(name, { exact: true }) });
+const skillRow = (page, id) => page.locator(`[data-testid="skill-row"][data-id="${id}"]`);
+
+// typed as a person types (an empty text clears the search)
+When('I search the {word} screen for {string}', async ({ e2e }, word, text) => {
+  const field = e2e.window.getByTestId(`${screenOf(word).prefix}-search`);
+  await expect(field).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await field.fill('');
+  if (text) await field.pressSequentially(text);
+});
+
+When('I filter the {word} screen by origin {string}', async ({ e2e }, word, origin) => {
+  const group = e2e.window.getByTestId(`${screenOf(word).prefix}-origin-filter`);
+  await expect(group).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const option = group.getByRole('button', { name: origin, exact: true }).or(group.getByRole('radio', { name: origin, exact: true }));
+  await option.click();
+  await expect.poll(() => option.evaluate((el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true' || el.checked === true),
+    { message: `the "${origin}" origin filter is on` }).toBe(true);
+});
+
+Then('the {word} screen lists {string} and not {string}', async ({ e2e }, word, shown, gone) => {
+  const s = screenOf(word);
+  await expect(rowsNamed(e2e.window, s, shown).first(), `the ${word} screen lists "${shown}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(rowsNamed(e2e.window, s, gone), `the ${word} screen does not list "${gone}"`).toHaveCount(0);
+});
+
+Then('the skill {string} is used by {string} and {string}', async ({ e2e }, id, a, b) => {
+  const page = e2e.window;
+  await expect(page.getByRole('columnheader', { name: 'Used by', exact: true })).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const cell = skillRow(page, id).getByTestId('skill-used-by');
+  await expect(cell).toContainText(a);
+  await expect(cell).toContainText(b);
+});
+
+When('I choose {string} in the ⋯ menu of the skill {string}', async ({ e2e }, item, id) => {
+  const page = e2e.window;
+  const button = skillRow(page, id).getByTestId('skill-menu');
+  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(button).toHaveAttribute('aria-haspopup', 'menu');
+  await expect(button).toHaveAccessibleName(/\S/);
+  await button.click();
+  await page.getByRole('menu').filter({ visible: true }).getByRole('menuitem', { name: item, exact: true }).click();
+});
+
+Then('the confirm dialog names {string} and {string}', async ({ e2e }, a, b) => {
+  const dialog = e2e.window.getByTestId('confirm-modal');
+  await expect(dialog).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(dialog).toContainText(a);
+  await expect(dialog).toContainText(b);
+});
+
+// keyboard only: Tab from where the focus is (the search field) until the row's named button has it
+const MAX_TABS = 80;
+When('I reach {string} of the workflow agent {string} of {string} with Tab and press Enter', async ({ e2e }, label, key, file) => {
+  const page = e2e.window;
+  const button = workflowCard(page, key, file).getByRole('button', { name: label, exact: true });
+  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const focused = () => button.evaluate((el) => el === document.activeElement);
+  for (let i = 0; i < MAX_TABS && !(await focused()); i++) await page.keyboard.press('Tab');
+  expect(await focused(), `Tab reaches "${label}" of ${key} (${file}) within ${MAX_TABS} presses`).toBe(true);
+  await page.keyboard.press('Enter');
 });
 
 // modelled on "the board looks like the baseline" (backlog.steps.js): the config's toHaveScreenshot

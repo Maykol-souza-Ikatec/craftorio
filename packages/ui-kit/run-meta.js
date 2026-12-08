@@ -156,7 +156,10 @@ function renderNavRuns() {
     const gate = [...approvals.values()][0];
     const refs = issueRefs(r);
     const step = [...steps].filter(([, s]) => s.status === 'running').map(([id]) => id).join(', ');
-    const at = gate ? t('app.waiting_for_you_at', { step: gate.step_id }) : r.status === 'running' ? step || 'starting' : statusLabel(r); // #83
+    // #444: no step running: a pr_monitor step waiting reads "waiting for merge", another waiting step its id
+    const waits = [...steps].filter(([, s]) => s.status === 'waiting');
+    const waiting = waits.some(([, s]) => s.type === 'pr_monitor') ? t('app.run_waiting_for_merge') : waits.map(([id]) => id).join(', ');
+    const at = gate ? t('app.waiting_for_you_at', { step: gate.step_id }) : r.status === 'running' ? step || waiting || t('app.run_starting') : statusLabel(r); // #83
     const title = gate ? t('app.waiting_for_you_at_title', { run: runLabel(r), step: gate.step_id }) :`${runLabel(r)} — ${statusLabel(r)}${step && r.status === 'running' ? ` at ${step}` : ''}`;
     const chip = attempt > 1 ? `<span class="nav-run-attempt-chip" data-testid="nav-run-attempt">${esc(t('backlog_roadmap.attempt_n', { n: attempt }))}</span>` : '';
     const card = `<button type="button" class="nav-run-item st-${gate ? 'waiting' : runSessionStatus(r.status)}${r.id === state.runId ? ' selected' : ''}" data-run="${esc(r.id)}"${gate ? ' data-gate="1"' : ''} title="${esc(refs ? `${title} · ${refs}` : title)}">

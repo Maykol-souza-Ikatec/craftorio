@@ -263,8 +263,9 @@ steps:
   - id: gate
     display: Review the plan
     type: human_approval
+    recommend: "approve: {% filter translated('engine.analyze_project_gate_recommend') %}the plan was validated; Discard only if a part looks wrong.{% endfilter %}"
     summary: |
-      {% if steps.validate.output.refresh %}A refresh of the saved city plan{% else %}A new city plan{% endif %}: coverage {{ (steps.validate.output.coverage * 100) | round(1) }}%, {{ steps.validate.output.plan.zones | length }} zones, {{ steps.validate.output.plan.districts | length }} districts.
+      {% set plan_counts = { coverage: (steps.validate.output.coverage * 100) | round(1), zones: steps.validate.output.plan.zones | length, districts: steps.validate.output.plan.districts | length } %}{% if steps.validate.output.refresh %}{% filter translated('engine.analyze_project_gate_what_refresh', plan_counts) %}A refresh of the saved city plan: coverage {{ plan_counts.coverage }}%, {{ plan_counts.zones }} zones, {{ plan_counts.districts }} districts.{% endfilter %}{% else %}{% filter translated('engine.analyze_project_gate_what', plan_counts) %}A new city plan: coverage {{ plan_counts.coverage }}%, {{ plan_counts.zones }} zones, {{ plan_counts.districts }} districts.{% endfilter %}{% endif %}
       {% for z in steps.validate.output.plan.zones %}{% if loop.index <= 5 %}- {{ z.name }} ({{ z.kind }})
       {% endif %}{% endfor %}
     report: "{{ steps.validate.output.report }}"
@@ -279,10 +280,10 @@ steps:
       {% endfor %}
       The whole plan is project-map/plan.json in the run folder; once saved, the project's
       Architecture tab draws it as the City view (the plan's districts as plates, a building per file).
-    approve_label: Save the plan
-    approve_help: "Saves it as the project's city plan (the plan it replaces is kept in city-plan-history/); the Oracle's analysis follows."
-    reject_label: Discard
-    reject_help: "Ends the run; the saved plan does not change and nothing is analysed."
+    approve_label: "{{ 'Save the plan' | translated('engine.analyze_project_gate_approve_label') }}"
+    approve_help: "{% filter translated('engine.analyze_project_gate_approve_help') %}Saves it as the project's city plan (the plan it replaces is kept in city-plan-history/); the Oracle's analysis follows.{% endfilter %}"
+    reject_label: "{{ 'Discard' | translated('engine.analyze_project_gate_reject_label') }}"
+    reject_help: "{% filter translated('engine.analyze_project_gate_reject_help') %}Ends the run; the saved plan does not change and nothing is analysed.{% endfilter %}"
     transitions:
       - when: "approved"
         goto: save
@@ -354,8 +355,9 @@ steps:
   - id: proposals_gate
     display: Review the proposals
     type: human_approval
+    recommend: "approve: {% filter translated('engine.analyze_project_proposals_gate_recommend') %}the proposals are ranked; only the top ones get filed.{% endfilter %}"
     summary: |
-      {{ steps.prioritize.output.ranked | length }} new refactor proposal(s), the top {{ steps.prioritize.output.kept | length }} to file; {{ steps.propose.output.dropped | length }} finding(s) dropped as known.
+      {% filter translated('engine.analyze_project_proposals_gate_what', { ranked: steps.prioritize.output.ranked | length, kept: steps.prioritize.output.kept | length, dropped: steps.propose.output.dropped | length }) %}{{ steps.prioritize.output.ranked | length }} new refactor proposal(s), the top {{ steps.prioritize.output.kept | length }} to file; {{ steps.propose.output.dropped | length }} finding(s) dropped as known.{% endfilter %}
     message: |
       New refactor proposals, best first (the first {{ steps.prioritize.output.limit }} are filed):
       {% for p in steps.prioritize.output.ranked %}- {{ p.rank }}. {{ p.title }} ({{ p.files | join(', ') }}): {{ p.reason }}
@@ -365,10 +367,10 @@ steps:
       {% endfor %}{% endif %}
       To drop one, dismiss it on the project's Refactor tab before you approve: the file step skips
       dismissed proposals.
-    approve_label: File the issues
-    approve_help: "Files the kept proposals as `refactor` issues (the Refactor workflow named), skipping the ones dismissed since."
-    reject_label: File nothing
-    reject_help: "Ends the run; the proposals stay on the Refactor tab."
+    approve_label: "{{ 'File the issues' | translated('engine.analyze_project_proposals_gate_approve_label') }}"
+    approve_help: "{% filter translated('engine.analyze_project_proposals_gate_approve_help') %}Files the kept proposals as `refactor` issues (the Refactor workflow named), skipping the ones dismissed since.{% endfilter %}"
+    reject_label: "{{ 'File nothing' | translated('engine.analyze_project_proposals_gate_reject_label') }}"
+    reject_help: "{% filter translated('engine.analyze_project_proposals_gate_reject_help') %}Ends the run; the proposals stay on the Refactor tab.{% endfilter %}"
     transitions:
       - when: "approved"
         goto: file

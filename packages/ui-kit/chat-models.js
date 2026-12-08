@@ -1,5 +1,5 @@
 // The CLIs, models and effort levels the chat screens offer (window.ChatModels: PROVIDERS by provider
-// type { label, key, models }, EFFORTS, typeOf(id or model) → its provider type, models(id or type) →
+// type { label, key, models }, EFFORTS, effortLabel(effort) → its translated label, typeOf(id or model) → its provider type, models(id or type) →
 // its models, modelsWith(id or type, saved) → its models, and the saved one when it is no longer offered
 // (#56)), from the provider registry (window.Providers, packages/shared/providers/). Read as they
 // load by Write & Review (views/duo/), AI Arena (views/arena/) and the Builder
@@ -11,9 +11,12 @@
   const typeOf = (key) => registry.resolve(key)?.type || '';
   const models = (key) => registry.resolve(key)?.models || [];
   const modelsWith = (key, saved) => [...new Set([...models(key), saved].filter(Boolean))];
+  // An effort level's label in the UI language (agents.effort_*); 'default' and unknown values stay as they are
+  const effortLabel = (e) => (EFFORTS.includes(e) && window.I18n ? window.I18n.t(`agents.effort_${e}`) : e);
   window.ChatModels = {
     EFFORTS,
     PROVIDERS,
+    effortLabel,
     models,
     modelsWith,
     typeOf,

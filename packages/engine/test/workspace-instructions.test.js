@@ -307,7 +307,8 @@ test('#43 isolation: false: the arguments exclude the workspace\'s own files alo
   const { calls, root } = await runIn(t, { 'AGENTS.md': 'MARK-REPO\n' }, { agent: ', isolation: false' });
   const { argv, settings, sources } = calls[0];
   assert.equal(argv.filter((a) => a === '--settings').length, 1);
-  assert.deepEqual(Object.keys(settings), ['claudeMdExcludes']);
+  // #427: Craftorio's attribution (PRs and commits) is the one other setting a run passes
+  assert.deepEqual(Object.keys(settings).filter((k) => k !== 'attribution'), ['claudeMdExcludes']);
   const excludes = settings.claudeMdExcludes.map(slash);
   assert.ok(excludes.includes(slash(path.join(root, 'AGENTS.md'))), excludes.join(', '));
   assert.deepEqual(excludes.filter((e) => ![slash(path.join(root, 'AGENTS.md')), slash(path.join(root, 'CLAUDE.md'))].includes(e)), []);

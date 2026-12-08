@@ -177,6 +177,27 @@ test('renderNavRuns: a running run with no step marked running yet shows "starti
   assert.match(elements.box.innerHTML, /nav-run-at">starting</);
 });
 
+// #444: a run waiting in pr_monitor (its step is 'waiting', none 'running') read "starting", in English
+// whatever the interface language: it reads "waiting for merge", translated
+test('#444 renderNavRuns: a running run waiting in pr_monitor reads "waiting for merge", translated', (t) => {
+  const { renderNavRuns, state, elements } = load();
+  const I18n = require('@craftorio/shared/i18n.js');
+  const before = I18n.getLanguage();
+  t.after(() => I18n.setLanguage(before));
+  const steps = new Map([['ci', { type: 'agent', status: 'done' }], ['pr_monitor', { type: 'pr_monitor', status: 'waiting' }]]);
+  state.runs.set('r1', runView(makeRun({ id: 'r1', status: 'running' }), { steps }));
+  I18n.setLanguage('en');
+  renderNavRuns();
+  assert.match(elements.box.innerHTML, /nav-run-at">waiting for merge</);
+  I18n.setLanguage('pt-BR');
+  renderNavRuns();
+  assert.match(elements.box.innerHTML, /nav-run-at">aguardando merge</);
+  // a run with no step running or waiting yet: "starting", translated too
+  state.runs.set('r1', runView(makeRun({ id: 'r1', status: 'running' })));
+  renderNavRuns();
+  assert.match(elements.box.innerHTML, /nav-run-at">iniciando</);
+});
+
 test('renderNavRuns: zero runs hides and clears the list, and the Run item reads idle', () => {
   const { renderNavRuns, elements } = load();
   renderNavRuns();

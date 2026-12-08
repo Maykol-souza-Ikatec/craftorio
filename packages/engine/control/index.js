@@ -26,6 +26,7 @@ const { nativeBinaryPath } = require('../domains/machine/native-bin');
 const { readProject } = require('../domains/project/projects');
 const { addedGates, BUNDLED_WORKFLOWS_DIR } = require('../domains/workflow/workflows');
 const { appRoot } = require('../domains/workspace/app-root');
+const { writeFileAtomic } = require('../domains/workspace/state-file');
 const { CHANNELS, GATE_ARGS } = require('./allowlist');
 const {
   bearer,
@@ -184,12 +185,10 @@ function createControlChannel({ service, ctlPath = nativeBinaryPath('craftorio-c
         const url = `http://127.0.0.1:${port}`;
         const file = path.join(controlDir(ws), 'endpoint.json');
         try {
-          fs.mkdirSync(controlDir(ws), { recursive: true });
           // readable by this user only where the OS honours the mode (SEC-25); the workflow's agents run
-          // as this user and can still read it (SECURITY.md, threat model)
-          fs.writeFileSync(file, `${JSON.stringify({ url, token, client: clientCommand(ctlPath), pid: process.pid, started: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
-          // the mode only applies to a new file: one left by a crash or an older version keeps its own
-          fs.chmodSync(file, 0o600);
+          // as this user and can still read it (SECURITY.md, threat model). Whole or not at all (#443):
+          // its readers parse it as soon as it exists, a file written in place exists empty for a moment.
+          writeFileAtomic(file, `${JSON.stringify({ url, token, client: clientCommand(ctlPath), pid: process.pid, started: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 });
         } catch (e) {
           srv.close();
           reject(e);

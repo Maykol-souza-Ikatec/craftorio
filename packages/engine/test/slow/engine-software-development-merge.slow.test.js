@@ -30,7 +30,8 @@ test('feature.yaml (remote): merged_commit comes from run.local_merge, else the 
 
   const { finished, transitions } = await run();
   assert.equal(finished.status, 'success', finished.error);
-  assert.ok(transitions.includes('verify_change>ci'), transitions.join(' '));
+  // #425: the PR opens after the history step
+  assert.ok(transitions.includes('verify_change>clean_history') && transitions.includes('clean_history>ci'), transitions.join(' '));
   assert.deepEqual(transitions.slice(-2), ['ci>pr_monitor', 'pr_monitor>end']);
   assert.ok(!finished.summary.local_merge, 'no local merge in remote mode');
   assert.equal(finished.summary.outputs.merged_commit, null);

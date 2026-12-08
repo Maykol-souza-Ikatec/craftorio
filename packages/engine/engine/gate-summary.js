@@ -4,7 +4,8 @@
 // the status per issue), its `recommend:` template ("<answer>: <reason>") and the supervisor on call's
 // diagnosis, whose recommend / recommendation / options win over the workflow's. A gate without
 // `summary:` gets the first two sentences of its message. issueLines and suiteLines are the template
-// filters `issue_lines` and `suite_lines` the summaries use (one ✔ / ✖ line per issue or failing test).
+// filters `issue_lines` and `suite_lines` the summaries use (one line per issue or failing test; #438: no
+// ✔ / ✖ symbols, the card's colour says the status).
 // Pure functions: the engine's requestApproval stores the brief on the gate record (and its event),
 // the renderer (gate-panel.js gateCardHtml) and every place that mentions a gate read it.
 
@@ -19,9 +20,8 @@ const clip = (s, n) => {
 };
 // A text on one line, cut with an ellipsis: the `one_line` filter (a report or an error in a summary line)
 const oneLine = (s, n = 110) => clip(s, n);
-// Markdown marks and links out of a one-line text (a headline, a reason)
-// (issue refs like #186 and names like test_command are kept)
-const plain = (s) => String(s ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/, '');
+// Markdown marks and links out of a one-line text (a headline, a reason): the rule the card shares (#438)
+const { plain } = require('@craftorio/shared/gate-facts');
 
 // The first n sentences of a text, on one line; the part under a `---` (the supervisor's note) is left out.
 function firstSentences(text, n = 2) {
@@ -46,7 +46,9 @@ function issueLines(issues, { only = null, max = ISSUE_LINES } = {}) {
   const lines = list.slice(0, max).map((i) => {
     const why = firstSentences(i.summary || i.evidence || i.reason || '', 1);
     const verdict = i.verdict !== undefined && !ok(i) ? ` (${String(i.verdict).replace(/_/g, ' ')})` : '';
-    return `- ${ok(i) ? '✔' : '✖'} **${issueRef(i.issue ?? i.number)}**${verdict}${why ? `: ${clip(why, 110)}` : ''}`;
+    // #438: no ✔ / ✖ in a gate's text (the card's colour says the status): "(not done)" says it in words
+    const state = i.verdict !== undefined ? verdict : ok(i) ? '' : ' (not done)';
+    return `- **${issueRef(i.issue ?? i.number)}**${state}${why ? `: ${clip(why, 110)}` : ''}`;
   });
   if (list.length > max) lines.push(`- … and ${list.length - max} more (see Details)`);
   return lines.join('\n');
@@ -58,7 +60,7 @@ function issueLines(issues, { only = null, max = ISSUE_LINES } = {}) {
 function suiteLines(output, { max = 4 } = {}) {
   if (output?.kind !== 'suite') return '';
   const fails = output.failures || [];
-  const lines = fails.slice(0, max).map((f) => `- ✖ \`${clip(f.test, 80)}\`${f.file ? ` (${clip(f.file, 60)})` : ''}${f.class ? `: ${f.class} (${clip(f.class_reason, 70)})` : ''}`);
+  const lines = fails.slice(0, max).map((f) => `- \`${clip(f.test, 80)}\`${f.file ? ` (${clip(f.file, 60)})` : ''}${f.class ? `: ${f.class} (${clip(f.class_reason, 70)})` : ''}`);
   if (fails.length > max) lines.push(`- … and ${fails.length - max} more (see Details)`);
   const pre = output.preexisting?.length || 0;
   if (pre) lines.push(`- ${pre} pre-existing failure${pre === 1 ? '' : 's'} not counted (they fail on the base too)`);
@@ -87,6 +89,13 @@ function offeredAnswer(recommend, ids) {
   const want = String(recommend).toLowerCase();
   return ids.map(String).find((a) => a.toLowerCase() === want) || null;
 }
+// #438: a diagnosis's recommendation as { option, reason }, from the shaped field or an older diagnosis
+// (`recommend` the answer id, `recommendation` the reason); null when it names no option.
+function shapedRecommend(d) {
+  const r = d?.recommend;
+  if (r && typeof r === 'object') return r.option ? { option: r.option, reason: r.reason || '' } : null;
+  return r ? { option: String(r), reason: typeof d.recommendation === 'string' ? d.recommendation : '' } : null;
+}
 /** @param {{ message?: string, summary?: string, recommend?: string, diagnosis?: object | null, answers?: object[] }} [options] */
 function gateBrief({ message = '', summary = '', recommend = '', diagnosis = null, answers = [] } = {}) {
   const lines = String(summary || '').trim().split(/\r?\n/);
@@ -98,16 +107,22 @@ function gateBrief({ message = '', summary = '', recommend = '', diagnosis = nul
   let recommendation = null;
   // #124: an answer the supervisor held back for the owner (answered: false) keeps the workflow's
   // recommendation on the card; the screens show the held answer under it
-  if (diagnosis && diagnosis.answered !== false && (diagnosis.recommend || diagnosis.recommendation)) {
-    const id = offeredAnswer(diagnosis.recommend, ids);
+  // #438: the supervisor's recommend is { option, reason } (an older diagnosis: the id and `recommendation`)
+  const advice = shapedRecommend(diagnosis);
+  if (diagnosis && diagnosis.answered !== false && advice) {
+    const id = offeredAnswer(advice.option, ids);
     // #117: a supervisor advising an answer the gate does not offer: no recommendation on the card
-    if (!(diagnosis.recommend && ids.length && !id)) recommendation = { answer: id, reason: clip(plain(diagnosis.recommendation || ''), REASON_MAX), source: 'supervisor' };
+    if (!(ids.length && !id)) recommendation = { answer: id, reason: clip(plain(advice.reason || ''), REASON_MAX), source: 'supervisor' };
   } else {
     const p = parseRecommend(recommend, ids);
     if (p) recommendation = { ...p, source: 'workflow' };
   }
   if (recommendation) recommendation.label = answers.find((a) => String(a.id) === recommendation.answer)?.label || null;
-  const options = (Array.isArray(diagnosis?.options) ? diagnosis.options : []).map((o) => clip(plain(o), 160)).filter(Boolean).slice(0, 3);
+  // #438: each option of the diagnosis is { id, consequence }: "<label>: <consequence>"
+  const labelOf = (id) => answers.find((a) => String(a.id) === String(id))?.label || id;
+  const options = (Array.isArray(diagnosis?.options) ? diagnosis.options : [])
+    .map((o) => (o && typeof o === 'object' ? (o.consequence ? `${labelOf(o.id)}: ${o.consequence}` : '') : o))
+    .map((o) => clip(plain(o), 160)).filter(Boolean).slice(0, 3);
   return {
     headline,
     body,
@@ -124,5 +139,6 @@ module.exports = {
   offeredAnswer,
   oneLine,
   parseRecommend,
+  shapedRecommend,
   suiteLines,
 };

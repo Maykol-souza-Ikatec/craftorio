@@ -55,27 +55,27 @@ Feature: A run's chat, its sessions and its step terminals
   # no price for the model. The runs are seeded finished (fronts/build/features/steps/turn-costs.steps.js): the
   # session snapshot's cost_estimate { source, model, cli_version, cli_cost_usd }.
 
-  @issue-465
+  @issue-465 @issue-407
   Scenario: An ended suite step's card offers "Live terminal" and "↗", and Live terminal shows its log read-only
     Given the app is open
     And the demo project has a finished AI Development run "sui00304" whose suite ran the affected tests, then the whole suite
     When I open "Runs" in the sidebar
     And I search the runs for "sui00304"
     And I view the run "sui00304" from the list
-    And I open the run's "Details" tab
+    And I open the run's "Artifacts" tab
     Then the "Suite" step card offers "Live terminal" and "↗"
     And the "Suite" step card offers no "Open in CLI" button
     When I click "Live terminal" on the "Suite" step card
     Then a read-only terminal tab opens for "Suite"
     And the terminal shows "npm test"
 
-  @issue-465
+  @issue-465 @issue-407
   Scenario: An agent step keeps its session's terminal buttons
     Given the app is open
     And the demo project has a finished AI Development run "sui00304" whose suite ran the affected tests, then the whole suite
     When I open "Runs" in the sidebar
     And I search the runs for "sui00304"
     And I view the run "sui00304" from the list
-    And I open the run's "Details" tab
+    And I open the run's "Artifacts" tab
     And I select the run's "developer" session
     Then the session offers "Live terminal" and "Open in CLI"

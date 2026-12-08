@@ -53,6 +53,8 @@ module.exports = (ctx) => {
     ctx.watchBacklog();
     // #568: the platform triggers of the projects the owner turned them on for (areas/triggers.js)
     ctx.watchTriggers();
+    // #421: reviews of the PRs people open, on the projects with pr_review on (areas/pr-review.js)
+    ctx.watchPrReviews();
     // the phone gates page (#226, areas/phone-gates.js), when the owner turned it on
     ctx.resumePhoneGates();
     // processes of finished runs that keep using CPU (#390, areas/runs.js)

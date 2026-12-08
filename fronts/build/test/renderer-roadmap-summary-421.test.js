@@ -64,8 +64,8 @@ test('#421 #750 the Forecast column shows "≈ T" and "≈ $X" for what is left 
   assert.match(text, /≈ 1 h 40 min/, text);
 });
 
-test('#421 #750 the Left column counts the items and stages left', () => {
-  const text = H.visibleText(columnOf(load().R.html(fixture(), () => {}, VIEW), 'Left').inner);
+test('#421 #750 #405 the Planned column counts the items and stages left', () => {
+  const text = H.visibleText(columnOf(load().R.html(fixture(), () => {}, VIEW), 'Planned').inner);
   assert.match(text, /4 items/, text);
   assert.match(text, /2 stages/, text);
 });

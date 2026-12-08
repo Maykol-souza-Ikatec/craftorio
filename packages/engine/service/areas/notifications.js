@@ -2,6 +2,9 @@
 // notice is a row of the index's notification center (whatever the settings say about showing it
 // on the desktop) and is emitted on 'notify' when the settings and what the window shows
 // (uiContext: { focused, runId, terminalId, poProjectId }, reported by the UI) let it through.
+// #417: the center keeps one item per run: its lifecycle notices (started, waiting, succeeded, failed,
+// cancelled, interrupted) update that item in place; the other run notices (memory, fallback, stray, a
+// chain's) stay rows of their own. The desktop notices are unchanged: each one is still shown.
 
 const workspace = require('../../domains/workspace/workspace');
 const notifier = require('../../domains/workspace/notifications');
@@ -19,10 +22,11 @@ module.exports = (ctx) => {
     const { store } = ctx;
     if (store) {
       try {
-        const row = store.addNotification({
+        // #417: a run's lifecycle notice (started, waiting, its end) updates the run's one item in place
+        const row = store.putRunNotification({
           type: `${notice.kind}.${notice.event}`, kind: notice.kind, runId: notice.target?.runId || null,
           projectId: extra.projectId || null, issue: extra.issue || null, title: notice.title, body: notice.body, target: notice.target || null,
-        });
+        }, notifier.isRunLifecycle(notice) ? notifier.RUN_LIFECYCLE_TYPES : []);
         store.pruneNotifications(settings.notificationRetentionDays ?? workspace.DEFAULT_SETTINGS.notificationRetentionDays);
         shown = { ...notice, target: { ...notice.target, notificationId: row.id } };
         ctx.events.emit('notifications:changed', { unread: store.unreadCount(), latest: row });

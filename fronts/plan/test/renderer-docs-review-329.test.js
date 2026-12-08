@@ -22,15 +22,17 @@
 //   the open list (queued) and goes to the writer (today: the gate answered `revise`, resolveApproval; at the edit
 //   gate a requestEdit about the note).
 // - `#docs-next-step` (data-testid docs-next-step, the editor's only `primary` button), at the approval gate
-//   (step_id 'approval', choices accept / revise / stop): with open notes its text is not the accept label (a note
-//   action); with none open (all discarded, or a review with notes: []) its text is the document's accept label
-//   (docs.sign_off_spec for a spec). Disabled, it has a non-empty title.
+//   (step_id 'approval', choices accept / revise / stop): its text is the document's accept label (#384 docs.go_to_plan
+//   for a spec); with open notes it is off with docs.notes_open ("5 open notes") and `[data-testid="docs-apply-notes"]`
+//   ("Apply 5 notes", a ghost, never `primary`) sits beside it; with none open (all discarded, or a review with
+//   notes: []) it is on and no Apply is drawn. Disabled, it has a non-empty title.
 // - no old sign-off panel (`[data-testid="doc-signoff"]`, DocsPanels.signoff) over the document: the accept label
 //   is the text of exactly one button of the editor.
 // - each group of the notes list is an element with `data-docs-notes-group="<section id | general>"` whose first
 //   heading (h1-h6) is the section's title as the document writes it, or docs.notes_general (pt-BR "Geral").
-// - at the edit gate (step_id 'edit', edit: { agent: 'writer' }) with N >= 2 open notes `#docs-next-step` (the only
-//   primary button) reads docs.apply_notes ("Apply 2 notes"); its click (its data-* replayed on `#docs-editor`)
+// - at the edit gate (step_id 'edit', edit: { agent: 'writer' }) with N >= 2 open notes the ghost
+//   `[data-testid="docs-apply-notes"]` reads docs.apply_notes ("Apply 2 notes"), `#docs-next-step` still the only
+//   primary button (#384); its click (its data-* replayed on `#docs-editor`)
 //   sends every open note to the writer (a requestEdit whose arguments hold the note's text) and the list empties.
 //   Leaving the editor while those requests are on their way (another document opened, then this one again) loses
 //   no note and duplicates none: once the request in flight answers, each note was either sent or is still listed,
@@ -82,7 +84,7 @@ const APPROVAL = {
   type: 'approval.requested', approval_id: 'a4', step_id: 'approval', message: 'The reviewer scored the spec.',
   choices: [{ id: 'accept', label: 'Sign off spec' }, { id: 'revise', label: 'Back to the edit' }, { id: 'stop', label: 'Stop without accepting' }],
 };
-const ACCEPT_KEY = 'docs.sign_off_spec'; // the spec's accept (DocsPanels.GATE.spec)
+const ACCEPT_KEY = 'docs.go_to_plan'; // the spec's accept, named by where it goes (#384, DocsPrimary)
 // the writer's edit gate (as renderer-docs-sections-325.test.js)
 const EDIT_GATE = { type: 'approval.requested', approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } };
 // two open notes: requirements (r1) and design
@@ -224,8 +226,8 @@ async function clickNote(app, testid, noteText = null) {
 
 // a click on the drawn next step button (its data-* replayed on a fake target, bubbling through the editor); the
 // click's promise (it resolves once the handler is done), null when no next step is drawn
-function clickNextStep(app) {
-  const button = fragment(fragment(editorHtml(app), 'data-testid="docs-next-step-bar"'), 'data-testid="docs-next-step"');
+function clickNextStep(app, testid = 'docs-next-step') {
+  const button = fragment(fragment(editorHtml(app), 'data-testid="docs-next-step-bar"'), `data-testid="${testid}"`);
   if (!button) return null;
   const attrs = Object.fromEntries(Object.entries(attrsOf(button)).filter(([k]) => k.startsWith('data-')));
   const dataset = Object.fromEntries(Object.entries(attrs).map(([k, v]) => [camel(k), v]));
@@ -322,20 +324,29 @@ test('#329 Apply at the approval gate sends the note to the writer and it leaves
   assert.equal(sectionCounts(app).requirements, '1', 'the applied note still counts as open');
 });
 
+// the bar's "Apply N notes" (#384: a ghost beside the next step, never the filled button)
+const applyNotes = (app) => {
+  const html = fragment(fragment(editorHtml(app), 'data-testid="docs-next-step-bar"'), 'data-testid="docs-apply-notes"');
+  const attrs = attrsOf(html);
+  return { text: text(html), disabled: 'disabled' in attrs, ghost: /\bghost\b/.test(attrs.class || ''), primary: /\bprimary\b/.test(attrs.class || '') };
+};
+
 // ---- the next step --------------------------------------------------------------------------------------
-test('#329 at the approval gate with open notes the next step is a note action, not the sign-off, and the only primary button', async () => {
+// #384 the bar keeps the document's next step: with open notes the sign-off waits, off with "N open notes", and
+// "Apply N notes" is a ghost beside it (the editor's one filled button stays the next step)
+test('#329 at the approval gate with open notes the sign-off waits for them ("5 open notes"), "Apply 5 notes" a ghost beside it', async () => {
   const app = await editorApp();
   await openSpec(app, [review(8), APPROVAL]);
   const step = nextStep(app);
-  assert.notEqual(step.text, '', 'no next step');
-  assert.notEqual(step.text, tr(ACCEPT_KEY), 'the sign-off leads while notes are open');
+  assert.deepEqual([step.text, step.disabled, step.title], [tr(ACCEPT_KEY), true, '5 open notes']);
+  assert.deepEqual(applyNotes(app), { text: 'Apply 5 notes', disabled: false, ghost: true, primary: false });
   assert.deepEqual(primaryButtons(app), ['docs-next-step']);
 });
 
 test('#329 at the approval gate with no open note the next step is the sign-off (a review without notes, every note discarded)', async () => {
   const app = await editorApp();
   await openSpec(app, [review(9.5, []), APPROVAL]);
-  assert.equal(nextStep(app).text, tr(ACCEPT_KEY), 'a review without notes');
+  assert.deepEqual([nextStep(app).text, nextStep(app).disabled, applyNotes(app).text], [tr(ACCEPT_KEY), false, ''], 'a review without notes');
   const other = await editorApp();
   await openSpec(other, [review(8), APPROVAL]);
   assert.equal(notes(other).length, NOTES.length, 'the open notes are not listed before Discard');
@@ -416,17 +427,21 @@ test('#329 Apply at the approval gate whose revise fails shows the error in the 
 });
 
 // ---- Apply N notes at the edit gate -----------------------------------------------------------------------
-test('#329 at the edit gate with two open notes the only primary button reads "Apply 2 notes"', async () => {
+// #384 the spec's open decision D1 holds the sign-off first (the decisions' reason before the notes'); "Apply 2 notes"
+// is the ghost beside it
+test('#329 at the edit gate with two open notes "Apply 2 notes" is a ghost beside the waiting sign-off, the only primary', async () => {
   const app = await editorApp();
   await openSpec(app, [review(8, TWO), EDIT_GATE]);
-  assert.deepEqual([nextStep(app).text, primaryButtons(app)], ['Apply 2 notes', ['docs-next-step']]);
+  const step = nextStep(app);
+  assert.deepEqual([step.text, step.disabled, step.title, primaryButtons(app)], [tr(ACCEPT_KEY), true, '1 decision has no answer yet', ['docs-next-step']]);
+  assert.deepEqual(applyNotes(app), { text: 'Apply 2 notes', disabled: false, ghost: true, primary: false });
 });
 
 test('#329 Apply 2 notes at the edit gate sends every open note to the writer and the open list empties', async () => {
   const app = await editorApp();
   await openSpec(app, [review(8, TWO), EDIT_GATE]);
-  const clicked = clickNextStep(app);
-  assert.notEqual(clicked, null, 'no next step drawn');
+  const clicked = clickNextStep(app, 'docs-apply-notes');
+  assert.notEqual(clicked, null, 'no Apply 2 notes drawn');
   await clicked;
   await app.settle(20);
   assert.deepEqual(TWO.map((n) => sentWith(app, n.text)), [1, 1], 'a note was not sent (or sent twice)');
@@ -443,8 +458,8 @@ test('#329 leaving the editor while Apply 2 notes is on its way loses no note an
   };
   const app = await editorApp({ api: { requestEdit } });
   await openSpec(app, [review(8, TWO), EDIT_GATE]);
-  const clicked = clickNextStep(app);
-  assert.notEqual(clicked, null, 'no next step drawn');
+  const clicked = clickNextStep(app, 'docs-apply-notes');
+  assert.notEqual(clicked, null, 'no Apply 2 notes drawn');
   await app.settle(10);
   await app.run(`DocsActions.openDoc('${ITEM}', 'intent')`); // another document
   await app.settle(10);

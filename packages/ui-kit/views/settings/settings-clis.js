@@ -17,6 +17,10 @@
 //   (the next run uses it; a running one keeps its own), then the workflows read again (Start's requirements).
 //   #111: the Codex row shows the Setup's models warning (settings-codex-models-warning, SetupRows.modelsWarning);
 //   with no usable model its radio is off.
+//   #413: the saved orchestrator not signed in / not installed shows a warning on its row
+//   (settings-orchestrator-warning, "Real runs will not start…") with a Sign in / Install button
+//   (settings-orchestrator-warning-action, data-cli-action); a not-installed CLI's disabled radio has its reason
+//   as visible text (settings-orchestrator-<id>-reason). The saved choice is never changed by this screen.
 // - window.Settings.open(section, { highlight, onClose }): the deep link (the project wizard's Open Setup,
 //   fronts/build/views/projects/project-wizard.js): the Settings screen on that tab, the `highlight` CLI's row
 //   marked and scrolled to; the close button goes back to the screen it was opened from, then calls onClose.
@@ -96,12 +100,25 @@
     const row = (id) => {
       const tool = tools.find((x) => x.id === id) || { id, checking: true };
       const name = tool.name || window.SetupModel.toolName(id);
-      return `<div class="s-row"><div class="s-label"><b>${esc(name)}</b><span>${esc(window.SetupModel.statusBadge(tool).label)}</span>${window.SetupRows.modelsWarning(tool, 'settings-codex-models-warning')}</div>
-        <div class="s-ctrl">${window.SetupRows.orchestratorRadio(tool, saved, { testid: `settings-orchestrator-${id}` })}</div></div>`;
+      const badge = window.SetupModel.statusBadge(tool);
+      // #413: a not-installed CLI's reason next to its (disabled) radio, as visible text
+      const reason = badge.state === 'missing' ? `<span class="settings-orchestrator-reason" data-testid="settings-orchestrator-${esc(id)}-reason">${esc(badge.label)}</span>` : '';
+      return `<div class="s-row"><div class="s-label"><b>${esc(name)}</b><span>${esc(badge.label)}</span>${window.SetupRows.modelsWarning(tool, 'settings-codex-models-warning')}${id === saved ? orchestratorWarning(tool, name, badge.state) : ''}</div>
+        <div class="s-ctrl">${reason}${window.SetupRows.orchestratorRadio(tool, saved, { testid: `settings-orchestrator-${id}` })}</div></div>`;
     };
     box.innerHTML = `<form class="settings-orchestrator-form" data-orchestrator-form><div class="s-row"><div class="s-label"><b>${esc(t('settings.agents.orchestrator'))}</b><span>${esc(t('settings.agents.orchestrator_help'))}</span></div></div>
       ${window.OrchestratorModels.ORCHESTRATORS.map(row).join('')}</form>`;
     box.querySelector('form').onsubmit = (e) => e.preventDefault();
+  }
+
+  // #413: the saved orchestrator not signed in / not installed: real runs will not start, said on its row with
+  // the action that fixes it (the rows' data-cli-action, run by onRowsClick); the saved choice is not changed
+  function orchestratorWarning(tool, name, status) {
+    const action = { 'signed-out': 'login', missing: 'install' }[status];
+    if (!action) return '';
+    const login = action === 'login';
+    return `<p class="settings-orchestrator-warn" role="note" data-testid="settings-orchestrator-warning"><span>${esc(t(login ? 'settings.agents.orchestrator_warning_sign_in' : 'settings.agents.orchestrator_warning_install', { name }))}</span>
+      <button type="button" class="btn sm primary" data-cli-id="${esc(tool.id)}" data-cli-action="${action}" data-testid="settings-orchestrator-warning-action">${esc(t(login ? 'settings.agents.orchestrator_sign_in' : 'settings.agents.orchestrator_install', { name }))}</button></p>`;
   }
 
   // a new orchestrator: saved at once, for the next run (a running one keeps its own); the Start panel's
@@ -263,7 +280,10 @@
     const box = $('#set-tools');
     if (box) box.onclick = onRowsClick;
     const orchestrator = $('#set-orchestrator');
-    if (orchestrator) orchestrator.onchange = onOrchestratorChange;
+    if (orchestrator) {
+      orchestrator.onchange = onOrchestratorChange;
+      orchestrator.onclick = onRowsClick; // #413: the warning's Sign in / Install
+    }
     const closeBtn = $('#btn-settings-clis-close');
     if (closeBtn) closeBtn.onclick = close;
     watch();

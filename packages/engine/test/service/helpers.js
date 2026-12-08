@@ -228,6 +228,49 @@ async function openGateFixture(t, service, api, repo) {
   return gateP;
 }
 
+// #423: a run at an open human gate only waits and holds no run slot, so a test that needs a run holding one keeps
+// it in its agent's turn. slowMockTurns scales the mock provider's delays for the turns that start until the
+// returned restore() (each turn reads the scale when it starts); the restore also runs at the test's end.
+function slowMockTurns(t, scale) {
+  const before = process.env.CRAFTORIO_MOCK_DELAY_SCALE;
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    if (before === undefined) delete process.env.CRAFTORIO_MOCK_DELAY_SCALE;
+    else process.env.CRAFTORIO_MOCK_DELAY_SCALE = before;
+  };
+  process.env.CRAFTORIO_MOCK_DELAY_SCALE = String(scale);
+  t.after(restore);
+  return restore;
+}
+
+// The ids of the runs whose agent turn has started (its first streamed item), from now on.
+function watchTurns(service) {
+  const working = new Set();
+  service.events.on('run:event', (ev) => { if (ev.type === 'session.stream') working.add(ev.run_id); });
+  return working;
+}
+
+// #423: starts `spec` (a workflow whose first step is an agent turn, e.g. fixture-service.yaml) and returns once
+// that turn has started: the run stays at work, holding its run slot, until it is stopped (stopped at the test's end).
+async function startRunAtWork(t, service, api, spec) {
+  const working = watchTurns(service);
+  const restore = slowMockTurns(t, 1e6);
+  let runId;
+  try {
+    ({ runId } = await api['run:start'](spec));
+    t.after(async () => {
+      try { api['run:stop']({ runId }); } catch { /* already ended */ }
+      await until(() => !api['runs:active']().some((r) => r.runId === runId));
+    });
+    await until(() => working.has(runId));
+  } finally {
+    restore();
+  }
+  return { runId };
+}
+
 // Resolves a still-open gate and waits for the run to leave runs:active (see finishPendingRun below).
 async function resolveAndWait(api, runId, approvalId, answer) {
   api['approval:resolve']({ runId, id: approvalId, answer });
@@ -276,4 +319,7 @@ module.exports = {
   resolveAndWait,
   roadmapIssue,
   roadmapProject,
+  slowMockTurns,
+  startRunAtWork,
+  watchTurns,
 };

@@ -1,0 +1,25 @@
+{
+  "language": "pt-BR",
+  "gate": {
+    "what": "A verificação falhou em 1 de 2 issues: #438 sem a tela nova.",
+    "recommend": {
+      "option": "reject",
+      "reason": "o verificador não encontrou a tela que a issue pede."
+    },
+    "options": [
+      {
+        "id": "approve",
+        "label": "Aprovar",
+        "consequence": "segue para o merge sem a tela."
+      },
+      {
+        "id": "reject",
+        "label": "Rejeitar",
+        "consequence": "volta ao desenvolvedor com o relatório do verificador."
+      }
+    ],
+    "details": [
+      "#438: not verified (the gate card has no Confirm button)"
+    ]
+  }
+}

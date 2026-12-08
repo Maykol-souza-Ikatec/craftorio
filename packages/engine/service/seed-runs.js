@@ -8,7 +8,8 @@
 // #140: runSeed's `onItem` also gets each item of the turn (the onboarding's analysis log follows it).
 // estimateSeed (#74): what a seed's run may cost, one rule for seeds:estimate and the interview's estimate.
 // runDefaultsOf (#735): a project's run defaults over its last ways-of-working profile, for the run
-// dialog's hints, the Backlog's queue and the Roadmap; withProjectDefaults, a run's inputs over them
+// dialog's hints, the Backlog's queue and the Roadmap; runProjectId (#440): a run's project, named or found by its
+// folder input; withProjectDefaults, a run's inputs over them
 // (#267: and over the project's own workflow parameters of the file's kind, logged); withProjectParams (#267):
 // that layer alone, for the starts whose inputs already hold the run defaults (roadmap, release, Monitor, PR fix,
 // platform trigger); projectKindWorkflows
@@ -24,7 +25,12 @@ const agents = require('../domains/agents/agents');
 const arch = require('../domains/oracle/oracle-architecture');
 const oracleSeeds = require('../domains/oracle/oracle-seeds');
 const projects = require('../domains/project/projects');
+const {
+  projectAutoMerge,
+  projectPrFooter,
+} = require('../domains/project/project-manifest');
 const runDefaults = require('../domains/project/project-run-defaults');
+const { samePath } = require('../domains/machine/platform-paths');
 const simulation = require('../engine/simulation');
 const { loadWorkflow } = require('../engine/workflow');
 const { clientError, requireId } = require('./common');
@@ -186,6 +192,8 @@ function runDefaultsNow(ctx, project) {
  * #267: the workflow's `project: true` inputs the run left empty follow resolveProjectInputs (this project's
  * `workflowInputs` of the file's kind > the repository's kinds > the detected run defaults); `notices` (an
  * array, optional) gets one log line naming the project values taken.
+ * @param {any} ctx
+ * @param {{ file: string, inputs: Record<string, any>, projectId: string, notices?: any[] | null }} opts
  */
 function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
   const read = projectRead(ctx, projectId, file);
@@ -196,6 +204,22 @@ function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
   const out = { ...inputs };
   for (const [k, v] of Object.entries(values)) if (sources[k] === 'project') out[k] = v;
   return overlayParams(read, { file, inputs: out, typed, detected, notices });
+}
+
+/**
+ * #440: the project of a run: `projectId` when the start names one, else the project whose folder is the run's
+ * repo_path or project_path (a start that named none still gets the project's settings), else null.
+ * @param {any} ctx
+ * @param {string | null | undefined} projectId
+ * @param {Record<string, any> | null | undefined} inputs
+ */
+function runProjectId(ctx, projectId, inputs) {
+  if (projectId) return projectId;
+  const dirs = [inputs?.repo_path, inputs?.project_path].filter((d) => typeof d === 'string' && d.trim());
+  if (!dirs.length) return null;
+  try {
+    return projects.listProjects(ctx.ws.projects).find((p) => p.folder && dirs.some((d) => samePath(d, p.folder)))?.id || null;
+  } catch { return null; }
 }
 
 /**
@@ -241,6 +265,18 @@ function overlayParams({ project, wf }, { file, inputs, typed, detected, compute
   for (const [k, v] of Object.entries(params.values)) if (set(k)) inputs[k] = v;
   const own = Object.keys(params.values).filter((k) => params.origins[k] === 'project');
   if (own.length && Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: ${own.map((k) => `${k}=${params.values[k]}`).join(', ')}` });
+  // #422: the project's auto-merge reaches the run's PR monitor (engine/run/pr-auto-merge.js), unless the start set one
+  const autoMerge = projectAutoMerge(project);
+  if (autoMerge.enabled && inputs.auto_merge == null) {
+    inputs.auto_merge = autoMerge;
+    if (Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: auto-merge on (${autoMerge.method}) once every required check passes` });
+  }
+  // #427: the repository's Craftorio PR footer (off, or its own line) reaches the PR steps (ctx.pr_footer); the default needs nothing
+  const prFooter = projectPrFooter(project);
+  if ((!prFooter.enabled || prFooter.text) && inputs.pr_footer == null) {
+    inputs.pr_footer = prFooter;
+    if (!prFooter.enabled && Array.isArray(notices)) notices.push({ level: 'info', message: 'Project settings: no Craftorio footer in the PR/MR body' });
+  }
   return inputs;
 }
 
@@ -310,6 +346,7 @@ module.exports = {
   projectParams,
   runDefaultsNow,
   runDefaultsOf,
+  runProjectId,
   runSeed,
   runState,
   seedsRoot,

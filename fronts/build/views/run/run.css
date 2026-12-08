@@ -1,5 +1,6 @@
 /* Run screen (run.js): its layout, the tab row's title, ⋮ menu and stations row (redesign 2026-11-28), the failure banner, the gate cards above the steps, the summary,
-   the steps by group, the session cards and the Artifacts / Session / Events tabs. The gate cards
+   the steps by group, the session cards, the Artifacts / Sessions / Events panels, the Events table and the
+   breadcrumb back to Runs (#407). The gate cards
    and the gate panel the run chat shares (.run-gate*, .gate-tools, Run App) and the Artifacts
    panel (.ap-*) stay in style.css; so does the tab row the run chat shares (.run-tab-row, #410). */
 #view-run { padding: 0; overflow: hidden; }
@@ -122,10 +123,41 @@
 .orch-log .line.warn { color: var(--yellow); }
 .orch-log .line.error { color: var(--red); }
 .orch-log .line.transition { color: var(--accent); }
-.ev { border-bottom: 1px solid var(--border); padding: 6px 0; font-size: 12px; }
-.ev .ev-head { display: flex; gap: 10px; font-family: var(--mono); }
-.ev .ev-type { color: var(--accent); }
-.ev pre { color: var(--muted); font-size: 11px; max-height: 160px; overflow: auto; margin-top: 4px; }
+/* #407: the Events tab as a table: chips, search and count on a sticky bar, the header row sticky under it,
+   one line per event (the summary cut with "…", whole on hover), a row's JSON under it on demand */
+.tab-body.run-events { padding: 0 16px 16px; }
+.run-events-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 8px; background: var(--bg); }
+.run-events-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.run-events-bar input.run-events-search { flex: 1 1 160px; width: auto; min-width: 120px; padding: 4px 8px; font-size: 12px; }
+.run-events-count { flex: none; white-space: nowrap; }
+.run-events-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+/* the header scrolls with the rows: the bar above wraps to two lines in a narrow panel and would hide a sticky one */
+.run-events-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.run-events-table th:nth-child(1) { width: 64px; }
+.run-events-table th:nth-child(2) { width: 24%; }
+.run-events-table th:nth-child(3) { width: 72px; }
+.run-events-table th:nth-child(5) { width: 64px; }
+.run-events-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the label over its code, two short lines instead of one cut line */
+.run-event-type > span,
+.run-event-type > code { display: block; overflow: hidden; text-overflow: ellipsis; }
+.run-event-type code { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+.run-event-json-cell .btn.sm { padding: 2px 6px; }
+/* Events (#407): the right panel takes most of the room, the steps column narrows */
+#view-run .run-layout.run-layout-events { grid-template-columns: 240px minmax(240px, 0.6fr) minmax(520px, 2fr); }
+.run-event-json-cell { text-align: right; }
+.run-event-json td { white-space: normal; background: var(--panel); }
+.run-event-json pre { margin: 0; color: var(--muted); font-size: 11px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+/* Summary (#407): the side column takes the right panel's room */
+#view-run .run-layout.run-layout-summary { grid-template-columns: minmax(360px, 1.4fr) minmax(320px, 1fr); }
+.run-layout-summary > .detail-panel { display: none; }
+/* #407: the breadcrumb back to the Runs list leads the title */
+/* the title in the nav ends in "…" but keeps a useful width (about 9 characters after "Runs ›") */
+.run-breadcrumb { display: flex; align-items: baseline; gap: 6px; min-width: 14em; flex: 0 1 auto; overflow: hidden; }
+.run-screen-title .run-breadcrumb > .run-screen-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+.run-breadcrumb > .link-btn { flex: none; font-size: 13px; }
+.run-breadcrumb-sep { flex: none; color: var(--muted); }
+.run-breadcrumb > .run-screen-wf { font-size: 13px; white-space: nowrap; }
 .run-summary .sup-btn { margin-top: 12px; }
 #view-run:not(.hidden) { display: flex; flex-direction: column; }
 #view-run .run-layout { flex: 1; min-height: 0; height: auto; }
@@ -175,7 +207,7 @@
 /* the actions keep one line (the rest is in ⋮), the title takes the room left and gives it back first */
 #view-run .run-tab-row > .run-actions { flex: none; flex-wrap: nowrap; }
 .run-actions > .link-btn { white-space: nowrap; }
-#view-run .run-tab-row > .run-screen-title { flex: 1 1 auto; min-width: 120px; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
+#view-run .run-tab-row > .run-screen-title { flex: 1 1 auto; min-width: 14em; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
 .run-screen-title .run-screen-name { flex: 0 1 auto; font-size: 14px; font-weight: 600; min-width: 6em; overflow: hidden; text-overflow: ellipsis; }
 .run-screen-title .run-screen-wf { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-screen-title > .badge { flex: none; }

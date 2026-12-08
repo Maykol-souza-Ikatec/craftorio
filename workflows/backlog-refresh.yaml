@@ -162,6 +162,8 @@ steps:
   - id: no_platform_repo
     display: No platform repository
     type: human_approval
+    recommend: "done: {% filter translated('engine.backlog_refresh_no_platform_repo_recommend') %}without a repository there is nothing to refresh.{% endfilter %}"
+    summary: "{% filter translated('engine.backlog_refresh_no_platform_repo_what') %}The backlog refresh stops before any model call: the project's GitHub/GitLab repository was not found.{% endfilter %}"
     message: |
       The backlog refresh stops here, before any model call: the GitHub/GitLab repository of {{ inputs.project_path }} could not be found.
 
@@ -250,6 +252,8 @@ steps:
   # The owner decides; the supervisor never answers this gate (a decision gate).
   - id: scope
     type: human_approval
+    recommend: "apply: {% filter translated('engine.backlog_refresh_scope_recommend') %}the reviewer checked each issue against the code.{% endfilter %}"
+    summary: "{% filter translated('engine.backlog_refresh_scope_what', { reviewed: steps.review.output.reviewed, count: steps.review.output.scope | length }) %}{{ steps.review.output.reviewed }} open issues reviewed, safe fixes applied; {{ steps.review.output.scope | length }} scope change(s) wait for you.{% endfilter %}"
     message: |
       Reviewed {{ steps.review.output.reviewed }} open issues of {{ steps.review.output.repo }} against `{{ steps.review.output.base }}` (changes since {{ steps.review.output.since }}). The safe fixes are applied (applied-safe.json in the run folder).
 
@@ -272,6 +276,8 @@ steps:
 
   - id: apply_failed
     type: human_approval
+    recommend: "done: {% filter translated('engine.backlog_refresh_apply_failed_recommend') %}the other issues were applied; the run folder lists the failures.{% endfilter %}"
+    summary: "{% filter translated('engine.backlog_refresh_apply_failed_what') %}Applying the refresh failed for some issues; the others were applied.{% endfilter %}"
     message: |
       Applying the refresh failed for some issues (the others were applied; applied-*.json in the run folder says which):
       {{ action_error.message if action_error else 'unknown error' }}

@@ -24,6 +24,7 @@
 // found fixed on the base is skipped (ctx.finishFixedSecurityPackages of fronts/analyser/channels/security.js).
 // Simulated issues (#38): a real start of an item with a local issue marked simulated is refused (the item records
 // the error, local-backlog.js simulatedRefusal): whatever planned it, a real run never takes simulated work.
+// Finished (#417): the "Roadmap finished" notice is the catalogue's (notifications.js roadmapFinishedNotice).
 
 const fs = require('fs');
 const path = require('path');
@@ -39,6 +40,7 @@ const costEstimate = require('../../domains/usage/cost-estimate');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
+const notifier = require('../../domains/workspace/notifications');
 const seedRuns = require('../seed-runs');
 const chain = require('@craftorio/shared/chain-model');
 const DocModel = require('@craftorio/shared/doc-model');
@@ -673,7 +675,8 @@ module.exports = (ctx) => {
     if (roadmap.state === 'done') {
       // #284: a disabled stage with work left was skipped, not done: the notice says so
       const off = roadmap.stages.filter((s) => s.disabled && RoadmapModel.hasUnfinished(s)).length;
-      ctx.notify({ kind: 'run', event: 'succeeded', title: 'Roadmap finished', body: off ? `Every enabled stage of ${projectId} is done; ${off} disabled stage${off === 1 ? ' was' : 's were'} left out.` : `Every stage of ${projectId} is done.` });
+      // #417: in the interface language, naming the project, opening its Roadmap
+      ctx.notify(notifier.roadmapFinishedNotice({ project: { id: projectId, name: projectOf(projectId)?.name || projectId }, off }), { projectId });
     }
   }
 

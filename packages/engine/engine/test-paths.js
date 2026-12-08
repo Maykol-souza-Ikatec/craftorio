@@ -14,6 +14,9 @@
 // snapshot (a change the agent reverted, or a file that was already dirty and stayed so, is fine).
 // A merge-conflict resolution is not a change either (#380): a file that only combines the branch's
 // and the base's versions (`combinesBothSides`), or a conflict still left to resolve (unmerged).
+// Nor is what a clean rebase brought from the base (#445): a file equal to git's three-way merge of
+// the branch's and the base's versions, from the branch's head or, inside a rebase, from the commit
+// it stopped on (REBASE_HEAD); an edit on top of it still is a change.
 // `folderHasTests` (#71): whether a project has any test file (the suite step, the base check).
 // #283: the production mode (`snapshot(dir, patterns, { production: true })`, `edits_code: false`)
 // is the same guard turned around: the files the turn changed that are NOT tests (production code).
@@ -22,6 +25,7 @@
 // test framework is a dependency change, not a test).
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const worktree = require('./worktree');
 
@@ -203,14 +207,36 @@ async function changedTestFiles(snap, { bases = [], existing } = {}) {
   const out = [];
   // inside a rebase HEAD sits on the base: the branch's side is the rebase's original head, the one
   // in progress now or, when the turn finished it (`rebase --continue`), the one at the snapshot
-  const branchHead = (await rebaseOrigHead(root, snap.gitDir)) || snap.rebaseHead || head;
+  const origHead = await rebaseOrigHead(root, snap.gitDir);
+  const branchHead = origHead || snap.rebaseHead || head;
+  // #445: a rebase still in progress has replayed the branch up to the commit it stopped on, so the
+  // files are that commit's version merged with the base, not the original head's
+  const applying = origHead ? await rebaseApplying(root, snap.gitDir) : null;
+  const heads = [...new Set([branchHead, applying].filter(Boolean))];
   for (const f of changed) {
     // #380: a conflict the turn's rebase left for someone else (git wrote the markers, not the agent)
     if (unmerged.has(f)) continue;
-    if (now[f] && await combinesBothSides(root, branchHead, exclude, f)) continue;
+    if (now[f] && await fromRebase(root, heads, exclude, f)) continue;
     out.push(f);
   }
   return out.sort();
+}
+
+// #445: the commit of the branch a rebase in progress stopped on (REBASE_HEAD, in the work tree's own
+// git dir), or null
+async function rebaseApplying(root, gitDir) {
+  const sha = (await fs.promises.readFile(path.join(gitDir, 'REBASE_HEAD'), 'utf8').catch(() => '')).trim();
+  return sha && await git(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`], root).catch(() => null) ? sha : null;
+}
+
+// true when the file is what a rebase or merge with a base made of the branch's version, from any of
+// the branch's `heads`: the clean three-way merge (#445), or a conflict resolution that only combines
+// both sides (#380)
+async function fromRebase(root, heads, bases, file) {
+  for (const head of heads) {
+    if (await combinesBothSides(root, head, bases, file)) return true;
+  }
+  return false;
 }
 
 // The commit a rebase in progress started from, or null when no rebase is in progress. Read from the
@@ -225,19 +251,50 @@ async function rebaseOrigHead(root, gitDir) {
 
 // empty lines are ignored: a trailing newline added or dropped by one side is not a test line
 const splitLines = (text) => String(text).split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l.trim());
-const blobLines = async (root, blob) => (blob ? splitLines(await git(['cat-file', '-p', blob], root)) : []);
+const blobText = async (root, blob) => (blob ? git(['cat-file', '-p', blob], root) : '');
+const blobLines = async (root, blob) => splitLines(await blobText(root, blob));
+
+// #445: the same text whatever the line endings (a checkout with autocrlf) and the trailing newlines
+const sameText = (a, b) => String(a).replace(/\r\n/g, '\n').trimEnd() === String(b).replace(/\r\n/g, '\n').trimEnd();
+
+// #445: the text git's three-way merge makes of the blobs `mine` and `theirs` from their common `old`
+// (null: the file is not there), or null when it conflicts, the file is in neither side or git fails.
+// `git merge-file` reads files (its --object-id needs git 2.43): the three versions go to a
+// temporary folder, removed after.
+async function cleanMerge(root, mine, old, theirs) {
+  if (!mine && !theirs) return null;
+  if (mine === old || mine === theirs) return blobText(root, theirs);
+  if (theirs === old) return blobText(root, mine);
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'craftorio-merge-'));
+  try {
+    const files = ['mine', 'old', 'theirs'].map((n) => path.join(dir, n));
+    const texts = await Promise.all([mine, old, theirs].map((b) => blobText(root, b)));
+    // the wrapper trims git's output: each version gets its newline back
+    await Promise.all(files.map((f, i) => fs.promises.writeFile(f, texts[i] ? `${texts[i]}\n` : '')));
+    // exit code: the number of conflicts; no retry, a conflict is the common answer
+    return await worktree.git(['merge-file', '-p', '-q', ...files], root).catch(() => null);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 
 // #380: true when the file in the working tree only combines the branch's version (at `head`) with a
 // base's version, as a merge or rebase resolution does: the file changed on both sides since their
 // merge base, every line of the result comes from one side, every line either side added is kept and
 // every line both sides kept is kept (so neither a new test line nor a dropped one passes). Checked
 // against each base ref in turn. Duplicated and moved lines are not seen (a set comparison).
+// #445: first the clean three-way merge of the two sides (what git itself makes of them, even when
+// only the base changed the file); the set comparison alone cannot tell a line kept by both sides
+// from one that occurs twice and that each side changed once.
 async function combinesBothSides(root, head, bases, file) {
-  const result = new Set(splitLines(await fs.promises.readFile(path.join(root, file), 'utf8')));
+  const text = await fs.promises.readFile(path.join(root, file), 'utf8');
+  const result = new Set(splitLines(text));
   for (const base of bases) {
     const fork = await git(['merge-base', head, base], root).catch(() => null);
     if (!fork) continue;
     const [mine, theirs, old] = await Promise.all([head, base, fork].map((c) => commitBlobs(root, c, [file]).then((b) => b[file])));
+    const merged = await cleanMerge(root, mine, old, theirs);
+    if (merged !== null && sameText(merged, text)) return true;
     if (mine === old || theirs === old) continue; // not changed on both sides: nothing to combine
     const [m, t, o] = await Promise.all([mine, theirs, old].map((b) => blobLines(root, b)));
     const sides = new Set([...m, ...t]);

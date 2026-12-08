@@ -1,0 +1,25 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "Developer asks a question only you can answer.",
+    "recommend": {
+      "option": "sqlite",
+      "reason": "it is the agent's own default."
+    },
+    "options": [
+      {
+        "id": "redis",
+        "label": "Redis",
+        "consequence": "the agent goes on with Redis."
+      },
+      {
+        "id": "sqlite",
+        "label": "SQLite",
+        "consequence": "the agent goes on with SQLite."
+      }
+    ],
+    "details": [
+      "Which store should the cache use?"
+    ]
+  }
+}

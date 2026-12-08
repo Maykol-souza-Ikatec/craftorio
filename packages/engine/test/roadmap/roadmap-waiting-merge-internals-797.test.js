@@ -48,9 +48,10 @@ test('#797 a paused run next to an item waiting for its merge still pauses the r
   assert.deepEqual([r.state, r.pausedStage, r.pausedBy ?? null], ['paused', 's1', null]);
 });
 
-test('#797 an item that only waits holds its stage with the roadmap running, and nothing of it is stored', () => {
+// #423 (owner, 2026-12-07): a waiting item no longer holds its stage: the next one starts
+test('#797 an item that only waits lets the next stage start with the roadmap running, and nothing of it is stored', () => {
   const { roadmap: r, start } = roadmaps.advance(roadmap([item('a', 'planned')]), { runOf: () => waiting });
-  assert.deepEqual([r.state, start.length, r.stages[0].items[0].status], ['running', 0, 'waiting_merge']);
+  assert.deepEqual([r.state, start.map((x) => x.id), r.stages[0].items[0].status], ['running', ['next'], 'waiting_merge']);
   const stored = roadmaps.persisted(r).stages[0].items[0];
   assert.deepEqual([stored.status, 'pr' in stored], ['planned', false]);
 });

@@ -1,0 +1,31 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "The developer finished: 2 issues done, 4 files changed.",
+    "recommend": {
+      "option": "approve",
+      "reason": "the acceptance tests pass and nothing was left out."
+    },
+    "options": [
+      {
+        "id": "approve",
+        "label": "Approve: go on to the code review",
+        "consequence": "the reviewer reads the change."
+      },
+      {
+        "id": "changes",
+        "label": "Ask for changes",
+        "consequence": "back to the developer with your note."
+      },
+      {
+        "id": "stop",
+        "label": "Stop the run (branch kept to resume)",
+        "consequence": "the run ends; its branch keeps the work."
+      }
+    ],
+    "details": [
+      "Commit: 8ad13b1",
+      "Acceptance tests: 7 of 7 green"
+    ]
+  }
+}

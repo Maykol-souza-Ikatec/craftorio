@@ -57,6 +57,7 @@
   const { DEFAULT_PLATFORM, platformOrDefault: platformOf, requestRef } = window.Platforms;
   const PLATFORMS = { ...Object.fromEntries(window.Platforms.PLATFORMS.map((p) => [p.id, { label: p.label }])), bitbucket: { label: 'Bitbucket', soon: true } };
   window.BACKLOG_PLATFORMS = PLATFORMS;
+  const hostLabel = () => PLATFORMS[bl.data?.platform]?.label || t('releases_screen.platform'); // #404: the project's platform by name, else a translated word (never the English "the platform")
   const MODE_KEY = 'craftorio.backlogMode';
   // #217: the Board tab's last view (list or kanban) and the Roadmap's Show all (#268: its Planned |
   // All switch, All when set) with its date range
@@ -142,7 +143,7 @@
   } = window.BacklogLabels;
   const {
     epicOptions,
-    epicProgress,
+    epicsHtml,
     matchesEpic,
     NONE: NO_EPIC,
     pruneEpic,
@@ -703,7 +704,7 @@
     render: renderKeepingScroll, // #748: the scroll stays
     // #269: the filter row's epic (the Board's choice too); #270: "Open the Roadmap" of the Board's alert
     setEpic: (id) => { bl.epic = String(id || ''); render(); },
-    showRoadmap: () => showRoadmap(),
+    showRoadmap: () => showRoadmap(), showBoard: () => { bl.mode = bl.board; switchScreen('backlog'); }, // #405: "Plan Backlog issues", to the Board
     // #281: whether the screen still shows this project (an Undo clicked after the project changed)
     current: ((id) => () => bl.projectId === id)(bl.projectId),
     // #217, #268: the Roadmap's Planned | All switch (All when on) and its date range (remembered)
@@ -776,50 +777,6 @@
     sel.classList.toggle('active', !!bl.epic);
   }
 
-  // The Epics view (#138): each epic with its progress and members, then the issues in no epic.
-  function renderEpics(issues) {
-    const epics = bl.data?.epics || [];
-    const bar = `<div class="bl-queue bl-epics-bar">
-        <span><b>${t('backlog.epics')}</b> <span class="muted small">${epics.length} · ${esc(platformOf(bl.data?.platform).epicHelp)}</span></span>
-        ${bl.data?.epicsError ? `<span class="warn-text small" title="${esc(bl.data.epicsError)}">${t('backlog.members_could_not_be_read_last')}</span>` : ''}
-        <span class="spacer"></span>
-        <label class="check small" title="${t('backlog.a_new_issue_the_product_owner')}"><input type="checkbox" data-auto-epic${bl.data?.autoEpic ? ' checked' : ''} /><span>${t('backlog.auto_place_new_issues')}</span></label>
-        <button class="btn sm ghost" type="button" data-organize title="${t('backlog.ask_the_product_owner_to_propose')}">${t('backlog.organize_into_epics')}</button>
-      </div>`;
-    if (!epics.length) {
-      return `${bar}<div class="empty-state"><b>${t('backlog.no_epics_yet')}</b><p class="muted">${t('backlog.an_epic_groups_the_issues_of')}</p>
-        <button class="btn sm primary" type="button" data-organize>${t('backlog.organize_into_epics')}</button></div>`;
-    }
-    const byNumber = new Map(issues.map((i) => [i.number, i]));
-    const member = (n) => {
-      const i = byNumber.get(n);
-      if (!i) return `<li class="bl-epic-member muted"><span class="bl-num mono">#${n}</span> ${t('backlog.not_synced')}</li>`;
-      return `<li class="bl-epic-member" title="${esc(`${RoadmapModel.issueLabel(i)} ${i.title}`)}"><span class="bl-state ${i.state}"></span><span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-epic-member-title" href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>${window.BacklogRoadmap.badge(i)}</li>`;
-    };
-    const cards = epics.map((e) => {
-      const p = epicProgress(e, issues);
-      const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-      return `<section class="bl-epic-card" data-epic="${esc(e.id)}" data-testid="backlog-epic">
-        <div class="bl-epic-head">
-          <span class="bl-state ${e.state}"></span>
-          ${e.url ? `<a class="bl-epic-title" href="${esc(e.url)}" target="_blank" rel="noopener" title="${esc(`${e.id} ${e.title}`)}">${esc(e.title)}</a>` : `<b class="bl-epic-title" title="${esc(e.title)}">${esc(e.title)}</b>`}
-          <span class="badge" title="${e.kind === 'group' ? t('backlog.a_gitlab_group_epic') : t('backlog.the_epic_issue')}">${esc(e.id)}</span>
-          <span class="spacer"></span>
-          <span class="bl-tasks" title="${t('backlog.done_of_total_members_done_closed', { done: p.done, total: p.total })}"><span class="bl-bar"><span style="width:${pct}%"></span></span><span class="mono small">${p.done}/${p.total}</span></span>
-        </div>
-        <div class="small muted">${p.open} ${t('backlog.open_closed_closed_roadmapdone_done_in', { closed: p.closed, roadmapDone: p.roadmapDone })}${p.inRoadmap > p.roadmapDone ? t('backlog.value_planned', { value: p.inRoadmap - p.roadmapDone }) : ''}</div>
-        ${e.members.length ? `<ul class="bl-epic-members">${e.members.map(member).join('')}</ul>` : `<p class="muted small">${t('backlog.no_members_yet')}</p>`}
-        ${e.members.length ? `<button class="link-btn small" type="button" data-epic-filter="${esc(e.id)}">${t('backlog.show_its_issues_in_the_list')}</button>` : ''}
-      </section>`;
-    }).join('');
-    const loose = issues.filter((i) => i.state === 'open' && matchesEpic(i, NO_EPIC));
-    const none = `<section class="bl-epic-card bl-epic-none">
-        <div class="bl-epic-head"><b class="bl-epic-title">${t('backlog.no_epic')}</b><span class="spacer"></span><span class="muted small">${t('backlog.open_issues_count', { count: loose.length })}</span></div>
-        ${loose.length ? `<button class="link-btn small" type="button" data-epic-filter="${NO_EPIC}">${t('backlog.show_them_in_the_list')}</button>` : `<p class="muted small">${t('backlog.every_open_issue_is_in_an')}</p>`}
-      </section>`;
-    return `${bar}<div class="bl-epics">${cards}${none}</div>`;
-  }
-
   // The label filter: every label of the synced issues, with how many the state filter shows.
   // Hidden when no issue has a label.
   function renderLabelFilter(issues) {
@@ -846,9 +803,9 @@
     const pct = Math.round((i.tasks.done / i.tasks.total) * 100);
     return `<span class="bl-tasks" title="${t('backlog.done_of_total_tasks_done', { done: i.tasks.done, total: i.tasks.total })}"><span class="bl-bar"><span style="width:${pct}%"></span></span><span class="mono small">${i.tasks.done}/${i.tasks.total}</span></span>`;
   };
-  // the run's readable status (#266), its title and its PR (#84: state icon, #n link opening the PR, not the run)
-  const runLink = (r) => `<button class="bl-run" type="button" data-testid="run-chip" data-run="${esc(r.runId)}" data-workflow="${esc(r.workflow || '')}" title="${t('backlog.open_run_runid_value', { runId: esc(r.runId), value: esc(r.workflow || 'workflow') })}">
-      ${StatusPill.statusPill(r.status, { waiting: r.waiting })}<span>${esc(window.runTitle ? runTitle(r) : r.workflow || 'workflow')}</span>${window.runPrBadge ? runPrBadge(r, { compact: true }) : ''}${r.mock ? `<span class="badge p-mock">${t('backlog.simulated')}</span>` : ''}</button>`;
+  // the run's readable status (#266), its title (#404: only where the issue's title is not beside it) and its PR (#84: state icon, #n link opening the PR, not the run)
+  const runLink = (r, titled) => `<button class="bl-run" type="button" data-testid="run-chip" data-run="${esc(r.runId)}" data-workflow="${esc(r.workflow || '')}" title="${t('backlog.open_run_runid_value', { runId: esc(r.runId), value: esc(r.workflow || 'workflow') })}">
+      ${StatusPill.statusPill(r.status, { waiting: r.waiting })}${titled ? `<span>${esc(window.runTitle ? runTitle(r) : r.workflow || 'workflow')}</span>` : ''}${window.runPrBadge ? runPrBadge(r, { compact: true }) : ''}${r.mock ? `<span class="badge p-mock">${t('backlog.simulated')}</span>` : ''}</button>`;
   // Open PRs/MRs that refer to the issue, each a link to it.
   const prBadges = (i) => (i.pullRequests || []).map((p) =>
     `<a class="badge bl-pr${p.draft ? ' draft' : ''}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(t(p.draft ? 'backlog.open_draft_p_title' : 'backlog.open_p_title', { p: prName(p), title: p.title }))}">${esc(prName(p))}</a>`).join('');
@@ -908,15 +865,16 @@
   const discoveryBadge = (i) => (i.discoveryCard
     ? `<button class="badge bl-discovery" type="button" data-testid="issue-discovery-card" data-discovery-card="${esc(i.discoveryCard.id)}" title="${esc(t('backlog.filed_from_the_discovery_card_title', { title: i.discoveryCard.title }))}">${t('backlog.card')} ${esc(i.discoveryCard.title)}</button>` : ''), typeChip = (i) => window.BacklogIssueType?.typeChip(i) || ''; // #277
 
+  // #404: the full title once (wrapping), the state as a word beside its dot, the date under the list's "Updated" header
   function issueRow(i) {
     const key = RoadmapModel.issueKey(i), open = bl.expanded.has(key);
-    const host = PLATFORMS[bl.data?.platform]?.label || 'the platform';
+    const host = hostLabel();
     const st = issueState(i);
     return `
       <div class="pr-run bl-issue${open ? ' open' : ''}${bl.selected.has(key) ? ' selected' : ''}" data-n="${i.number}" data-key="${key}" data-testid="backlog-issue">
         <div class="bl-row" data-act="toggle">
           <span class="bl-sel">${checkbox(i)}</span>
-          <span class="bl-state ${st}" title="${st === 'open' ? t('backlog.open') : st === 'archived' ? t('backlog.archived') : t('backlog.closed')}"></span>
+          <span class="bl-state-cell"><span class="bl-state ${st}"></span><span class="bl-state-text small" data-testid="backlog-issue-state">${t(`backlog.state_${st}`)}</span></span>
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
             <button type="button" class="bl-title" data-act="toggle" aria-expanded="${open}">${esc(i.title)}</button>
@@ -924,23 +882,23 @@
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
-          <span class="pr-meta"><label>${t('backlog.updated')}</label>${esc(dateOf(i.updatedAt))}</span>
+          <span class="pr-meta">${esc(dateOf(i.updatedAt))}</span>
           <span class="bl-actions">${issueMenu(i)}</span>
         </div>
         ${open ? `
         <div class="pr-body">
           <div class="muted small">${t('backlog.opened_by_value_on', { value: esc(i.author || 'unknown') })} ${esc(dateOf(i.createdAt))}${i.assignees.length ? t('backlog.assigned_to_value', { value: esc(i.assignees.join(', ')) }) : ''}</div>${window.BacklogIssueType?.detailHtml(i) || ''}
           ${i.pullRequests?.length ? `<div class="bl-prs"><span class="muted small">${t('backlog.open_short_s', { short: platformOf(bl.data?.platform).request.short })}</span>${i.pullRequests.map((p) => `<span class="small">${prBadges({ pullRequests: [p] })} ${esc(p.title)}</span>`).join('')}</div>` : ''}
-          ${i.runs?.length ? `<div class="bl-runs"><span class="muted small">${t('backlog.runs')}</span>${i.runs.map(runLink).join('')}</div>` : ''}
+          ${i.runs?.length ? `<div class="bl-runs"><span class="muted small">${t('backlog.runs')}</span>${i.runs.map((r) => runLink(r, true)).join('')}</div>` : ''}
           <div class="md bl-md">${i.body.trim() ? markdownHtml(i.body) : `<p class="muted">${t('backlog.no_description')}</p>`}</div>
-          <div class="row"><a class="btn sm ghost" href="${esc(i.url)}" target="_blank" rel="noopener">${t('backlog.open_on')} ${esc(host)}</a></div>
+          ${i.url ? `<div class="row"><a class="btn sm ghost" href="${esc(i.url)}" target="_blank" rel="noopener">${t('backlog.open_on')} ${esc(host)}</a></div>` : ''}
         </div>` : ''}
       </div>`;
   }
 
   const card = (i) => `
     <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
-      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || 'the platform') })}">${esc(i.title)}</a>${issueMenu(i)}</div>
+      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener"${i.url ? ` title="${t('backlog.open_on_value', { value: esc(hostLabel()) })}"` : ''}>${esc(i.title)}</a>${issueMenu(i)}</div>
       <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
@@ -948,7 +906,9 @@
 
   function renderList(issues) {
     const shown = sortIssues(issues.filter(isShown), bl.sort);
-    return shown.length ? shown.map(issueRow).join('') : filtering() ? noMatch() : `<p class="muted">${t('backlog.no_issues_match')}</p>`;
+    // #404: one header row names the columns once (its "Updated" replaces the label each row repeated)
+    const head = `<div class="bl-list-head muted small" data-testid="backlog-list-header"><span></span><span>${t('backlog.header_state')}</span><span></span><span>${t('backlog.header_issue')}</span><span>${t('backlog.header_run')}</span><span></span><span>${t('backlog.updated')}</span><span></span></div>`;
+    return shown.length ? head + shown.map(issueRow).join('') : filtering() ? noMatch() : `<p class="muted">${t('backlog.no_issues_match')}</p>`;
   }
 
   function renderKanban(issues) {
@@ -986,7 +946,7 @@
 
   // Restore (#238): reopens an archived issue and removes its label, after a confirm.
   async function restore(number) {
-    const host = PLATFORMS[bl.data?.platform]?.label || 'the platform';
+    const host = hostLabel();
     if (!await confirmDialog(t('backlog.restore_issue'), t('backlog.reopen_number_on_host_and_remove', { number, host }), t('backlog.restore'))) return;
     try {
       const out = await api.restoreIssues(bl.projectId, [number]);
@@ -1307,7 +1267,7 @@
     // #39: a project with no repository has a local backlog: no platform, nothing synced
     const local = !!p && !p.repo;
     renderDescription(roadmap, local);
-    $b('#bl-tabs').classList.toggle('hidden', roadmap);
+    for (const id of ['#bl-tabs', '#btn-bl-new-issue']) $b(id).classList.toggle('hidden', roadmap); // #405: New issue is the Backlog's action
     // #269: the Roadmap draws its own filter row (the epic with its view filters), above its bar
     $b('#bl-toolbar').classList.toggle('hidden', roadmap);
     renderPlatform();
@@ -1324,9 +1284,12 @@
     // #217: the page tabs (Board / Epics) and the Board's List / Kanban switch; the search and the
     // labels belong to the Board (and the Epics view), the epic filter to the Board and the Roadmap
     const tab = tabOf(bl.mode);
+    // #404: each tab with its count ("Issues · 4", "Epics · 0"; the epics left out of the issues, #253)
+    const tabCount = { board: (bl.data?.issues || []).filter((i) => !i.isEpic).length, epics: (bl.data?.epics || []).length };
     document.querySelectorAll('#bl-tabs [data-bl-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.blTab === tab);
       b.setAttribute('aria-selected', String(b.dataset.blTab === tab));
+      b.textContent = `${t(b.dataset.blTab === 'epics' ? 'backlog.epics' : 'backlog.issues')}${bl.data ? ` · ${tabCount[b.dataset.blTab]}` : ''}`;
     });
     $b('#bl-mode').classList.toggle('hidden', tab !== 'board');
     document.querySelectorAll('#bl-mode [data-mode]').forEach((b) => {
@@ -1384,7 +1347,7 @@
     } else {
       // (#491: the Roadmap keeps its item rows when only their content changed)
       if (bl.mode === 'roadmap') window.BacklogRoadmap.patch(list, window.BacklogRoadmap.html(bl.data, render, { epic: bl.epic, epicOptions: epicChoices(board), showAll: bl.showAll, since: bl.since, release: bl.release, project: bl.projectId, local, synced: $b('#bl-synced').textContent }));
-      else { list.innerHTML = bl.mode === 'epics' ? renderEpics(issues) : bl.mode === 'kanban' ? renderKanban(board) : renderList(board); bindIssueMenu(); } // #748: an open card menu, redrawn, bound again
+      else { list.innerHTML = bl.mode === 'epics' ? epicsHtml(bl.data?.epics || [], issues, { local, platform: bl.data?.platform, autoEpic: bl.data?.autoEpic, epicsError: bl.data?.epicsError }) : bl.mode === 'kanban' ? renderKanban(board) : renderList(board); bindIssueMenu(); } // #748: an open card menu, redrawn, bound again
       // the open item's "When it finishes" (#134); the next page when its "Loading…" row comes near (#268)
       if (bl.mode === 'roadmap') {
         window.BacklogRoadmap.mountChain(bl.data);
@@ -1616,7 +1579,7 @@
           </div>
         </div>
         <div id="bl-tabs" class="tabs page-tabs" role="tablist" aria-label="${t('backlog.backlog')}">
-          <button type="button" class="tab" role="tab" data-bl-tab="board" title="${t('backlog.the_issues_as_a_list_or')}">${t('backlog.board')}</button>
+          <button type="button" class="tab" role="tab" data-bl-tab="board" title="${t('backlog.the_issues_as_a_list_or')}">${t('backlog.issues')}</button>
           <button type="button" class="tab" role="tab" data-bl-tab="epics" data-mode="epics" title="${t('backlog.the_epics_themes_of_issues_with')}">${t('backlog.epics')}</button>
         </div>
         <div id="bl-alerts" class="hidden"></div>

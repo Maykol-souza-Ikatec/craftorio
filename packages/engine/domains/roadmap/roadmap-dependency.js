@@ -3,7 +3,10 @@
 // branch on the fork, and its pull request waits for the parent to merge upstream (then it is rebased onto
 // the synced default branch: worktree.js restackOnBase) or opens at once with "Depends on #<PR>", per the
 // project's fork.dependentPr setting. roadmap.js checks the order on every save and re-exports dependencyBase.
-const { isRelease } = require('@craftorio/shared/roadmap-model');
+const {
+  isFinished,
+  isRelease,
+} = require('@craftorio/shared/roadmap-model');
 
 /** @typedef {import('@craftorio/shared/types').Roadmap} Roadmap */
 
@@ -31,7 +34,8 @@ function parentField(field, raw, old) {
 
 /**
  * The parent of an item by its `field` (`dependsOn` #738, `stacksOn` #807) and that parent's run
- * → { parentId, run } (run: runOf(parent.runId), or null), or null for an item without that parent.
+ * → { parentId, parent, run } (parent: the parent item, null when unknown; run: runOf(parent.runId), or null), or
+ * null for an item without that parent.
  * @param {Roadmap} roadmap
  * @param {string} itemId
  * @param {'dependsOn' | 'stacksOn'} field
@@ -41,8 +45,19 @@ function parentOfItem(roadmap, itemId, field, runOf) {
   const items = roadmap.stages.flatMap((s) => s.items || []);
   const item = items.find((x) => x.id === itemId);
   if (!item?.[field]) return null;
-  const parent = items.find((x) => x.id === item[field]);
-  return { parentId: item[field], run: parent?.runId ? runOf(parent.runId) : null };
+  const parent = items.find((x) => x.id === item[field]) || null;
+  return { parentId: item[field], parent, run: parent?.runId ? runOf(parent.runId) : null };
+}
+
+/**
+ * #423: an item whose parent (#738) is not finished yet (e.g. still waiting for its merge) waits for it,
+ * while the rest of the next stage starts; an unknown parent never holds it (roadmap.js stageStep).
+ * @param {Roadmap} roadmap
+ * @param {any} item
+ */
+function parentWaits(roadmap, item) {
+  const parent = parentOfItem(roadmap, item.id, 'dependsOn', () => null)?.parent;
+  return !!parent && !isFinished(parent);
 }
 
 /**
@@ -114,4 +129,5 @@ module.exports = {
   forgetGoneParents,
   parentField,
   parentOfItem,
+  parentWaits,
 };

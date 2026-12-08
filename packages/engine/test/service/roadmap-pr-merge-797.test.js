@@ -161,7 +161,7 @@ test('#797 a PR known by its number on a project with no repository: the item wa
 
 // ---- an open PR: the item waits, the roadmap does not pause ----------------------------------------
 
-test('#797 a success run with an open PR: after a dispatch the item waits for the merge with its PR, no error, the roadmap not paused and stage 2 not started', async (t) => {
+test('#797 a success run with an open PR: after a dispatch the item waits for the merge with its PR, no error, the roadmap not paused and stage 2 started (#423)', async (t) => {
   const c = await seeded(t);
   await c.dispatch();
   const x = c.first();
@@ -172,7 +172,8 @@ test('#797 a success run with an open PR: after a dispatch the item waits for th
   assert.equal(typeof x.pr?.checkedAt, 'string');
   const r = c.view();
   assert.deepEqual([r.state, r.pausedBy ?? null], ['running', null]);
-  assert.equal(c.second().runId ?? null, null, 'a later stage does not start while an earlier item waits');
+  // #423: an item waiting for its merge does not hold the next stage
+  await until(() => !!c.second().runId);
 });
 
 for (const [what, answer, state] of [
@@ -366,7 +367,8 @@ test('#797 a roadmap paused by this run with the old message, the PR open: a syn
   assert.deepEqual([c.first().status, c.first().error], ['waiting_merge', null]);
   assert.deepEqual(notPaused(c.view()), [false, null]);
   assert.doesNotMatch(String(c.view().error ?? ''), /without merging/);
-  assert.equal(c.second().runId ?? null, null);
+  // #423: the waiting item does not hold stage 2
+  await until(() => !!c.second().runId);
 });
 
 // ---- the other runs do not change: each has a PR in its output and none is read ---------------------------

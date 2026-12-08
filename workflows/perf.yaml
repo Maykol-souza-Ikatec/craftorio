@@ -34,7 +34,7 @@ kind: Workflow
 metadata:
   name: perf
   version: 0.1.0
-  description: "One performance change, measured: the test writer pins the current behaviour, the engine measures the issue's measure N times on the base (median, spread), the developer optimizes without touching the pinned tests, the engine measures again and gates on the target with no tracked measure regressing (3 rounds at most, then you decide), then suite, build audit, review and merge as in feature."
+  description: "One performance change, measured: the test writer pins the current behaviour, the engine measures the base N times, the developer optimizes, the engine measures again and gates on the target with no measure regressing (3 rounds at most), then the rest as in feature."
   tags: [dev, perf, test, build, local, remote, worktree]
   # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
   category: build
@@ -209,7 +209,7 @@ agents:
     session: persistent
     max_context: 120k
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true }
-    skills: ["unit-test-writer-{{ inputs.language }}", context-economy, commit-message]
+    skills: ["unit-test-writer-{{ inputs.language }}", context-economy, commit-message, gate-text]
     system_prompt: |
       You are the test writer of a performance change: you make sure tests pin the CURRENT
       behaviour of the code to optimize before anyone changes it, following the test skill for this
@@ -232,7 +232,7 @@ agents:
     protect_files:
       - "{{ steps.pin_behaviour.output.tests_added }}"
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message]
+    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message, gate-text]
     system_prompt: |
       You are a senior software engineer doing a PERFORMANCE change: the code gets faster or lighter
       on the measure the issue names, its behaviour stays the same. The behaviour is pinned by tests
@@ -268,7 +268,7 @@ agents:
     session: persistent
     # read-only by role: the toolchains only to read the measure's script and the change
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the reviewer of a performance change. You answer one question: same behaviour, and
       is the measured gain real? Follow the code-review skill for the correctness axis. You never
@@ -281,7 +281,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: ["build-audit-{{ inputs.language }}"]
+    skills: ["build-audit-{{ inputs.language }}", gate-text]
     system_prompt: |
       You are the builder. You build the application and check its dependencies for
       vulnerabilities, following the build skill for this language. You do not change
@@ -417,7 +417,9 @@ steps:
 
   - id: pin_failed
     type: human_approval
+    recommend: "stop: {% filter translated('engine.perf_pin_failed_recommend') %}the pinned tests still fail; without them the gain is not proven.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_pin_failed_summary') %}The pinned tests do not pass: the gain cannot be proven.{% endfilter %}"
     message: |
       {% if steps.green_check.output and steps.green_check.output.status == 'blocked' %}The pinned tests could not run:
       {{ steps.green_check.output.reason }}
@@ -583,6 +585,8 @@ steps:
   # The gate missed after the rounds, or a measure could not run: a decision with the before/after table
   - id: perf_blocked
     type: human_approval
+    recommend: "stop: {% filter translated('engine.perf_perf_blocked_recommend') %}the change still misses the performance gate.{% endfilter %}"
+    summary: "{% filter translated('engine.perf_blocked_summary', { n: steps.measure.visits or 0 }) %}The performance gate is not met after {{ steps.measure.visits or 0 }} measure(s).{% endfilter %}"
     message: |
       {% if steps.measure.output and steps.measure.output.table %}The change still misses the performance gate after {{ steps.measure.visits }} measure(s):
       {{ steps.measure.output.message }}
@@ -592,8 +596,8 @@ steps:
       {% endif %}
       {{ steps.measure.output.table if steps.measure.output else '' }}
     choices:
-      - { id: retry,    label: "One more round of optimization", label_key: engine.perf_blocked_retry, help: "The developer works on the change again; the measure runs after it.", help_key: engine.perf_blocked_retry_help }
       - { id: continue, label: "Continue to the suite anyway", label_key: engine.refactor_check_failed_continue, help: "The suite, the build and the review run; the change is reported as missing its target.", help_key: engine.perf_blocked_continue_help }
+      - { id: retry,    label: "One more round of optimization", label_key: engine.perf_blocked_retry, help: "The developer works on the change again; the measure runs after it.", help_key: engine.perf_blocked_retry_help }
       - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work.", help_key: engine.refactor_stop_help }
     transitions:
       # the baseline itself could not run: measure it again first
@@ -659,7 +663,9 @@ steps:
 
   - id: tests_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.perf_tests_failed_recommend') %}the suite is red; the change is not tested green.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_suite_red_summary') %}The project's test suite is not green with the change.{% endfilter %}"
     message: |
       {% if steps.suite.output and steps.suite.output.status == 'blocked' %}The project's test suite could not run:
       {{ steps.suite.output.reason }}
@@ -734,7 +740,9 @@ steps:
 
   - id: build_failed
     type: human_approval
+    recommend: "stop: {% filter translated('engine.perf_build_failed_recommend') %}the build is not green; read the build report.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_build_failed_summary') %}The build or its dependency audit does not pass.{% endfilter %}"
     message: |
       {% if steps.build.output.build_status == 'success' %}The build passes but the dependency audit blocks it (a performance change upgrades no dependency):{% else %}The build is still failing:{% endif %}
       {{ steps.build.output.report }}
@@ -835,6 +843,8 @@ steps:
   # a human gate in every mode: in Remote / Fork + PR its Approve pushes and opens the pull request
   - id: review_blocked
     type: human_approval
+    recommend: "reject: {% filter translated('engine.perf_review_blocked_recommend') %}the reviewer finds no real gain after 3 rounds.{% endfilter %}"
+    summary: "{% filter translated('engine.perf_review_blocked_summary') %}After 3 rounds the reviewer finds no real gain with the same behaviour.{% endfilter %}"
     message: |
       The reviewer still does not find the same behaviour with a real gain after 3 rounds:
       same behaviour: {{ steps.review.output.same_behaviour }}, real gain: {{ steps.review.output.gain_real }}.
@@ -858,6 +868,7 @@ steps:
 
   - id: merge_blocked
     type: human_approval
+    recommend: "approve: {% filter translated('engine.perf_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came
     message: |

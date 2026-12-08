@@ -98,6 +98,9 @@
 .pulls-side { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .pulls-side .pulls-inspector { flex: 0 0 auto; }
 .pulls-run { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+/* #421: Craftorio's review of a person's PR (pulls-review.js), framed like the run's panel */
+.pulls-craftorio-review { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.pulls-side .pulls-craftorio-review { margin-top: 0; }
 .pulls-gates { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .pulls-gates li { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .pulls-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 10px; flex-wrap: wrap; }

@@ -22,10 +22,10 @@ Feature: Installing a repository's dependencies without running their scripts
     And I open the settings of the project "demo-app" from the Projects screen
     Then the project settings show "Install dependencies without running their scripts" turned off
 
-  @issue-472
+  @issue-472 @issue-407
   Scenario: A run's start log names the commands it runs from the repository
     Given the app is open
     When I start a simulated run with the task "Add a /health endpoint"
     Then the run is running
-    When I open the run details' "Events" tab
+    When I open the run's "Events" tab
     Then the run's events name the commands it runs from the repository, including "npm"

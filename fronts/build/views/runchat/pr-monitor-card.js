@@ -134,6 +134,7 @@
       buttons: root.PrCard.buttons(ev.merge_options, { fork: !!ev.fork, state, requests, fixes }), blocked: merged ? '' : root.PrCard.blocked(ev),
       mergeError: ended ? null : ev.merge_error || (merge ? merge.error || t('pr_card.merge_refused') : null),
       closeError: ended ? null : ev.close_error || null,
+      autoMerge: ended ? null : ev.auto_merge || null, // #422
       // the buttons act on a live run only (a run stopped or ended in the monitor has nothing to wake)
     }, { runId: v?.run?.status === 'running' ? v.run.id : '' }) : '';
   }

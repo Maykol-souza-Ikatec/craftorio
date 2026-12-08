@@ -145,6 +145,14 @@ Then('the roadmap item {string} waits for the merge of the pull request #{int}',
   await expect(item).not.toContainText('finished without merging');
 });
 
+// #423: the card of an item whose run only waits says so: data-testid="run-queue-state" on the card,
+// its text "Waiting · out of the queue"
+Then('the roadmap item {string} says its run is waiting, out of the run queue', async ({ e2e }, title) => {
+  const label = roadmapItem(e2e.window, title).getByTestId('run-queue-state');
+  await expect(label).toContainText(/waiting/i, { timeout: LOAD_TIMEOUT });
+  await expect(label).toContainText(/out of the queue/i);
+});
+
 Then('the roadmap item {string} gives no reason for a failed read', async ({ e2e }, title) => {
   await expect(roadmapItem(e2e.window, title).getByTestId('roadmap-item-merge-wait')).toHaveCount(0);
 });

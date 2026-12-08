@@ -80,7 +80,7 @@
         <div class="ar-card-title">${t('arena.contender')} ${i + 1}</div>
         <div class="field"><label>${t('arena.provider')}</label><select data-field="provider">${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}"${k === c.provider ? ' selected' : ''}>${p.label}</option>`).join('')}</select></div>
         <div class="field"><label>${t('arena.model')}</label><select data-field="model">${modelsWith(c.provider, c.model).map((m) => `<option${m === c.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
-        <div class="field"><label>${t('arena.effort')}</label><div class="seg duo-effort">${EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${e === c.effort ? 'active' : ''}">${e}</button>`).join('')}</div></div>
+        <div class="field"><label>${t('arena.effort')}</label><div class="seg duo-effort">${EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${e === c.effort ? 'active' : ''}">${window.ChatModels.effortLabel(e)}</button>`).join('')}</div></div>
       </div>`).join('') + (n < MAX ? `<button type="button" class="ar-add" id="arena-add"><b>+</b>${t('arena.add_a_model')}</button>` : '');
     setup.contenders.forEach((c, i) => {
       $a(`[data-slot-robot="${i}"]`).innerHTML = robotSvg({ ...c, side: 'left' }, 'idle');
