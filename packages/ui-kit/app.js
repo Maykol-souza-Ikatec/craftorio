@@ -300,6 +300,8 @@ async function loadActiveRuns() {
     }
     // #368: pausing after the current turn, as the engine says (a reloaded window included)
     if (v.run && a.pause !== undefined) v.run.pause = a.pause;
+    // #443: whether it holds a run slot (#423: one that only waits does not), the Start drawer's rule
+    if (v.run && typeof a.holdsSlot === 'boolean') v.run.holdsSlot = a.holdsSlot;
   }
   for (const [runId, v] of state.runs) {
     if (live.has(runId) || v.run?.status !== 'running' || hydrating.has(runId)) continue;

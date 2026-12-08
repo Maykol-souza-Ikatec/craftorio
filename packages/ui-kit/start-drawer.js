@@ -338,8 +338,9 @@ function renderDrawerPipeline() {
 }
 
 // Without concurrent runs (Settings › Execution) a second run can't start; with them, the engine
-// says when the limit is reached.
-const oneRunAtATime = () => !state.settings.concurrentRuns?.enabled && liveRuns().length > 0;
+// says when the limit is reached. #443: only a run holding a slot counts (runs:active holdsSlot, the
+// engine's rule since #423): one that only waits (a human gate, a PR merge) lets another start.
+const oneRunAtATime = () => !state.settings.concurrentRuns?.enabled && liveRuns().some((v) => v.run.holdsSlot !== false);
 
 // The inputs as the workflow takes them: enum values, switches as true/false (workflow-inputs.js).
 function readInputs() {
