@@ -43,6 +43,13 @@ function demoOracle(ws, workspace, which, runId) {
     messages.push({ id: 'm3', ts: at(2), role: 'user', text: 'And which runs failed this week?', screen: 'Dashboard' });
     messages.push({ id: 'm4', ts: at(1), role: 'system', error: true, text: 'The Oracle could not answer: claude exited with code 1 (the session could not be resumed).' });
   }
+  // #416: two runs that finished together (a platform issue and a local one) show as one group under the answer
+  if (which === 'conversation') {
+    messages.push(
+      { id: 'nt0a', ts: at(5), role: 'system', kind: 'notice', runId: '20260119-231000-7c2d1e90', status: 'succeeded', runCostUsd: 2.14, text: '#12 Report export finished: succeeded, cost $2.14.', issue: { key: '#12', number: 12, title: 'Report export', local: false, more: 0, url: null } },
+      { id: 'nt0b', ts: at(5), role: 'system', kind: 'notice', runId: '20260119-232500-1d4e6f80', status: 'failed', runCostUsd: 0.87, text: 'L-3 Settings search finished: failed, cost $0.87.', issue: { key: 'L-3', number: 3, title: 'Settings search', local: true, more: 0, url: null } },
+    );
+  }
   if (which === 'actions') messages.push(...demoOracleActions(dir, at, run));
   fs.writeFileSync(path.join(dir, 'messages.jsonl'), `${messages.map((m) => JSON.stringify(m)).join('\n')}\n`);
   fs.writeFileSync(path.join(dir, 'memory.md'), '- UI issues need UI acceptance criteria and screenshots.\n- Use the validated mode for UI changes.\n- Reply in Portuguese; everything for the product stays in English.\n');
@@ -82,7 +89,8 @@ function demoOracleActions(dir, at, run) {
       backup: 'A copy of the roadmap file, taken before the change (Undo puts it back).', why: `${failedRun} failed on invalid outputs, not on the code: a retry usually passes (2 of the last 3 did).`,
     }),
     // #244: a routine event is a code-only notice (no model call)
-    { id: 'nt1', ts: at(17), role: 'system', kind: 'notice', runId: '20260119-231000-7c2d1e90', status: 'succeeded', runCostUsd: 2.14, text: 'Run 20260119-231000-7c2d1e90 finished succeeded, cost $2.14.' },
+    // #416: with its issue, the notice reads as a sentence with the issue's key and title as the link
+    { id: 'nt1', ts: at(17), role: 'system', kind: 'notice', runId: '20260119-231000-7c2d1e90', status: 'succeeded', runCostUsd: 2.14, text: '#12 Report export finished: succeeded, cost $2.14.', issue: { key: '#12', number: 12, title: 'Report export', local: false, more: 0, url: null } },
     { id: 'd1', ts: at(15), role: 'system', kind: 'delegation', to: 'product-owner', question: 'Which planned items of demo-app can run in parallel without merge conflicts?', text: 'Stage 2 can split in two: #15 and #18 touch disjoint folders (src/export, src/settings); #16 must wait for #15 (same report module).', costUsd: 0.6342, model: 'claude-opus-5-5', failed: false, ref: 'the Product Owner\'s conversation of demo-app' },
     card('c2', 12, {
       kind: 'issue.update', label: 'Update an issue', params: { projectId: 'demo-app', number: 14, body: '…', mode: 'comment' }, requestedBy: 'content', source: 'issue #14 body',

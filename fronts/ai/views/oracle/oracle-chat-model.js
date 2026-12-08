@@ -215,6 +215,59 @@
     return currentId || null;
   }
 
+  // #416: "L-<n>" for a local issue, "#<n>" for the platform's (roadmap-model.js issueLabel), as run-badges.js
+  const Roadmap = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/roadmap-model') : root.RoadmapModel);
+  const I18nApi = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n);
+  const SLOT = '\u0001';
+
+  /**
+   * #416: a run notice (kind 'notice', packages/engine/domains/oracle/oracle-wake.js routineNotice) as one sentence:
+   * { before, link: { label, target } | null, after, runId, status, title }. With the run's issue, the issue's key
+   * and title are the link (target as linkTarget's, + runId and repo) between `before` and `after`, the run id
+   * only in `title`; an older notice (no issue) is its own text. fmtCost: the app's money format (I18n.formatCost).
+   */
+  function noticeView(m = {}, { fmtCost = (n) => I18nApi().formatCost(n) } = {}) {
+    const base = { runId: m.runId || '', status: m.status || 'notice', title: m.text || '' };
+    const issue = m.issue && m.issue.number != null ? m.issue : null;
+    if (!issue) return { ...base, before: m.text || '', link: null, after: '' };
+    const key = issue.key || Roadmap()?.issueLabel?.(issue) || `#${issue.number}`;
+    const label = `${key}${issue.title ? ` ${issue.title}` : ''}${issue.more > 0 ? ` (+${issue.more})` : ''}`;
+    const fromUrl = issue.url ? linkTarget(issue.url) : null;
+    const target = {
+      kind: 'issue',
+      number: Number(issue.number),
+      ...(issue.local ? { local: true } : {}),
+      ...(fromUrl?.kind === 'issue' && fromUrl.repo ? { repo: fromUrl.repo } : {}),
+      ...(m.runId ? { runId: m.runId } : {}),
+    };
+    const status = I18nApi()?.translated?.(`status_pill.status_${m.status}`, m.status) ?? (m.status || '');
+    const [before, after = ''] = t('oracle_chat_model.run_finished_issue', { issue: SLOT, status, cost: fmtCost(m.runCostUsd || 0) }).split(SLOT);
+    return { ...base, before, link: { label, target }, after };
+  }
+
+  /**
+   * #416: run notices that arrive together (consecutive in the history, one wake-up's flush) as one group:
+   * { id (the first's), ts (the last's), role: 'system', kind: 'notice-group', items: [notice] }; a lone
+   * notice and every other message pass unchanged.
+   */
+  function groupNotices(messages = []) {
+    const out = [];
+    for (const m of messages) {
+      const prev = out.at(-1);
+      if (m?.kind !== 'notice') { out.push(m); continue; }
+      if (prev?.kind === 'notice-group') { prev.items.push(m); prev.ts = m.ts; continue; }
+      if (prev?.kind === 'notice') { out[out.length - 1] = { id: prev.id, ts: m.ts, role: 'system', kind: 'notice-group', items: [prev, m] }; continue; }
+      out.push(m);
+    }
+    return out;
+  }
+
+  /** #416: the suggested questions show at the start of a conversation: no question from the owner yet (run notices alone do not hide them), and the Oracle can answer. */
+  function showSuggestions(messages = [], state = 'empty') {
+    if (['error', 'paused', 'unavailable'].includes(state)) return false;
+    return !messages.some((m) => m?.role === 'user');
+  }
+
   const api = {
     actionView,
     addImages,
@@ -223,6 +276,7 @@
     defaultNightEnd,
     delegationParts,
     editMemory,
+    groupNotices,
     issueProject,
     LIMITS,
     linkPieces,
@@ -230,9 +284,11 @@
     memoryForm,
     metaParts,
     nightWatchView,
+    noticeView,
     removeImage,
     repoSlug,
     saveMemory,
+    showSuggestions,
     tokenTotal,
     unreadCount,
   };

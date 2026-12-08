@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
+const { isLocalRef, issueLabel } = require('@craftorio/shared/roadmap-model');
 
 const BATCH_MS = 30e3;
 const WAKE_KINDS = [
@@ -105,8 +106,28 @@ function wakeLine(ev, kind) {
 const ROUTINE_DECISIONS = new Set(['resume', 'retry']);
 
 /**
+ * #416: the issue a finished run worked on, from its summary (backlog.recordedIssues: { number, url, title,
+ * local? }): { key ("#12" or "L-3", roadmap-model issueLabel), number, title, local, url, more (other issues) },
+ * or null (a run with no issue).
+ */
+function finishedIssue(ev) {
+  const issues = Array.isArray(ev.summary?.issues) ? ev.summary.issues.filter((i) => i && i.number != null) : [];
+  const first = issues[0];
+  if (!first) return null;
+  return {
+    key: issueLabel(first),
+    local: isLocalRef(first),
+    more: issues.length - 1,
+    number: Number(first.number),
+    title: first.title ? clip(first.title, 160) : '',
+    url: first.url || null,
+  };
+}
+
+/**
  * #244: the code-only notice of a routine event (a run finished, cancelled or interrupted, a
- * supervisor retry or resume): { runId, status, costUsd, text }, posted with no model call. null: the
+ * supervisor retry or resume): { runId, status, costUsd, text }, posted with no model call; a finished
+ * run's notice also carries `issue` (#416, finishedIssue, null with none). null: the
  * event needs a decision (a gate, a merge, a limit, a stall, invalid outputs) and wakes the model.
  * `nightWatch`: the Night watch is on; a failed or interrupted run then wakes the model, which may
  * repair it (a retry of a roadmap item) while nobody watches.
@@ -123,7 +144,12 @@ function routineNotice(ev, kind, { nightWatch = false } = {}) {
   if (kind === 'finished') {
     const cost = Number(ev.summary?.cost_usd ?? ev.summary?.costUsd ?? ev.cost_usd) || 0;
     const status = ev.status ? I18n.translated(`status_pill.status_${ev.status}`, ev.status) : '?';
-    return of(ev.status || 'finished', say('run_finished', { status, cost: money(cost), error: ev.error ? ` (${clip(ev.error, 200)})` : '' }), cost);
+    // #416: the issue the run worked on leads the sentence (its key and title), not the run id; money in the
+    // interface language (#387)
+    const issue = finishedIssue(ev);
+    const params = { status, cost: I18n.formatCost(cost), error: ev.error ? ` (${clip(ev.error, 200)})` : '' };
+    const text = issue ? say('run_finished_issue', { ...params, issue: issue.key, title: issue.title || '' }) : say('run_finished', params);
+    return { ...of(ev.status || 'finished', text, cost), issue };
   }
   if (kind === 'interrupted') {
     if (ev.type === 'run.elsewhere') return of('elsewhere', say('run_elsewhere'));

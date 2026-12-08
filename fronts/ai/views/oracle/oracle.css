@@ -65,6 +65,10 @@
 .oracle-md h1, .oracle-md h2, .oracle-md h3 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .oracle-link { cursor: pointer; color: var(--accent); text-decoration: underline dotted; }
 .oracle-path { cursor: copy; }
+/* #416: a run notice's sentence wraps (the issue's title is the link); the question field's label and its keyboard hint */
+.oracle-notice-text { overflow-wrap: anywhere; }
+.oracle-q-label { display: block; margin: 0 0 4px; font-weight: 600; color: var(--text); }
+.oracle-q-hint { margin: 4px 0 0; color: var(--muted); }
 
 /* pasted images: a removable thumbnail before sending, small ones in the log */
 .oracle-thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
