@@ -321,8 +321,10 @@ const methods = {
     const card = this.notePrMonitorRead(r, base);
     if (this.prFix?.phase === 'sent') await this.prFixOutcome(step, r, base);
     if (r.state === 'merged' || r.state === 'closed') return this.endPrMonitor(step, st, r, card, target, t0);
+    const next = await this.autoMergeStep(step, st, r, card, base, target, t0); // #422: its own CI fix round first
+    if (next) return next;
     this.prNewsFix(before, card); // #423: a check turned red or a conflict: back in the queue (run/pr-fix.js)
-    return this.autoMergeStep(step, st, r, card, base, target, t0); // #422
+    return null;
   },
 
   // #809: a read that worked → the card it gives, emitted as `pr.monitor` when it changed (else every 10 minutes)
