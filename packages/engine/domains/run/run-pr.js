@@ -493,7 +493,8 @@ function pullNext(pull, below = null) {
   const first = NEXT_ORDER.find((code) => blockers.includes(code));
   if (first === 'draft' || first === 'conflict') return { key: first };
   if (first === 'changes_requested') return { key: 'changes', count: review.by?.length || 1 };
-  if (first === 'ci_failed') return { key: 'check_failed', check: ci.failed?.[0] || '' };
+  // #447: a failed check while others still run says how many run
+  if (first === 'ci_failed') return ci.running?.length ? { key: 'check_failed_running', check: ci.failed?.[0] || '', count: ci.running.length } : { key: 'check_failed', check: ci.failed?.[0] || '' };
   if (first) return { key: 'ci', passed: ci.passed ?? 0, total: ci.total ?? 0 };
   if (below) return { key: 'waits_for', number: below.number };
   if (state === 'ready' && !blockers.length) return { key: 'ready' };

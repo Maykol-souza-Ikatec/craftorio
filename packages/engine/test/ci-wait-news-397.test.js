@@ -122,7 +122,7 @@ test('wait: a new failure after the hand-over (another fingerprint) calls the ag
     { state: 'pending', detail: '1 of 2 checks still running', fingerprint: 'P2' },
     { state: 'failed', detail: 'checks failed: db', fingerprint: 'X' },
     { state: 'passed', detail: 'all 2 checks passed', fingerprint: 'Y' },
-  ], ['pending', 'failed', 'pending', 'failed', 'pending']);
+  ], ['pending', 'failed', 'failed']); // #447: no ci turn right after a delegation
   assert.equal(finished.status, 'success', finished.error);
   assert.deepEqual(probes, ['failed:agent', 'pending:poll', 'failed:agent', 'passed:output']);
   assert.equal(turns('dev'), 2);
@@ -141,7 +141,7 @@ test('wait: a runner failure is re-run once by the engine, a second one reaches 
   assert.deepEqual(probes, ['runner_failed:rerun', 'pending:poll', 'runner_failed:agent', 'passed:output']);
   const logs = events.filter((e) => e.type === 'log' && /gh run rerun 123 --failed/.test(e.message || ''));
   assert.equal(logs.length, 1, 'one re-run');
-  assert.equal(turns('ci'), 3, 'no agent turn for the first runner failure');
+  assert.equal(turns('ci'), 2, 'no agent turn for the first runner failure, nor after the fix push (#447)');
   assert.equal(turns('dev'), 1, 'the second failure is delegated');
 });
 

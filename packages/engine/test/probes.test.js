@@ -195,15 +195,14 @@ test('wait: the engine polls CI between agent turns and only calls the agent on 
   });
   assert.equal(finished.status, 'success', finished.error);
 
-  // ci: 3 agent turns (push, the failure, after the fix) instead of 3 + 4 polls; the green checks
-  // finish the step without an agent turn
-  assert.equal(turns('ci').length, 3);
+  // ci: 2 agent turns (push, the failure) instead of 3 + 4 polls; #447: after the developer's fix the watcher
+  // waits for the new checks (no turn), and the green checks finish the step without an agent turn
+  assert.equal(turns('ci').length, 2);
   const probes = events.filter((e) => e.type === 'step.probe' && e.step_id === 'ci');
   assert.deepEqual(probes.map((e) => `${e.state}:${e.action}`), ['none:poll', 'pending:poll', 'failed:agent', 'pending:poll', 'passed:output']);
   assert.ok(calls.every((c) => c.target === 'https://github.com/acme/app/pull/42'));
   assert.match(turns('ci')[1].prompt, /checked 3 time\(s\) without you\. It calls you now because: checks failed: test \(windows-latest\)/);
   assert.match(turns('ci')[1].prompt, /Between your turns the orchestrator checks the PR\/MR checks/);
-  assert.doesNotMatch(turns('ci')[2].prompt, /It calls you now because/, 'after a delegation the agent is called for the new commit');
   const done = events.find((e) => e.type === 'step.finished' && e.step_id === 'ci' && e.probe);
   assert.equal(done.output.ci_status, 'success');
   assert.equal(done.output.pr_url, 'https://github.com/acme/app/pull/42', 'keeps the agent\'s last output');

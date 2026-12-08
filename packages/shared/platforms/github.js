@@ -50,8 +50,11 @@
   // The CI line: none, failed (its checks), running or passed
   function pullCi(p) {
     const buckets = (p.statusCheckRollup || []).map(checkBucket);
-    const failed = (p.statusCheckRollup || []).filter((c, i) => buckets[i] === 'fail').map((c) => c.name || c.context || '?');
-    return { status: !buckets.length ? 'none' : failed.length ? 'failed' : buckets.includes('pending') ? 'running' : 'passed', failed };
+    const named = (bucket) => (p.statusCheckRollup || []).filter((c, i) => buckets[i] === bucket).map((c) => c.name || c.context || '?');
+    const failed = named('fail');
+    // #447: the checks still running, next to the failed ones (the card says "1 running")
+    const running = named('pending');
+    return { status: !buckets.length ? 'none' : failed.length ? 'failed' : running.length ? 'running' : 'passed', failed, running };
   }
 
   // The review line: changes requested (by whom), required, approved or none. A branch rule that requires no review

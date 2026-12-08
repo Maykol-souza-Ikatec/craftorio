@@ -154,9 +154,12 @@ const methods = {
   // ---- `wait:` deterministic checks between the agent's turns of a /loop (packages/engine/engine/probes.js) ----
   // Returns the next step (poll again, /loop limit, or the step finished by the check), or null to run the agent turn: after a
   // delegation or a supervisor note, and on news (a failure, a conflict, a PR/MR change, an unknown state or a failed check).
+  // #447: not after a delegation of a pr_checks wait (the developer's CI fix): the watcher waits for the new head's
+  // checks first (wait-probe.js afterFixPush); the agent gets the delegation's result when it is woken.
   async pollStep(step, st, t0) {
     const w = step.wait;
-    if (st.delegate_result || st.supervisorNote || !st.output || st.output.error) return null;
+    const fixPushed = !!st.delegate_result && w.probe === 'pr_checks';
+    if ((st.delegate_result && !fixPushed) || st.supervisorNote || !st.output || st.output.error) return null;
     const stats = (this.probeStats[step.id] ??= { polls: 0, agent_calls: 0, completed: 0, errors: 0 });
     const early = await this.parentStep(step, st, stats);
     if (early !== undefined) return early;
@@ -504,6 +507,7 @@ const methods = {
   async afterAgentTurn(step, st) {
     st.lastAgentAt = Date.now();
     st.probePolls = 0;
+    st.fixPush = null; // #447: the agent saw the delegation's result
     if (step.wait.probe === 'pr_checks') return;
     st.probeBaseline = null;
     if (step.wait.probe !== 'pr_changes') return;

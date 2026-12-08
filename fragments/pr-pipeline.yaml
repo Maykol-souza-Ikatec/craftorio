@@ -106,6 +106,8 @@ steps:
   ci:
     display: Pull request and CI
     # #425: before each turn the engine reads the run's commits: a WIP one skips it (output.wip_commits, history-guard.js wipGuardOutput)
+    # #447: after the developer's fix (the failed transition's delegate) the engine goes back here through the wait
+    # (transitions.js pollStep, wait-probe.js afterFixPush): no agent turn until the new head's checks finished
     wip_guard: true
     goal:
       description: "{% set dev = steps | developer_output %}{% set branch = run_branch or dev.branch %}CI green on the PR/MR for branch {{ branch }}"
@@ -129,7 +131,7 @@ steps:
     prompt: |
       {% set dev = steps | developer_output %}{% set branch = run_branch or dev.branch %}Branch: `{{ branch }}` → base `{{ inputs.base_branch }}`.
       {% if delegate_result %}The developer fixed a previous failure and pushed: {{ delegate_result.text }}
-      Check CI for that new commit, not an older run.
+      The PR watcher waited for that new commit's checks (#447): act on what it gives you below, never on an older run.
       {% endif %}
       {# #425: the engine checked the run's commits before this turn (wip_guard): no WIP commit is left #}{% if steps.clean_history and steps.clean_history.output and steps.clean_history.output.history and steps.clean_history.output.history.status == 'cleaned' %}The history was just tidied (same tree, clean commits): a PR/MR already open is updated with `git push --force-with-lease`, never a plain force push, with a comment saying the history was tidied.
       {% endif %}
@@ -180,9 +182,10 @@ steps:
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}.
       {% endif %}{% endif %}3. Check its mergeability first: a conflict with the base never starts CI, answer ci_status:
          failed with a failure_log saying so.
-      4. Check its CI: running or not started → pending; a failure → failed with failure_log (job,
-         step, error, probable cause); everything passed → success; CI that cannot run for account
-         reasons → failed with failure_class: infra.
+      4. Check its CI: running or not started → pending; a failed job whose log is not ready yet, or
+         with other jobs still running → pending (never guess infra without a log); a failure → failed
+         with failure_log (job, step, error, probable cause); everything passed → success; CI that
+         cannot run for account reasons → failed with failure_class: infra.
          Between your turns a deterministic PR watcher reads the PR/MR (#402): it calls you only for a
          failed job whose log is ready (given above), a new conflict, a new review comment or a base that
          moved with the branch behind, and re-runs an infrastructure failure once itself. Act on what it

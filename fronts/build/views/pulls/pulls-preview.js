@@ -26,7 +26,7 @@
 (() => {
   const GROUPS = ['needYou', 'agents', 'waiting', 'others'];
   const GROUP_TONE = { needYou: 'warn', agents: 'run', waiting: 'wait', others: 'idle' };
-  const NEXT_TONE = { ready: 'ok', changes: 'warn', conflict: 'bad', fixing: 'run', ci: 'wait', waits_for: 'idle', check_failed: 'bad', draft: 'idle', review: 'wait', open: 'idle', merged: 'idle', closed: 'idle' };
+  const NEXT_TONE = { ready: 'ok', changes: 'warn', conflict: 'bad', fixing: 'run', ci: 'wait', waits_for: 'idle', check_failed: 'bad', check_failed_running: 'bad', draft: 'idle', review: 'wait', open: 'idle', merged: 'idle', closed: 'idle' };
   const CI_TONE = { passed: 'ok', failed: 'bad', running: 'wait', none: 'idle', unknown: 'idle' };
   const BUCKET_TONE = { pass: 'ok', fail: 'bad', pending: 'wait', skipping: 'idle' };
   const TABS = ['requests', 'files', 'checks', 'commits', 'gates'];
