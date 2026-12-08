@@ -503,3 +503,25 @@ test('selectWorkflow (#286): a workflow\'s load warnings follow its description 
   helpers.selectWorkflow('clean.yaml');
   assert.equal(String(getEl('wf-desc').textContent), 'Builds things.');
 });
+
+// ---------------------------------------------------------------------------
+// #443: with concurrent runs off, only a run holding a slot (runs:active holdsSlot, the engine's rule
+// since #423) blocks Start; a run that only waits (at a human gate, for its PR merge) does not
+// ---------------------------------------------------------------------------
+test('selectWorkflow (#443): one run that only waits (holdsSlot false) leaves Start enabled', () => {
+  const workflows = [{ file: 'wf.yaml', inputs: { task: { required: true } }, agents: {} }];
+  const runs = new Map([['r-wait', { run: { id: 'r-wait', status: 'running', holdsSlot: false } }]]);
+  const { helpers, getEl } = loadStartDrawer({ workflows, runs, settings: { concurrentRuns: { enabled: false } } });
+  helpers.selectWorkflow('wf.yaml');
+  assert.equal(helpers.oneRunAtATime(), false, 'a waiting run gives its slot back: it does not count');
+  assert.equal(getEl('btn-start').disabled, false, 'the engine accepts the new run, so Start stays enabled');
+});
+
+test('selectWorkflow (#443): one run working (holdsSlot true) disables Start', () => {
+  const workflows = [{ file: 'wf.yaml', inputs: { task: { required: true } }, agents: {} }];
+  const runs = new Map([['r-work', { run: { id: 'r-work', status: 'running', holdsSlot: true } }]]);
+  const { helpers, getEl } = loadStartDrawer({ workflows, runs, settings: { concurrentRuns: { enabled: false } } });
+  helpers.selectWorkflow('wf.yaml');
+  assert.equal(helpers.oneRunAtATime(), true);
+  assert.equal(getEl('btn-start').disabled, true);
+});
