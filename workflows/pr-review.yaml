@@ -24,8 +24,8 @@ metadata:
   name: pr-review
   version: 0.1.0
   # kept short: list_workflows (the supervisor's tool) must stay under its MAX_CHARS
-  description: "Reviews a person's PR (code; screens against the linked issue's frames) and posts the score and notes on it."
-  tags: [review, pull-request, ui, remote]
+  description: "Reviews a person's PR (code and screens) and posts the score and notes on it."
+  tags: [review, pull-request]
   category: build
 
 inputs:

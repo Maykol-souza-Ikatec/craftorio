@@ -81,16 +81,20 @@ const oneSkill = (x) => (Array.isArray(x.skills) && x.skills.length === 1 ? { ..
 // Nor a skills value an earlier agent of the same workflow already gave (#333: write-doc's interview steps pushed the
 // list over MAX_CHARS again; its six writers and reviewer repeat one 110-character skill template): it reads
 // `as <agent>`, as a repeated capabilities summary does. A skill id has no space, so it never reads as one.
-function dedupeSkills(agents) {
+// Nor a model an earlier agent of the same workflow already gave (#421: pr-review.yaml pushed the list over MAX_CHARS
+// again; most agents of a workflow share a model or its `{{ inputs.<x>_model or '…' }}` template): `as <agent>` too.
+// A model id has no space, so it never reads as one. The provider is dropped before, from the agent's own model.
+function dedupeField(agents, field) {
   const seen = new Map();
   return Object.fromEntries(Object.entries(agents).map(([name, a]) => {
-    if (a.skills == null) return [name, a];
-    const key = JSON.stringify(a.skills);
-    if (seen.has(key)) return [name, { ...a, skills: `as ${seen.get(key)}` }];
+    if (a[field] == null) return [name, a];
+    const key = JSON.stringify(a[field]);
+    if (seen.has(key)) return [name, { ...a, [field]: `as ${seen.get(key)}` }];
     seen.set(key, name);
     return [name, a];
   }));
 }
+const dedupeSkills = (agents) => dedupeField(dedupeField(agents, 'skills'), 'model');
 const compactAgents = (agents) => dedupeSkills(dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, oneSkill(Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x])))]))));
 // Nor the routes its `next` already lists (#285: ci.yaml and revert.yaml together pushed the list over MAX_CHARS
 // again): the roadmap card's station entries (packages/engine/service/areas/workflows.js); a route `next` lacks stays.
