@@ -11,7 +11,7 @@
 // a shipped release run's "Show on the map": #376, views/project/project-city-release.js), its
 // steps by group, its sessions and the Artifacts / Sessions / Events panels (a run opens on Artifacts, #410; Summary
 // widens the side column; Events is a table with type chips, a search and "showing N of M", each row's JSON on demand:
-// renderEvents, #407). No sidebar entry of its own (the breadcrumb leads back to Runs): the Run item and the runs menu
+// run-events.js, #407). No sidebar entry of its own (the breadcrumb leads back to Runs): the Run item and the runs menu
 // belong to the shell (app.js), which also keeps the run state it draws (state.runs, onEvent,
 // hydrateRun) and calls renderRunScreen() from render() while it shows. Registers itself with
 // registerView (view-registry.js); uses app.js globals ($, esc, state, api, selectedView…).
@@ -121,11 +121,12 @@ function focusRunGate() {
 // #407: the Run screen's one tab row. Artifacts, Sessions (the selected session's turns, key 'detail') and Events
 // show in the right panel; Summary hides it and widens the side column (its tabpanel). Only the Run screen's tabs:
 // other screens have .tab[data-tab] too.
-const RUN_TAB_PANELS = { artifacts: 'tab-artifacts', detail: 'tab-detail', events: 'tab-events' };
 function switchTab(tab) {
   state.tab = tab;
   $('#view-run').querySelectorAll('.tab[data-tab]').forEach((t) => { t.classList.toggle('active', t.dataset.tab === tab); t.setAttribute('aria-selected', String(t.dataset.tab === tab)); });
-  for (const [key, id] of Object.entries(RUN_TAB_PANELS)) $(`#${id}`).classList.toggle('hidden', tab !== key);
+  $('#tab-detail').classList.toggle('hidden', tab !== 'detail');
+  $('#tab-events').classList.toggle('hidden', tab !== 'events');
+  $('#tab-artifacts').classList.toggle('hidden', tab !== 'artifacts');
   $('#run-layout').classList.toggle('run-layout-summary', tab === 'summary');
   scheduleRender();
 }
@@ -910,95 +911,6 @@ function reasoningNote(s) {
   return `<p class="muted small" data-testid="session-reasoning-note">${t('run.reasoning_not_shown')}</p>`;
 }
 
-// ---- #407: the Events tab as a table -----------------------------------------------------------------
-// One row per event: its time, its type (a translated label, the raw code in mono), its step and a one-line
-// summary; "View JSON" opens that event's JSON under its row (nothing raw until asked). Chips filter by family,
-// a search narrows by text, "showing N of M" counts. The filter, the search and the open rows live here, so a
-// redraw on every event keeps them (and the search box keeps its focus: only the chips, count and rows redraw).
-const RUN_EVENT_FAMILIES = ['steps', 'sessions', 'logs', 'actions'];
-const RUN_EVENTS_MAX_ROWS = 1000; // the latest matching events, so a long run stays light
-const runEventsView = { runId: null, family: null, query: '', open: new Set() };
-function runEventFamily(type) {
-  if (/^(step|workflow|run|worktree)\./.test(type)) return 'steps';
-  if (/^session\./.test(type)) return 'sessions';
-  if (type === 'log' || /^(decision|supervisor)\./.test(type)) return 'logs';
-  return 'actions';
-}
-const RUN_EVENT_FAMILY_LABELS = { steps: () => t('run.events_steps'), sessions: () => t('run.events_sessions'), logs: () => t('run.events_logs'), actions: () => t('run.events_actions') };
-// the label of a known type (the catalog's run.event_type_<type>), else the type in words
-function runEventTypeLabel(type) {
-  const key = `run.event_type_${String(type).replace(/\W/g, '_')}`;
-  const text = t(key);
-  if (text !== key) return text;
-  const words = String(type).replace(/[._]+/g, ' ').trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-// one line saying what the event is about (the orchestrator log's texts, RUN_EVENT_REDUCERS in app.js, as a model)
-function runEventSummary(ev) {
-  const item = ev.item || {};
-  switch (ev.type) {
-    case 'workflow.started': return `${ev.workflow || ''}${ev.version ? ` v${ev.version}` : ''}${ev.inputs?.task ? ` · ${ev.inputs.task}` : ''}`;
-    case 'step.transition': return `${ev.from} → ${ev.to}${ev.when ? ` [${ev.when}]` : ''}`;
-    case 'action.executed': return `$ ${ev.command || ''}${ev.skipped ? '' : ev.exit_code != null ? ` → ${ev.exit_code}` : ''}`;
-    case 'session.stream': return item.text || item.name || item.command || item.output || item.kind || '';
-    case 'approval.resolved': return String(ev.choice ?? ev.approved ?? '');
-    default: return ev.message || ev.text || ev.summary || ev.status || ev.reason || ev.command || ev.agent || '';
-  }
-}
-function runEventRow(ev, i) {
-  const { seq, ts, type, run_id, ...rest } = ev;
-  const id = String(seq ?? `i${i}`);
-  const open = runEventsView.open.has(id);
-  const summary = String(runEventSummary(ev)).replace(/\s+/g, ' ').trim();
-  const row = `<tr class="run-event" data-testid="run-event" data-seq="${esc(id)}">
-    <td class="mono muted run-event-time" title="${esc(ts || '')}">${ts ? esc(timeOf(ts)) : ''}</td>
-    <td class="run-event-type" data-testid="run-event-type"><span>${esc(runEventTypeLabel(type))}</span> <code>${esc(type)}</code></td>
-    <td class="mono small run-event-step">${esc(ev.step_id || '')}</td>
-    <td class="run-event-summary" title="${esc(summary)}">${esc(summary)}</td>
-    <td class="run-event-json-cell"><button type="button" class="btn sm ghost" data-ev-json="${esc(id)}" aria-expanded="${open}">${open ? t('run.hide_json') : t('run.view_json')}</button></td></tr>`;
-  return open ? `${row}<tr class="run-event-json"><td colspan="5"><pre>${esc(JSON.stringify(rest, null, 2))}</pre></td></tr>` : row;
-}
-function renderEvents() {
-  const box = $('#tab-events');
-  const body = $('#run-events-body');
-  if (!box || !body) return;
-  if (runEventsView.runId !== state.runId) { // another run: its own rows, every family, no search
-    Object.assign(runEventsView, { runId: state.runId, family: null, query: '', open: new Set() });
-    const search = $('#run-events-search');
-    if (search) search.value = '';
-  }
-  const all = state.events;
-  const counts = Object.fromEntries(RUN_EVENT_FAMILIES.map((f) => [f, 0]));
-  for (const ev of all) counts[runEventFamily(ev.type)]++;
-  const q = runEventsView.query.trim().toLowerCase();
-  const matches = all.map((ev, i) => [ev, i]).filter(([ev]) => (!runEventsView.family || runEventFamily(ev.type) === runEventsView.family)
-    && (!q || [ev.type, runEventTypeLabel(ev.type), ev.step_id, runEventSummary(ev)].join(' ').toLowerCase().includes(q)));
-  const shown = matches.slice(-RUN_EVENTS_MAX_ROWS);
-  const chips = $('#run-events-chips');
-  const chipsHtml = RUN_EVENT_FAMILIES.map((f) => `<button type="button" class="chip${runEventsView.family === f ? ' active' : ''}" data-testid="run-events-chip" data-ev-family="${f}" aria-pressed="${runEventsView.family === f}">${esc(RUN_EVENT_FAMILY_LABELS[f]())} <span class="muted">${fmtNum(counts[f])}</span></button>`).join('');
-  if (chips._html !== chipsHtml) { chips._html = chipsHtml; chips.innerHTML = chipsHtml; }
-  $('#run-events-count').textContent = t('run.events_showing', { shown: fmtNum(shown.length), total: fmtNum(all.length) });
-  // rebuilt only when what it shows changes (an event, the filter, the search, a row's JSON, the language)
-  const key = `${all.length}|${runEventsView.family}|${q}|${[...runEventsView.open].join(',')}|${window.I18n?.getLanguage?.() || ''}`;
-  if (body._key === key) return;
-  body._key = key;
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  body.innerHTML = shown.length
-    ? shown.map(([ev, i]) => runEventRow(ev, i)).join('')
-    : `<tr><td colspan="5" class="empty muted">${all.length ? t('run.events_none_match') : t('run.events_none_yet')}</td></tr>`;
-  if (atBottom) box.scrollTop = box.scrollHeight;
-}
-// clicks in the Events panel: a chip (again: every family), a row's View JSON
-function onRunEventsClick(e) {
-  const chip = e.target.closest('[data-ev-family]');
-  if (chip) { runEventsView.family = runEventsView.family === chip.dataset.evFamily ? null : chip.dataset.evFamily; renderEvents(); return; }
-  const json = e.target.closest('[data-ev-json]');
-  if (!json) return;
-  const id = json.dataset.evJson;
-  if (runEventsView.open.has(id)) runEventsView.open.delete(id); else runEventsView.open.add(id);
-  renderEvents();
-}
-
 registerView({
   id: 'run',
   markup: () => `
@@ -1007,7 +919,7 @@ registerView({
           <!-- #407: the one tab row; Chat opens the run chat (runchat.js), 3D its overlay (run3d.js) -->
           <div class="tabs" role="tablist" aria-label="${t('run.run_view')}">
             <button id="run-tab-summary" class="tab" type="button" role="tab" aria-selected="false" data-tab="summary" aria-controls="run-panel-summary">${t('run.summary')}</button>
-            <button id="run-tab-artifacts" class="tab active" type="button" role="tab" aria-selected="true" data-tab="artifacts" aria-controls="tab-artifacts" data-testid="run-tab-artifacts" title="${t('run.the_files_this_run_produced')}">${t('run.artifacts')} <span id="tab-artifacts-count" class="tab-count hidden"></span></button>
+            <button class="tab active" id="run-tab-artifacts" type="button" role="tab" aria-selected="true" data-tab="artifacts" aria-controls="tab-artifacts" data-testid="run-tab-artifacts" title="${t('run.the_files_this_run_produced')}">${t('run.artifacts')} <span id="tab-artifacts-count" class="tab-count hidden"></span></button>
             <button id="run-tab-detail" class="tab" type="button" role="tab" aria-selected="false" data-tab="detail" aria-controls="tab-detail">${t('run.sessions')}</button>
             <button id="run-tab-events" class="tab" type="button" role="tab" aria-selected="false" data-tab="events" aria-controls="tab-events">${t('run.events')}</button>
             <button id="run-mode-chat" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-runchat" title="${t('run.follow_this_run_as_a_chat')}">${t('run.chat')}</button>
@@ -1054,17 +966,7 @@ registerView({
             <div id="tab-detail" class="tab-body hidden" role="tabpanel" aria-labelledby="run-tab-detail">
               <p class="empty muted">${t('run.select_a_session_to_see_prompts')}</p>
             </div>
-            <div id="tab-events" class="tab-body run-events hidden" role="tabpanel" aria-labelledby="run-tab-events" data-testid="run-events">
-              <div class="run-events-bar">
-                <div id="run-events-chips" class="run-events-chips" role="group" aria-label="${t('run.events_filter')}"></div>
-                <input id="run-events-search" type="text" class="run-events-search" data-testid="run-events-search" placeholder="${t('run.events_search')}" aria-label="${t('run.events_search')}">
-                <span id="run-events-count" class="muted small run-events-count" data-testid="run-events-count" aria-live="polite"></span>
-              </div>
-              <table class="run-events-table">
-                <thead><tr><th>${t('run.events_time')}</th><th>${t('run.events_type')}</th><th>${t('run.events_step')}</th><th>${t('run.events_summary')}</th><th><span class="sr-only">${t('run.view_json')}</span></th></tr></thead>
-                <tbody id="run-events-body"></tbody>
-              </table>
-            </div>
+            ${runEventsMarkup()}
             <div id="tab-artifacts" class="tab-body" role="tabpanel" aria-labelledby="run-tab-artifacts"></div>
           </section>
         </div>
@@ -1080,11 +982,7 @@ registerView({
     $('#btn-stop').onclick = stopRun;
     $('#btn-pause').onclick = pauseRun;
     $('#view-run').querySelectorAll('.tab[data-tab]').forEach((t) => (t.onclick = () => switchTab(t.dataset.tab)));
-    // #407: the Events table's chips and View JSON (delegated: they redraw), its search (kept across a redraw)
-    $('#tab-events').addEventListener('click', onRunEventsClick);
-    const search = $('#run-events-search');
-    search.value = runEventsView.query;
-    search.addEventListener('input', () => { runEventsView.query = search.value; renderEvents(); });
+    mountRunEvents(); // #407: the Events table (run-events.js)
     $('#tab-detail').addEventListener('toggle', (e) => {
       const key = e.target.dataset?.key;
       if (!key) return;
