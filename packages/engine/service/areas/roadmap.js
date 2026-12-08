@@ -38,6 +38,7 @@ const localIssues = require('../../domains/backlog/local-backlog');
 const budget = require('../../domains/usage/budget');
 const costEstimate = require('../../domains/usage/cost-estimate');
 const roadmaps = require('../../domains/roadmap/roadmap');
+const { markWaits } = require('../../domains/roadmap/roadmap-schedule');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const notifier = require('../../domains/workspace/notifications');
@@ -84,6 +85,9 @@ module.exports = (ctx) => {
     const read = roadmaps.readRoadmap(ctx.ws.backlog, path.basename(String(projectId)));
     const stored = { ...read, stages: read.stages.map((s) => ({ ...s, items: s.items.map((x) => resumedItem(x, find)) })) };
     const roadmap = stored.state === 'paused' ? roadmaps.advance(stored, { runOf: runOfItem, canStart: () => false }).roadmap : roadmaps.withStatus(stored, runOfItem);
+    // #381: why each planned item waits (links, cycles, shared files), as the scheduler sees it, for the card
+    const closedKeys = new Set((issues || backlog.readBacklog(ctx.ws.backlog, path.basename(String(projectId)))?.issues || []).filter((i) => i.state === 'closed').map(RoadmapModel.issueKey));
+    markWaits(roadmap, { closed: (key) => closedKeys.has(key) });
     const byId = new Map(list.map((r) => [r.runId, r]));
     // a run the caller did not list (roadmap:get lists none): its index row
     const runOf = (runId) => byId.get(runId) || find(runId);
@@ -540,7 +544,7 @@ module.exports = (ctx) => {
     // cache's state (an issue reopened since the sync still runs): the fresh read decides below
     const fromPlatform = platformReader(known, mockOf);
     const { roadmap, start, refill, release } = roadmaps.advance(before, {
-      runOf: roadmapRun, closed: (n, item) => !fromPlatform(item) && closed.has(n), canStart: (item) => !ctx.slotProblem({ mock: mockOf(item), projectId }),
+      runOf: roadmapRun, closed: (n, item) => !(item && fromPlatform(item)) && closed.has(n), // #381: no item, a dependency outside the roadmap canStart: (item) => !ctx.slotProblem({ mock: mockOf(item), projectId }),
     });
     // derived statuses are not stored (roadmaps.persisted): only a stored change is written
     const changed = JSON.stringify({ ...roadmaps.persisted(roadmap), updatedAt: null }) !== JSON.stringify({ ...before, updatedAt: null });

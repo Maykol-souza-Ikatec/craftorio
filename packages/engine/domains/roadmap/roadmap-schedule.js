@@ -8,15 +8,23 @@
 // - filesWait(issue, running): the running issue it shares an expected file with, and the reason the item shows;
 // - dependencyMap(issues): the short text agents get instead of re-deducing the order (the Product Owner's report,
 //   a group run's task): '#362 after #328; #363, #364 independent; cycle #1, #2'; dependencyNote: the same, '' without links;
-// - startable(roadmap, stage, { canStart }): roadmap.js stageStep's items to start: a planned item waits for its
-//   parent (#738 parentWaits), for a running item its issue depends on ('waits for #413') or shares a file with
-//   ('waits for #413: same file settings.js'), unless the owner allowed it (`allowSharedFiles`); the reason goes to
-//   the item's `waitReason` (the screen's, never stored: roadmap.js persisted).
+// - startable(roadmap, stage, { canStart, closed }): roadmap.js stageStep's items to start: a planned item waits for its
+//   parent (#738 parentWaits), never starts in a cycle ('cycle #1, #2'), waits for an unfinished item (planned, running,
+//   waiting for its merge, any stage) holding an issue it depends on ('waits for #413'), for an open issue it depends
+//   on outside the roadmap ('depends on #99, not in the roadmap'), for a running item it shares a file with
+//   ('waits for #413: same file settings.js') unless the owner allowed it (`allowSharedFiles`, the card's "Run
+//   anyway"); the reason goes to the item's `waitReason` (the screen's, never stored: roadmap.js persisted);
+// - markWaits(roadmap, { closed }): the same reasons on the screen's copy (service roadmapView).
 
 'use strict';
 
 const path = require('path');
 const { parseIssueLinks } = require('@craftorio/shared/issue-links');
+const {
+  isFinished,
+  isLocalRef,
+  issueKey,
+} = require('@craftorio/shared/roadmap-model');
 const { parseExpectedFiles } = require('../../engine/expected-files');
 const { itemIssues } = require('../backlog/issues');
 const { parentWaits } = require('./roadmap-dependency');
@@ -154,19 +162,42 @@ function dependencyNote(issues) {
   return / after #|(^|; )cycle /.test(text) ? text : '';
 }
 
+// an item's platform issues: a link "#n" names one of them, never a local L-n (#207)
+const linked = (item) => itemIssues(item).filter((i) => !isLocalRef(i));
+
 // an item as one issue for the checks: its first issue's number, the text of all its issues, their links
 const asIssue = (item) => {
   const issues = itemIssues(item);
-  return { number: issues[0]?.number, body: issues.map((i) => i.body || '').join('\n'), numbers: issues.map((i) => i.number), deps: issues.flatMap((i) => linksOf(i).dependsOn || []) };
+  return { number: issues[0]?.number, body: issues.map((i) => i.body || '').join('\n'), numbers: linked(item).map((i) => i.number), deps: issues.flatMap((i) => linksOf(i).dependsOn || []) };
 };
 
-// why an item waits for the running (or just chosen) items, or ''
-function waitReason(item, others) {
+/**
+ * What the roadmap's links say about its items: the issues of its unfinished items (each with its item), the issues on
+ * the roadmap at all, the cycles among the unfinished ones (scheduleOrder).
+ * @param {any} roadmap
+ */
+function linkState(roadmap) {
+  const items = roadmap.stages.flatMap((s) => s.items || []);
+  const open = items.filter((x) => !isFinished(x));
+  const holder = new Map(open.flatMap((x) => linked(x).map((i) => [i.number, x])));
+  const onRoadmap = new Set(items.flatMap((x) => linked(x).map((i) => i.number)));
+  const { cycles } = scheduleOrder(open.flatMap(linked));
+  return { holder, onRoadmap, cycles };
+}
+
+// why an item waits, or '': a cycle its issues are in, an unfinished item holding an issue it depends on, an open issue
+// it depends on outside the roadmap (`closed(key)`: the backlog says it is closed), a running (or just chosen) item
+// changing the same expected file (unless the owner allowed it)
+function waitReason(item, state, others, closed) {
   const own = asIssue(item);
-  const list = others.map(asIssue);
-  const parent = list.find((o) => o.numbers.some((n) => own.deps.includes(n)));
-  if (parent) return `waits for #${parent.numbers.find((n) => own.deps.includes(n))}`;
-  return item.allowSharedFiles ? '' : filesWait(own, list)?.reason || '';
+  const cycle = state.cycles.find((c) => c.some((n) => own.numbers.includes(n)));
+  if (cycle) return `cycle ${cycle.map((n) => `#${n}`).join(', ')}`;
+  const deps = own.deps.filter((d) => !own.numbers.includes(d));
+  const held = deps.find((d) => state.holder.has(d) && state.holder.get(d) !== item);
+  if (held) return `waits for #${held}`;
+  const outside = deps.find((d) => !state.onRoadmap.has(d) && !closed(issueKey({ number: d }), null));
+  if (outside) return `depends on #${outside}, not in the roadmap`;
+  return item.allowSharedFiles ? '' : filesWait(own, others.map(asIssue))?.reason || '';
 }
 
 /**
@@ -174,22 +205,42 @@ function waitReason(item, others) {
  * The items are the roadmap's copies (roadmap-status.js withStatus): the reason is the screen's.
  * @param {any} roadmap
  * @param {any} stage
- * @param {{ canStart?: (item: any) => boolean }} [options]
+ * @param {{ canStart?: (item: any) => boolean, closed?: (key: any, item: any) => boolean }} [options]
  * @returns {any[]}
  */
-function startable(roadmap, stage, { canStart = () => true } = {}) {
+function startable(roadmap, stage, { canStart = () => true, closed = () => false } = {}) {
+  const state = linkState(roadmap);
   const running = roadmap.stages.flatMap((s) => s.items || []).filter((x) => x.status === 'running');
   const chosen = [];
   return stage.items.filter((x) => {
     if (x.status !== 'planned') return false;
     delete x.waitReason;
     if (parentWaits(roadmap, x)) return false;
-    const reason = waitReason(x, [...running, ...chosen]);
+    const reason = waitReason(x, state, [...running, ...chosen], closed);
     if (reason) x.waitReason = reason;
     if (reason || !canStart(x)) return false;
     chosen.push(x);
     return true;
   });
+}
+
+/**
+ * The screen's copy of a roadmap (service roadmapView): each planned item that waits gets its `waitReason`, as startable
+ * would give it against the running items. Returns the same roadmap.
+ * @param {any} roadmap
+ * @param {{ closed?: (key: any, item: any) => boolean }} [options]
+ */
+function markWaits(roadmap, { closed = () => false } = {}) {
+  const state = linkState(roadmap);
+  const items = roadmap.stages.flatMap((s) => s.items || []);
+  const running = items.filter((x) => x.status === 'running');
+  // only the stage at work (the first enabled one with an unfinished item): a later stage's items wait for their stage
+  const current = roadmap.stages.find((s) => !s.disabled && (s.items || []).some((x) => !isFinished(x)));
+  for (const x of (current?.items || []).filter((i) => i.status === 'planned' && !i.waitReason)) {
+    const reason = waitReason(x, state, running.filter((r) => r !== x), closed);
+    if (reason) x.waitReason = reason;
+  }
+  return roadmap;
 }
 
 /**
@@ -204,6 +255,7 @@ module.exports = {
   dependencyMap,
   dependencyNote,
   filesWait,
+  markWaits,
   scheduleOrder,
   sharedFilesField,
   startable,

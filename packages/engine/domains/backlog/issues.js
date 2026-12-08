@@ -225,7 +225,7 @@ async function ensureLabel({ platform, repo, label, exec = execCli, known = unde
 
 /** One issue, read again from the platform (same shape as fetchIssues). */
 async function fetchIssue({ platform, repo, number, exec = execCli }) {
-  const target = cliTarget(platform, repo);
+  const target = cliTargetOrName(platform, repo); // #381: an owner/name too (issue-links.js)
   const p = adapterOf(platform);
   const out = await runCommand(exec, p.issueViewCommand(target, String(Number(number))));
   return normalize(p, [JSON.parse(out)])[0];

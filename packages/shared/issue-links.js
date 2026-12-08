@@ -95,6 +95,7 @@
   }
 
   const api = {
+    HEADING, // a body's section title (expected-files.js reads the same headings)
     issueLinksLabel,
     parseIssueLinks,
     planIssueLinks,

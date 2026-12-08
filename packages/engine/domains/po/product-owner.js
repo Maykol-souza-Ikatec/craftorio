@@ -660,7 +660,7 @@ function backlogReport({ data, activeRuns = [], history = [], workflows = [], qu
   const local = data?.local;
   const queue = data?.queue?.items || [];
   const stages = data?.roadmap?.stages || [];
-  const dependencies = backlog.dependencyNote([...attached, ...issues]); // #381: '' without links
+  const dependencies = backlog.dependencyNote([...attached, ...issues].filter((i) => !RoadmapModel.isLocalRef(i))); // #381: '' without links; "#n" names platform issues only (groupTask)
   const sections = [
     `# Backlog of ${data?.projectId || 'the project'} (${issues.length} open issues, ${issues.filter(plannable).length} to do)`,
     `## Workflows\n${workflows.map((w) => `- ${w.file}${mark(w.file)}: ${w.name}${w.inputs ? ` (inputs: ${poChosen.inputsLine(w.inputs)})` : ''}`).join('\n') || '(none)'}`,

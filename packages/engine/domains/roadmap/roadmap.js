@@ -816,7 +816,7 @@ function stageStep(r, at, { closed, canStart, now }) {
   if (!stage.items.some((x) => ['planned', 'running'].includes(x.status)) && stage.items.some((x) => x.status === 'paused')) {
     return { roadmap: { ...pauseRoadmap(r, `${stageName(r, at)}: its runs are paused. Resume continues them where they stopped.`), pausedStage: stage.id, pausedAt: r.pausedAt || now().toISOString() }, start: [] };
   }
-  return { roadmap: r, start: startable(r, stage, { canStart }) }; // #423, #381: parents, links and shared files (roadmap-schedule.js)
+  return { roadmap: r, start: startable(r, stage, { canStart, closed }) }; // #423, #381: parents, links, cycles and shared files (roadmap-schedule.js)
 }
 
 /**

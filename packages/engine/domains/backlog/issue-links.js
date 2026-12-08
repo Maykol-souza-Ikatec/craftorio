@@ -15,6 +15,7 @@ const {
   adapterOf,
   cliTargetOrName,
   execCli,
+  fetchIssue,
   parseRepoUrl,
   runCommand,
 } = require('./issues');
@@ -61,21 +62,23 @@ async function writeBody(p, platform, repo, number, text, exec) {
 }
 
 /**
- * Writes an issue's dependency links: native when the platform takes them, else in the body.
+ * Writes an issue's dependency links: native when the platform takes them, else in the body. Without `body`, the
+ * fallback reads the issue's current body first (a replace never drops its text).
  * @param {{ platform: string, repo: string, number: number, body?: string, links: { dependsOn?: number[], blocks?: number[] },
  *   exec?: (cli: string, args: string[]) => Promise<any> }} opts
  * @returns {Promise<{ method: 'native' | 'body', body: string }>}
  */
-async function writeIssueLinks({ platform, repo, number, body = '', links, exec = execCli }) {
+async function writeIssueLinks({ platform, repo, number, body, links, exec = execCli }) {
   const p = adapterOf(platform);
   if (!p) throw new Error(`Issue links need GitHub or GitLab (the backlog's platform is ${platform || 'not set'}).`);
-  const text = withIssueLinks(body, links);
   try {
     await writeNative(p, platform, repo, number, links, exec);
-    return { method: 'native', body: text };
+    return { method: 'native', body: withIssueLinks(body ?? '', links) };
   } catch (e) {
     console.error(`issue links #${number}: native links refused, writing the body:`, e.message);
   }
+  const current = body ?? ((await fetchIssue({ platform, repo, number, exec })).body || '');
+  const text = withIssueLinks(current, links);
   await writeBody(p, platform, repo, number, text, exec);
   return { method: 'body', body: text };
 }
