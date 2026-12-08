@@ -210,7 +210,8 @@
     if (!docs.chat) mountChat();
     docs.open = {
       item, doc, data: null, runId: runId || null, creating, base: null, gate: null, changes: [], unreviewed: [], notes: [], checks: [], messages: [], selection: null, problems: [],
-      tab: 'edit', lang: language.preferred(), original: false, moreOpen: false, source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
+      // #650 maintain.md has no writer nor review: it opens on the whole document, its Incidents table in view
+      tab: doc === 'maintain' ? 'preview' : 'edit', lang: language.preferred(), original: false, moreOpen: false, source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
       section: 0, reviewed: [], answers: {}, decisionFocus: null, pendingDecisions: null, drawer: { panel: 'closed', back: null }, queueEditing: null, events: [], pastRuns: null,
       // #369 any document opened from its card keeps its item's title (its sign-off, its epic)
       title: (docs.intents || []).find((i) => i.item === item)?.title || docs.items.find((i) => i.item === item)?.title || undefined,
