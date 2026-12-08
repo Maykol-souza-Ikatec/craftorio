@@ -54,7 +54,7 @@ const {
   withProjectDefaults,
 } = require('../seed-runs');
 
-const REVIEW_EVENTS = { approve: 'APPROVE', request_changes: 'REQUEST_CHANGES', comment: 'COMMENT' };
+const { REVIEW_EVENTS } = prReview;
 const RESOLVE_QUERY = 'mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
 const UNRESOLVE_QUERY = 'mutation($thread:ID!){unresolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
 
@@ -321,7 +321,7 @@ module.exports = (ctx) => {
     const posted = [];
     let r = { ok: true };
     if (comments.length) {
-      const [refs, changes] = await Promise.all([mrDiffRefs(t), mrChanges(t)]);
+      const [refs, changes] = await Promise.all([mrDiffRefs(t), pullChanges(t)]);
       for (const c of comments) {
         const position = { position_type: 'text', base_sha: refs.base, start_sha: refs.start, head_sha: refs.head, ...diffPosition(changes, c) };
         r = await withJsonFile({ body: c.body, position }, (file) => write(p, 'comment on this line', gitlab.diffDiscussionCommand(t, file).args));
@@ -335,9 +335,25 @@ module.exports = (ctx) => {
     return r;
   }
 
-  // the MR's diffs (GitHub's file shape: pull-gitlab.js changeOf), [] when they cannot be read
-  async function mrChanges(t) {
-    return pullGitlab.filesApi(t, (cli, args) => Promise.resolve().then(() => (reader() || runPr.readJson)(cli, args))).pullFiles().catch(() => []);
+  // the PR's files with their patches (an MR's diffs in GitHub's file shape: pull-gitlab.js changeOf), [] when they
+  // cannot be read
+  async function pullChanges(t) {
+    return pullFiles.readPullFileList({ t }, { reader: (cli, args) => Promise.resolve().then(() => (reader() || runPr.readJson)(cli, args)) }).catch(() => []);
+  }
+
+  // #421: whether a note's line is in the PR's diff (an added or an unchanged line of a hunk of its file); the platform
+  // refuses a line comment elsewhere
+  function inDiff(changes, n) {
+    const f = changes.find((x) => x.filename === n.file);
+    return !!f && pullFiles.hunksOf(f.patch).some((h) => h.lines.some((l) => l.new === Number(n.line)));
+  }
+
+  // #421: the PR review's facts read from the platform: its changed files (their paths) and its description (the
+  // detail) → { files, body }; what cannot be read is empty
+  async function prReviewFacts({ projectId, url } = {}) {
+    const { t } = requestTarget(projectId, url);
+    const [changes, detail] = await Promise.all([pullChanges(t), pullRequestDetail({ projectId, url }).catch(() => null)]);
+    return { files: changes.map((f) => String(f.filename || '')).filter(Boolean), body: String((detail && !detail.error && detail.body) || '') };
   }
 
   // a draft comment on the new side's line → its diff position's paths and lines: the file's old path (a renamed
@@ -355,23 +371,44 @@ module.exports = (ctx) => {
   // #421: Craftorio's own review of a person's PR (the pr-review area, at the end of a pr-review run): on GitHub one
   // review (engine/pr-review.js githubReviewPayload: the score, the notes as line comments, APPROVE / REQUEST_CHANGES
   // by the threshold); on GitLab the notes as diff discussions, an approval at or above the threshold and the note
-  // (gitlabReviewPayload; no "request changes" there). → { ok, error? }. Never a merge.
+  // (gitlabReviewPayload; no "request changes" there). A note on a line the diff does not show goes to the body (the
+  // platform refuses the comment, GitHub the whole review with it). A refused GitHub review (approving one's own PR) is
+  // posted again once as a plain comment with every note in its body; on GitLab a refused line or approval is said in
+  // the note. → { ok, event (APPROVE | REQUEST_CHANGES | COMMENT: what the PR shows), error? }. Never a merge.
   async function postPrReview({ projectId, url, review } = {}) {
     const { t, p } = requestTarget(projectId, url);
-    if (onGitlab(p)) {
-      const refs = await mrDiffRefs(t);
-      const gl = prReview.gitlabReviewPayload({ ...review, head: review.head || refs.head, base: refs.base, start: refs.start });
-      let r = { ok: true };
-      for (const d of gl.discussions) {
-        r = await withJsonFile(d, (file) => write(p, 'comment on this line', gitlab.diffDiscussionCommand(t, file).args));
-        if (!r.ok) return r;
-      }
-      if (gl.approve) r = await write(p, 'approve', gitlab.requestApproveCommand(t).args);
-      if (r.ok) r = await write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text: gl.note }).args);
-      return r;
+    const changes = await pullChanges(t);
+    // the diff unread: every note stays as it is (the fallback below still posts the review)
+    const notes = prReview.bodyNotesOffDiff(review.notes, changes.length ? (n) => inDiff(changes, n) : null);
+    if (onGitlab(p)) return postGitlabReview({ t, p, review: { ...review, notes }, changes });
+    const post = (body) => withJsonFile(body, (file) => write(p, 'submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]));
+    const gh = prReview.githubReviewPayload({ ...review, notes });
+    const r = await post(gh);
+    if (r.ok) return { ...r, event: gh.event };
+    const again = await post({ commit_id: gh.commit_id, event: REVIEW_EVENTS.comment, body: prReview.reviewBody({ ...review, notes: prReview.allNotesInBody(notes) }) });
+    return again.ok ? { ...again, event: REVIEW_EVENTS.comment, refused: r.error } : { ok: false, error: `${r.error}; posted as a comment: ${again.error}` };
+  }
+
+  // #421: on GitLab each line note is a diff discussion at its diffPosition (a renamed file's old path, an unchanged
+  // line's old line); a refused one, or a refused approval (one's own MR), is said in the note posted last
+  async function postGitlabReview({ t, p, review, changes }) {
+    const refs = await mrDiffRefs(t);
+    const gl = prReview.gitlabReviewPayload({ ...review, head: review.head || refs.head, base: refs.base, start: refs.start });
+    const refused = [];
+    for (const d of gl.discussions) {
+      const position = { ...d.position, ...diffPosition(changes, { path: d.position.new_path, line: d.position.new_line }) };
+      const r = await withJsonFile({ body: d.body, position }, (file) => write(p, 'comment on this line', gitlab.diffDiscussionCommand(t, file).args));
+      if (!r.ok) refused.push(`- \`${position.new_path}:${position.new_line}\`: ${d.body}`);
     }
-    const gh = prReview.githubReviewPayload(review);
-    return withJsonFile(gh, (file) => write(p, 'submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]));
+    let event = gl.approve ? REVIEW_EVENTS.approve : REVIEW_EVENTS.request_changes;
+    let approval = '';
+    if (gl.approve) {
+      const a = await write(p, 'approve', gitlab.requestApproveCommand(t).args);
+      if (!a.ok) { event = REVIEW_EVENTS.comment; approval = `The approval could not be given: ${a.error}`; }
+    }
+    const text = [gl.note, refused.length ? ['Notes GitLab refused on their line:', ...refused].join('\n') : '', approval].filter(Boolean).join('\n\n');
+    const r = await write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text }).args);
+    return r.ok ? { ...r, event } : r;
   }
 
   // the MR's diff_refs (glab mr view), its head sha when GitLab gives none

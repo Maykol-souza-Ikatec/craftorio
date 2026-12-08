@@ -8,9 +8,13 @@
 //       commit of a person's open PR on a project with the option on, never per poll; memory is plain JSON
 //       ({ [url]: last reviewed head }), kept by the caller.
 //   reviewEvent({ score, threshold })          → 'approve' | 'request_changes' (the owner's threshold)
-//   uiFilesChanged(files)                       whether a change touches a screen or a stylesheet
-//   reviewPlan({ files, issueBody })            → { ui, mockups }: the UI Reviewer runs, with the issue's frames
-//   templateFindings({ body, files })           → [{ check: linked_issue | tests | screenshots, message }]
+//   REVIEW_EVENTS                               a verdict → GitHub's review event (APPROVE / REQUEST_CHANGES / COMMENT)
+//   uiFilesChanged(files, folders?)             whether a change touches a screen or a stylesheet (never its tests;
+//       the project's ui_folders decide when it has some)
+//   reviewPlan({ files, issueBody, folders? })  → { ui, mockups }: the UI Reviewer runs, with the issue's frames
+//   templateFindings({ body, files, folders? }) → [{ check: linked_issue | tests | screenshots, message }]
+//   bodyNotesOffDiff(notes, inDiff) / allNotesInBody(notes)  notes whose line the diff does not show (or all of them)
+//       moved to the review's body, their line kept as `at`
 //   reviewBody({ score, threshold, summary, findings, notes })  the review's text (score, notes without a line)
 //   githubReviewPayload({ head, score, threshold, summary, notes, findings })  → the body of POST .../reviews
 //   gitlabReviewPayload({ head, base, start, score, threshold, summary, notes, findings })  → { approve, note,
@@ -26,8 +30,10 @@ const { referencedIssues } = require('@craftorio/shared/issue-refs');
 // the defaults of a project's pr_review (project-manifest.js parsePrReview): approve at 80, at most $2 per review
 const PR_REVIEW_DEFAULTS = Object.freeze({ threshold: 80, budget_usd: 2 });
 const DEFAULT_THRESHOLD = PR_REVIEW_DEFAULTS.threshold;
+// a review's verdict → GitHub's review event (the PRs screen's review actions too: areas/pulls.js)
+const REVIEW_EVENTS = Object.freeze({ approve: 'APPROVE', request_changes: 'REQUEST_CHANGES', comment: 'COMMENT' });
 
-/** @typedef {{ file?: string, line?: number | string, severity?: string, description?: string, message?: string }} Note */
+/** @typedef {{ file?: string, line?: number | string, at?: number, severity?: string, description?: string, message?: string }} Note */
 /** @typedef {{ check: string, message: string }} Finding */
 /** @type {(v: any) => any[]} a value or a list as a list (null: empty) */
 const asList = (v) => /** @type {any[]} */ ([]).concat(v ?? []);
@@ -56,23 +62,27 @@ function reviewEvent({ score, threshold }) {
   return Number(score) >= bar ? 'approve' : 'request_changes';
 }
 
-// a UI folder by its place: a screen's views/ folder, the UI kit, a front, an app's renderer
+// a UI folder by its place when the project names none: a screen's views/ folder, the UI kit, a front, an app's renderer
 const UI_PLACE = /(?:^|\/)views\/|^(?:packages\/ui-kit|fronts\/[^/]+|apps\/[^/]+\/renderer)\//;
 
-function uiFilesChanged(files) {
-  const list = asList(files ?? []).map((f) => String(f || '').replace(/\\/g, '/'));
+// a change's screens and stylesheets, never its tests (testMatcher); `folders`: the project's ui_folders, which then
+// decide alone (shared/ui-files.js uiFiles), else a page or a stylesheet by its extension or a script in a UI place
+function uiFilesChanged(files, folders = []) {
+  const isTest = testMatcher();
+  const list = asList(files ?? []).map((f) => String(f || '').replace(/\\/g, '/')).filter((f) => f && !isTest(f));
+  if (asList(folders).some((d) => String(d ?? '').trim())) return uiFiles(list, folders).length > 0;
   return list.some((f) => uiFiles([f], []).length > 0 || STYLE_FILE.test(f) || (UI_PLACE.test(f) && /\.(js|ts|mjs)$/i.test(f)));
 }
 
-function reviewPlan({ files, issueBody }) {
-  const ui = uiFilesChanged(files);
+function reviewPlan({ files, issueBody, folders = [] }) {
+  const ui = uiFilesChanged(files, folders);
   return { ui, mockups: ui ? issueMockups(issueBody) : [] };
 }
 
 const IMAGE = /!\[[^\]]*\]\([^)\s]+[^)]*\)|<img\b/i;
 
 // #421: the PR template's checks: a linked issue, a changed test, and screenshots when a screen changed
-function templateFindings({ body, files }) {
+function templateFindings({ body, files, folders = [] }) {
   const text = String(body || '');
   const list = asList(files ?? []);
   const findings = [];
@@ -84,7 +94,7 @@ function templateFindings({ body, files }) {
   if (!list.some((f) => isTest(f))) {
     findings.push({ check: 'tests', message: 'No test file changed: add or update the tests that cover the change.' });
   }
-  if (uiFilesChanged(list) && !IMAGE.test(text)) {
+  if (uiFilesChanged(list, folders) && !IMAGE.test(text)) {
     findings.push({ check: 'screenshots', message: 'Screens changed but the description has no screenshot: add one per changed screen.' });
   }
   return findings;
@@ -92,6 +102,19 @@ function templateFindings({ body, files }) {
 
 const noteText = (n) => `${n.severity ? `**${n.severity}**: ` : ''}${n.description || n.message || ''}`.trim();
 const hasLine = (n) => n && n.file && Number.isInteger(Number(n.line)) && Number(n.line) > 0;
+// where a note in the body points: its file, and the line it had when it could not be a line comment (`at`)
+const noteWhere = (n) => (n.file ? `\`${n.file}${n.at ? `:${n.at}` : ''}\`: ` : '');
+
+// #421: notes off the diff (inDiff(note) false: a line the platform refuses a comment on, the whole GitHub review
+// with it) leave their line for the body, keeping it as `at`; inDiff null: every note stays as it is
+/** @param {Note[]} notes @param {((n: Note) => boolean) | null} inDiff */
+function bodyNotesOffDiff(notes, inDiff) {
+  return asList(notes ?? []).filter(Boolean).map((n) => (hasLine(n) && inDiff && !inDiff(n) ? { ...n, line: undefined, at: Number(n.line) } : n));
+}
+
+// every note in the body (a review posted again as a plain comment)
+/** @param {Note[]} notes */
+const allNotesInBody = (notes) => bodyNotesOffDiff(notes, () => false);
 
 /** @param {{ score: number, threshold: number, summary?: string, findings?: Finding[], notes?: Note[] }} review */
 function reviewBody({ score, threshold, summary, findings, notes }) {
@@ -99,7 +122,7 @@ function reviewBody({ score, threshold, summary, findings, notes }) {
   const lines = [`**Craftorio review**: score ${score} / threshold ${threshold} (${verdict})`];
   if (summary) lines.push('', String(summary));
   const loose = asList(notes ?? []).filter((n) => n && !hasLine(n));
-  if (loose.length) lines.push('', ...loose.map((n) => `- ${n.file ? `\`${n.file}\`: ` : ''}${noteText(n)}`));
+  if (loose.length) lines.push('', ...loose.map((n) => `- ${noteWhere(n)}${noteText(n)}`));
   const template = asList(findings ?? []);
   if (template.length) lines.push('', 'PR template:', ...template.map((f) => `- ${f.message}`));
   return lines.join('\n');
@@ -109,7 +132,7 @@ function reviewBody({ score, threshold, summary, findings, notes }) {
 function githubReviewPayload({ head, score, threshold, summary, notes, findings }) {
   return {
     commit_id: head,
-    event: reviewEvent({ score, threshold }) === 'approve' ? 'APPROVE' : 'REQUEST_CHANGES',
+    event: REVIEW_EVENTS[reviewEvent({ score, threshold })],
     body: reviewBody({ score, threshold, summary, findings, notes }),
     comments: asList(notes ?? []).filter(hasLine).map((n) => ({ path: n.file, line: Number(n.line), side: 'RIGHT', body: noteText(n) })),
   };
@@ -128,10 +151,13 @@ function gitlabReviewPayload({ head, base, start, score, threshold, summary, not
 }
 
 module.exports = {
+  allNotesInBody,
+  bodyNotesOffDiff,
   DEFAULT_THRESHOLD,
   githubReviewPayload,
   gitlabReviewPayload,
   PR_REVIEW_DEFAULTS,
+  REVIEW_EVENTS,
   reviewBody,
   reviewEvent,
   reviewPlan,
