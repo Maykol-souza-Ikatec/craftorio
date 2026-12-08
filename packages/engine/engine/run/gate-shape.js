@@ -64,6 +64,11 @@ function englishSentence(text) {
   });
 }
 
+/** True when `text` fits line 1 whole (at most WHAT_MAX_WORDS words): repairShape never clips it. */
+function fitsWhat(text) {
+  return words(text).length <= WHAT_MAX_WORDS;
+}
+
 // the texts of a shape the person reads before Details: [field, text]
 function leadTexts(gate) {
   return [
@@ -209,5 +214,6 @@ module.exports = {
   checkGateShape,
   englishSentence,
   factsOf,
+  fitsWhat,
   repairShape,
 };

@@ -22,6 +22,7 @@ const {
   buildShape,
   checkGateShape,
   englishSentence,
+  fitsWhat,
   repairShape,
 } = require('./gate-shape');
 const mergeQueue = require('../merge-queue');
@@ -334,17 +335,18 @@ const methods = {
     const agent = this.displayNames().agents[step.agent] || step.agent;
     const offered = choices.some((c) => c.id === def) ? def : null;
     // #438: the question is line 1 (lines 1-2 are enough to answer; repairShape clips a long one to 30 words, the
-    // whole question stays in Details); a question in English in a pt-BR interface stays in Details only (one
-    // language per card); its default is the recommendation
+    // whole question goes to Details); a question in English in a pt-BR interface stays in Details only (one
+    // language per card); a question line 1 shows whole is not repeated in Details; its default is the recommendation
     const question = String(q.question).trim();
     const foreign = I18n.getLanguage() === 'pt-BR' && englishSentence(question);
+    const what = I18n.t(foreign ? 'engine.needs_human_what_in_details' : 'engine.needs_human_what', { agent, question });
     const shape = {
-      what: I18n.t(foreign ? 'engine.needs_human_what_in_details' : 'engine.needs_human_what', { agent, question }),
+      what,
       ...(offered
         ? { recommend: { option: offered, reason: I18n.t('engine.needs_human_recommend') } }
         : { recommend: null, no_recommendation: I18n.t('engine.needs_human_no_recommendation') }),
       options: choices.map((c) => ({ id: c.id, consequence: options.length ? I18n.t('engine.needs_human_option', { label: c.label }) : I18n.t('engine.needs_human_answer') })),
-      details: [String(q.question).trim()],
+      details: foreign || !fitsWhat(what) ? [question] : [],
     };
     const { answer, feedback } = await this.requestApproval({
       id: step.id, raw: true, by: 'agent', agent: step.agent, default: offered, shape,
