@@ -182,10 +182,10 @@ steps:
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}.
       {% endif %}{% endif %}3. Check its mergeability first: a conflict with the base never starts CI, answer ci_status:
          failed with a failure_log saying so.
-      4. Check its CI: running or not started → pending; a failed job whose log is not ready yet, or
-         with other jobs still running → pending (never guess infra without a log); a failure → failed
-         with failure_log (job, step, error, probable cause); everything passed → success; CI that
-         cannot run for account reasons → failed with failure_class: infra.
+      4. Check its CI: running or not started → pending; a failed job whose log is not ready yet →
+         pending (never guess infra without a log); a failure → failed with failure_log (job, step,
+         error, probable cause); everything passed → success; CI that cannot run for account reasons
+         → failed with failure_class: infra.
          Between your turns a deterministic PR watcher reads the PR/MR (#402): it calls you only for a
          failed job whose log is ready (given above), a new conflict, a new review comment or a base that
          moved with the branch behind, and re-runs an infrastructure failure once itself. Act on what it

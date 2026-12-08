@@ -28,7 +28,7 @@ const FIRST_FAILURE = read('failed', 'checks failed: quick', 'a1', [job('quick',
 const SLOW_RUNNING = read('pending', '1 of 2 checks still running', 'a2', [job('quick', 'completed', 'success'), job('slow', 'in_progress')]);
 const GREEN = read('passed', 'all 2 checks passed', 'a2', [job('quick', 'completed', 'success'), job('slow', 'completed', 'success')]);
 
-async function runCi(t, { probes, ciStatus, machine }) {
+async function runCi(t, { probes, ciStatus, machine, longDelegation = false }) {
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'runs-447-'));
   t.after(() => fs.rmSync(runsDir, { recursive: true, force: true }));
   let i = 0;
@@ -41,6 +41,9 @@ async function runCi(t, { probes, ciStatus, machine }) {
   run.on('event', (ev) => {
     events.push(ev);
     if (ev.type === 'approval.requested') setImmediate(() => run.resolveApproval(ev.approval_id, false));
+    // `longDelegation`: the developer's turn outlasts the wait's grace (fixtures/wait.yaml: 1h), as a real fix
+    // that takes over 10 minutes does: the ci step's last turn is dated two hours back when the delegation starts
+    if (longDelegation && ev.type === 'log' && /^ci delegated to /.test(ev.message || '')) run.ctx.steps.ci.lastAgentAt = Date.now() - 2 * 3600 * 1000;
   });
   await run.start();
   const sent = (step) => events.filter((e) => e.type === 'session.message_sent' && e.step_id === step);
@@ -66,6 +69,18 @@ test('#447 after the developer\'s CI fix push the ci step waits on the new head\
   assert.equal(after[0]?.action, 'poll', 'a new head with a job still running is a poll');
   assert.equal(shown(after), 'probe:poll, probe:output', 'the new head is polled until green, then ci finishes with no agent');
   assert.equal(sent('ci').length, 2, 'ci agent turns: opening the PR and the failure only; none after the fix push');
+});
+
+test('#447 a new head with no check yet after a long fix is polled: the grace starts at the developer\'s push, not at the ci step\'s last turn', { timeout: 60000 }, async (t) => {
+  const noCheckYet = { state: 'none', detail: 'no check registered on the head commit yet', snapshot: snap({ head: 'a2', jobs: [] }) };
+  const { sent, afterFix, shown, finished } = await runCi(t, {
+    longDelegation: true,
+    ciStatus: ['pending', 'failed', 'pending'],
+    probes: [FIRST_FAILURE, noCheckYet, SLOW_RUNNING, GREEN],
+  });
+  assert.equal(finished.status, 'success', finished.error);
+  assert.equal(shown(afterFix()), 'probe:poll, probe:poll, probe:output', 'no agent while the new head has no check yet, within the grace since the push');
+  assert.equal(sent('ci').length, 2);
 });
 
 test('#447 a failed job without its log on the new head is waited for; its failure with the log wakes the agent once (one more delegation)', { timeout: 60000 }, async (t) => {

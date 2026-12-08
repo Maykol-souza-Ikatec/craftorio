@@ -123,7 +123,9 @@ const methods = {
       // on_exhausted and the delegation is skipped (nothing would check that fix any more)
       let target = this.applyCounters(step, t);
       const delegated = t.delegate && target === t.goto ? await this.delegateTurn(step, t.delegate, scope) : null;
-      if (delegated) st.blocked = null; // another agent acted: the next check is a fresh start
+      // another agent acted: the next check is a fresh start; #447: its push starts the wait's "no check yet" grace
+      // again (ci-triggers.js noCheckYet), not the step's last turn from before the delegation
+      if (delegated) Object.assign(st, { blocked: null, ...(step.wait ? { lastAgentAt: Date.now() } : {}) });
       if (target === step.id && isLooping(step)) target = await this.loopWait(step, output, { probed: !!extra.probe });
       // a loop ran out: the supervisor on call first (a gate target: when the gate runs, runStep)
       if (this.exhausted?.target === target && this.wf.steps.find((s) => s.id === target)?.type !== 'human_approval') {
