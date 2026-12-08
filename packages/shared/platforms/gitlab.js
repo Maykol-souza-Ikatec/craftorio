@@ -191,6 +191,11 @@
     // the approval rules (admin → null)
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => (admin ? null
       : cmd(['mr', 'merge', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--yes', ...(deleteBranch ? ['--remove-source-branch'] : [])])),
+    // #422: the run's auto-merge, with the project's method (squash → --squash, rebase → --rebase, merge: neither;
+    // anything else a squash); native: merge when the pipeline succeeds (--auto-merge)
+    autoMergeCommand: (t, { method = 'squash', native = false } = {}) => cmd(['mr', 'merge', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--yes',
+      ...(method === 'merge' ? [] : method === 'rebase' ? ['--rebase'] : ['--squash']), ...(native ? ['--auto-merge'] : [])]),
+    cancelAutoMergeCommand: (t) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/cancel_merge_when_pipeline_succeeds`, ['-X', 'POST']),
     requestCloseCommand: (t) => cmd(['mr', 'close', String(t.id), '--repo', `https://${t.host}/${t.repo}`]),
     // #230: the MRs screen's detail and review actions on one MR (t: parseTargetUrl's { host, repo, id }): a route of
     // the MR's project through `glab api` (its full path encoded, --hostname for a self-hosted server)
@@ -297,6 +302,9 @@
     // #810: whether the account may merge from the app (unknown: yes, the platform refuses otherwise); never a
     // bypass (requestMergeCommand has no admin form)
     parseMergeRights: (info) => ({ canMerge: gitlab.parsePush(info) !== false, canBypass: false }),
+    // #422: GitLab's project answer does not say reliably whether merge when the pipeline succeeds is usable: the
+    // run merges directly
+    parseAutoMergeAllowed: () => false,
     userCommand: () => cmd(['api', 'user']),
     parseUser: (info) => info?.username,
     // the project info is a fork of the project `name` (its full path)

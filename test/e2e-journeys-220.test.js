@@ -60,9 +60,9 @@ const TODAY = {
   'build/artifacts': { scenarios: 10, stepDefinitions: 32 },
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
-  'build/projects': { scenarios: 8, stepDefinitions: 78 },
+  'build/projects': { scenarios: 8, stepDefinitions: 80 }, // #422: the Project Settings auto-merge switch and its method / score controls (2 new phrases, extending the settings scenario)
   'build/releases': { scenarios: 24, stepDefinitions: 96 }, // #285: the release flow switch's steps; #286: the Release process card's steps; #280: the version suggestion's reason step
-  'build/run-pull-requests': { scenarios: 18, stepDefinitions: 117 },
+  'build/run-pull-requests': { scenarios: 18, stepDefinitions: 119 }, // #422: a project with auto-merge on and the PR's auto-merge state on the PRs screen (2 new phrases, extending the existing PR scenarios)
   'build/runs-list': { scenarios: 14, stepDefinitions: 61 }, // #386: Pipelines is a tab of the one Workflows entry ("I open the {string} tab of the Workflows screen")
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
   'plan/discovery': { scenarios: 18, stepDefinitions: 74 }, // #386: Pipelines is a tab of the one Workflows entry ("I open the {string} tab of the Workflows screen")

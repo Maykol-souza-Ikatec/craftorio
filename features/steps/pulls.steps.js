@@ -336,6 +336,36 @@ Then('the PRs screen shows the details of the pull request #{int}', async ({ e2e
   await expect(head.getByTestId('pull-detail-github')).toHaveAttribute('href', new RegExp(`/(pull|merge_requests)/${number}$`));
 });
 
+// ---- #422: auto-merge, per project -----------------------------------------------------------------------
+// The project's `auto_merge` lives in its repository's .craftorio/project.yaml (`auto_merge: { enabled, method:
+// squash|merge|rebase, require_review_score? }`, off when absent). The step writes it in the demo project's folder
+// (as docs.steps.js writes the manifest's `docs:`), then reloads the page so the screens read it from the start.
+// What the PRs screen exposes (NEW, the developer adds it): data-testid="pull-auto-merge-state", on a pull
+// request's entry (pulls-preview-entry) or in its pane, shown only when the project has auto-merge on, its text
+// the auto-merge state, e.g. "Auto-merge on · waiting for checks", or the platform's reason when it refused.
+
+Given('the demo project has auto-merge on', async ({ e2e }) => {
+  const folder = e2e.project?.folder;
+  expect(folder, 'the demo project has a folder').toBeTruthy();
+  const dir = path.join(folder, '.craftorio');
+  const file = path.join(dir, 'project.yaml');
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : 'version: 1\n';
+  expect(before, 'the demo project\'s manifest sets no auto_merge yet').not.toMatch(/^auto_merge:/m);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, `${before.replace(/\n*$/, '\n')}auto_merge:\n  enabled: true\n  method: squash\n`);
+  await e2e.window.reload();
+  await e2e.window.waitForLoadState('domcontentloaded');
+});
+
+Then('the pull request #{int} shows the auto-merge state {string}', async ({ e2e }, number, text) => {
+  const page = e2e.window;
+  const pane = await selectPull(page, number);
+  const state = pullCard(screen(page), number).getByTestId('pull-auto-merge-state')
+    .or(pane.getByTestId('pull-auto-merge-state')).first();
+  await expect(state, `the auto-merge state of the pull request #${number}`).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(state).toContainText(text);
+});
+
 // ---- #225: the PRs screen (the former Preview) reads the platform's open, merged and closed pull requests ----
 //
 // What the Preview exposes (the renderer's contract for these steps; pulls-preview.js). #231: it is the PRs

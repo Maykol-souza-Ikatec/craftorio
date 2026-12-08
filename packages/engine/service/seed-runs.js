@@ -24,6 +24,7 @@ const agents = require('../domains/agents/agents');
 const arch = require('../domains/oracle/oracle-architecture');
 const oracleSeeds = require('../domains/oracle/oracle-seeds');
 const projects = require('../domains/project/projects');
+const { projectAutoMerge } = require('../domains/project/project-manifest');
 const runDefaults = require('../domains/project/project-run-defaults');
 const simulation = require('../engine/simulation');
 const { loadWorkflow } = require('../engine/workflow');
@@ -241,6 +242,12 @@ function overlayParams({ project, wf }, { file, inputs, typed, detected, compute
   for (const [k, v] of Object.entries(params.values)) if (set(k)) inputs[k] = v;
   const own = Object.keys(params.values).filter((k) => params.origins[k] === 'project');
   if (own.length && Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: ${own.map((k) => `${k}=${params.values[k]}`).join(', ')}` });
+  // #422: the project's auto-merge reaches the run's PR monitor (engine/run/pr-auto-merge.js), unless the start set one
+  const autoMerge = projectAutoMerge(project);
+  if (autoMerge.enabled && inputs.auto_merge == null) {
+    inputs.auto_merge = autoMerge;
+    if (Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: auto-merge on (${autoMerge.method}) once every required check passes` });
+  }
   return inputs;
 }
 

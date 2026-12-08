@@ -35,6 +35,9 @@
 // #285: an optional `release_flow: milestone | per-merge | train | rc-stable`, the release flow the repository's
 // pipeline runs (the ci workflow's release-flow templates write it). Present only when set: `release_flow`; another
 // value is an error naming it. A clone takes it as its release workflow's variant (projects.js, flowOf).
+// #422: an optional `auto_merge: { enabled, method: squash | merge | rebase, require_review_score? }`: the run's
+// PR monitor merges the PR/MR itself once every required check passes (engine/run/pr-auto-merge.js). Off by
+// default; normalised by parseAutoMerge (also the Project Settings' value), never an error.
 
 const fs = require('fs');
 const path = require('path');
@@ -126,7 +129,25 @@ function requiresProblem(appVersion, range) {
 
 // #791: the kinds a manifest may map (packages/shared/default-workflow.js KIND_ENTRIES; #278: one per issue type)
 const { KIND_ENTRIES, label } = require('@craftorio/shared/default-workflow');
-const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, docs: null, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [] });
+const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, docs: null, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [], auto_merge: parseAutoMerge(null) });
+
+// #422: the merge methods of auto_merge (the first is the default)
+const AUTO_MERGE_METHODS = ['squash', 'merge', 'rebase'];
+/**
+ * #422: an auto_merge value (the manifest's or the Project Settings') → { enabled, method, require_review_score? }:
+ * off unless `enabled: true`, an unknown method a squash, a score only when it is a number. Never an error.
+ * @param {*} v
+ * @returns {{ enabled: boolean, method: string, require_review_score?: number }}
+ */
+function parseAutoMerge(v) {
+  const given = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const score = given.require_review_score;
+  return {
+    enabled: given.enabled === true,
+    method: AUTO_MERGE_METHODS.includes(given.method) ? given.method : AUTO_MERGE_METHODS[0],
+    ...(typeof score === 'number' && Number.isFinite(score) ? { require_review_score: score } : {}),
+  };
+}
 const { validateTriggers } = require('../triggers/triggers');
 
 // #46: a folder of the repository as a relative path with /, or null when it is outside it
@@ -269,7 +290,7 @@ function parseKinds(doc, list, errors) {
 /**
  * Parses a manifest's text. A manifest with errors declares no workflows, default or kinds: the
  * project runs on the workspace's workflows as without one.
- * @returns {{ version: *, requires: string|null, workflows: object[], default: string|null, kinds: object, docs: { repo: string|null, folder: string }|null, errors: string[], products: object[], productErrors: string[] }}
+ * @returns {{ version: *, requires: string|null, workflows: object[], default: string|null, kinds: object, docs: { repo: string|null, folder: string }|null, errors: string[], products: object[], productErrors: string[], auto_merge: object }}
  */
 function parseManifest(text, { appVersion } = {}) {
   const out = EMPTY();
@@ -293,6 +314,7 @@ function parseManifest(text, { appVersion } = {}) {
   out.productErrors = out.productErrors.map((e) => `${MANIFEST_FILE}: ${e}`);
   out.errors.push(...out.productErrors);
   out.docs = parseDocs(doc, out.errors);
+  out.auto_merge = parseAutoMerge(doc.auto_merge);
   if (doc.release_flow != null) {
     if (Object.hasOwn(FLOW_OF, String(doc.release_flow))) out.release_flow = String(doc.release_flow);
     else out.errors.push(`${MANIFEST_FILE}: release_flow must be one of ${Object.keys(FLOW_OF).join(', ')}.`);
@@ -333,13 +355,25 @@ function readManifest(projectDir, opts = {}) {
   return { ...out, errors: named(out.errors), productErrors: named(out.productErrors), ...(out.triggerErrors ? { triggerErrors: named(out.triggerErrors) } : {}) };
 }
 
+/**
+ * #422: a project's auto_merge: its Project Settings' value (`autoMerge`, the owner's choice) when it has one,
+ * else its repository manifest's; off when neither says.
+ * @param {{ autoMerge?: object, folder?: string }|null|undefined} project
+ */
+function projectAutoMerge(project) {
+  if (project?.autoMerge) return parseAutoMerge(project.autoMerge);
+  return project?.folder ? readManifest(project.folder).auto_merge : parseAutoMerge(null);
+}
+
 module.exports = {
   BUNDLED_CATEGORIES,
   CATEGORIES,
   cleanDocsFolder,
   LEGACY_MANIFEST_FILE,
   MANIFEST_FILE,
+  parseAutoMerge,
   parseManifest,
+  projectAutoMerge,
   projectDirOf,
   readManifest,
   requiresProblem,

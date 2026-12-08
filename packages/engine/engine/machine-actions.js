@@ -307,9 +307,11 @@ function simulated({ sequences = null } = {}) {
     },
     runAction: () => Promise.resolve({ skipped: true, output: '[mock] action not executed' }),
     // #810: nothing reaches the platform; the simulated PR monitor then reads the PR merged or closed
-    // (#397: only after a PR command; a CI re-run, `gh run rerun`, changes nothing)
+    // (#397: only after a PR command; a CI re-run, `gh run rerun`, changes nothing). #422: a native auto-merge
+    // request (--auto / --auto-merge) or its cancel (--disable-auto, the GitLab api call) changes nothing either
     prCommand({ args }) {
-      if (['pr', 'mr'].includes(args?.[0])) acted = args?.[1] === 'close' ? 'closed' : 'merged';
+      const later = (args || []).some((a) => ['--auto', '--auto-merge', '--disable-auto'].includes(a)) || args?.[0] === 'api';
+      if (['pr', 'mr'].includes(args?.[0]) && !later) acted = args?.[1] === 'close' ? 'closed' : 'merged';
       return Promise.resolve({ skipped: true, exit_code: 0, output: `[mock] ${(args || []).slice(0, 2).join(' ')} not executed` });
     },
     probe({ probe, stepId, baseline }) {

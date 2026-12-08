@@ -32,19 +32,30 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
   # screen's Preview tab" is gone (-1); "I open the pull request from the run's PR card" and "the PRs screen shows
   # the details of the pull request #{int}" are new (+2; run-pr-fix-811.feature: no phrase opens the PRs screen
   # from a run). Scenarios unchanged (18).
+  # #422: with the project's auto-merge on (.craftorio/project.yaml `auto_merge`), a pull request a run opened says
+  # its auto-merge state on the PRs screen: #103, whose CI is still running, reads "Auto-merge on · waiting for
+  # checks", and #101, ready, reads "Auto-merge on · merging" (the screen says what the project's auto-merge rule
+  # does with each run's pull request). Craftorio merges by itself only from a run that still waits on its pull
+  # request (the PR monitor); the runs here are finished, so #101 still offers the person's Merge.
+  # Budget (run-pull-requests): stepDefinitions raised 117 -> 119 for #422, the suite was at its limit: +2 phrases no
+  # existing one says (the demo project with auto-merge on: no step seeds a project's auto-merge; a pull request's
+  # auto-merge state: no step reads a text of one pull request). Scenarios unchanged (18).
 
-  @issue-812 @issue-231
-  Scenario: The PRs screen groups the simulated pull requests by what they need and merges a ready one
+  @issue-812 @issue-231 @issue-422
+  Scenario: The PRs screen groups the simulated pull requests by what they need, says the auto-merge state of one waiting for its checks, and merges a ready one
     Given the app is open with these pull requests open on the platform:
       | number | title                              | author          | state             | run |
       | 101    | Add a /health endpoint             | e2e-owner       | ready to merge    | yes |
       | 102    | Rate limit the login               | e2e-owner       | changes requested | yes |
       | 103    | Paginate the orders list           | e2e-owner       | CI running        | yes |
       | 104    | Bump express from 4.18.2 to 4.19.2 | dependabot[bot] | ready to merge    | no  |
+    And the demo project has auto-merge on
     Then the "PRs" menu entry counts 2 pull requests that need me
     When I open "PRs" in the sidebar
     Then the PRs screen lists the pull requests #101 and #102 under "Need you"
     And the PRs screen lists the pull request #103 under "Waiting"
+    And the pull request #103 shows the auto-merge state "Auto-merge on · waiting for checks"
+    And the pull request #101 shows the auto-merge state "Auto-merge on · merging"
     And the PRs screen lists the pull request #104 under "Others"
     And the pull request #101 offers Merge and Close
     And the pull request #104 offers no "Ask for a fix"

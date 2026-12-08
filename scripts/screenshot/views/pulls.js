@@ -8,10 +8,24 @@
 // run has a plan gate, a fix round and a timeline of comments, a review, commits and checks; #2 (Dependabot's) has no
 // run; #192 cannot be read (no access: the detail's error state).
 // #228: #41's review threads (one answered by the agents in round 1, one resolved, one open) and its files and diffs.
+// #422: the demo project has auto-merge on (its manifest's `auto_merge`, written only when it has none): the run's
+// PRs show "Auto-merge on · waiting for checks" (CI running), "· merging" (ready) or the conflict.
 // --mode empty: no open pull request (the empty state). --mode error: the project cannot be read (gh's error).
 // A phone: --size 390x844.
 
+const fs = require('fs');
+const path = require('path');
 const { DEMO_REPO, writeEvents } = require('../helpers');
+
+function demoAutoMerge(project) {
+  if (!project?.folder) return;
+  if (fs.existsSync(path.join(project.folder, '.multiagent'))) return; // the project's own (older) folder
+  const dir = path.join(project.folder, '.craftorio');
+  const file = path.join(dir, 'project.yaml');
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, 'version: 1\nauto_merge:\n  enabled: true\n  method: squash\n');
+}
 
 const pr = (number) => `${DEMO_REPO}/pull/${number}`;
 const ok = (name) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion: 'SUCCESS' });
@@ -150,6 +164,7 @@ function seed({ ws, project, src, args }) {
   if (typeof runPr.listPulls !== 'function') return; // an app before #812
   const starts = new Map();
   if (!args.mode) WITH_RUN.forEach((n, i) => starts.set(n, demoRun(ws, project.id, n, i)));
+  if (!args.mode) demoAutoMerge(project);
   // the service's area calls runPr.listPulls at each read: the demo reader stands in for gh (one wrapper at a time)
   const real = runPr.listPulls.real || runPr.listPulls;
   const demo = (list, opts = {}) => real(list, { ...opts, reader: demoReader(args.mode), hasCli: () => true });
