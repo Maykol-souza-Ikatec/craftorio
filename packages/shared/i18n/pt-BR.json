@@ -3273,7 +3273,7 @@
 
   "duo_issue.no_description": "(sem descrição)",
 
-  "engine.analyze_project_gate_approve_help": "Salva como o plano da cidade do projeto (o plano substituído fica em city-plan-history/); a análise do Oráculo vem em seguida.",
+  "engine.analyze_project_gate_approve_help": "Salva como o plano da cidade do projeto (o plano substituído fica em city-plan-history/); a análise do Oracle vem em seguida.",
   "engine.analyze_project_gate_approve_label": "Salvar o plano",
   "engine.analyze_project_gate_recommend": "o plano foi validado; descarte só se uma parte parecer errada.",
   "engine.analyze_project_gate_reject_help": "Encerra a run; o plano salvo não muda e nada é analisado.",
