@@ -4,7 +4,8 @@
 // steps sit side by side, human gates are answered inline (never automatically). Opened from the
 // runs lists ("Open chat"), the Backlog and the Run screen's Chat tab, and by every way of opening a
 // run while Chat is the remembered run view (showRun in app.js). Its header is the same tab row as
-// the Run screen's (#410: Chat | Details | 3D first, in the same place), then the title, status,
+// the Run screen's (#410, #407: Summary · Artifacts · Sessions · Events · Chat · 3D first, in the same place; the
+// first four open the Run screen on that tab, their aria-controls naming its tabpanels), then the title, status,
 // cost, Run folder and Stop. A run always
 // opens at its latest message; "Jump to latest" shows while scrolled up.
 // Write & Review and AI Arena runs keep their own chat screens (openChatFor routes them).
@@ -769,6 +770,12 @@
       if (state.runs.has(chat.runId)) selectRun(chat.runId);
       else openPastRun(chat.runId);
     };
+    // #407: Summary, Artifacts (the button above), Sessions and Events open the Run screen the same way, on that tab
+    // (openPastRun / selectRun set the tab before they await anything)
+    $c('#view-runchat').querySelectorAll('[data-rc-tab]').forEach((b) => b.addEventListener('click', () => {
+      if (b.id !== 'rc-details') $c('#rc-details').onclick();
+      switchTab(b.dataset.rcTab);
+    }));
     $c('#run-mode-chat').onclick = () => {
       if (!state.run) return;
       setRunView('chat');
@@ -795,12 +802,15 @@
   registerView({
     id: 'runchat',
     markup: () => `
-      <section id="view-runchat" class="view hidden">
+      <section id="view-runchat" class="view hidden" role="tabpanel" aria-label="${t('runchat.chat')}">
         <header class="duo-chat-head run-tab-row" data-testid="run-tab-row">
           <div class="tabs" role="tablist" aria-label="${t('runchat.run_view')}">
-            <button class="tab active" type="button" role="tab" aria-selected="true">${t('runchat.chat')}</button>
-            <button id="rc-details" class="tab" type="button" role="tab" aria-selected="false" title="${t('runchat.sessions_prompts_and_events_of_this')}">${t('runchat.details')}</button>
-            <button id="rc-3d" class="tab" type="button" role="tab" aria-selected="false" data-run3d="chat" data-testid="run-3d" title="${t('runchat.show_this_run_in_3d')}">3D</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="summary" aria-controls="run-panel-summary">${t('run.summary')}</button>
+            <button id="rc-details" class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="artifacts" aria-controls="tab-artifacts" title="${t('runchat.sessions_prompts_and_events_of_this')}">${t('run.artifacts')}</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="detail" aria-controls="tab-detail">${t('run.sessions')}</button>
+            <button class="tab" type="button" role="tab" aria-selected="false" data-rc-tab="events" aria-controls="tab-events">${t('run.events')}</button>
+            <button class="tab active" type="button" role="tab" aria-selected="true" aria-controls="view-runchat">${t('runchat.chat')}</button>
+            <button id="rc-3d" class="tab" type="button" role="tab" aria-selected="false" aria-controls="run-panel-3d" data-run3d="chat" data-testid="run-3d" title="${t('runchat.show_this_run_in_3d')}">3D</button>
           </div>
           <div id="rc-title" class="rc-title"></div>
           <span id="rc-status" class="pill" data-testid="run-screen-status"></span>
