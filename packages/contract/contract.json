@@ -1,5 +1,5 @@
 {
- "hash": "83cd55ee5ea5",
+ "hash": "bf393a6bbdc9",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -13197,6 +13197,37 @@
            "bucket"
           ]
          }
+        },
+        "reviewAs": {
+         "type": "object",
+         "properties": {
+          "author": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "login": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "own": {
+           "type": "boolean"
+          },
+          "approve": {
+           "type": "boolean"
+          },
+          "requestChanges": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "own",
+          "approve",
+          "requestChanges"
+         ]
         }
        },
        "required": [
@@ -14470,6 +14501,20 @@
        ]
       },
       "error": {
+       "type": "string"
+      },
+      "code": {
+       "type": "string",
+       "enum": [
+        "own_approve",
+        "own_request_changes",
+        "refused"
+       ]
+      },
+      "reason": {
+       "type": "string"
+      },
+      "details": {
        "type": "string"
       }
      },

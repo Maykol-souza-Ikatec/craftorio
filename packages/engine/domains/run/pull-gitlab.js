@@ -137,6 +137,8 @@ async function readMrExtras(t, raw, reader) {
         id: `approval:${a.user.username}`, author: { login: a.user.username }, state: 'APPROVED', body: '', submittedAt: null,
       })),
       latestReviews: latestReviewsOf(approvals, reviewers),
+      // #317: whether the signed-in account may approve (the project's approval rules; null when unread)
+      canApprove: approvals ? approvals.user_can_approve !== false : null,
     },
     threads: all.filter(isThread).map(threadOf),
   };

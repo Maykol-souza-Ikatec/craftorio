@@ -29,6 +29,8 @@
 // discussions; "request changes" does not exist there and is said, never faked. The checks are the MR's pipeline jobs:
 // Rerun retries each failed job of that name (`glab api …/jobs/<id>/retry`), a fix run starts on the MR's source
 // branch with the job's trace as its log; a fork's MR and one not open are refused the same way.
+// #317: a review GitHub refuses (approving or requesting changes on one's own PR: HTTP 422 and a JSON body) answers a
+// sentence and a code the screen words (domains/run/review-refusal.js), the raw answer as `details`.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -41,6 +43,7 @@ const projects = require('../../domains/project/projects');
 const pullDetail = require('../../domains/run/pull-detail');
 const pullDrafts = require('../../domains/run/pull-drafts');
 const pullFiles = require('../../domains/run/pull-files');
+const { reviewRefusal } = require('../../domains/run/review-refusal');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const machineActions = require('../../engine/machine-actions');
@@ -72,6 +75,15 @@ function fixTask(checks, url, head, noun = 'pull request') {
 function writeError(p, what, output) {
   const msg = String(output || '').trim().slice(0, 500) || `${p.cli} failed without a message`;
   return pullDetail.isAccessDenied(msg) ? `The ${p.label} account lacks the permission to ${what} on this ${p.request.noun}: ${msg}` : `Could not ${what}: ${msg}`;
+}
+
+// #317: a refused review → { ok: false, error, code?, reason?, details }: GitHub's refusal in a sentence
+// (review-refusal.js: code own_approve | own_request_changes | refused, worded by the screen in the app's language),
+// else the error as any write's; details: the raw answer (the screen's "Details", for debugging)
+function reviewFailure(p, output) {
+  const raw = String(output || '').trim().slice(0, 4000);
+  const refusal = reviewRefusal(raw);
+  return { ok: false, ...(refusal || { error: writeError(p, 'submit a review', output) }), ...(raw ? { details: raw } : {}) };
 }
 
 module.exports = (ctx) => {
@@ -182,11 +194,16 @@ module.exports = (ctx) => {
     return { t, p: resolvePlatform(t.platform) };
   }
 
-  // one write through the runner (the platform's CLI) → { ok, error? }; never ok on a failed call
-  async function write(p, what, args) {
+  // one call through the runner (the platform's CLI) → { ok, output } (output: what a failed call said)
+  async function call(p, args) {
     let r;
-    try { r = await runner(p.cli, args); } catch (e) { return { ok: false, error: writeError(p, what, e?.message) }; }
-    return Number(r?.exit_code) === 0 ? { ok: true } : { ok: false, error: writeError(p, what, r?.output || `${p.cli} exited with ${r?.exit_code}`) };
+    try { r = await runner(p.cli, args); } catch (e) { return { ok: false, output: e?.message }; }
+    return Number(r?.exit_code) === 0 ? { ok: true } : { ok: false, output: r?.output || `${p.cli} exited with ${r?.exit_code}` };
+  }
+  // one write → { ok, error? }; never ok on a failed call
+  async function write(p, what, args) {
+    const r = await call(p, args);
+    return r.ok ? { ok: true } : { ok: false, error: writeError(p, what, r.output) };
   }
   const graphql = (t, query, fields) => ['api', 'graphql', ...github.apiHostArgs({ host: t.host }), '-f', `query=${query}`, ...fields.flatMap((f) => ['-f', f])];
   const onGitlab = (p) => p.id === gitlab.id;
@@ -235,10 +252,12 @@ module.exports = (ctx) => {
     if (kind === 'COMMENT' && !comments.length && !text) return { ok: true, nothing: true };
     if (onGitlab(p)) return gitlabReview({ t, p, url, kind, comments, text });
     const review = { event: kind, body: text, comments: comments.map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: c.body })) };
-    const r = await withJsonFile(review, (file) => write(p, 'submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]));
-    // only what was posted leaves the draft (a `github` comment without a line stays, never lost unposted)
-    if (r.ok) pullDrafts.removeDraftComments(ctx.ws, url, comments.map((c) => c.id));
-    return r;
+    const r = await withJsonFile(review, (file) => call(p, ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]));
+    // only what was posted leaves the draft (a `github` comment without a line stays, never lost unposted); a refused
+    // review keeps it all
+    if (!r.ok) return reviewFailure(p, r.output);
+    pullDrafts.removeDraftComments(ctx.ws, url, comments.map((c) => c.id));
+    return { ok: true };
   }
 
   // #229: the check actions act on a GitHub PR or (#230) a GitLab MR of an existing project → { t, p }; another
