@@ -338,7 +338,7 @@ const GATE_STATUSES = ['attention', 'failed', 'ready', 'waiting'];
 function gateStatusClass(g) {
   if (GATE_STATUSES.includes(g?.shape?.status)) return `gate-status-${g.shape.status}`;
   const status = window.GateFacts ? window.GateFacts.gateStatusOf({
-    id: g?.step_id || g?.stepId, kind: g?.kind, by: g?.by, dependencies: g?.dependencies, raw: g?.raw, diagnosed: !!g?.diagnosis,
+    id: g?.step_id || g?.stepId, kind: g?.kind, by: g?.by, dependencies: g?.dependencies, raw: g?.raw, diagnosed: !!(g?.supervisor || g?.diagnosis),
   }) : 'waiting';
   return `gate-status-${status}`;
 }

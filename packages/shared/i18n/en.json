@@ -3363,6 +3363,8 @@
   "engine.feature_build_failed_what": "The build is still blocked after 3 rounds of fixes.",
   "engine.feature_build_failed_what_infra": "The build failed because of the environment, not the code (no fix round was spent).",
   "engine.feature_developer_check_recommend": "the developer finished; the code review checks the diff next.",
+  "engine.feature_developer_check_what": "The developer finished the implementation: {summary}",
+  "engine.feature_developer_check_what_changes": "The developer finished your change request: {summary}",
   "engine.feature_human_review_recommend": "the reviewer still asks for changes after 3 rounds.",
   "engine.feature_human_review_what": "The code review did not converge in 3 rounds: the reviewer still asks for changes.",
   "engine.feature_issue_not_done_recommend": "the other issues are done on the branch.",

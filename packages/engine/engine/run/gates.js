@@ -257,6 +257,8 @@ const methods = {
       ...(step.local_preview && this.localPreview && workDir ? { local_preview: this.localPreview } : {}),
       ...(step.diff_base && workDir ? { diff_base: render(step.diff_base, this.ctx).trim() } : {}),
       ...(diagnosis ? { supervisor: diagnosis } : {}),
+      // #438: an engine gate (raw), for the card to guess an older record's status with the engine's rule
+      ...(step.raw ? { raw: true } : {}),
       // save_to_issue: <choice> (#125): a run about an issue also offers "<choice> and save to issue #n";
       // the answer is that choice (transitions unchanged) with intent save_to_issue
       ...(step.save_to_issue && this.issues?.[0] ? { save_to_issue: { choice: step.save_to_issue, issue: this.issues[0] } } : {}),

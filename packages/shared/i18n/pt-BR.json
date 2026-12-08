@@ -3363,6 +3363,8 @@
   "engine.feature_build_failed_what": "O build continua bloqueado depois de 3 rodadas de correção.",
   "engine.feature_build_failed_what_infra": "O build falhou por causa do ambiente, não do código (nenhuma rodada de correção foi gasta).",
   "engine.feature_developer_check_recommend": "o desenvolvedor terminou; a revisão de código confere o diff em seguida.",
+  "engine.feature_developer_check_what": "O desenvolvedor terminou a implementação: {summary}",
+  "engine.feature_developer_check_what_changes": "O desenvolvedor terminou o seu pedido de alteração: {summary}",
   "engine.feature_human_review_recommend": "o revisor ainda pede mudanças depois de 3 rodadas.",
   "engine.feature_human_review_what": "A revisão de código não convergiu em 3 rodadas: o revisor ainda pede mudanças.",
   "engine.feature_issue_not_done_recommend": "as outras issues estão prontas no branch.",
