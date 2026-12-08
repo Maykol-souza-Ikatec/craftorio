@@ -573,14 +573,19 @@ async function prepareBaseWorktree({ repo, base, dir, log = () => {}, remote = t
   return info;
 }
 
-// A rebase stopped half-way (a conflict) leaves one of these folders in the worktree's git dir
-async function rebaseInProgress(dir) {
+// A rebase stopped half-way (a conflict) leaves one of these folders in the worktree's own git dir
+// (`gitDir`, absolute: a linked worktree's, not the main checkout's) → its path, or null. The one
+// rule for "a rebase is in progress" (rebaseInProgress, run/rebase-guard.js, test-paths.js #252).
+function rebaseDirIn(gitDir) {
+  if (!gitDir) return null;
   for (const name of ['rebase-merge', 'rebase-apply']) {
-    const p = await tryGit(['rev-parse', '--git-path', name], dir);
-    if (p && fs.existsSync(path.resolve(dir, p))) return true;
+    if (fs.existsSync(path.join(gitDir, name))) return path.join(gitDir, name);
   }
-  return false;
+  return null;
 }
+// the same for the work tree at `dir` → the rebase folder, or null (none, or not a git folder)
+const rebaseDir = async (dir) => rebaseDirIn(await tryGit(['rev-parse', '--absolute-git-dir'], dir));
+const rebaseInProgress = async (dir) => !!(await rebaseDir(dir));
 
 // Rebases the worktree's HEAD onto <ref> (mergeLocally, syncWithBase #403). A failure lists the
 // unmerged files (none: not a conflict) and aborts a rebase left in progress → { ok, files, error
@@ -929,6 +934,8 @@ module.exports = {
   isUnder,
   localOrigin,
   prepareBaseWorktree,
+  rebaseDir,
+  rebaseDirIn,
   removeRunTmp,
   removeScratch,
   resolveBaseRef,

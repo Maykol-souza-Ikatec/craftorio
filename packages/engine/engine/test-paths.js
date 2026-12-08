@@ -242,11 +242,9 @@ async function fromRebase(root, heads, bases, file) {
 // The commit a rebase in progress started from, or null when no rebase is in progress. Read from the
 // work tree's own git dir (#525: no `rev-parse --git-path` per marker); never cached, a turn changes it.
 async function rebaseOrigHead(root, gitDir) {
-  for (const dir of ['rebase-merge', 'rebase-apply']) {
-    const sha = (await fs.promises.readFile(path.join(gitDir, dir, 'orig-head'), 'utf8').catch(() => '')).trim();
-    if (sha && await git(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`], root).catch(() => null)) return sha;
-  }
-  return null;
+  const dir = worktree.rebaseDirIn(gitDir);
+  const sha = dir ? (await fs.promises.readFile(path.join(dir, 'orig-head'), 'utf8').catch(() => '')).trim() : '';
+  return sha && await git(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`], root).catch(() => null) ? sha : null;
 }
 
 // empty lines are ignored: a trailing newline added or dropped by one side is not a test line

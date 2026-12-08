@@ -34,14 +34,10 @@ const handsOverTests = (step) => (step?.transitions || []).some((t) => t.delegat
 
 // → { gitDir, origHead, replaying } of the rebase in progress in `dir`, or null (none, or not a git folder)
 async function rebaseState(dir) {
-  if (!dir) return null;
-  const gitDir = await git(['rev-parse', '--absolute-git-dir'], dir).catch(() => null);
-  if (!gitDir) return null;
-  for (const d of ['rebase-merge', 'rebase-apply']) {
-    if (!fs.existsSync(path.join(gitDir, d))) continue;
-    return { gitDir, origHead: read(path.join(gitDir, d, 'orig-head')) || null, replaying: read(path.join(gitDir, 'REBASE_HEAD')) || null };
-  }
-  return null;
+  const d = dir ? await worktree.rebaseDir(dir) : null;
+  if (!d) return null;
+  const gitDir = path.dirname(d);
+  return { gitDir, origHead: read(path.join(d, 'orig-head')) || null, replaying: read(path.join(gitDir, 'REBASE_HEAD')) || null };
 }
 
 // `git rebase --abort` when a rebase is in progress → { head } the branch is back on, or null
