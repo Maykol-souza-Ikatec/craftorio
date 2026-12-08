@@ -788,6 +788,51 @@ Then('the details show no run', async ({ e2e }) => {
   await expect(preview(page).getByTestId('pull-detail-gate')).toHaveCount(0);
 });
 
+// ---- #421: Craftorio's review of a person's pull request, in its details ------------------------------------
+//
+// What the details expose (the renderer's contract for these steps):
+// - data-testid="pull-craftorio-review"      NEW: Craftorio's review of the pull request, absent when Craftorio did not
+//                                            review it (a pull request a run opened has none); its text has the status
+//                                            ("approved", "changes requested", "running"), the score and the owner's
+//                                            threshold, and the review's cost and budget in dollars ("$0.40", "$2.00")
+// The platform's side: the pull request's record in the PR file (CRAFTORIO_E2E_PR_FILE) carries
+// craftorioReview: { status: 'approved' | 'changes_requested' | 'running', score, threshold, costUsd, budgetUsd }; the
+// fake platform (features/support/electron-main.js) answers `gh pr list` / `gh pr view` with the whole record, so the
+// pull item the screen reads has it as it is.
+
+const REVIEW_STATUSES = { approved: 'approved', 'changes requested': 'changes_requested', running: 'running' };
+const craftorioReview = (page) => preview(page).getByTestId('pull-craftorio-review');
+const dollars = (text) => {
+  const m = /^\$(\d+(?:\.\d+)?)$/.exec(String(text || '').trim());
+  expect(m, `an amount in dollars ("$0.40"): "${text}"`).toBeTruthy();
+  return Number(m[1]);
+};
+
+Given('Craftorio reviewed the pull request #{int} as {string} with score {int} of {int}, costing {string} of {string}', async ({ e2e }, number, status, score, threshold, cost, budget) => {
+  const key = REVIEW_STATUSES[status.trim().toLowerCase()];
+  expect(key, `a review status (${Object.keys(REVIEW_STATUSES).join(', ')}): "${status}"`).toBeTruthy();
+  editPull(e2e, number, (p) => ({ ...p, craftorioReview: { status: key, score, threshold, costUsd: dollars(cost), budgetUsd: dollars(budget) } }));
+});
+
+Then('the details show Craftorio\'s review {string}, score {int} of {int}, costing {string} of {string}', async ({ e2e }, status, score, threshold, cost, budget) => {
+  const page = e2e.window;
+  await expect(detailHead(page)).toBeVisible({ timeout: READ_TIMEOUT });
+  const review = craftorioReview(page);
+  await expect(review, 'Craftorio\'s review').toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(review).toContainText(new RegExp(escapeRe(status.trim()).replace(/\s+/g, '[\\s_-]+'), 'i'));
+  await expect(review, 'the score').toContainText(new RegExp(`(?<![\\d.])${score}(?![\\d.])`));
+  await expect(review, 'the threshold').toContainText(new RegExp(`(?<![\\d.])${threshold}(?![\\d.])`));
+  await expect(review, 'the cost').toContainText(cost.trim());
+  await expect(review, 'the budget').toContainText(budget.trim());
+});
+
+Then('the details show no Craftorio review', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(detailHead(page)).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(preview(page).getByTestId('pull-detail-timeline')).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(craftorioReview(page)).toHaveCount(0);
+});
+
 // | event (run started, gate, opened, checks, review, fix round, commit, comment) | actor (empty: any) |: these
 // events appear in this order (other events may sit between them), each with its actor
 Then('the details\' timeline holds, in time order:', async ({ e2e }, table) => {
