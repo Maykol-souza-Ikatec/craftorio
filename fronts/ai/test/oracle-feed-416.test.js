@@ -43,9 +43,9 @@ function makeOracle(t, lang) {
   return o;
 }
 
-const finished = (runId, cost, issues) => {
+const finished = (runId, cost, issues, { status = 'success', error } = {}) => {
   const { routineNotice } = require('@craftorio/engine/domains/oracle/oracle-wake');
-  return routineNotice({ type: 'workflow.finished', run_id: runId, status: 'success', summary: { cost_usd: cost, ...(issues ? { issues } : {}) } }, 'finished');
+  return routineNotice({ type: 'workflow.finished', run_id: runId, status, ...(error ? { error } : {}), summary: { cost_usd: cost, ...(issues ? { issues } : {}) } }, 'finished');
 };
 
 // the history after one wake-up that posts `notices` only (no model turn)
@@ -151,4 +151,38 @@ test('#416: the suggested questions show at the start of a conversation, even wi
   const asked = [...messages, { id: 'u1', ts: '2026-12-08T11:10:00.000Z', role: 'user', text: 'How much did today cost?' }, { id: 'o1', ts: '2026-12-08T11:10:05.000Z', role: 'oracle', text: 'Little.' }];
   const after = await drawer('en', asked);
   assert.equal(after.el.querySelectorAll('[data-testid="oracle-suggestion"]').length, 0, 'no suggestions after the owner asked');
+});
+
+// review of #416: a run's error is the run's, not a failed answer of the Oracle
+test('#416: a failed run\'s notice shows its error, and as the last message it does not put the owner\'s question back in the box', { timeout: 60000 }, async (t) => {
+  const notices = await noticesHistory(t, 'en', [finished(RUN_A, 0.5, [{ number: 12, title: 'Report export' }], { status: 'failed', error: 'boom-416' })]);
+  const QUESTION = 'Which runs failed today?';
+  const asked = [
+    { id: 'u1', ts: '2026-12-08T10:00:00.000Z', role: 'user', text: QUESTION },
+    { id: 'o1', ts: '2026-12-08T10:00:05.000Z', role: 'oracle', text: 'None yet.' },
+    ...notices,
+  ];
+  const { el } = await drawer('en', asked);
+  const notice = textOf(el.querySelector('[data-testid="oracle-run-notice"]'));
+  assert.equal(notice.includes('boom-416'), true, `the notice shows the run's error: ${notice}`);
+  const input = el.querySelector('#oracle-q-drawer');
+  assert.equal(String(input.value ?? ''), '', 'the last question is not put back in the box');
+});
+
+test('#416: a failed run\'s notice alone does not hide the suggested questions', { timeout: 60000 }, async (t) => {
+  const notices = await noticesHistory(t, 'en', [finished(RUN_A, 0.5, [{ number: 12, title: 'Report export' }], { status: 'failed', error: 'boom-416' })]);
+  const { el } = await drawer('en', notices);
+  assert.equal(el.querySelectorAll('[data-testid="oracle-suggestion"]').length > 0, true, 'the suggestions still show');
+});
+
+test('#416: clicking a local issue\'s link searches the Backlog for "L-3 ", not the platform\'s #3', { timeout: 60000 }, async (t) => {
+  const messages = await noticesHistory(t, 'en', [finished(RUN_A, 0, [{ number: 3, title: 'Settings search', local: true }])]);
+  const { page, el } = await drawer('en', messages);
+  const link = Array.from(el.querySelectorAll('[data-testid="oracle-run-notice"] a')).find((a) => textOf(a) === 'L-3 Settings search');
+  assert.equal(link === undefined, false, 'the notice links the local issue');
+  link.click();
+  await settle(20);
+  const search = page.$('#bl-search');
+  assert.equal(search === null, false, 'the Backlog\'s search is on the page');
+  assert.equal(String(search.value), 'L-3 ');
 });
