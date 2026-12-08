@@ -1516,9 +1516,9 @@ Then('the {string} number of the roadmap header has not grown since I noted it',
 //   checkbox moves into the ⋮ menu (role="menuitemcheckbox", or a checkbox inside the menu, named
 //   "Simulated").
 // - band 2, data-testid="roadmap-stats": four columns of equal width, data-testid="roadmap-stat" each
-//   (in order Stages, Left, Forecast, Spent), with data-testid="roadmap-stat-label", "roadmap-stat-value"
-//   (a number, a money or a time, "—" when unknown) and "roadmap-stat-detail" ("N disabled", "in N
-//   stages", the planned money, "so far").
+//   (#405: in order Planned, Done, Forecast, Spent; until #405 Stages, Left, Forecast, Spent), with
+//   data-testid="roadmap-stat-label", "roadmap-stat-value" (a number, a money or a time) and
+//   "roadmap-stat-detail" ("in N stages", the planned money, "so far").
 // - band 3, data-testid="roadmap-activity": only while a background task runs (the base check): its
 //   name, "since HH:MM · <commit>", and a button "View terminal" that opens its log (it replaces the base
 //   check card's "Live terminal" and "↗"). Absent when nothing runs.
@@ -1598,7 +1598,9 @@ Then("the roadmap header's controls are {string}, {string} and the ⋮ menu, in 
     boxes.push(await control.boundingBox());
   }
   const controls = bar.locator('button, select, input, [role="button"], [role="checkbox"], [role="switch"]').filter({ visible: true });
-  expect(await controls.count(), 'the state band holds only these three controls').toBe(3);
+  // #405: "Ask the Product Owner for a proposal" (rm-proposal-open) may sit in the band too; it is not a state control
+  const proposal = bar.getByTestId('rm-proposal-open').filter({ visible: true });
+  expect((await controls.count()) - (await proposal.count()), 'the state band holds only these three controls').toBe(3);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i].x, `"${names[i]}" comes after "${names[i - 1]}"`).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 1);
   const pill = await statePill(page).boundingBox();
   const band = await bar.boundingBox();
@@ -1650,6 +1652,84 @@ Then('the {string} number of the roadmap header says {string}', async ({ e2e }, 
   const col = headStat(e2e.window, label);
   await expect(col).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(col.getByTestId('roadmap-stat-detail')).toContainText(text);
+});
+
+// ---- #405: the header's counters say total or left, the Product Owner proposal drawer, "Plan Backlog issues" ----
+// What the screen exposes (the renderer's contract for these steps, new for #405):
+// - the numbers band's columns (roadmap-stat) read "Planned" (the items still to run, value "0" / "n items",
+//   detail "in N stages"), "Done" (the done items, detail "in N stage(s)"), "Forecast" and "Spent"; none is
+//   labelled "Stages" or "Left". With nothing planned the Forecast value reads "No planned items" (never a
+//   bare "—"); Spent always shows its unit ("$0.00", or "0 tokens" when costs are shown in tokens).
+// - in the roadmap bar (roadmap-bar, inside roadmap-head): a button data-testid="rm-proposal-open" reading
+//   "Ask the Product Owner for a proposal"; a click opens data-testid="rm-proposal-drawer", holding the
+//   proposal's textarea (#rm-proposal) named by a visible <label for="rm-proposal">, and the buttons
+//   "Replace the roadmap" and "Add to roadmap". The page no longer ends with the "Product Owner proposal…" fold.
+// - with no stage, the bar's only primary button is "Plan Backlog issues" (data-testid="roadmap-plan-backlog").
+
+// the demo roadmap with no stage at all, planned: nothing runs, nothing is left
+Given('the roadmap has no stages', async ({ e2e }) => {
+  editRoadmap(e2e, (r) => Object.assign(r, { stages: [], state: 'planned', pausedBy: null, error: null, scope: null, budget: null, live: false }));
+});
+
+// the demo roadmap replaced by `stages` stages holding `count` done items between them (copies of tonight's
+// done items, whose runs finished a few hours ago), the roadmap done
+Given('the roadmap is finished, with {int} done item(s) in {int} stage(s)', async ({ e2e }, count, stages) => {
+  editRoadmap(e2e, (r) => {
+    const tonight = r.stages.find((s) => s.id === 'stage-tonight');
+    const done = (tonight?.items || []).filter((x) => x.status === 'done' && x.runId);
+    expect(done.length, 'a done item with a run in the demo stage "Tonight"').toBeGreaterThan(0);
+    const list = Array.from({ length: stages }, (_, k) => ({ id: `stage-finished-${k + 1}`, name: '', note: '', items: [] }));
+    for (let k = 0; k < count; k += 1) {
+      const model = done[k % done.length];
+      list[k % stages].items.push({ ...JSON.parse(JSON.stringify(model)), id: `${model.id}-finished-${k + 1}`, status: 'done', error: null });
+    }
+    Object.assign(r, { stages: list, state: 'done', pausedBy: null, error: null, scope: null, budget: null, live: false });
+  });
+});
+
+// the column's value starts with `text` ("0" matches "0" and "0 items")
+Then('the {string} number of the roadmap header is {string}', async ({ e2e }, label, text) => {
+  const col = headStat(e2e.window, label);
+  await expect(col).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(col.getByTestId('roadmap-stat-value')).toHaveText(new RegExp(`^\\s*${escapeRe(text)}(\\s|$)`));
+});
+
+// an amount with its unit: dollars ("$0.00", "≈ $2.50") or tokens ("0 tokens", "1.2k tokens"), never a bare "—"
+Then('the {string} number of the roadmap header shows an amount with its unit', async ({ e2e }, label) => {
+  const col = headStat(e2e.window, label);
+  await expect(col).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const value = col.getByTestId('roadmap-stat-value');
+  await expect(value).toHaveText(/\$\s?\d|\d[\d.,]*\s?[kM]?\s+tokens?\b/);
+  await expect(value).not.toHaveText(/^\s*—\s*$/);
+});
+
+// the button is in the header's state band and is the header's only primary button
+Then("the roadmap header's primary action is {string}", async ({ e2e }, name) => {
+  const page = e2e.window;
+  const button = rmHead(page).getByTestId('roadmap-bar').getByRole('button', { name, exact: true });
+  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveClass(/\bprimary\b/);
+  const primaries = await rmHead(page).getByRole('button').filter({ visible: true })
+    .evaluateAll((els) => els.filter((el) => el.classList.contains('primary')).map((el) => el.textContent.trim()));
+  expect(primaries, 'the primary buttons of the roadmap header').toEqual([name]);
+});
+
+Then('the proposal drawer opens, its field named by a visible label, with {string} and {string}', async ({ e2e }, a, b) => {
+  const page = e2e.window;
+  const drawer = page.getByTestId('rm-proposal-drawer').filter({ visible: true }).first();
+  await expect(drawer).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const field = drawer.getByRole('textbox');
+  await expect(field, 'one field in the proposal drawer').toHaveCount(1);
+  await expect(field).toBeEditable();
+  await expect(field, 'the field has an accessible name').toHaveAccessibleName(/\S/);
+  // its name comes from a <label> shown in the drawer, not from a placeholder or an aria-label alone
+  const label = (await field.evaluate((el) => (el.labels && el.labels[0] ? el.labels[0].innerText : ''))).trim();
+  expect(label, 'the text of the field\'s <label>').not.toBe('');
+  await expect(drawer.getByText(label, { exact: true }).first(), 'the label is visible').toBeVisible();
+  await expect(drawer.getByLabel(label, { exact: true })).toBeVisible();
+  for (const name of [a, b]) await expect(drawer.getByRole('button', { name, exact: true }), `"${name}" in the drawer`).toBeVisible();
+  await expect(page.getByText('Product Owner proposal…', { exact: true }).filter({ visible: true }), 'no fold at the page end').toHaveCount(0);
 });
 
 Then("the roadmap's view band holds the date filter, the Planned and All switch and {string} on its left, and the item count on its right", async ({ e2e }, groupBy) => {
