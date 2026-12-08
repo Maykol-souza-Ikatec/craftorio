@@ -19,7 +19,7 @@ const {
 const { inputsRead, render } = require('./templates');
 const { lightPath } = require('../light-path');
 const { MACHINE_STEP_TYPES } = require('./load');
-const { parsePrFooter } = require('../../domains/project/project-manifest');
+const { parsePrFooter } = require('./pr-footer');
 
 // `required_unless: <other input>` (#648, issue's request or spec): one of the two must be given
 function checkRequiredUnless(inputs, out) {

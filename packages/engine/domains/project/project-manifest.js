@@ -176,18 +176,8 @@ function parsePrReview(v) {
     budget_usd: num(given.budget_usd, PR_REVIEW_DEFAULTS.budget_usd),
   };
 }
-/**
- * #427: a pr_footer value → { enabled, text? }: on unless `false` or `enabled: false`, a non-empty `text` kept (the
- * project's own line). Any other value: the default. Never an error.
- * @param {*} v
- * @returns {{ enabled: boolean, text?: string }}
- */
-function parsePrFooter(v) {
-  if (v === false) return { enabled: false };
-  const given = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  const text = typeof given.text === 'string' ? given.text.trim() : '';
-  return { enabled: given.enabled !== false, ...(text ? { text } : {}) };
-}
+// #427: a pr_footer value → { enabled, text? } (engine/run/pr-footer.js, where the run reads it too)
+const { parsePrFooter } = require('../../engine/run/pr-footer');
 /**
  * #425: the manifest's `merge_method` (how the PR/MR is merged: squash | merge | rebase), null when absent
  * or unknown. auto_merge without a method of its own follows it.
