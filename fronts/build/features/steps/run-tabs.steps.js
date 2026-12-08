@@ -105,6 +105,57 @@ Then('the run details\' side tabs read {string}, {string} and {string}, with {st
   await expect(tabs.getByRole('tab', { name: new RegExp(`^${escapeRe(open)}\\b`) })).toHaveAttribute('aria-selected', 'true');
 });
 
+// ---- #407: one tab row, the breadcrumb, the Events table ----------------------------------------------
+// The Run screen holds one tablist ("Run view"), its tabs in the order given (" · " between them), each
+// tab's aria-controls naming an element with role=tabpanel; Details' old side tablist ("Run details") is
+// gone. The breadcrumb is data-testid="run-breadcrumb" in the Run header, its "Runs" item a link or a
+// button. The Events table is data-testid="run-events" with its type chips (buttons, a count may follow
+// the name), a search box, data-testid="run-events-count" ("showing N of M") and its rows
+// data-testid="run-event", each with a "View JSON" button.
+
+const breadcrumb = (page) => page.getByTestId('run-breadcrumb').filter({ visible: true }).first();
+const listOf = (text) => text.split('·').map((s) => s.trim()).filter(Boolean);
+
+Then('the Run screen has one tab row {string}, each tab controlling its panel', async ({ e2e }, tabs) => {
+  const page = e2e.window;
+  await expect(runTabRow(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(runTabRow(page).getByRole('tablist').filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByRole('tablist', { name: 'Run details', exact: true }).filter({ visible: true })).toHaveCount(0);
+  const names = (await runTabs(page).getByRole('tab').allInnerTexts()).map((t) => t.trim().split(/\s+/)[0]);
+  expect(names).toEqual(listOf(tabs));
+  for (const tab of await runTabs(page).getByRole('tab').all()) {
+    const text = (await tab.innerText()).trim();
+    const controls = await tab.getAttribute('aria-controls');
+    expect(controls, `the "${text}" tab names its panel`).toBeTruthy();
+    await expect(page.locator(`[id="${controls}"]`), `the "${text}" tab's panel`).toHaveAttribute('role', 'tabpanel');
+  }
+});
+
+Then('the run\'s breadcrumb starts with {string}', async ({ e2e }, start) => {
+  await expect(breadcrumb(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(breadcrumb(e2e.window)).toHaveText(new RegExp(`^\\s*${escapeRe(start).replace(/\s+/g, '\\s*')}`));
+});
+
+When('I open {string} from the run\'s breadcrumb', async ({ e2e }, name) => {
+  const crumbs = breadcrumb(e2e.window);
+  await expect(crumbs).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await crumbs.getByRole('link', { name, exact: true }).or(crumbs.getByRole('button', { name, exact: true })).first().click();
+});
+
+Then('the run\'s events table offers the type chips {string}, a search and how many events it shows, each row with View JSON', async ({ e2e }, chips) => {
+  const page = e2e.window;
+  const events = page.getByTestId('run-events').filter({ visible: true }).first();
+  await expect(events).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const chip of listOf(chips)) {
+    await expect(events.getByRole('button', { name: new RegExp(`^${escapeRe(chip)}\\b`) }).first(), `the "${chip}" chip`).toBeVisible();
+  }
+  await expect(events.getByRole('searchbox').or(events.getByRole('textbox')).first()).toBeVisible();
+  await expect(events.getByTestId('run-events-count')).toHaveText(/showing\s+\d+\s+of\s+\d+/i, { timeout: LOAD_TIMEOUT });
+  const rows = events.getByTestId('run-event');
+  await expect(rows.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const row of await rows.all()) await expect(row.getByRole('button', { name: 'View JSON', exact: true })).toBeVisible();
+});
+
 // ---- the Events tab (#472) ----------------------------------------------------------------------------
 
 When('I open the run details\' {string} tab', async ({ e2e }, name) => {

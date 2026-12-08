@@ -1,0 +1,255 @@
+// #407 acceptance tests (written before the code): the Run screen (fronts/build/views/run/run.js,
+// run-header.js) with ONE tab row, a way back to the Runs list, the Events as a table, and the
+// "Saved to issue" date in the interface language.
+// - One tab row: a single role="tablist" on the Run screen whose tabs read Summary, Artifacts,
+//   Sessions, Events, Chat, 3D; every role="tab" has aria-controls naming an element with
+//   role="tabpanel"; a run still opens on Artifacts (the only selected tab, its panel shown).
+// - Way back: a breadcrumb "Runs › …" in the header; its "Runs" opens the Runs list
+//   (Workflows › Runs: state.view 'workflows', state.workflowsTab 'runs').
+// - Events as a table: one table row per event (time, translated type label with the raw code in a
+//   <code>, step, one-line summary), a "View JSON" button per row, no raw JSON until asked; type
+//   chips (Steps, Sessions, Logs, Actions), a search box and a "showing N of M" count.
+// - pt-BR: the "Saved to issue" date is formatted in pt-BR (dd/mm/yyyy), and the new tab and chip
+//   names are translated.
+// Seams: the whole page (packages/ui-kit/test/agent-chat-page-harness.js: index.html parsed into
+// mini-dom, every page script loaded), a past run opened through its public entry point
+// (openPastRun, its events from the fake api.runEvents), clicks and typing on the rendered DOM.
+// Required hooks (the developer adds them; everything else is found by role or text):
+//   [data-testid="run-breadcrumb"]   the header's breadcrumb (its first link/button reads "Runs")
+//   [data-testid="run-event"]        each event's row (the test id the E2E steps already use): a <tr> inside a <tbody> of a <table>
+//   [data-testid="run-event-type"]   the row's type cell: the translated label and a <code> with the raw type
+//   [data-testid="run-events-chip"]  each type filter chip (a button), text "Steps" / "Sessions" / "Logs" / "Actions" (a count may follow)
+//   [data-testid="run-events-search"] the events' search box (an <input>; filters on `input`)
+//   [data-testid="run-events-count"] the "showing N of M" text
+// The events' panel is the element the Events tab's aria-controls names. Assumptions: "Saved to
+// issue" reads run.issueSaves (as engine runs:readRun returns it), seeded here on the opened run;
+// a row's "View JSON" button reads "View JSON" in English. pt-BR is applied the way Settings does
+// (InterfaceLanguage.apply) once the run is open.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const I18n = require('@craftorio/shared/i18n');
+const { textOf } = require('@craftorio/ui-kit/test/mini-dom');
+const { loadPage, settle } = require('@craftorio/ui-kit/test/agent-chat-page-harness');
+
+const RUN_ID = '20261201-100000-ab407407';
+test.afterEach(() => I18n.setLanguage('en'));
+
+const ev = (seq, type, extra = {}) => ({ seq, ts: `2026-12-01T10:00:0${seq}.000Z`, run_id: RUN_ID, type, ...extra });
+// six events: one workflow, one step transition, two session streams, one log, one action
+const EVENTS = [
+  ev(1, 'workflow.started', { workflow: 'feature', version: '1', mock: true, inputs: { task: 'Tabs and events' }, steps: [{ id: 'develop' }, { id: 'review' }] }),
+  ev(2, 'step.transition', { step_id: 'develop', from: 'develop', to: 'review', when: 'success' }),
+  ev(3, 'session.stream', { session_id: 's-dev', step_id: 'develop', turn: 1, item: { kind: 'text', text: 'Reading the code' } }),
+  ev(4, 'session.stream', { session_id: 's-dev', step_id: 'develop', turn: 1, item: { kind: 'text', text: 'Writing the tests' } }),
+  ev(5, 'log', { level: 'info', step_id: 'develop', message: 'deps-407 installed' }),
+  ev(6, 'action.executed', { step_id: 'develop', command: 'npm test', exit_code: 0, extra: { marker: 'json-only-407' } }),
+];
+
+const flat = (el) => textOf(el).replace(/\s+/g, ' ').trim();
+
+/** The Run screen showing a past run (openPastRun), its events from api.runEvents, in `lang`. */
+async function openRun(lang = 'en') {
+  const page = await loadPage({
+    api: {
+      runEvents: async () => EVENTS.map((e) => JSON.parse(JSON.stringify(e))),
+      listActiveRuns: async () => [],
+      listRuns: async () => ({ runs: [] }),
+    },
+  });
+  page.sandbox.__runId = RUN_ID;
+  page.run('openPastRun(__runId)');
+  await settle(30);
+  if (lang !== 'en') {
+    // the owner picks the language in Settings while the Run screen shows (InterfaceLanguage.apply: the
+    // screens' markup drawn again in it). Applied once the Run screen shows: Home's show() needs DOM
+    // parts mini-dom lacks, and would stop the redraw before the Run screen.
+    page.sandbox.__lang = lang;
+    page.run('InterfaceLanguage.apply({ language: { interface: __lang } })');
+    await settle(20);
+  }
+  assert.equal(page.run('I18n.getLanguage()'), lang, `the page shows ${lang}`);
+  const view = page.$('#view-run');
+  assert.equal(view === null, false, 'the Run screen (#view-run) is on the page');
+  assert.equal(page.run('state.view'), 'run', 'openPastRun shows the Run screen');
+  assert.equal(page.run('state.events.length'), EVENTS.length, 'the run\'s events were replayed');
+  return page;
+}
+
+const view = (page) => page.$('#view-run');
+const tablists = (page) => view(page).querySelectorAll('[role="tablist"]');
+const tabs = (page) => view(page).querySelectorAll('[role="tab"]');
+const tabNamed = (page, re) => tabs(page).find((t) => re.test(flat(t))) || null;
+
+// the element a tab's aria-controls names (null without one: mini-dom's getElementById('') would match any id-less element)
+function panelOf(page, tab) {
+  const id = tab.getAttribute('aria-controls');
+  return id ? page.document.getElementById(id) : null;
+}
+
+// hidden by a class, the attribute, or an ancestor's
+function isHidden(el) {
+  for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentNode) {
+    if (cur.classList.contains('hidden') || cur.hasAttribute('hidden')) return true;
+  }
+  return false;
+}
+
+/** Clicks the Events tab and returns the panel its aria-controls names. */
+async function openEvents(page) {
+  const tab = tabNamed(page, /^events\b/i);
+  assert.equal(tab === null, false, 'the Run screen has an Events tab');
+  tab.click();
+  await settle(10);
+  const id = tab.getAttribute('aria-controls');
+  assert.equal(typeof id === 'string' && id.length > 0, true, 'the Events tab has aria-controls');
+  const panel = page.document.getElementById(id);
+  assert.equal(panel === null, false, `#${id} (the Events tab's panel) exists`);
+  return panel;
+}
+
+const rowsOf = (panel) => panel.querySelectorAll('[data-testid="run-event"]');
+const visibleRows = (panel) => rowsOf(panel).filter((r) => !isHidden(r));
+const chip = (panel, re) => panel.querySelectorAll('[data-testid="run-events-chip"]').find((c) => re.test(flat(c))) || null;
+const countText = (panel) => flat(panel.querySelector('[data-testid="run-events-count"]'));
+
+// ---- one tab row ------------------------------------------------------------------------------------
+
+test('#407 one tab row: the Run screen has exactly one role="tablist", with Summary, Artifacts, Sessions, Events, Chat and 3D', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  assert.equal(tablists(page).length, 1, 'one tablist on the Run screen');
+  const names = tablists(page)[0].querySelectorAll('[role="tab"]').map((t) => flat(t).toLowerCase());
+  for (const want of ['summary', 'artifacts', 'sessions', 'events', 'chat', '3d']) {
+    assert.equal(names.some((n) => n === want || n.startsWith(`${want} `)), true, `a tab reads "${want}" (tabs: ${names.join(' | ')})`);
+  }
+});
+
+test('#407 one tab row: every role="tab" has aria-controls naming an element with role="tabpanel"', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  const all = tabs(page);
+  assert.equal(all.length >= 6, true, `six tabs or more (found ${all.length})`);
+  const broken = all.filter((t) => {
+    const id = t.getAttribute('aria-controls');
+    const panel = id ? page.document.getElementById(id) : null;
+    return !panel || panel.getAttribute('role') !== 'tabpanel';
+  }).map((t) => `${flat(t)} → ${t.getAttribute('aria-controls')}`);
+  assert.deepEqual(broken, [], 'tabs without a role="tabpanel" behind their aria-controls');
+});
+
+test('#407 one tab row: a run opens on Artifacts, the only selected tab, its panel shown', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  const selected = tabs(page).filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => flat(t).toLowerCase().replace(/\s*\d+$/, ''));
+  assert.deepEqual(selected, ['artifacts']);
+  const tab = tabNamed(page, /^artifacts\b/i);
+  const panel = panelOf(page, tab);
+  assert.equal(panel === null, false, 'the Artifacts tab names its panel (aria-controls)');
+  assert.equal(isHidden(panel), false, 'the Artifacts panel shows');
+});
+
+// ---- way back ---------------------------------------------------------------------------------------
+
+test('#407 way back: the header\'s breadcrumb starts with "Runs", which opens the Runs list', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  const crumb = view(page).querySelector('[data-testid="run-breadcrumb"]');
+  assert.equal(crumb === null, false, 'the Run screen has [data-testid="run-breadcrumb"]');
+  const first = crumb.querySelector('a, button');
+  assert.equal(first === null, false, 'the breadcrumb has a link or button');
+  assert.match(flat(first), /^runs$/i);
+  first.click();
+  await settle(10);
+  assert.equal(page.run('state.view'), 'workflows');
+  assert.equal(page.run('state.workflowsTab'), 'runs');
+});
+
+// ---- events as a table --------------------------------------------------------------------------------
+
+test('#407 events: one table row per event, each with "View JSON", and no raw JSON until asked', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  const panel = await openEvents(page);
+  const rows = rowsOf(panel);
+  assert.equal(rows.length, EVENTS.length, 'one row per event');
+  assert.deepEqual(rows.map((r) => r.localName), EVENTS.map(() => 'tr'), 'each row is a <tr>');
+  assert.equal(rows.every((r) => r.closest('tbody') !== null && r.closest('table') !== null), true, 'the rows sit in a table\'s <tbody>');
+  assert.equal(panel.querySelectorAll('pre').length, 0, 'no <pre> before View JSON');
+  assert.equal(flat(panel).includes('json-only-407'), false, 'the raw JSON is not rendered yet');
+  const buttons = rows.map((r) => r.querySelectorAll('button').find((b) => /view json/i.test(flat(b))) || null);
+  assert.equal(buttons.filter((b) => b !== null).length, EVENTS.length, 'a View JSON button on every row');
+  buttons[5].click(); // the action.executed row
+  await settle(10);
+  assert.equal(flat(panel).includes('json-only-407'), true, 'the event\'s JSON shows after View JSON');
+  assert.match(flat(panel), /"command"\s*:\s*"npm test"/);
+});
+
+test('#407 events: a step.transition row shows a translated label and the raw code step.transition in a <code>', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  const panel = await openEvents(page);
+  const cells = rowsOf(panel).map((r) => r.querySelector('[data-testid="run-event-type"]')).filter((c) => c !== null);
+  const cell = cells.find((c) => c.querySelectorAll('code').some((x) => flat(x) === 'step.transition')) || null;
+  assert.equal(cell === null, false, 'a row\'s type cell has <code>step.transition</code>');
+  const codeText = cell.querySelectorAll('code').map((x) => flat(x)).join(' ');
+  const label = flat(cell).replace(codeText, '').trim();
+  assert.match(label, /[A-Za-z]{3,}/, `a human label next to the code (cell: "${flat(cell)}")`);
+  assert.equal(label.includes('.'), false, `the label is not the raw code (label: "${label}")`);
+});
+
+test('#407 events: chips Steps, Sessions, Logs and Actions; Sessions keeps only the session rows and the count reads 2 of 6', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  const panel = await openEvents(page);
+  for (const re of [/^steps\b/i, /^sessions\b/i, /^logs\b/i, /^actions\b/i]) {
+    assert.equal(chip(panel, re) === null, false, `a chip ${re}`);
+  }
+  assert.match(countText(panel), /6\s+of\s+6/i, 'all six shown before filtering');
+  chip(panel, /^sessions\b/i).click();
+  await settle(10);
+  const rows = visibleRows(panel);
+  assert.equal(rows.length, 2, 'two rows after the Sessions chip');
+  assert.equal(rows.every((r) => /session\.stream/.test(flat(r))), true, 'only session.* rows');
+  assert.match(countText(panel), /2\s+of\s+6/i);
+});
+
+test('#407 events: the search box narrows the rows by text and updates the count', { timeout: 60000 }, async () => {
+  const page = await openRun('en');
+  const panel = await openEvents(page);
+  const box = panel.querySelector('[data-testid="run-events-search"]');
+  assert.equal(box === null, false, 'the Events panel has [data-testid="run-events-search"]');
+  page.dom.type(box, 'deps-407');
+  await settle(10);
+  const rows = visibleRows(panel);
+  assert.equal(rows.length, 1, 'one row matches "deps-407"');
+  assert.match(flat(rows[0]), /deps-407/);
+  assert.match(countText(panel), /1\s+of\s+6/i);
+});
+
+// ---- pt-BR ------------------------------------------------------------------------------------------
+
+test('#407 pt-BR: the "Saved to issue" date follows the interface language (dd/mm/yyyy, not en-US)', { timeout: 60000 }, async () => {
+  const page = await openRun('pt-BR');
+  page.sandbox.__saves = [{ number: 12, url: 'https://github.com/o/r/issues/12', mode: 'comment', at: '2026-03-04T15:06:00.000Z' }];
+  page.run('state.run.issueSaves = __saves; scheduleRender()');
+  await settle(10);
+  const line = view(page).querySelectorAll('a').find((a) => flat(a) === '#12')?.parentNode || null;
+  assert.equal(line === null, false, 'the run shows its "Saved to issue #12" line');
+  const text = flat(line);
+  assert.match(text, /04\/03\/2026/, text);
+  assert.doesNotMatch(text, /\b3\/4\/2026\b|\b[AP]M\b/, text);
+});
+
+test('#407 pt-BR: the single tab row has six tabs, none of them in English (Summary, Artifacts, Sessions, Events)', { timeout: 60000 }, async () => {
+  const page = await openRun('pt-BR');
+  assert.equal(tablists(page).length, 1, 'one tablist on the Run screen');
+  const names = tablists(page)[0].querySelectorAll('[role="tab"]').map((t) => flat(t).replace(/\s*\d+$/, ''));
+  assert.equal(names.length, 6, names.join(' | '));
+  assert.deepEqual(names.filter((n) => /^(summary|artifacts|sessions|events)$/i.test(n)), []);
+});
+
+test('#407 pt-BR: the events\' chips are translated (not Steps, Sessions, Actions)', { timeout: 60000 }, async () => {
+  const page = await openRun('pt-BR');
+  const tab = tabs(page).find((t) => /^eventos\b/i.test(flat(t))) || null;
+  assert.equal(tab === null, false, `an "Eventos" tab (tabs: ${tabs(page).map((t) => flat(t)).join(' | ')})`);
+  tab.click();
+  await settle(10);
+  const panel = panelOf(page, tab);
+  assert.equal(panel === null, false, 'the Eventos tab names its panel (aria-controls)');
+  const chips = panel.querySelectorAll('[data-testid="run-events-chip"]').map((c) => flat(c).replace(/\s*\d+$/, ''));
+  assert.equal(chips.length >= 4, true, `four chips or more (found: ${chips.join(' | ')})`);
+  assert.deepEqual(chips.filter((c) => /^(steps|sessions|actions)$/i.test(c)), []);
+});
