@@ -144,7 +144,7 @@
       </li>`;
     };
     return `<section class="rnb-queue" data-testid="runs-queue-section" aria-label="${esc(t('run_queue.title'))}">
-      <div class="rnb-queue-head"><b>${esc(t('run_queue.title'))}</b><span class="badge">${esc(String(list.length))}</span></div>
+      <div class="rnb-queue-head"><b>${esc(t('run_queue.title'))}</b> <span class="badge">${esc(String(list.length))}</span></div>
       <ol class="rnb-queue-list">${list.map(row).join('')}</ol>
     </section>`;
   }
@@ -166,7 +166,7 @@
         ${link(w)}
       </li>`;
     return `<section class="rnb-queue rnb-waiting" data-testid="runs-waiting-section" aria-label="${esc(t('run_queue.waiting_title'))}">
-      <div class="rnb-queue-head"><b>${esc(t('run_queue.waiting_title'))}</b><span class="badge">${esc(String(list.length))}</span></div>
+      <div class="rnb-queue-head"><b>${esc(t('run_queue.waiting_title'))}</b> <span class="badge">${esc(String(list.length))}</span></div>
       <ul class="rnb-queue-list">${list.map(row).join('')}</ul>
     </section>`;
   }

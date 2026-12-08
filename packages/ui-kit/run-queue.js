@@ -98,9 +98,14 @@
   async function refresh() {
     if (!button()) return;
     try {
-      const q = await api.runQueue({});
+      // runs:queue takes a positional projectId (none: every project), never an options object
+      const q = await api.runQueue();
       last = { queued: Array.isArray(q?.queued) ? q.queued : [], waiting: Array.isArray(q?.waiting) ? q.waiting : [] };
-    } catch { last = { queued: [], waiting: [] }; /* no workspace yet: read again at the next tick */ }
+    } catch (err) {
+      // no workspace yet: read again at the next tick
+      console.warn('run queue: read failed', err);
+      last = { queued: [], waiting: [] };
+    }
     draw();
   }
   // run events come in bursts (logs): one read at most every SOON_MS
