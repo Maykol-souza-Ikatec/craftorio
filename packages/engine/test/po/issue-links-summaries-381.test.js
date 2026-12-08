@@ -52,3 +52,24 @@ test('#381 fileSpec: a draft that depends on #328 is filed with a "## Depends on
   await productOwner.fileSpec({ backlogDir, projectId: 'demo', runsDir: path.join(dir, 'runs'), at: AT, preview: false, platform: 'github', repo: REPO, exec });
   assert.deepEqual([bodies.length, /## Depends on\s*\n- #328/.test(bodies[0] || '')], [1, true]);
 });
+
+// added after the review: a draft whose body already holds the sections, with no dependsOn field, keeps them
+test('#381 fileSpec: a draft body that already has "## Depends on" and "## Blocks" is filed with both sections kept', async (t) => {
+  const AT = '2026-12-08T10:00:00.000Z';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'po-381-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const backlogDir = path.join(dir, 'backlog');
+  fs.mkdirSync(backlogDir, { recursive: true });
+  const body = '- [ ] Do the second part\n\n## Depends on\n- #328\n\n## Blocks\n- #364\n';
+  const spec = { item: 'links', issues: [{ title: 'Second part', body }], coverage: { ok: true, covered: [], missing: [], later: [], errors: [] } };
+  fs.writeFileSync(path.join(backlogDir, 'demo.po.jsonl'), `${JSON.stringify({ ts: AT, role: 'po', text: '', answer: { summary: '', groups: [], conflicts: [], enrich: [], spec } })}\n`);
+  const bodies = [];
+  const exec = async (cli, args) => {
+    const i = args.indexOf('--body-file');
+    bodies.push(i >= 0 ? fs.readFileSync(args[i + 1], 'utf8') : String(args[args.indexOf('--body') + 1] ?? args[args.indexOf('--description') + 1]));
+    return `${REPO}/issues/41\n`;
+  };
+  await productOwner.fileSpec({ backlogDir, projectId: 'demo', runsDir: path.join(dir, 'runs'), at: AT, preview: false, platform: 'github', repo: REPO, exec });
+  const filed = bodies[0] || '';
+  assert.deepEqual([bodies.length, /## Depends on\s*\n- #328/.test(filed), /## Blocks\s*\n- #364/.test(filed)], [1, true, true]);
+});

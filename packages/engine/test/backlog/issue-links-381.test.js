@@ -54,6 +54,23 @@ test('#381 GitHub fallback: the edited body has the Depends on section', async (
   assert.equal(text.includes('## Depends on\n- #328'), true);
 });
 
+// added after the review: with no body given, the fallback reads the issue's current body and keeps it
+test('#381 GitHub fallback without a body keeps the issue\'s current text', async () => {
+  const calls = [];
+  const exec = async (cli, args) => {
+    calls.push({ cli, args: args.map(String) });
+    if (args[0] === 'api') throw new Error('HTTP 404: Not Found');
+    if (args.includes('view')) return JSON.stringify({ number: 362, body: 'Existing text of the issue.' });
+    return '';
+  };
+  await backlogLinks().writeIssueLinks({ platform: 'github', repo: 'o/r', number: 362, links: LINKS, exec });
+  const edit = calls.find(isEdit(362));
+  const fs = require('node:fs');
+  const i = edit ? edit.args.findIndex((a) => a === '--body' || a === '-b' || a === '--body-file' || a === '-F') : -1;
+  const text = i < 0 ? '' : (edit.args[i] === '--body-file' || edit.args[i] === '-F' ? fs.readFileSync(edit.args[i + 1], 'utf8') : edit.args[i + 1]);
+  assert.deepEqual([text.includes('Existing text of the issue.'), text.includes('## Depends on\n- #328')], [true, true]);
+});
+
 test('#381 the returned body is always withIssueLinks(body, links)', async () => {
   const expected = sharedLinks().withIssueLinks('Intro.', LINKS);
   const native = await backlogLinks().writeIssueLinks({ platform: 'github', repo: 'o/r', number: 362, body: 'Intro.', links: LINKS, exec: fakeCli().exec });

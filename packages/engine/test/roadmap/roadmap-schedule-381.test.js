@@ -117,6 +117,40 @@ test('#381 advance: two planned items sharing a file, nothing running: only the 
   assert.deepEqual(roadmaps().advance(r, { runOf: () => null }).start.map((x) => x.id), ['b']);
 });
 
+// added after the review: the order inside one stage, an item waiting for its merge, cycles and unknown links
+test('#381 advance: in one stage, the item listed first that depends on a planned one waits; only the dependency starts', () => {
+  const r = plan([stage('s1', [item('d', 415, { body: dependsOn(413) }), item('a', 413)])]);
+  const step = roadmaps().advance(r, { runOf: () => null });
+  assert.deepEqual([step.start.map((x) => x.id), itemOf(step, 'd').waitReason], [['a'], 'waits for #413']);
+});
+
+test('#381 advance: an item whose issue depends on one waiting for its merge waits for it', () => {
+  const inMonitor = (runId) => (runId === 'run-a' ? { status: 'running', atMergeGate: true, pr: { number: 7, url: 'https://github.com/o/r/pull/7', state: 'open' } } : null);
+  const r = plan([stage('s1', [started('a', 413)]), stage('s2', [item('d', 415, { body: dependsOn(413) }), item('c', 414)])]);
+  const step = roadmaps().advance(r, { runOf: inMonitor });
+  assert.deepEqual([step.start.map((x) => x.id), itemOf(step, 'd').waitReason], [['c'], 'waits for #413']);
+});
+
+test('#381 advance: two items depending on each other (a cycle) never start, and both name the cycle', () => {
+  const r = plan([stage('s1', [item('x', 1, { body: dependsOn(2) }), item('y', 2, { body: dependsOn(1) }), item('z', 3)])]);
+  const step = roadmaps().advance(r, { runOf: () => null });
+  assert.deepEqual(step.start.map((x) => x.id), ['z']);
+  for (const id of ['x', 'y']) assert.match(String(itemOf(step, id).waitReason), /cycle #1, #2/);
+});
+
+test('#381 advance: a dependency on an open issue outside the roadmap is reported, and the item waits', () => {
+  const r = plan([stage('s1', [item('m', 5, { body: dependsOn(99) }), item('n', 6)])]);
+  const step = roadmaps().advance(r, { runOf: () => null });
+  const reason = String(itemOf(step, 'm').waitReason);
+  assert.deepEqual([step.start.map((x) => x.id), reason.includes('#99'), /not in the roadmap/.test(reason)], [['n'], true, true]);
+});
+
+test('#381 advance: a dependency on a closed issue outside the roadmap holds nothing', () => {
+  const r = plan([stage('s1', [item('m', 5, { body: dependsOn(99) })])]);
+  const step = roadmaps().advance(r, { runOf: () => null, closed: (key) => String(key).endsWith('99') });
+  assert.deepEqual(step.start.map((x) => x.id), ['m']);
+});
+
 test('#381 saveStages fills an item\'s dependsOn from its issue\'s "## Depends on" section', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roadmap-381-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
