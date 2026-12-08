@@ -50,7 +50,8 @@
               <span class="sec-nav-summary muted small" data-testid="settings-summary-${id}">${t(`settings.summary.${id}`)}</span></button>`;
   const menu = () => NAV.map(([group, ids]) => `<h2 class="settings-nav-group">${t(`settings.nav.${group}`)}</h2>${ids.map(tab).join('')}`).join('');
   // a section's title and what it is for; #412: changes save by themselves (a group with its own Save waits for it)
-  const head = (id) => `<div class="sec-head"><div class="row settings-title-row"><h2 class="settings-title">${t(`settings.tabs.${id}`)}</h2><span class="badge settings-saved-note" data-testid="settings-saved-note" title="${t('settings.saved_automatically_help')}">${t('settings.saved_automatically')}</span></div><p class="muted small">${t(`settings.lead.${id}`)}</p></div>`;
+  const savedNote = () => `<span class="badge settings-saved-note" data-testid="settings-saved-note" title="${t('settings.saved_automatically_help')}">${t('settings.saved_automatically')}</span>`;
+  const head = (id) => `<div class="sec-head"><div class="row settings-title-row"><h2 class="settings-title">${t(`settings.tabs.${id}`)}</h2>${savedNote()}</div><p class="muted small">${t(`settings.lead.${id}`)}</p></div>`;
   // #412: the search over every section's settings (settings.js searchSettings), its answer below it
   const search = () => `<div class="settings-search"><input type="search" id="settings-search" data-testid="settings-search" placeholder="${t('settings.search')}" aria-label="${t('settings.search')}" autocomplete="off" />
             <p id="settings-search-msg" class="muted small" data-testid="settings-search-msg" role="status"></p></div>`;
@@ -183,6 +184,7 @@
               <section class="settings-clis" data-testid="settings-clis" aria-labelledby="settings-clis-title">
                 <div class="row settings-clis-head">
                   <h2 id="settings-clis-title" class="settings-title">${t('settings.tabs.agents')}</h2>
+                  ${savedNote()}
                   <span class="spacer"></span>
                   <button type="button" id="btn-settings-clis-close" class="icon-btn" data-testid="settings-clis-close" aria-label="${t('settings.agents.close')}" title="${t('settings.agents.close')}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
                 </div>
