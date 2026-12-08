@@ -29,9 +29,10 @@ function showSettingsTab(name) {
   // a section opens at its top, wherever the one before it was scrolled to
   const body = document.querySelector('.settings-body');
   if (body) body.scrollTop = 0;
-  if (tab === 'agents') renderTools();
   if (tab === 'about') renderAbout();
   if (tab === 'notifications') window.PhoneGatesSettings.render();
+  // Agents & CLIs draws its rows now: the promise lets the search mark one once they are there
+  return tab === 'agents' ? renderTools() : null;
 }
 
 // #412: "Search settings": the first row whose name (else its whole label) holds the words, its section
@@ -51,6 +52,16 @@ function searchSettings(query) {
     row.classList.add('s-row-match');
     row.scrollIntoView?.({ block: 'center' });
     return row;
+  }
+  // Agents & CLIs draws its rows (the orchestrator, each CLI) only when it opens: searched by their names,
+  // then the search runs again on the drawn rows (when the field still holds the same words)
+  const lazyNames = [t('settings.agents.orchestrator'), ...(window.SetupModel?.toolNames?.() || [])];
+  if (!document.querySelector('#set-orchestrator .s-row') && lazyNames.some((n) => n.toLowerCase().includes(q))) {
+    Promise.resolve(showSettingsTab('agents')).then(() => {
+      const input = $('#settings-search');
+      if (document.querySelector('#set-orchestrator .s-row') && (!input || input.value.trim().toLowerCase() === q)) searchSettings(query);
+    }, () => {});
+    return document.querySelector('.settings-tab[data-stab="agents"]');
   }
   const tab = [...document.querySelectorAll('.settings-tab')].find((b) => text(b).includes(q));
   if (tab) { showSettingsTab(tab.dataset.stab); return tab; }

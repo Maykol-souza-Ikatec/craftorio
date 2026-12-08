@@ -66,13 +66,14 @@ test('ai alone: an agent card offers no "Open in workflow" without the Workflows
   assert.equal(alone.run("Actions.has('openArtifactsAt')"), false);
   assert.equal(alone.run("Actions.has('agentCard')"), true, 'the Agents screen offers the card');
   const card = alone.run(`AgentCards.card(${JSON.stringify(agent)}, { actions: true })`);
-  assert.doesNotMatch(card, /data-act="open-workflow"/);
+  // #409: "Open in workflow" lives in the card's ⋯ menu, which is only drawn with the Workflows screen.
+  assert.doesNotMatch(card, /data-testid="agent-card-menu"/);
   assert.deepEqual(alone.errors, []);
 
   const every = loadApp({ api });
   await every.boot();
   assert.equal(every.run("Actions.has('showWorkflowDefinition')"), true);
-  assert.match(every.run(`AgentCards.card(${JSON.stringify(agent)}, { actions: true })`), /data-act="open-workflow"/);
+  assert.match(every.run(`AgentCards.card(${JSON.stringify(agent)}, { actions: true })`), /data-testid="agent-card-menu"/);
 });
 
 test('with every front, the Projects card opens the project\'s page through the registry', async () => {

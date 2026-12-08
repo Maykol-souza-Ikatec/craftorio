@@ -5,7 +5,7 @@
 .settings { display: flex; height: 100%; }
 .settings-nav { width: 264px; flex: none; overflow: auto; padding: 28px 12px 28px 20px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .settings-nav h1 { margin-bottom: 4px; padding-left: 10px; }
-.settings-nav-group { margin: 14px 0 4px; padding-left: 10px; }
+.settings-nav-group { margin: 10px 0 2px; padding-left: 10px; }
 .settings-tab.active { font-weight: inherit; }
 .settings-body { flex: 1; min-width: 0; overflow: auto; padding: 28px 40px; }
 .settings-page { max-width: 880px; }
@@ -19,7 +19,6 @@
 .settings-nav .sec-nav-item { padding: 6px 10px; }
 .settings-nav .sec-nav-icon { grid-row: auto; }
 .settings-nav .sec-nav-summary { display: none; }
-.settings-nav-group { margin: 10px 0 2px; }
 .settings-search { display: grid; gap: 4px; padding: 4px 0 2px; }
 .settings-search input { width: 100%; }
 #settings-search-msg:empty { display: none; }

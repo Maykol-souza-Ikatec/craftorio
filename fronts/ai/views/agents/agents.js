@@ -12,7 +12,8 @@
 // Workflows) above the list, applied to the loaded agents without a new API call; a workflow agent's card
 // has two real buttons (Customize look, "Duplicate as mine" the primary one) and Open in workflow in the
 // shared ⋯ menu (window.Menu, menu.js); a user agent's Move to trash is in its ⋯ menu; the facts line in
-// the interface language.
+// the interface language. The search/filter bar and the cards' ⋯ menu binding are shared with the
+// Skills screen through window.ListBar.
 // Registers itself with registerView (view-registry.js), with the agent editor dialog.
 // Storage and validation are in packages/engine/domains/agents/agents.js. Uses app.js globals ($, esc, state, openModal,
 // closeModal, confirmDialog, errMsg, dateOf, showToast, showWorkflowDefinition) and window.Robots (robots.js).
@@ -237,22 +238,10 @@
       }
       return runAct(a, act);
     }));
-    const menu = list.menu == null ? null : box.querySelector('.agent-menu[role="menu"]');
-    if (menu) {
-      const anchor = menu.previousElementSibling;
-      const a = agents.find((x) => x.id === list.menu);
-      Menu.place(menu, anchor);
-      menuBinding = Menu.bindMenu(menu, {
-        anchor,
-        onPick: (id) => { list.menu = null; renderAgents(); runAct(a, id); },
-        onClose: (why) => {
-          list.menu = null;
-          renderAgents();
-          if (why === 'escape') [...box.querySelectorAll('.agent-card')].find((c) => c.dataset.id === a.id)?.querySelector('[data-act="menu"]')?.focus();
-        },
-      });
-      menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
-    }
+    menuBinding = bindCardMenu({
+      box, menuSelector: '.agent-menu[role="menu"]', cardSelector: '.agent-card', view: list, render: renderAgents,
+      pick: (id, act) => runAct(agents.find((x) => x.id === id), act),
+    });
   }
   // a card's action: its buttons and its ⋯ menu's entries; anything else opens the editor
   function runAct(a, act) {
@@ -262,30 +251,57 @@
     if (act === 'duplicate') return duplicateAgent(a);
     return openAgentModal(a);
   }
-  // the bar above the list: the search and the origin filter (a segmented toggle)
-  function filterBarHtml() {
+  // The bar above a card list (Agents, Skills; window.ListBar): a search (#<prefix>-search) and a segmented
+  // filter (data-testid <prefix>-origin-filter). `view` holds the list's query, origin and open menu id.
+  function listBarHtml({ prefix, search, group, origins, view, labelOf }) {
     return `<div class="agents-bar" role="search">
-      <input type="search" id="agents-search" data-testid="agents-search" placeholder="${t('agents.search_agents')}" aria-label="${t('agents.search_agents')}" />
-      <div class="seg" role="group" aria-label="${t('agents.origin')}" data-testid="agents-origin-filter">${ORIGINS.map((o) =>
-    `<button type="button" data-origin="${o}" aria-pressed="${list.origin === o}" class="${list.origin === o ? 'active' : ''}">${t(`agents.origin_${o}`)}</button>`).join('')}</div>
+      <input type="search" id="${prefix}-search" data-testid="${prefix}-search" placeholder="${esc(search)}" aria-label="${esc(search)}" />
+      <div class="seg" role="group" aria-label="${esc(group)}" data-testid="${prefix}-origin-filter">${origins.map((o) =>
+    `<button type="button" data-origin="${o}" aria-pressed="${view.origin === o}" class="${view.origin === o ? 'active' : ''}">${esc(labelOf(o))}</button>`).join('')}</div>
     </div>`;
   }
-  function bindFilterBar() {
-    const search = $a('#agents-search');
-    search.value = list.query;
-    search.oninput = () => { list.query = search.value; list.menu = null; renderAgents(); };
-    $a('[data-testid="agents-origin-filter"]').onclick = (e) => {
+  function bindListBar({ prefix, view, render }) {
+    const search = $a(`#${prefix}-search`);
+    search.value = view.query;
+    search.oninput = () => { view.query = search.value; view.menu = null; render(); };
+    $a(`[data-testid="${prefix}-origin-filter"]`).onclick = (e) => {
       const b = e.target.closest('[data-origin]');
       if (!b) return;
-      list.origin = b.dataset.origin;
-      list.menu = null;
+      view.origin = b.dataset.origin;
+      view.menu = null;
       for (const x of b.parentElement.querySelectorAll('[data-origin]')) {
         x.setAttribute('aria-pressed', String(x === b));
         x.classList.toggle('active', x === b);
       }
-      renderAgents();
+      render();
     };
   }
+  // The open ⋯ menu of a card list (view.menu = the card's id): placed under its button, its entries go
+  // to pick(id, act); Escape gives the focus back to the button. Returns the Menu.bindMenu binding.
+  function bindCardMenu({ box, menuSelector, cardSelector, view, render, pick }) {
+    const menu = view.menu == null ? null : box.querySelector(menuSelector);
+    if (!menu) return null;
+    const id = view.menu;
+    const anchor = menu.previousElementSibling;
+    Menu.place(menu, anchor);
+    const binding = Menu.bindMenu(menu, {
+      anchor,
+      onPick: (act) => { view.menu = null; render(); pick(id, act); },
+      onClose: (why) => {
+        view.menu = null;
+        render();
+        if (why === 'escape') [...box.querySelectorAll(cardSelector)].find((c) => c.dataset.id === id)?.querySelector('[data-act="menu"]')?.focus();
+      },
+    });
+    menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+    return binding;
+  }
+  window.ListBar = { bindCardMenu, bindListBar, listBarHtml };
+  const filterBarHtml = () => listBarHtml({
+    prefix: 'agents', search: t('agents.search_agents'), group: t('agents.origin'), origins: ORIGINS, view: list,
+    labelOf: (o) => t(`agents.origin_${o}`),
+  });
+  const bindFilterBar = () => bindListBar({ prefix: 'agents', view: list, render: renderAgents });
 
   // "Duplicate as my agent": a user agent (editable) from a workflow's agent: its name, prompt,
   // skills (families) and look; then opens it in the editor.

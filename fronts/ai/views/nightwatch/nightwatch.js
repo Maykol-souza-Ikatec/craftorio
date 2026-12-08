@@ -200,7 +200,9 @@
   async function refreshBadge() {
     try { nw.state = await api.nightWatchState(); } catch { return; }
     renderBadge();
-    if (state.view === 'nightwatch' && !nw.form?.open && !nw.perms && !nw.limits) render();
+    // #411: never while the focus is in the turn-on block (the time picker would close, the focus be lost)
+    const focused = document.activeElement?.closest?.('.nw-top');
+    if (state.view === 'nightwatch' && !nw.form?.open && !nw.perms && !nw.limits && !focused) render();
   }
 
   // ---- (1) the switch and the permissions ----------------------------------------------------
@@ -373,7 +375,8 @@
     // #411: off (and not under Self-healing), the turn-on form shows with its defaults; on, there is none
     const w = nw.state.watch || {};
     if (w.active || healing(w)) nw.form = null;
-    else if (!nw.form) nw.form = newForm();
+    // an untouched form is drawn again with fresh defaults, so its end time never sits in the past
+    else if (!nw.form || (!nw.form.open && !nw.form.error && !nw.form.saving)) nw.form = newForm();
     const r = nw.report || { nights: [] };
     const m = r.nights[nw.night] || r.nights[0];
     box.innerHTML = `

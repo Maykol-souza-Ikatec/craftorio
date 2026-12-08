@@ -11,6 +11,7 @@
 // - missingRequirements(reqs, states): the CLI ids not 'ready', plus 'forge' when neither gh nor glab is;
 // - missingLabel(missing): 'Missing Codex CLI' for a card or the Start panel ('' when nothing);
 // - visibleWorkflows(workflows, hidden): the workflows not hidden from Start, order kept;
+// - toolNames(): #412, every known CLI's display name (Settings' search);
 // - workflowId(file): the id hiddenWorkflows keeps (the file name without .yaml);
 // - installHintText(tool): #110, a missing CLI's install prose in the interface language (setup.install_text.<id>);
 // - codexModelsWarning(tool): #111, { text, usable } when the Codex account (tool.models) lacks the models Codex runs
@@ -30,6 +31,8 @@
   const forge = () => t('setup.forge');
 
   const toolName = (id) => NAMES[id] || String(id || '');
+  /** #412: every known CLI's display name (Settings' search finds the Agents & CLIs rows by them). */
+  const toolNames = () => Object.values(NAMES);
   /** A workflow's id in settings.hiddenWorkflows: its file name without .yaml. */
   const workflowId = (file) => String(file || '').replace(/\.ya?ml$/i, '');
 
@@ -108,6 +111,7 @@
     requirementBadges,
     statusBadge,
     toolName,
+    toolNames,
     toolRequirement,
     visibleWorkflows,
     workflowId,

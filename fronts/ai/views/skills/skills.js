@@ -6,12 +6,14 @@
 // #409: each card says which agents use the skill ("Used by", from api.listAgents()' skills); a search
 // (name, description, using agents) and a filter by use: All / Workflows (a workflow's agent uses it) /
 // Mine (one of your agents uses it) / Unused. The skills carry no origin field, so the filter reads their use.
-// Move to trash names the agents that use the skill.
+// Move to trash names the agents that use the skill. When the agents cannot be read (agents: null), the
+// "Used by" line and the filter by use are hidden and a note says the use is unknown.
+// The search/filter bar and the ⋯ menu binding come from window.ListBar (views/agents/agents.js).
 
 const skillsView = { query: '', origin: 'all', menu: null, agents: [], binding: null };
 const SKILL_ORIGINS = ['all', 'workflows', 'mine', 'unused'];
-// the agents (and workflow agents) that list a skill by its id
-const skillUsers = (s) => skillsView.agents.filter((a) => (a.skills || []).includes(s.id));
+// the agents (and workflow agents) that list a skill by its id; [] when the agents could not be read
+const skillUsers = (s) => (skillsView.agents || []).filter((a) => (a.skills || []).includes(s.id));
 function skillMatches(s) {
   const users = skillUsers(s);
   const origin = skillsView.origin;
@@ -24,7 +26,7 @@ function skillMatches(s) {
 const skillUserName = (a) => (a.workflow ? `${a.name} (${a.workflow.name})` : a.name);
 
 async function refreshSkills() {
-  [state.skills, skillsView.agents] = await Promise.all([api.listSkills(), api.listAgents().catch(() => [])]);
+  [state.skills, skillsView.agents] = await Promise.all([api.listSkills(), api.listAgents().catch(() => null)]);
   skillsView.menu = null;
   renderSkillList();
 }
@@ -34,6 +36,10 @@ function renderSkillList() {
   if (!box) return;
   skillsView.binding?.close();
   skillsView.binding = null;
+  const known = skillsView.agents != null;
+  if (!known) skillsView.origin = 'all';
+  $('[data-testid="skills-origin-filter"]')?.classList.toggle('hidden', !known);
+  $('#skills-usage-unknown')?.classList.toggle('hidden', known);
   if (!state.skills.length) {
     box.innerHTML = `<div class="empty-state"><b>${t('skills.no_skills_yet')}</b><p class="muted">${t('skills.skills_are_reusable_instructions_skill_md')}</p><button class="btn primary" id="empty-new-skill">${t('skills.new_skill')}</button></div>`;
     $('#empty-new-skill').onclick = () => openSkillModal(null);
@@ -53,21 +59,10 @@ function renderSkillList() {
     }
     return skillAct(s, act);
   }));
-  const menu = box.querySelector('.skill-menu[role="menu"]');
-  if (!menu) return;
-  const anchor = menu.previousElementSibling;
-  const s = state.skills.find((x) => x.id === skillsView.menu);
-  Menu.place(menu, anchor);
-  skillsView.binding = Menu.bindMenu(menu, {
-    anchor,
-    onPick: (id) => { skillsView.menu = null; renderSkillList(); skillAct(s, id); },
-    onClose: (why) => {
-      skillsView.menu = null;
-      renderSkillList();
-      if (why === 'escape') [...box.querySelectorAll('.card[data-id]')].find((c) => c.dataset.id === s.id)?.querySelector('[data-act="menu"]')?.focus();
-    },
+  skillsView.binding = window.ListBar.bindCardMenu({
+    box, menuSelector: '.skill-menu[role="menu"]', cardSelector: '.card[data-id]', view: skillsView, render: renderSkillList,
+    pick: (id, act) => skillAct(state.skills.find((x) => x.id === id), act),
   });
-  menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
 }
 
 function skillCard(s) {
@@ -85,7 +80,7 @@ function skillCard(s) {
         <b class="card-title mono">${esc(s.name)}</b>
       </div>
       <p class="muted small clamp">${esc(s.error ? t('skills.error_error', { error: s.error }) : s.description || t('skills.no_description'))}</p>
-      <p class="muted small skill-used-by" data-testid="skill-used-by">${usedBy}</p>
+      ${skillsView.agents ? `<p class="muted small skill-used-by" data-testid="skill-used-by">${usedBy}</p>` : ''}
       <div class="card-actions">
         <span class="muted small">${esc(meta)}</span>
         <span class="spacer"></span>
@@ -114,29 +109,12 @@ async function skillAct(s, act) {
   return openSkillModal(s);
 }
 
-function skillsFilterBarHtml() {
-  return `<div class="agents-bar" role="search">
-      <input type="search" id="skills-search" data-testid="skills-search" placeholder="${t('skills.search_skills')}" aria-label="${t('skills.search_skills')}" />
-      <div class="seg" role="group" aria-label="${t('skills.used_by')}" data-testid="skills-origin-filter">${SKILL_ORIGINS.map((o) =>
-    `<button type="button" data-origin="${o}" aria-pressed="${skillsView.origin === o}" class="${skillsView.origin === o ? 'active' : ''}">${t(`skills.origin_${o}`)}</button>`).join('')}</div>
-    </div>`;
-}
-function bindSkillsFilterBar() {
-  const search = $('#skills-search');
-  search.value = skillsView.query;
-  search.oninput = () => { skillsView.query = search.value; skillsView.menu = null; renderSkillList(); };
-  $('[data-testid="skills-origin-filter"]').onclick = (e) => {
-    const b = e.target.closest('[data-origin]');
-    if (!b) return;
-    skillsView.origin = b.dataset.origin;
-    skillsView.menu = null;
-    for (const x of b.parentElement.querySelectorAll('[data-origin]')) {
-      x.setAttribute('aria-pressed', String(x === b));
-      x.classList.toggle('active', x === b);
-    }
-    renderSkillList();
-  };
-}
+const skillsFilterBarHtml = () => `${window.ListBar.listBarHtml({
+  prefix: 'skills', search: t('skills.search_skills'), group: t('skills.used_by'), origins: SKILL_ORIGINS, view: skillsView,
+  labelOf: (o) => t(`skills.origin_${o}`),
+})}
+        <p id="skills-usage-unknown" class="muted small hidden" role="status" data-testid="skills-usage-unknown">${t('skills.usage_unavailable')}</p>`;
+const bindSkillsFilterBar = () => window.ListBar.bindListBar({ prefix: 'skills', view: skillsView, render: renderSkillList });
 
 let editingSkill = null;
 function openSkillModal(s) {
