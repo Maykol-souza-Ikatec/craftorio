@@ -97,6 +97,32 @@ test('#427 an agent with isolation: false gets the attribution too (its own sett
   assert.match(commit, /Craftorio/, `attribution.commit: "${commit}"`);
 });
 
+test('#427 a workflow whose own arguments hold --settings keeps it as the only one, with no attribution added (#43)', { timeout: 60000 }, async (t) => {
+  const { calls } = await claudeRun(t, { agent: ', isolation: false, cli_args: ["--settings", "{}"]' });
+  assert.equal(calls[0].argv.filter((a) => a === '--settings').length, 1);
+  assert.deepEqual(calls[0].settings, {});
+});
+
+test('#427 a simulated run gives its sessions no attribution', (t) => {
+  const run = new WorkflowRun({
+    file: path.join(ROOT, 'workflows', 'feature.yaml'), mock: true, runsDir: tmpDir(t, 'attribution-427-sim-'),
+    inputs: { task: 'Add a dark theme toggle', repo_path: '/repos/demo' },
+  });
+  assert.equal(run.sessionAttribution({ providerType: 'claude-code', ownArgs: [] }), null);
+});
+
+test('#427 Codex and Grok sessions get no attribution argument (their CLIs have no such setting); Claude Code does', () => {
+  const caps = require('../engine/capabilities');
+  const attribution = { pr: '🤖 Opened by Craftorio (run r-427) · built with Claude Code', commit: 'Generated-by: Craftorio (run r-427) with Claude Code' };
+  for (const type of ['codex-cli', 'grok-cli']) {
+    const { args } = caps.providerArgs(type, { caps: null, attribution });
+    assert.equal(args.join(' ').includes('Craftorio'), false, `${type}: ${args.join(' ')}`);
+    assert.deepEqual(args, caps.providerArgs(type, { caps: null }).args, `${type}: same arguments with or without it`);
+  }
+  const { args } = caps.providerArgs('claude-code', { caps: null, attribution });
+  assert.deepEqual(JSON.parse(args[args.indexOf('--settings') + 1]).attribution, { commit: attribution.commit, pr: attribution.pr });
+});
+
 // ---- the Craftorio footer in the PR/MR body ------------------------------------------------------
 
 const ISSUE = 'https://github.com/acme/demo/issues/12';
@@ -125,8 +151,12 @@ for (const [stepId, ci] of [['ci', 'pr+release'], ['pr_open', 'none']]) {
     const { prompt } = prPrompt(t, stepId, { ci });
     const footerAt = prompt.indexOf('Craftorio');
     assert.notEqual(footerAt, -1, 'the prompt asks for a Craftorio footer');
-    assert.match(prompt, /\bfeature\b/, 'the footer names the workflow (feature)');
-    assert.match(prompt, /\bcost\b/i, 'the footer gives the run\'s cost');
+    // the footer's own lines (from "Craftorio" to the next numbered instruction), never the rest of the prompt
+    const footer = prompt.slice(footerAt).split(/\n\s*\d+\.\s/)[0];
+    assert.match(footer, /\bfeature\b/, `the footer names the workflow (feature): ${footer}`);
+    assert.match(footer, /\bcost\b/i, `the footer gives the run's cost: ${footer}`);
+    assert.match(footer, /\b0\.00\b/, `the footer gives the cost's value (nothing spent yet): ${footer}`);
+    assert.equal(footer.includes(ISSUE) || footer.includes('#12'), true, `the footer names the issue: ${footer}`);
     assert.match(prompt, /Closes #/, 'the body closes the issue');
   });
 }
