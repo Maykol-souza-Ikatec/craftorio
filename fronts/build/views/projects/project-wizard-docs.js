@@ -80,6 +80,9 @@
       const name = String(d.name || '').trim();
       if (declared()) return null;
       if (w === 'local') return { mode: 'local' };
+      // clicked, not the creation's default: saved so it wins over a manifest that declares docs (#308, #475)
+      // (explicit: cleanDocs keeps the default folder only with it, as project-settings.js saves it)
+      if (d.where === 'project') return { mode: 'project', folder: 'docs/work', explicit: true };
       if (w === 'repo' && d.repo === 'existing' && d.project) return { mode: 'repo', project: d.project };
       if (w === 'repo' && d.repo === 'new' && name) return { mode: 'new', name, visibility: d.visibility === 'public' ? 'public' : 'private' };
       return null;
