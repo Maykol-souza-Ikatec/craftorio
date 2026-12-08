@@ -25,7 +25,7 @@ const { evalExpr, render, transitionEnd } = require('./templates');
 const { stackedGate } = require('./gate-shape'); // #438: the stacked-run gates in the fixed shape
 const { isLooping, loopConfig, parseDuration } = require('./load');
 const { decisionKey } = require('./outputs');
-const { runClosingIssues } = require('./closing-issues');
+const { runClosingIssues, runOrigin } = require('./closing-issues');
 const { prFixMethods } = require('./pr-fix');
 const { prAutoMergeMethods } = require('./pr-auto-merge');
 const { waitProbeMethods } = require('./wait-probe');
@@ -724,8 +724,8 @@ const methods = {
   // A failure (conflict, uncommitted changes where the base is checked out) fails the run with
   // the reason; its branch keeps the work, so the run can be resumed after fixing it.
   // #197: the transition's `keep_merges: true` merges a moved base into the branch instead of rebasing it.
-  // #467: the last commit gets `Closes #<n>` for each of the run's issues no commit closes (closing-issues.js; none
-  // when the run keeps its issue open, `staysOpen`: the issue_stays_open the transition sets).
+  // #467: the last commit gets `Closes #<n>` for each of the run's issues of origin's repository no commit closes
+  // (closing-issues.js; none when the run keeps its issue open, `staysOpen`: the issue_stays_open the transition sets).
   async mergeWorktreeLocally({ keepMerges = false, staysOpen = null } = {}) {
     const wt = this.worktree;
     const log = (level, message) => this.emitEvent('log', { level, message });
@@ -733,7 +733,7 @@ const methods = {
     // its branch is deleted, even after a rebase (ready.commit is then below the base's own commits)
     // #425: WIP commits are refused only where a clean_history step (squash_history) can clean them
     const refuseWip = this.wf.steps.some((s) => s.squash_history);
-    const issues = runClosingIssues({ issues: this.issues, inputs: this.inputs, vars: this.ctx.vars }, { staysOpen });
+    const issues = runClosingIssues({ issues: this.issues, inputs: this.inputs, vars: this.ctx.vars }, { repo: await runOrigin(this), staysOpen });
     const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges, refuseWip, issues });
     if (r.skipped) {
       this.emitEvent('action.executed', { command: 'merge: local', skipped: true, output: r.output });

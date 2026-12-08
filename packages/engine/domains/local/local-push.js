@@ -36,8 +36,9 @@ const {
   fetchIssue,
   issueCloseCommand,
   issueSaveCommand,
-  referencedIssues,
 } = require('../backlog/backlog');
+// the issues a commit message closes: "Closes #12", "Fixes #3, #4" (closing keywords only)
+const { closingIssues } = require('../../engine/closing-trailer');
 
 const PUSH_TIMEOUT_MS = 120e3;
 const tryGit = (...a) => git(...a).catch(() => null);
@@ -56,9 +57,6 @@ const originUrl = async (repo) => {
   return (await tryGit(args, repo)) || (await tryGit(args, repo));
 };
 
-/** The issues a commit message closes: "Closes #12", "Fixes #3, #4" (closing keywords only). */
-const closedIssues = (message) => referencedIssues({ body: message });
-
 /** The commits `git log <args>` lists, newest first, with the issues each message closes: { sha, subject, issues }[]
  * (#280 `withMessage`: and the whole `message`, for its footers such as BREAKING CHANGE). */
 async function closingCommits(root, args, { withMessage = false } = {}) {
@@ -70,7 +68,7 @@ const CLOSING_LOG_FORMAT = '--format=%H%x1f%s%x1f%B%x1e';
 function parseClosingLog(log, { withMessage = false } = {}) {
   return String(log || '').split('\x1e').map((c) => c.trim()).filter(Boolean).map((c) => {
     const [sha, subject, message] = c.split('\x1f');
-    return { sha, subject, issues: closedIssues(message), ...(withMessage ? { message } : {}) };
+    return { sha, subject, issues: closingIssues(message), ...(withMessage ? { message } : {}) };
   });
 }
 
@@ -247,7 +245,7 @@ function conflictTask({ base, files = [], commits = [], issues = [] }) {
 }
 
 module.exports = {
-  closedIssues,
+  closedIssues: closingIssues,
   closeLeftOpen,
   CLOSING_LOG_FORMAT,
   closingCommits,

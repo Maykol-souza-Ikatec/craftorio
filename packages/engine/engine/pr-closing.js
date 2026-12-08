@@ -4,7 +4,8 @@
 // its description gets one `Closes #<n>` line per issue it does not close yet. The CLIs come from the platform
 // adapters (requestBodyCommand / parseRequestBody / requestBodySaveCommand, packages/shared/platforms/).
 //   withPrClosingLines(body, issues)  → { body, added }: the lines go before the Craftorio footer's `---` (#427), else
-//       at the end; `added` [] when every issue is closed already (closing keywords, shared/issue-refs.js)
+//       at the end; `added` [] when every issue is closed already (closing-trailer.js closingIssues: close, fix and
+//       resolve only; "Implements #n" closes nothing on GitHub and nothing closes the issue after the merge)
 //   ensurePrCloses({ url, issues, dir, exec })  → { added, skipped? }: reads the description, saves it again only when
 //       a line is missing (idempotent). exec(cli, args) → stdout, rejects on a failure (backlog's execCli).
 
@@ -13,14 +14,13 @@
 const fs = require('fs');
 const path = require('path');
 const { resolvePlatform } = require('@craftorio/shared/platforms');
-const { referencedIssues } = require('@craftorio/shared/issue-refs');
-const { issueList } = require('./closing-trailer');
+const { closingIssues, issueList } = require('./closing-trailer');
 const { parseTarget } = require('./probes');
 
 /** @param {string} body @param {number[]} issues @returns {{ body: string, added: number[] }} */
 function withPrClosingLines(body, issues) {
   const text = String(body || '').replace(/\r\n/g, '\n');
-  const closed = new Set(referencedIssues({ body: text }));
+  const closed = new Set(closingIssues(text));
   const added = issueList(issues).filter((n) => !closed.has(n));
   if (!added.length) return { body: text, added };
   const lines = added.map((n) => `Closes #${n}`).join('\n');

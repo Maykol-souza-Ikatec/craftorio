@@ -3,7 +3,8 @@
 // an issue on the push of the base only when a pushed commit carries a closing keyword; the agent was asked for the
 // line and the history cleanup (#425) may squash it away. worktree.js mergeLocally calls ensureClosingTrailer after
 // its rebase, right before the base moves.
-//   closingIssues(message)                 the issues a commit message closes (closing keywords, shared/issue-refs.js)
+//   closingIssues(message)                 the issues a commit message or a PR/MR description closes (the keywords every
+//       platform honours, shared/issue-refs.js closedIssues: "Implements #n" closes nothing on GitHub)
 //   withClosingLines(message, issues)      the message with one `Closes #<n>` line per issue: in its footer paragraph
 //       (before the `*-by:` signatures, so Co-Authored-By stays last), else in a new paragraph
 //   ensureClosingTrailer({ dir, base, issues, root? })  → the numbers added: when no commit of base..HEAD closes one of
@@ -12,11 +13,11 @@
 
 'use strict';
 
-const { referencedIssues } = require('@craftorio/shared/issue-refs');
+const { closedIssues } = require('@craftorio/shared/issue-refs');
 const { git, identityArgs } = require('./git-exec');
 
 /** @param {string} message @returns {number[]} */
-const closingIssues = (message) => referencedIssues({ body: String(message || '') });
+const closingIssues = (message) => closedIssues(message);
 
 /** @param {any} issues @returns {number[]} positive integers, once each, sorted */
 const issueList = (issues) => [...new Set([].concat(issues ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);

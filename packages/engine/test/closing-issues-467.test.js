@@ -1,7 +1,10 @@
 // #467: past the local merge's trailer (test/worktree-closes-trailer-467.test.js), the engine guarantees the rest:
 //   - closing-trailer.js withClosingLines: the `Closes #<n>` lines join the footer, before Co-Authored-By;
-//   - run/closing-issues.js runClosingIssues: the run's platform issues (never a local one), none when it keeps
-//     its issue open (vars.issue_stays_open);
+//   - run/closing-issues.js runClosingIssues: the run's platform issues (never a local one) of the repository named
+//     (origin, or the PR/MR's: never another repository's issue of the same number), none when it keeps its issue
+//     open (vars.issue_stays_open);
+//   - closing-trailer.js closingIssues: close/fix/resolve only ("Implements #n" closes nothing on GitHub), the rule
+//     local-push.js and pr-closing.js read too;
 //   - domains/local/local-push.js closeLeftOpen: after a push that landed, a run's issue a pushed commit closes and
 //     still open is closed with a comment naming the commit, on GitHub (gh) and GitLab (glab); an issue no pushed
 //     commit closes, or an origin that is a local folder, is never touched; a failure never throws;
@@ -13,9 +16,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { fixture, git } = require('./worktree-helpers');
-const { withClosingLines } = require('../engine/closing-trailer');
+const { closingIssues, withClosingLines } = require('../engine/closing-trailer');
 const { runClosingIssues } = require('../engine/run/closing-issues');
-const { closeLeftOpen } = require('../domains/local/local-push');
+const { closedIssues, closeLeftOpen } = require('../domains/local/local-push');
 const { ensurePrCloses, withPrClosingLines } = require('../engine/pr-closing');
 const { WorkflowRun } = require('../engine/workflow');
 
@@ -54,16 +57,35 @@ test('#467 withClosingLines: the lines join the footer before Co-Authored-By, wh
 
 test('#467 runClosingIssues: the platform issues of the run and its inputs, never a local issue, once each', () => {
   const issues = [{ number: 12, url: 'https://github.com/o/r/issues/12' }, { number: 3, local: true }];
-  const inputs = { issue: 'https://gitlab.com/g/r/-/issues/40', issues: ['https://github.com/o/r/issues/12', 'https://github.com/o/r/issues/7'] };
-  assert.deepEqual(runClosingIssues({ issues, inputs }), [7, 12, 40]);
-  assert.deepEqual(runClosingIssues({ inputs: { issue: 'fix the crash in #99' } }), []);
+  const inputs = { issues: ['https://github.com/o/r/issues/12', 'https://github.com/o/r/issues/7'] };
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: 'https://github.com/o/r.git' }), [7, 12]);
+  assert.deepEqual(runClosingIssues({ inputs: { issue: 'fix the crash in #99' } }, { repo: 'https://github.com/o/r.git' }), []);
+});
+
+test('#467 runClosingIssues: only the issues of the repository named (origin, or the PR/MR\'s), never another repository\'s', () => {
+  const issues = [{ number: 12, url: 'https://github.com/o/r/issues/12' }];
+  const inputs = { issue: 'https://gitlab.com/g/r/-/issues/40', issues: 'https://github.com/other/repo/issues/7 https://github.com/O/R/issues/5' };
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: 'https://github.com/o/r.git' }), [5, 12]);
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: 'git@github.com:o/r.git' }), [5, 12]);
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: 'https://github.com/o/r/pull/9' }), [5, 12]);
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: 'git@gitlab.com:g/r.git' }), [40]);
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: 'https://gitlab.com/g/r/-/merge_requests/3' }), [40]);
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: 'https://github.com/fork/r.git' }), []);
+  assert.deepEqual(runClosingIssues({ issues, inputs }, { repo: '/home/me/origin.git' }), [], 'a local-folder origin closes nothing');
+  assert.deepEqual(runClosingIssues({ issues, inputs }), [], 'no repository: nothing');
 });
 
 test('#467 runClosingIssues: none when the run keeps its issue open (a variable, or the transition being taken)', () => {
   const inputs = { issue: 'https://github.com/o/r/issues/250' };
-  assert.deepEqual(runClosingIssues({ inputs, vars: { issue_stays_open: 'yes' } }), []);
-  assert.deepEqual(runClosingIssues({ inputs, vars: {} }, { staysOpen: 'yes' }), []);
-  assert.deepEqual(runClosingIssues({ inputs, vars: {} }), [250]);
+  const repo = 'https://github.com/o/r';
+  assert.deepEqual(runClosingIssues({ inputs, vars: { issue_stays_open: 'yes' } }, { repo }), []);
+  assert.deepEqual(runClosingIssues({ inputs, vars: {} }, { repo, staysOpen: 'yes' }), []);
+  assert.deepEqual(runClosingIssues({ inputs, vars: {} }, { repo }), [250]);
+});
+
+test('#467 closingIssues: close, fix and resolve close an issue; "Implements #n" does not (GitHub has no such keyword)', () => {
+  assert.deepEqual(closingIssues('feat: x\n\nCloses #3\nFixed #4\nResolves: #5, #6\nImplements #7\nimplemented #8'), [3, 4, 5, 6]);
+  assert.deepEqual(closedIssues('feat: x\n\nImplements #7'), [], 'the commits local-push lists read the same rule');
 });
 
 test('#467 closeLeftOpen (GitHub): an issue still open after the push is commented with the commit, then closed', async (t) => {
@@ -130,6 +152,10 @@ test('#467 withPrClosingLines: the missing lines go before the Craftorio footer;
   assert.deepEqual(withPrClosingLines('Closes #467', [467]).added, []);
 });
 
+test('#467 withPrClosingLines: an issue the description only "implements" still gets its Closes line', () => {
+  assert.deepEqual(withPrClosingLines('Implements #467', [467]), { body: 'Implements #467\n\nCloses #467\n', added: [467] });
+});
+
 test('#467 ensurePrCloses (GitHub): reads the body, saves it from a file only when a line is missing', async (t) => {
   const f = fixture(t);
   const dir = path.join(f.tmp, 'pr');
@@ -170,6 +196,7 @@ function runState({ vars = {}, issues = [{ number: 467, url: 'https://github.com
     ctx: { vars, local_merge: { branch: 'feat/x', base: 'main', commit: 'abc' } },
     machine: {
       simulated: false,
+      git: async (args) => (args.join(' ') === 'remote get-url origin' ? 'https://github.com/o/r.git\n' : ''),
       mergeLocal: async (a) => { asked.merge = a; return { branch: 'feat/x', base: 'main', commit: 'abc', rebased: false }; },
       pushBase: async () => ({ pushed: true, how: 'push', target: 'https://github.com/o/r.git', commits: [{ sha: SHA, issues: [467] }], issues: [467] }),
       closeLeftOpen: async (a) => { asked.close = a; return { closed: [{ number: 467, commit: SHA }], already: [], failed: [] }; },
@@ -187,6 +214,21 @@ test('#467 the local merge gets the run\'s issues; none when the transition sets
   assert.deepEqual(asked.merge.issues, [467]);
   await WorkflowRun.prototype.mergeWorktreeLocally.call(s, { staysOpen: 'yes' });
   assert.deepEqual(asked.merge.issues, []);
+});
+
+test('#467 the local merge and push_main leave out an issue of another repository than origin', async () => {
+  const issues = [{ number: 467, url: 'https://github.com/o/r/issues/467' }, { number: 12, url: 'https://github.com/other/r/issues/12' }];
+  const { s, asked } = runState({ issues });
+  await WorkflowRun.prototype.mergeWorktreeLocally.call(s, {});
+  assert.deepEqual(asked.merge.issues, [467]);
+  await WorkflowRun.prototype.runPushBaseStep.call(s, { id: 'push_main', type: 'push_base' });
+  assert.deepEqual(asked.close.issues, [467]);
+
+  const elsewhere = runState({ machine: { git: async () => 'https://github.com/fork/r.git' } });
+  await WorkflowRun.prototype.mergeWorktreeLocally.call(elsewhere.s, {});
+  assert.deepEqual(elsewhere.asked.merge.issues, []);
+  await WorkflowRun.prototype.runPushBaseStep.call(elsewhere.s, { id: 'push_main', type: 'push_base' });
+  assert.equal(elsewhere.asked.close, undefined);
 });
 
 test('#467 push_main: after the push, the issue left open is closed and said in the chat', async () => {
@@ -223,4 +265,7 @@ test('#467 the PR step: its description is checked for the run\'s issues; a fail
   const kept = runState({ vars: { issue_stays_open: 'yes' } });
   await WorkflowRun.prototype.ensureRunPrCloses.call(kept.s, { id: 'pr_open', wip_guard: true }, output);
   assert.equal(kept.asked.pr, undefined, 'a run that keeps its issue open');
+  const otherRepo = runState();
+  await WorkflowRun.prototype.ensureRunPrCloses.call(otherRepo.s, { id: 'pr_open', wip_guard: true }, { pr_url: 'https://github.com/other/r/pull/5' });
+  assert.equal(otherRepo.asked.pr, undefined, 'a PR on another repository than the issue\'s');
 });

@@ -10,14 +10,14 @@
 // - pushRejected(run, wt, output) (#370): origin/<base> moved, the push was rejected: the local base goes back on the
 //   fetched origin/<base> (the machine adapter's rewindBase → base-update.js rewindToOrigin) and the output gets
 //   `moved` + `onto` (push_main goes to resolve_merge), or `failed` when it cannot go back;
-// - closeLeftOpenIssues(run, step, wt, r, output) (#467): once the push landed, the run's issues (closing-issues.js)
-//   a pushed commit closes and still open are closed with a comment naming it (the machine adapter's closeLeftOpen →
+// - closeLeftOpenIssues(run, step, wt, r, output) (#467): once the push landed, the run's issues of origin's repository
+//   (closing-issues.js) a pushed commit closes and still open are closed with a comment naming it (the machine adapter's closeLeftOpen →
 //   domains/local/local-push.js); the output gets `issues_closed` (and `issues_not_closed`), a log line each.
 'use strict';
 
 const path = require('path');
 const { render } = require('./templates');
-const { runClosingIssues } = require('./closing-issues');
+const { runClosingIssues, runOrigin } = require('./closing-issues');
 
 /** @param {any} step @param {any} ctx */
 const keepsMergeLocal = (step, ctx) => step.push !== undefined && /^(no|false|off)$/i.test(render(String(step.push), ctx).trim());
@@ -66,8 +66,9 @@ async function pushRejected(run, wt, output) {
  * @param {any} output the step's output
  */
 async function closeLeftOpenIssues(run, step, wt, r, output) {
-  const issues = runClosingIssues({ issues: run.issues, inputs: run.inputs, vars: run.ctx?.vars });
-  if (!r?.pushed || !issues.length || !run.machine.closeLeftOpen || !run.runDir) return output;
+  if (!r?.pushed || !run.machine.closeLeftOpen || !run.runDir) return output;
+  const issues = runClosingIssues({ issues: run.issues, inputs: run.inputs, vars: run.ctx?.vars }, { repo: await runOrigin(run) });
+  if (!issues.length) return output;
   const asked = { repo: wt.repo, base: wt.base, issues, commits: r.commits || [], platform: run.inputs?.git_platform || null, dir: path.join(run.runDir, 'issues') };
   /** @type {{ closed: { number: number, commit: string }[], failed: { number: number, error: string }[] }} */
   const c = await run.machine.closeLeftOpen(asked).catch((/** @type {any} */ e) => ({ closed: [], failed: issues.map((number) => ({ number, error: String(e?.message || e).split('\n')[0] })) }));

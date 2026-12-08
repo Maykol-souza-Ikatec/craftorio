@@ -74,7 +74,8 @@ const methods = {
   // the step's failure: the safety net is the issue, the PR stays as the agent wrote it.
   async ensureRunPrCloses(step, output) {
     const url = output && typeof output === 'object' ? String(output.pr_url || '').trim() : '';
-    const issues = url && step.wip_guard ? runClosingIssues({ issues: this.issues, inputs: this.inputs, vars: this.ctx.vars }) : [];
+    // the PR/MR's own repository: its `Closes #n` closes #n there (origin may be a fork)
+    const issues = url && step.wip_guard ? runClosingIssues({ issues: this.issues, inputs: this.inputs, vars: this.ctx.vars }, { repo: url }) : [];
     if (!issues.length || !this.machine.ensurePrCloses) return output;
     const log = (level, message) => this.emitEvent('log', { level, step_id: step.id, message: `${step.id}: ${message}` });
     try {

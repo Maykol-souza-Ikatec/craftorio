@@ -19,6 +19,7 @@ const nunjucks = require('nunjucks');
 const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
 const checkStep = require('../check-step');
+const { inputIssueRefs } = require('./closing-issues');
 const dependencyGuard = require('../../domains/security/dependency-guard');
 const expectedFiles = require('../expected-files');
 const gateSummary = require('../gate-summary');
@@ -328,11 +329,7 @@ tpl.addFilter('checks_off', (command) => checksOff(command));
 // The numbers of the run's issues (#223: their BDD tags @issue-<n>), from `issue` and `issues` (URLs
 // ending in the number), without duplicates; [] without an issue.
 //   {% for n in inputs | issue_numbers %}@issue-{{ n }}|{% endfor %}@smoke
-tpl.addFilter('issue_numbers', (inputs) => {
-  const issues = inputs?.issues;
-  const urls = [inputs?.issue, ...(Array.isArray(issues) ? issues : String(issues || '').split(/\s+/))];
-  return [...new Set(urls.map((u) => /(\d+)\D*$/.exec(String(u || ''))?.[1]).filter(Boolean))];
-});
+tpl.addFilter('issue_numbers', (inputs) => [...new Set(inputIssueRefs(inputs).map((u) => /(\d+)\D*$/.exec(String(u || ''))?.[1]).filter(Boolean))]);
 
 // A gate's `summary:` (#213): one ✔ / ✖ line per issue of a developer's or a verifier's output
 // (`'not_done'` keeps the failed ones), one ✖ line per failing test of a suite's output, and a long
