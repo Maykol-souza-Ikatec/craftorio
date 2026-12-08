@@ -25,7 +25,10 @@ const agents = require('../domains/agents/agents');
 const arch = require('../domains/oracle/oracle-architecture');
 const oracleSeeds = require('../domains/oracle/oracle-seeds');
 const projects = require('../domains/project/projects');
-const { projectAutoMerge } = require('../domains/project/project-manifest');
+const {
+  projectAutoMerge,
+  projectPrFooter,
+} = require('../domains/project/project-manifest');
 const runDefaults = require('../domains/project/project-run-defaults');
 const { samePath } = require('../domains/machine/platform-paths');
 const simulation = require('../engine/simulation');
@@ -267,6 +270,12 @@ function overlayParams({ project, wf }, { file, inputs, typed, detected, compute
   if (autoMerge.enabled && inputs.auto_merge == null) {
     inputs.auto_merge = autoMerge;
     if (Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: auto-merge on (${autoMerge.method}) once every required check passes` });
+  }
+  // #427: the repository's Craftorio PR footer (off, or its own line) reaches the PR steps (ctx.pr_footer); the default needs nothing
+  const prFooter = projectPrFooter(project);
+  if ((!prFooter.enabled || prFooter.text) && inputs.pr_footer == null) {
+    inputs.pr_footer = prFooter;
+    if (!prFooter.enabled && Array.isArray(notices)) notices.push({ level: 'info', message: 'Project settings: no Craftorio footer in the PR/MR body' });
   }
   return inputs;
 }

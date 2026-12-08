@@ -180,7 +180,11 @@ steps:
          title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue and vars.issue_stays_open %}, its body
          linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %}, its body
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}.
-      {% endif %}{% endif %}3. Check its mergeability first: a conflict with the base never starts CI, answer ci_status:
+      {% endif %}{% endif %}{# #427: the Craftorio footer, whatever the agent; the project turns it off or adds its line (.craftorio/project.yaml pr_footer) #}{% if pr_footer and pr_footer.enabled != false %}   End the PR/MR body (when you open it and when you update it) with this Craftorio footer after a `---` line, keeping
+         its values as they are (its words in the content language):
+         `🤖 Opened by Craftorio · run {{ run_id }} (Craftorio › Runs) · workflow {{ workflow_name }}{% if inputs.issue %} · issue {{ inputs.issue }}{% endif %}{% if run_cost %} · cost so far {{ run_cost() }}{% endif %}`{% if pr_footer.text %}
+         followed by the project's own line: {{ pr_footer.text }}{% endif %}
+      {% endif %}3. Check its mergeability first: a conflict with the base never starts CI, answer ci_status:
          failed with a failure_log saying so.
       4. Check its CI: running or not started → pending; a failed job whose log is not ready yet →
          pending (never guess infra without a log); a failure → failed with failure_log (job, step,
@@ -309,7 +313,11 @@ steps:
          title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue and vars.issue_stays_open %}, its body
          linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %}, its body
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}.
-      {% endif %}{% endif %}{% if inputs.ci != 'pr+release' %}   The PR/MR body says "Not tested on CI: the repository's CI does not run on pull requests" (#184).
+      {% endif %}{% endif %}{# #427: the Craftorio footer, whatever the agent; the project turns it off or adds its line (.craftorio/project.yaml pr_footer) #}{% if pr_footer and pr_footer.enabled != false %}   End the PR/MR body (when you open it and when you update it) with this Craftorio footer after a `---` line, keeping
+         its values as they are (its words in the content language):
+         `🤖 Opened by Craftorio · run {{ run_id }} (Craftorio › Runs) · workflow {{ workflow_name }}{% if inputs.issue %} · issue {{ inputs.issue }}{% endif %}{% if run_cost %} · cost so far {{ run_cost() }}{% endif %}`{% if pr_footer.text %}
+         followed by the project's own line: {{ pr_footer.text }}{% endif %}
+      {% endif %}{% if inputs.ci != 'pr+release' %}   The PR/MR body says "Not tested on CI: the repository's CI does not run on pull requests" (#184).
       {% endif %}3. Check its mergeability: a conflict with the base → conflict: true with what conflicts in
          `detail`. The project's CI does not run on pull requests: do not wait for checks.
       pr_number is the PR number (GitHub) or the MR iid (GitLab).

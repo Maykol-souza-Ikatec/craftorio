@@ -44,6 +44,9 @@
 // project patch), never an error.
 // #425: an optional `merge_method: squash | merge | rebase`, how the project's PRs/MRs are merged (null when
 // absent or unknown, never an error); auto_merge without a `method:` of its own follows it.
+// #427: an optional `pr_footer`: the Craftorio footer of the PRs/MRs a run opens (fragments/pr-pipeline.yaml). On by
+// default; `false` or `{ enabled: false }` turns it off, `{ text }` adds the project's own line to it. Normalised by
+// parsePrFooter, never an error.
 
 const fs = require('fs');
 const path = require('path');
@@ -135,7 +138,7 @@ function requiresProblem(appVersion, range) {
 
 // #791: the kinds a manifest may map (packages/shared/default-workflow.js KIND_ENTRIES; #278: one per issue type)
 const { KIND_ENTRIES, label } = require('@craftorio/shared/default-workflow');
-const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, docs: null, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [], auto_merge: parseAutoMerge(null), pr_review: parsePrReview(null) });
+const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, docs: null, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [], auto_merge: parseAutoMerge(null), pr_review: parsePrReview(null), pr_footer: parsePrFooter(null) });
 
 // #422: the merge methods of auto_merge (the first is the default)
 const AUTO_MERGE_METHODS = ['squash', 'merge', 'rebase'];
@@ -172,6 +175,18 @@ function parsePrReview(v) {
     threshold: num(given.threshold, PR_REVIEW_DEFAULTS.threshold),
     budget_usd: num(given.budget_usd, PR_REVIEW_DEFAULTS.budget_usd),
   };
+}
+/**
+ * #427: a pr_footer value → { enabled, text? }: on unless `false` or `enabled: false`, a non-empty `text` kept (the
+ * project's own line). Any other value: the default. Never an error.
+ * @param {*} v
+ * @returns {{ enabled: boolean, text?: string }}
+ */
+function parsePrFooter(v) {
+  if (v === false) return { enabled: false };
+  const given = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const text = typeof given.text === 'string' ? given.text.trim() : '';
+  return { enabled: given.enabled !== false, ...(text ? { text } : {}) };
 }
 /**
  * #425: the manifest's `merge_method` (how the PR/MR is merged: squash | merge | rebase), null when absent
@@ -324,7 +339,7 @@ function parseKinds(doc, list, errors) {
 /**
  * Parses a manifest's text. A manifest with errors declares no workflows, default or kinds: the
  * project runs on the workspace's workflows as without one.
- * @returns {{ version: *, requires: string|null, workflows: object[], default: string|null, kinds: object, docs: { repo: string|null, folder: string }|null, errors: string[], products: object[], productErrors: string[], auto_merge: object, pr_review: object }}
+ * @returns {{ version: *, requires: string|null, workflows: object[], default: string|null, kinds: object, docs: { repo: string|null, folder: string }|null, errors: string[], products: object[], productErrors: string[], auto_merge: object, pr_review: object, pr_footer: object }}
  */
 function parseManifest(text, { appVersion } = {}) {
   const out = EMPTY();
@@ -351,6 +366,7 @@ function parseManifest(text, { appVersion } = {}) {
   out.merge_method = parseMergeMethod(doc.merge_method);
   out.auto_merge = parseAutoMerge(doc.auto_merge, out.merge_method);
   out.pr_review = parsePrReview(doc.pr_review);
+  out.pr_footer = parsePrFooter(doc.pr_footer);
   if (doc.release_flow != null) {
     if (Object.hasOwn(FLOW_OF, String(doc.release_flow))) out.release_flow = String(doc.release_flow);
     else out.errors.push(`${MANIFEST_FILE}: release_flow must be one of ${Object.keys(FLOW_OF).join(', ')}.`);
@@ -411,6 +427,14 @@ function projectPrReview(project) {
   return project?.folder ? readManifest(project.folder).pr_review : parsePrReview(null);
 }
 
+/**
+ * #427: a project's pr_footer, from its repository manifest; on when it says nothing.
+ * @param {{ folder?: string }|null|undefined} project
+ */
+function projectPrFooter(project) {
+  return project?.folder ? readManifest(project.folder).pr_footer : parsePrFooter(null);
+}
+
 module.exports = {
   BUNDLED_CATEGORIES,
   CATEGORIES,
@@ -419,10 +443,12 @@ module.exports = {
   MANIFEST_FILE,
   parseAutoMerge,
   parseManifest,
+  parsePrFooter,
   parsePrReview,
   PR_REVIEW_DEFAULTS,
   projectAutoMerge,
   projectDirOf,
+  projectPrFooter,
   projectPrReview,
   readManifest,
   requiresProblem,

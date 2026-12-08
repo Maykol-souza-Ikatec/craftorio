@@ -305,6 +305,11 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       local_preview: null,
       run_branch: '', breaking: breakingRun({ inputs: this.inputs, issues: this.issues }), // #188 the PR steps' branch; #288 a breaking run (input or issue)
       auto_merge: this.runSettings.auto_merge || null, // #439: the project's auto-merge (run/pr-auto-merge.js), null when off
+      // #427: the Craftorio footer of the PR/MR body (fragments/pr-pipeline.yaml): the project's choice ({ enabled, text? }),
+      // the workflow's name and the run's cost so far, read when the PR step's prompt renders
+      pr_footer: this.runSettings.pr_footer || { enabled: true },
+      workflow_name: this.wf.metadata?.name || path.basename(file, path.extname(file)),
+      run_cost: () => `US$ ${this.runCostUsd().toFixed(2)}`,
       // folder of a skill (workspace first, then bundled), e.g. to run its script in an action
       skill_dir: (name) => resolveSkill(this.skillsDirs, name).path,
       // #279: the run's commits' `type(scope)` (#288 with `!` when breaking), from its issues' type:*/area:* labels, else the workflow's (or `kind`)

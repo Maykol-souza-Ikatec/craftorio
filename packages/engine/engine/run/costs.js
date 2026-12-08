@@ -60,15 +60,19 @@ const methods = {
       this.emitEvent('limit.exceeded', { limit: 'max_total_duration', value, worked_ms: worked, gate_wait_ms: gateWaitMs });
       throw new Error(`Maximum duration exceeded (worked ${hours(worked)} of ${value}).`);
     }
-    // its child runs' cost counts too (#175)
     const children = this.childrenCostUsd();
-    // #369: the CLI's figure of the turns the app has no price for counts too, so a limit is never skipped
-    const cost = [...this.sessions.values()].reduce((a, s) => a + s.costUsd + (s.cliOnlyUsd || 0), 0) + children;
+    const cost = this.runCostUsd();
     const maxCost = this.maxTotalCost();
     if (maxCost && cost > maxCost) {
       this.emitEvent('limit.exceeded', { limit: 'max_total_cost_usd', value: maxCost, current: cost, ...(children ? { children } : {}) });
       throw new Error(`Maximum cost exceeded (US$ ${maxCost}${children ? `, of which US$ ${children.toFixed(2)} by its child runs` : ''}).`);
     }
+  },
+
+  // The run's cost so far (US$): its sessions and its child runs' (#175); #369: the CLI's figure of the turns the app
+  // has no price for counts too, so a limit is never skipped. #427: the PR footer's cost (ctx.run_cost).
+  runCostUsd() {
+    return [...this.sessions.values()].reduce((a, s) => a + s.costUsd + (s.cliOnlyUsd || 0), 0) + this.childrenCostUsd();
   },
 
   // #262: the limits of a model (the workflow's `models`, else Settings'), {} for none
