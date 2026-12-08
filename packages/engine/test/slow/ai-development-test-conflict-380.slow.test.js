@@ -35,7 +35,7 @@ test('ai-development-local-hero (#380): a test conflict needing new lines goes t
     inputs: { task: 'Add the feature', repo_path: repo, unit_tests: 'run_existing', e2e_tests: 'off' },
     mock: true,
     runsDir,
-    mockSequences: { verdict: ['approved'], suite: { red_check: ['fail'], suite: ['pass'] }, action_errors: { verify_change: 1 } },
+    mockSequences: { verdict: ['approved'], suite: { red_check: ['fail'], suite: ['pass'] }, action_errors: { clean_history: 1 } }, // #425: the merge is on clean_history's transition
   });
   // every turn in order: who, in which step, with which prompt
   const turns = [];

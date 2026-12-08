@@ -22,7 +22,7 @@ test('#81 fix: an Approve at verify_failed after the verifier\'s rounds keeps "n
   const gate = workflow('fix').steps.find((s) => s.id === 'verify_failed');
   const ctx = { approved: true, rejected: false, previous_step: 'verify_change', inputs: { mode: 'local' }, vars: { tested: 'no test command' }, steps: { suite: { output: NO_COMMAND } }, output: {} };
   const tr = gate.transitions.find((x) => evalExpr(x.when, ctx));
-  assert.deepEqual([tr.goto, render(tr.set.tested, ctx).trim()], ['push_main', 'no test command']);
+  assert.deepEqual([tr.goto, render(tr.set.tested, ctx).trim()], ['clean_history', 'no test command']); // #425: landing goes through the history step
 });
 
 test('#81 feature: the build and verify prompts say "not tested: no test command"', () => {

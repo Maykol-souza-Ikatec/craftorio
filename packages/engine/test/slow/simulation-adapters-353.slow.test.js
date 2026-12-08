@@ -50,6 +50,8 @@
 // #279: the commit check (skipped: a simulated run) is a step between secret_scan and dependency_check,
 // visited twice (4 events each time), and the test writer loads commit-message (one more "skill loaded"
 // log in acceptance_tests): re-recorded, two runs gave 416 events.
+// #425: clean_history (the merge agent's clean commits; the squash is skipped in simulation) runs between
+// verify_change and ci, with a session of its own: re-recorded, two runs gave 433 events.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

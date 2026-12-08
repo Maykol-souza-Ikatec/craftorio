@@ -15,7 +15,8 @@
 // run's start (200 events); #203: code-review pulls security-review through `uses`, one more
 // "skill loaded" log in code_review (201 events); #279 adds the commit_check step between secret_scan and
 // dependency_check, and the test writer loads commit-message (one more "skill loaded" log in
-// acceptance_tests): 206 events. Its _comment says the same.
+// acceptance_tests): 206 events; #425 adds clean_history (the merge agent's turn) between verify_change and
+// push_main: re-recorded, two runs gave 223 events. Its _comment says the same.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

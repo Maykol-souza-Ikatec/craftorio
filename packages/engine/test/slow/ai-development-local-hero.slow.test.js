@@ -89,8 +89,9 @@ test('ai-development-local-hero: the normal path runs the acceptance tests, the 
     'suite>build',
     'build>evidence',
     'evidence>verify_change',
-    // #630: the local merge is on verify_change; push_main then pushes the local base
-    'verify_change>push_main',
+    // #425: the local merge is on clean_history (the merge agent's clean commits); push_main then pushes the local base
+    'verify_change>clean_history',
+    'clean_history>push_main',
     'push_main>end',
   ]);
   // the developer is given the acceptance tests the test writer wrote (the mock's placeholder name)
