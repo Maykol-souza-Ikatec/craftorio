@@ -169,14 +169,13 @@ test('#147 the run\'s start shows its allowance and why ("complexity 8 → 64M")
 
 // ---- the bundled workflows ----------------------------------------------------------------------
 
-// #306: the repository's hero copies are gone; it runs the bundled feature.yaml
+// #306: the repository's hero copies are gone; it runs the bundled feature.yaml.
+// #309: its allowance is the guard rail now (context-guard-rail-309.test.js), so the per-point shape is
+// no longer required: only that a feature.yaml run has an allowance.
 for (const rel of ['workflows/feature.yaml']) {
-  test(`#147 ${rel} sets a context base per complexity point with a floor and a ceiling, not one fixed number`, () => {
-    const wf = yaml.load(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
-    const lim = wf.orchestrator?.limits || {};
-    assert.equal(lim.max_total_context == null, true, `max_total_context is gone (found ${lim.max_total_context})`);
-    assert.equal(lim.context_per_point != null, true, 'context_per_point is set');
-    assert.equal(lim.context_floor != null, true, 'context_floor is set');
-    assert.equal(lim.context_ceiling != null, true, 'context_ceiling is set');
+  test(`#147 a ${rel} run has a context allowance`, (t) => {
+    assert.equal(yaml.load(fs.readFileSync(path.join(ROOT, rel), 'utf8')).kind, 'Workflow');
+    const lim = allowance(t, { file: path.join(ROOT, rel), inputs: { task: 'a task', repo_path: os.tmpdir() } });
+    assert.equal(lim != null && lim > 0, true, `an allowance (found ${lim})`);
   });
 }

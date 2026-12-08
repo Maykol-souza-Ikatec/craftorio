@@ -75,7 +75,7 @@ test('#147 the Product Owner\'s warning reads a scaled allowance at the group\'s
   const limit = poSize.contextLimitOf(workflows, 'feature.yaml');
   assert.deepEqual(limit, SCALED);
   assert.equal(poSize.contextLimitOf(workflows, 'refactor.yaml'), '60M');
-  assert.equal(poSize.contextLimitOf(workflows, 'none.yaml'), '60M');
+  // #309: a workflow without a context limit is read at the guard rail (context-guard-rail-309.test.js)
   const issues = (n) => [{ number: 1, labels: [`complexity:${n}`] }];
   assert.deepEqual(poSize.sizeGroup([1], issues(11), [], { contextLimit: limit }).warnings, [], 'complexity 11 → 88M: no warning');
   const big = poSize.sizeGroup([1], issues(21), [], { contextLimit: limit }).warnings;
