@@ -9,7 +9,10 @@
 // - data-testid="backlog-platform" / "backlog-platform-select" (exist): hidden for a project with no repository;
 // - data-testid="backlog-issue", "backlog-state-open" / "backlog-state-closed" (exist): the list and its state chips;
 // - data-testid="input-pill" (exists): the run's choices;
-// - data-testid="issue-type-picker" (NEW, #277): New issue's type picker in the Start panel (35-local-backlog.feature).
+// - data-testid="issue-type-picker" (NEW, #277): New issue's type picker in the Start panel (35-local-backlog.feature);
+// - data-testid="backlog-issue-state" (NEW, #404): a row's state as text ("Open", "Closed", "Archived") beside its colour;
+// - data-testid="backlog-list-header" (NEW, #404, or a role columnheader): the list's column headers ("Updated");
+// - data-testid="backlog-epics-help" (NEW, #404): the Epics view's help on how an epic is saved.
 //
 // The project is written in the scratch workspace with the engine's own domain functions, then the app reloads to read
 // the project list again (as app.steps.js addProject). Its folder is no git repository, so the app never refreshes the
@@ -108,6 +111,58 @@ Then('the page offers no git platform', async ({ e2e }) => {
   await expect(openScreen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(page.getByTestId('backlog-platform-select').filter({ visible: true })).toHaveCount(0);
   await expect(page.getByTestId('backlog-platform').filter({ visible: true })).toHaveCount(0);
+});
+
+// ---- the rows, the tabs and the Epics view (#404) ----------------------------------------------------
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// e.g. "Issues · 1 | Epics · 0": each tab, in order, reads its label and its count
+Then('the Backlog tabs read {string}', async ({ e2e }, labels) => {
+  const tabs = e2e.window.getByRole('tab').filter({ visible: true });
+  for (const label of labels.split('|').map((s) => s.trim()).filter(Boolean)) {
+    const pattern = new RegExp(`^\\s*${escape(label).replace(/\s*·\s*/g, '\\s*·\\s*')}\\s*$`);
+    await expect(tabs.filter({ hasText: pattern }), `a tab reads "${label}"`).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  }
+});
+
+// the label (e.g. "Updated") is a header of the list once, no longer repeated on every row
+Then('the local backlog list has the column {string}, not repeated on its rows', async ({ e2e }, name) => {
+  const page = e2e.window;
+  const header = page.getByRole('columnheader', { name, exact: true })
+    .or(page.getByTestId('backlog-list-header').getByText(name, { exact: true })).filter({ visible: true });
+  await expect(header.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const rows = page.getByTestId('backlog-list').getByTestId('backlog-issue').filter({ visible: true });
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) await expect(row).not.toContainText(name);
+});
+
+// the row shows the issue's full title once (the run chip beside it holds only the run's state and step)
+Then('the row of the issue {string} shows its title once', async ({ e2e }, title) => {
+  const row = listed(e2e.window, title).first();
+  await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.poll(async () => (await row.innerText()).split(title).length - 1).toBe(1);
+});
+
+// the state as text ("Open", "Closed", "Archived"), not only its colour
+Then('the issue {string} shows the state {string}', async ({ e2e }, title, state) => {
+  const row = listed(e2e.window, title).first();
+  await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(row.getByTestId('backlog-issue-state')).toHaveText(state);
+});
+
+// a local project's Epics help says the epic is kept locally (in the workspace) and names no git platform
+Then('the Epics help says an epic is saved in the workspace', async ({ e2e }) => {
+  const help = e2e.window.getByTestId('backlog-epics-help').filter({ visible: true });
+  await expect(help).toContainText(/local|workspace/i, { timeout: LOAD_TIMEOUT });
+  await expect(help).not.toContainText(/GitHub|GitLab|Bitbucket|sub-issue/i);
+});
+
+// one button of the label on the screen (e.g. "Organize into epics…" only in the empty state)
+Then('the Backlog offers {string} once', async ({ e2e }, name) => {
+  const buttons = e2e.window.getByRole('button', { name, exact: true }).filter({ visible: true });
+  await expect(buttons.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(buttons).toHaveCount(1);
 });
 
 // ---- the issue run -----------------------------------------------------------------------------------

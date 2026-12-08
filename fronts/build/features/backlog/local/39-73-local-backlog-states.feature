@@ -8,7 +8,11 @@ Feature: The local backlog of a project with no repository shows no part of a pl
   # sincronizadas da plataforma git", with a GitHub / GitLab / Bitbucket select, and the empty Roadmap ended with the
   # line "Proposta do Product Owner…". The Portuguese texts of these pages are checked by
   # apps/desktop/test/i18n-ptbr-220.test.js (#220).
-  @issue-39
+  # #404: a row shows its title once, its state as text and no "Updated" label of its own (a column header instead);
+  # the tabs carry their counts; the Epics view of a local project explains a local epic (until #404 it showed the
+  # GitHub help, "GitHub: an issue labelled epic, whose sub-issues are its members"), with one "Organize into
+  # epics…" (the empty state's) and no "Auto-place new issues" before the first epic
+  @issue-39 @issue-404
   Scenario: In English, the Backlog and the Roadmap of a project with no repository are a local backlog
     Given the app is open
     And the workspace has a project "garden-log" with no repository and the open local issue "Export the harvest"
@@ -18,6 +22,15 @@ Feature: The local backlog of a project with no repository shows no part of a pl
     And the page is described as kept in the workspace
     And the page shows no sync date and no unfilled placeholder
     And the page offers no git platform
+    And the Backlog tabs read "Issues · 1 | Epics · 0"
+    And the local backlog list has the column "Updated", not repeated on its rows
+    And the row of the issue "Export the harvest" shows its title once
+    And the issue "Export the harvest" shows the state "Open"
+    When I open the Epics view
+    Then the Epics help says an epic is saved in the workspace
+    And the open screen does not say "GitHub"
+    And the Backlog offers "Organize into epics…" once
+    And the open screen does not say "Auto-place new issues"
     When I open "Roadmap" in the sidebar
     Then the open screen says "No roadmap yet"
     And the page is described as kept in the workspace
@@ -42,7 +55,8 @@ Feature: The local backlog of a project with no repository shows no part of a pl
   # The merge itself and the issue it closes are not simulable (a simulated run merges nothing): the unit tests cover
   # them. The workspace is as a merged run left it: one issue closed, one open again after its run merged, and the
   # push status the old version cached ("origin/main not found").
-  @issue-73
+  # #404: the closed issue's state reads as text too
+  @issue-73 @issue-404
   Scenario: A project with no repository lists its closed local issue as closed, and shows no push status after a local merge
     Given the app is open
     And the workspace has a project "garden-log" with no repository, the closed local issue "Add a contribution guide" and the open local issue "Export the harvest" whose run merged locally
@@ -54,3 +68,4 @@ Feature: The local backlog of a project with no repository shows no part of a pl
     And the open screen does not say "origin/main"
     When I show the closed issues of the local backlog
     Then the local backlog lists the issue "Add a contribution guide"
+    And the issue "Add a contribution guide" shows the state "Closed"

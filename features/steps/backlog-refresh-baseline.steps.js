@@ -85,7 +85,8 @@ async function refreshBanner(page) {
 Then('the Backlog shows no Backlog Refresh banner', async ({ e2e }) => {
   const page = e2e.window;
   // the Backlog has read the project (its Board tab is shown) before the banner is checked
-  await expect(page.getByRole('tab', { name: 'Board', exact: true })).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // #404: the issues tab may read "Issues · N" (it read "Board" before)
+  await expect(page.getByRole('tab', { name: /^(Board|Issues)\b/ }).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(page.getByRole('button', { name: 'Refresh now', exact: true }).filter({ visible: true })).toHaveCount(0);
   await expect(page.getByText(/never refreshed/i).filter({ visible: true })).toHaveCount(0);
 });
