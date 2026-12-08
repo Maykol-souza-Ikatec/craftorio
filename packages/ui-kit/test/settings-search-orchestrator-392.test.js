@@ -120,6 +120,27 @@ test('#413 Agents & CLIs: a ready orchestrator has no warning; a missing CLI wri
   assert.ok(clean(textOf(page.$('[data-testid="settings-orchestrator-reason-codex"]'))), 'the reason is written');
 });
 
+// acceptance (test writer): the issue's wording for #413
+test('#413 acceptance: signed out, the saved orchestrator\'s warning offers "Sign in to Claude Code" and says real runs will not start', async () => {
+  const page = await openClis([SIGNED_OUT('claude', 'Claude Code'), READY('codex', 'Codex CLI'), READY('git', 'Git')]);
+  const warning = page.$('[data-testid="settings-orchestrator-warning"]');
+  assert.ok(warning, 'the warning is drawn');
+  assert.match(clean(textOf(warning)), /not signed in/i);
+  assert.match(clean(textOf(warning)), /real runs/i);
+  assert.equal(clean(textOf(warning.querySelector('[data-testid="settings-orchestrator-fix"]'))), 'Sign in to Claude Code');
+  assert.equal(page.$('[data-testid="settings-orchestrator-reason-codex"]'), null, 'a ready CLI writes no reason');
+});
+
+test('#413 acceptance: a not-installed CLI\'s radio is disabled, the reason written next to it', async () => {
+  const page = await openClis([READY('claude', 'Claude Code'), MISSING('codex', 'Codex CLI'), READY('git', 'Git')]);
+  const radio = page.$('#set-orchestrator [data-testid="setup-orchestrator-codex"]');
+  assert.ok(radio, 'Codex has its orchestrator radio');
+  assert.equal(radio.disabled, true);
+  const reason = page.$('#set-orchestrator [data-testid="settings-orchestrator-reason-codex"]');
+  assert.ok(reason && clean(textOf(reason)), 'the reason is visible text');
+  assert.equal(page.$('#set-orchestrator [data-testid="setup-orchestrator-claude"]').disabled, false, 'a ready CLI stays selectable');
+});
+
 test('#413 Agents & CLIs: the saved orchestrator not installed shows the warning with Install', async () => {
   const page = await openClis([READY('claude', 'Claude Code'), MISSING('codex', 'Codex CLI'), READY('git', 'Git')], { orchestratorProvider: 'codex' });
   const fix = page.$('[data-testid="settings-orchestrator-warning"] [data-testid="settings-orchestrator-fix"]');

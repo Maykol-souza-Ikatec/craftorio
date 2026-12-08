@@ -255,6 +255,46 @@ test('#411 acceptance: off, "In 8 h" then "Turn the night watch on" turns it on 
   assert.ok(Math.abs(until - (before + eight)) < 3 * 60e3, `until is about 8 h from now (${calls[0][0].until})`);
 });
 
+// review of 07f084a1d: the untouched form's end time follows the clock; the background refresh (api.onOracleChanged)
+// leaves the turn-on block alone while the focus is in it. The clock is the page's own Date.now (a vm intrinsic).
+async function openNightOff() {
+  const page = await openView('nightwatch', { nightWatchState: async () => NIGHT({ on: false, active: false }), nightWatchReport: async () => ({ nights: [] }) });
+  const refresh = page.handlers.onOracleChanged?.[0];
+  assert.equal(typeof refresh, 'function', 'the screen listens to api.onOracleChanged');
+  return { page, refresh };
+}
+const untilMs = (page) => page.run("TimeZone.parseInput(document.querySelector('#nw-until').value, TimeZone.current())");
+
+test('#411 acceptance: an untouched end time moves with the clock, never left in the past', async () => {
+  const { page, refresh } = await openNightOff();
+  const first = untilMs(page);
+  assert.ok(first > Date.now(), 'the default end time is ahead');
+  page.sandbox.__now = Date.now() + 2 * 864e5;
+  page.run('Date.now = () => __now;');
+  await refresh();
+  await settle(5);
+  const later = untilMs(page);
+  assert.ok(later > page.sandbox.__now, `two days later the end time is still ahead (${page.$('#nw-until').value})`);
+  assert.ok(later > first, 'it moved forward');
+});
+
+test('#411 acceptance: the background refresh does not redraw the turn-on block while the focus is in it', async () => {
+  const { page, refresh } = await openNightOff();
+  const field = page.$('#nw-until');
+  const before = field.value;
+  field.focus();
+  page.sandbox.__now = Date.now() + 2 * 864e5;
+  page.run('Date.now = () => __now;');
+  await refresh();
+  await settle(5);
+  assert.equal(page.$('#nw-until') === field, true, 'the focused field is the same element (not redrawn)');
+  assert.equal(page.$('#nw-until').value, before);
+  field.blur();
+  await refresh();
+  await settle(5);
+  assert.equal(page.$('#nw-until') === field, false, 'without the focus the refresh redraws');
+});
+
 test('#411 Night watch: on, there is no turn-on form', async () => {
   const until = new Date(Date.now() + 3600e3).toISOString();
   const page = await openView('nightwatch', { nightWatchState: async () => NIGHT({ on: true, active: true, until }), nightWatchReport: async () => ({ nights: [] }) });
