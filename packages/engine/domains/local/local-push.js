@@ -16,7 +16,9 @@
 //     branch, a hook: thrown, code push_refused) with engine/push-refusal.js classifyPushRefusal; a run's push_main
 //     then puts the local <base> back on origin/<base> with base-update.js rewindToOrigin, so resolve_merge rebases
 //     onto it. Not a local-folder origin (#861): its checkout dirty or diverged stays `pushed: false` with the
-//     commands for the owner (no `rejected`), so the run ends merged locally as #861 decided.
+//     commands for the owner (no `rejected`), so the run ends merged locally as #861 decided;
+//   - #467 closeLeftOpen: after a push that landed, each of a run's issues a pushed commit closes and still open
+//     on GitHub/GitLab (gh/glab) is closed with a comment naming the commit (a run's push_main calls it).
 
 const { defaultBase, updateBase } = require('../../engine/base-update');
 const { classifyPushRefusal } = require('../../engine/push-refusal');
@@ -26,7 +28,16 @@ const {
   localOrigin,
   repoRoot,
 } = require('../../engine/worktree');
-const { referencedIssues } = require('../backlog/backlog');
+const fs = require('fs');
+const path = require('path');
+const { projectPlatform } = require('@craftorio/shared/platforms');
+const {
+  execCli,
+  fetchIssue,
+  issueCloseCommand,
+  issueSaveCommand,
+  referencedIssues,
+} = require('../backlog/backlog');
 
 const PUSH_TIMEOUT_MS = 120e3;
 const tryGit = (...a) => git(...a).catch(() => null);
@@ -170,6 +181,48 @@ async function updateAndPush({ repo, base = null }) {
 }
 
 /**
+ * #467: the safety net after a push of <base> that landed. GitHub/GitLab close an issue from a pushed commit's
+ * closing keyword, but not always (a keyword the platform does not read, a push it did not process): each of
+ * `issues` that a pushed commit closes (`commits`: pushBase's, with their `issues`) and that the platform still
+ * shows open is closed, with a comment naming that commit. An issue no pushed commit closes is never touched.
+ * `settleMs`: the platform's own close is given that long first. Never throws: a read or a close that fails is
+ * in `failed`; an origin that is not a GitHub/GitLab repository (a local folder) closes nothing (`skipped`).
+ * @param {{ repo: string, base: string, issues?: number[], commits?: { sha: string, issues: number[] }[],
+ *   platform?: string|null, dir: string, exec?: (cli: string, args: string[]) => Promise<any>, settleMs?: number }} o
+ *   platform: the project's (self-hosted GitLab); origin's host decides first. dir: where gh's comment file goes.
+ * @returns {Promise<{ closed: { number: number, commit: string }[], already: number[], failed: { number: number, error: string }[], skipped?: string }>}
+ */
+async function closeLeftOpen({ repo, base, issues = [], commits = [], platform = null, dir, exec = execCli, settleMs = 0 }) {
+  const out = { closed: [], already: [], failed: [] };
+  const closer = (n) => commits.find((c) => (c.issues || []).includes(n));
+  const wanted = [...new Set(issues.map(Number))].filter((n) => closer(n));
+  if (!wanted.length) return out;
+  const url = await originUrl(repo);
+  const p = url && projectPlatform({ repo: url, platform });
+  if (!p) return { ...out, skipped: `origin (${url || 'none'}) is not a GitHub or GitLab repository: nothing to close there` };
+  if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs));
+  for (const number of wanted) {
+    const commit = closer(number).sha;
+    try {
+      const issue = await fetchIssue({ platform: p.id, repo: url, number, exec });
+      if (issue?.state !== 'open') { out.already.push(number); continue; }
+      const text = `Closed by ${commit}, pushed to ${base}.\n`;
+      const file = path.join(dir, `close-issue-${number}.md`);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, text);
+      const comment = issueSaveCommand({ platform: p.id, repo: url, number, mode: 'comment', file, text });
+      await exec(comment.cli, comment.args);
+      const close = issueCloseCommand({ platform: p.id, repo: url, number });
+      await exec(close.cli, close.args);
+      out.closed.push({ number, commit });
+    } catch (e) {
+      out.failed.push({ number, error: String(e?.message || e).split('\n')[0] });
+    }
+  }
+  return out;
+}
+
+/**
  * The task of the run a push conflict is handed to (a local workflow: its developer resolves it,
  * then review, tests, build and verification, then its local merge). The run's branch starts at
  * the local <base>, so merging the already-fetched origin/<base> into it (a merge, not a rebase)
@@ -195,6 +248,7 @@ function conflictTask({ base, files = [], commits = [], issues = [] }) {
 
 module.exports = {
   closedIssues,
+  closeLeftOpen,
   CLOSING_LOG_FORMAT,
   closingCommits,
   conflictTask,

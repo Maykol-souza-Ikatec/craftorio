@@ -479,9 +479,12 @@ steps:
         regression_gone: { type: boolean }
         evidence:        { type: string }
         summary:         { type: string }
+    # #467 `issue_stays_open` from here on (the issue gets reopened): nothing that lands closes it, a local merge retried
+    # after resolve_merge included (the engine adds no `Closes` line, the push closes nothing, the PR gets none)
     transitions:
       - when: "output.regression_gone"
         goto: reopen_issue
+        set: { issue_stays_open: "yes" }
       - when: "true"
         goto: regression_failed
 

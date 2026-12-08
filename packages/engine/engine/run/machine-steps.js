@@ -41,8 +41,9 @@ const testIds = require('../test-ids');
 const visualBaselines = require('../visual-baselines');
 const { render } = require('./templates');
 
-// push_base's output, its `push: no` and #370's rejected push: run/push-base-output.js
+// push_base's output, its `push: no`, #370's rejected push and #467's issues left open: run/push-base-output.js
 const {
+  closeLeftOpenIssues,
   keepsMergeLocal,
   keptLocal,
   pushOutput,
@@ -548,6 +549,8 @@ const methods = {
       output = pushOutput(r, wt.base, rebasedOnto, out);
       noRemote = !!r.noRemote;
       if (r.rejected) output = await pushRejected(this, wt, output);
+      // #467: the run's issues the push should have closed and that are still open get closed
+      output = await closeLeftOpenIssues(this, step, wt, r, output);
     } catch (e) {
       // #370: auth, network, a protected branch: no rebase fixes it; `failed` ends the run as failed, never success
       output = out(false, `Could not push ${wt.base}: ${e.message.split('\n')[0].replace(/\.+$/, '')}. The run is merged locally; push it from the Backlog.`, { cause: 'error', failed: true });

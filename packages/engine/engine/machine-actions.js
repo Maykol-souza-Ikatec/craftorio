@@ -25,6 +25,7 @@ const {
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
 const {
   rerunCommands,
+  runCli,
   runProbe,
   runText,
 } = require('./probes');
@@ -45,6 +46,7 @@ const {
   cargoMetadata,
 } = require('./cargo-affected');
 const {
+  closeLeftOpen,
   pushBase,
   shipRelease,
   writeProductVersion,
@@ -52,6 +54,7 @@ const {
   writeReleaseVersion,
 } = require('../domains/releases/releases');
 const { rewindToOrigin } = require('./base-update'); // #370
+const { ensurePrCloses } = require('./pr-closing'); // #467
 const {
   confirmedFailures,
   readStore,
@@ -186,11 +189,11 @@ function real() {
     simulated: false,
     git: (args, cwd) => git(args, cwd),
     // fast-forwards the local base to the run's branch (packages/engine/engine/worktree.js mergeLocally) →
-    // its result with base_commit (#289), the base's tip before the merge
-    async mergeLocal({ repo, dir, base, log, keepMerges = false, refuseWip = true }) {
+    // its result with base_commit (#289), the base's tip before the merge; #467 issues: the run's, closed by its last commit
+    async mergeLocal({ repo, dir, base, log, keepMerges = false, refuseWip = true, issues = [] }) {
       if (!dir) throw new Error('merge: local needs the run\'s git worktree (orchestrator.worktree on a git repository).');
       const baseCommit = await git(['rev-parse', `refs/heads/${base}`], repo).then((s) => s.trim(), () => null);
-      return { ...(await mergeLocally({ repo, dir, base, log, keepMerges, refuseWip })), base_commit: baseCommit };
+      return { ...(await mergeLocally({ repo, dir, base, log, keepMerges, refuseWip, issues })), base_commit: baseCommit };
     },
     // #425: squashes the run's branch into the merge agent's clean commits (worktree.js cleanHistory, same tree)
     cleanHistory: ({ dir, base, commits, own, log }) => cleanHistory({ dir, base, commits, own, log }),
@@ -199,6 +202,9 @@ function real() {
     ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
     // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)
     pushBase: ({ repo, base }) => pushBase({ repo, base }),
+    // #467: after that push, the run's issues still open closed with a comment naming the commit (the platform's own
+    // close given 10 s first)
+    closeLeftOpen: (o) => closeLeftOpen({ ...o, settleMs: 10e3 }),
     // #370: the push was rejected because origin moved: the local base goes back on origin/<base> (base-update.js)
     rewindBase: ({ repo, base, branch }) => rewindToOrigin({ repo, base, branch }),
     // #290: sdlc-record's push_docs pushes a separate documents repository's base (docs-push.js, never forced);
@@ -215,6 +221,8 @@ function real() {
     // #810: a merge or close from the app (an adapter's requestMergeCommand / requestCloseCommand { cli, args },
     // no shell) → { exit_code, output }; the platform tokens pass, as for runAction (probes.js runText)
     prCommand: ({ cli, args }) => runText(cli, args, { timeout: 120000, keep: 4000 }).then((r) => ({ skipped: false, ...r })),
+    // #467: the run's PR/MR description gets a `Closes #<n>` line per issue it does not close (pr-closing.js)
+    ensurePrCloses: ({ url, issues, dir }) => ensurePrCloses({ url, issues, dir, exec: (cli, args) => runCli(cli, args) }),
     // #402: the PR watcher re-runs an infrastructure failure's jobs once (probes.js rerunCommands) → { ok } or { error }
     async rerunJobs({ target, jobs = [] }) {
       const cmds = rerunCommands(target, jobs);
@@ -312,6 +320,7 @@ function simulated({ sequences = null } = {}) {
     wipCommits: () => Promise.resolve([]),
     ship: () => Promise.resolve({ skipped: true, output: '[mock] release not pushed, not tagged' }),
     pushBase: () => Promise.resolve({ skipped: true, pushed: false, commits: [], output: '[mock] local base not pushed' }),
+    closeLeftOpen: () => Promise.resolve({ closed: [], already: [], failed: [], skipped: '[mock] no issue closed' }),
     rewindBase: () => Promise.resolve({ ok: false, reason: '[mock] local base not moved' }),
     pushDocs: ({ base }) => Promise.resolve({ kind: 'push_docs', status: 'waiting', pushed: false, findings: [], reason: '[mock] documents not pushed', message: `[mock] the documents' ${base} not pushed` }),
     // a simulated gate is never the owner's own answer, and nothing ships: no guard
@@ -344,6 +353,7 @@ function simulated({ sequences = null } = {}) {
     },
     // #402: nothing reaches the platform (never prCommand here: it reads the PR merged)
     rerunJobs: () => Promise.resolve({ skipped: true, output: '[mock] failed jobs not re-run' }),
+    ensurePrCloses: () => Promise.resolve({ added: [], skipped: '[mock] PR description not read' }),
     // #184: the probes are scripted (mockSequences.probes): a PR always gets checks, the grace stays
     ciRunsOnPrs: () => true,
     // nothing runs: the log says so and the result is `mockResult` (mockSequences.suite)

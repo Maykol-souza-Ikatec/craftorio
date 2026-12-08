@@ -231,6 +231,9 @@ function runText(cmd, args, { cwd, signal, timeout = 60000, keep = 8000 } = {}) 
   });
 }
 
+// #467: a platform CLI's stdout as text (rejects on a failure, as `run`): the run's PR description (pr-closing.js)
+const runCli = (cmd, args, opts = {}) => run(cmd, args, { ...opts, text: true });
+
 // #402: the failed jobs' logs already read, by head and job (a finished job's log does not change; a re-run is a new
 // job URL): the watcher polls every minute while a handed failure waits for the agent's push
 const LOG_CACHE = new Map();
@@ -333,6 +336,7 @@ module.exports = {
   parseTarget,
   PROBES,
   rerunCommands,
+  runCli,
   RUNNER_FAILURES,
   runnerFailure,
   runProbe,

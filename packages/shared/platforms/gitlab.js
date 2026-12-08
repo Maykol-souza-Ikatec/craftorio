@@ -193,6 +193,10 @@
     })),
     // t: parseTargetUrl's { host, repo, id }
     requestViewCommand: (t) => cmd(['mr', 'view', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--output', 'json']),
+    // #467: the description of an MR (read, then saved again: glab takes it as an argument) → its text
+    requestBodyCommand: (t) => gitlab.requestViewCommand(t),
+    parseRequestBody: (out) => String(JSON.parse(out || '{}').description ?? ''),
+    requestBodySaveCommand: (t, { text }) => cmd(['mr', 'update', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--description', text]),
     // #810: the merge from the app is a merge commit (no --squash / --rebase); GitLab has no merge that ignores
     // the approval rules (admin → null)
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => (admin ? null

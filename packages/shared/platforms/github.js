@@ -247,6 +247,10 @@
     })),
     // t: parseTargetUrl's { host, repo, id }; fields: gh's --json list
     requestViewCommand: (t, fields) => cmd(['pr', 'view', String(t.id), '--repo', `${t.host}/${t.repo}`, '--json', fields]),
+    // #467: the description of a PR (read, then saved again from a file) → its text
+    requestBodyCommand: (t) => github.requestViewCommand(t, 'body'),
+    parseRequestBody: (out) => String(JSON.parse(out || '{}').body ?? ''),
+    requestBodySaveCommand: (t, { file }) => cmd(['pr', 'edit', String(t.id), '--repo', `${t.host}/${t.repo}`, '--body-file', file]),
     // #810: the merge from the app is always a merge commit (never --squash / --rebase / --auto); admin ignores
     // the branch protection (the account's permission is checked before), deleteBranch the project's setting
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`, '--merge', ...(admin ? ['--admin'] : []), ...(deleteBranch ? ['--delete-branch'] : [])]),
