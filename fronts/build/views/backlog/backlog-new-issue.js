@@ -121,6 +121,13 @@
   // `busy` guards a second click while the first one is still starting (one click, one run). `mine` is this open's
   // ctx: after each await, a drawer closed (or closed and reopened) meanwhile is left alone
   let busy = false;
+  // a start that outlived its drawer: closed and not reopened, the Start drawer this create() opened is closed too,
+  // unless it shows something the person must see (an error, the base question of #805)
+  function stale(mine) {
+    if (ctx === mine) return false;
+    if (!ctx && !$n('#start-error')?.textContent && !$n('[data-testid="start-base-notice"]')) closeDrawer();
+    return true;
+  }
   async function create(another) {
     if (!ctx || busy) return;
     if (!field().value.trim()) { showError(t('backlog.new_issue_empty')); field().focus(); return; }
@@ -130,7 +137,7 @@
     setBusy(true);
     try {
       await openDrawer({ workflow: mine.workflow, project: mine.project.id, inputs: inputs() });
-      if (ctx !== mine) return;
+      if (stale(mine)) return;
       // a workspace without the issue workflow: the Start drawer fell back to another one, never start it unseen
       if (/** @type {HTMLSelectElement | null} */ ($n('#wf-select'))?.value !== mine.workflow) {
         closeDrawer();
@@ -138,7 +145,7 @@
         return;
       }
       await startRun(another ? { keepOpen: true } : {});
-      if (ctx !== mine) return;
+      if (stale(mine)) return;
       const failed = $n('#start-error')?.textContent || '';
       if (failed) { closeDrawer(); showError(failed); return; }
       // the Start drawer asks about a base behind origin (#805): nothing started, it keeps the request and asks
@@ -155,7 +162,7 @@
       // started (the Start drawer closed and shows the run), or the Start drawer asks about the base (#805)
       close();
     } catch (e) {
-      if (ctx !== mine) return;
+      if (stale(mine)) return;
       closeDrawer();
       showError(errMsg(e));
     } finally {
