@@ -180,7 +180,7 @@ agents:
     # the tests belong to the test writer
     edits_tests: false
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message]
+    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message, gate-text]
     system_prompt: |
       You are a senior software engineer fixing what a test batch found in code that is already
       merged locally. Make the smallest production-code fix that addresses the root cause,
@@ -318,6 +318,7 @@ steps:
   - id: approve_fixes
     type: human_approval
     recommend: "reject: {% filter translated('engine.test_backfill_approve_fixes_recommend') %}production code changed and nothing reviewed it.{% endfilter %}"
+    summary: "{% filter translated('engine.test_backfill_approve_fixes_summary') %}The suite passes, but the developer changed production code nobody reviewed.{% endfilter %}"
     message: |
       The whole suite passes with the batch's tests, after the developer changed production code
       (nothing reviewed it) on branch `{{ steps.test.output.branch }}`:
@@ -339,6 +340,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.test_backfill_tests_failed_recommend') %}the suite is red with the new tests.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_suite_red_summary') %}The project's test suite is not green with the change.{% endfilter %}"
     message: |
       {% if steps.suite.output and steps.suite.output.status == 'blocked' %}The project's test suite could not run:
       {{ steps.suite.output.reason }}

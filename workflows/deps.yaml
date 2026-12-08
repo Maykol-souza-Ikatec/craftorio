@@ -249,7 +249,7 @@ agents:
     protect_files:
       - "docs/work/**"
     # #49: the secret scan's findings
-    skills: [secret-triage, commit-message]
+    skills: [secret-triage, commit-message, gate-text]
     system_prompt: |
       You are the developer of a dependency update. You update dependencies and build tools on the run's
       branch, regenerate their lockfile with the project's own package manager, and adapt the code only
@@ -264,7 +264,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: ["build-audit-{{ inputs.language }}"]
+    skills: ["build-audit-{{ inputs.language }}", gate-text]
     system_prompt: |
       You are the builder. You install the project's dependencies and build the application, following
       the build skill for this language, and audit the dependencies for vulnerabilities. You do not change

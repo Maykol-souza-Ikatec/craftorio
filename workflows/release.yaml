@@ -296,7 +296,7 @@ agents:
     # the tests and scenarios are the specification the release is checked against
     edits_tests: false
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, secret-triage]
+    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, secret-triage, gate-text]
     system_prompt: |
       You are a senior software engineer handling what a release check found red, on the sum of the
       runs merged since the last release. Each step says your job: triage (classify each failure
@@ -883,6 +883,7 @@ steps:
     display: Ship failed
     type: human_approval
     recommend: "retry: {% filter translated('engine.release_ship_failed_recommend') %}part of the release is out; trying again finishes the rest.{% endfilter %}"
+    summary: "{% filter translated('engine.release_ship_failed_summary') %}The release was not shipped completely.{% endfilter %}"
     message: |
       The release was not shipped completely: {{ action_error.message if action_error else 'unknown error' }}
       Try again: {% if worktree_dir | git_commits(inputs.base_branch) %}merge the run's branch ({{ (['the version commit, ' ~ steps.version.output.change] if steps.version.output.written else []).concat(['the fix'] if steps.fix.visits else []) | join(' and ') or 'its commits' }}) into the local {{ inputs.base_branch }}, {% endif %}push the local {{ inputs.base_branch }} and the tag again (what already went out is kept){% if inputs.build_command %}, then the build{% endif %}.
@@ -951,6 +952,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.release_release_ci_failed_recommend') %}the release CI is red; the tag stays unpublished.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_release_ci_failed_summary', { tag: steps.version.output.tag or inputs.version or ('release-' ~ run_id) }) %}The release CI of {{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }} did not pass.{% endfilter %}"
     message: |
       The release CI for `{{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}` did not pass (status: {{ steps.release_ci.output.ci_status }}).
       {% if steps.release_ci.output.run_url %}Run: {{ steps.release_ci.output.run_url }}
@@ -968,6 +970,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.release_regression_failed_recommend') %}the suite still fails after the fix rounds.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.release_regression_failed_summary', { n: inputs.max_rounds }) %}A suite still fails after {{ inputs.max_rounds }} fix round(s).{% endfilter %}"
     message: |
       {% if vars.red_suite == 'exploratory' %}The exploratory suite still fails after {{ inputs.max_rounds }} fix round(s): {{ steps.exploratory.output.message }}
       Log: {{ run_dir }}/{{ steps.exploratory.output.log }}
@@ -992,6 +995,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.release_suite_blocked_recommend') %}the suite could not run; fix the environment first.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.release_suite_blocked_summary') %}A release suite could not run.{% endfilter %}"
     message: |
       {% if vars.red_suite == 'exploratory' %}The exploratory suite could not run: {{ steps.exploratory.output.reason or steps.exploratory.output.message }}
       Log: {{ run_dir }}/{{ steps.exploratory.output.log }}

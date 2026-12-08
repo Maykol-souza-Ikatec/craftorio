@@ -389,6 +389,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.test_tests_failed_recommend') %}the new tests are not green or not stable.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.test_tests_failed_summary') %}The new tests are not green or not stable over three runs.{% endfilter %}"
     message: |
       {% if previous_step == 'stable' %}The new tests are still not stable over three runs:
       {{ steps.stable.output.message }}

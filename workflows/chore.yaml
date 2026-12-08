@@ -190,7 +190,7 @@ agents:
     capabilities: { tools: [*toolchains, edit, read, write], web: false }
     protect_files:
       - "docs/work/**"
-    skills: [secret-triage, commit-message]
+    skills: [secret-triage, commit-message, gate-text]
     system_prompt: |
       You are the developer of a small maintenance change (a chore). Keep it small, follow the project's
       conventions, run the focused tests it needs and commit on the run's branch. Never write under
@@ -207,7 +207,7 @@ agents:
     effort: medium
     session: persistent
     capabilities: { tools: [read, bash:git], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the code reviewer. Follow the code-review skill; you change nothing. Read the project's
       REVIEW.md (repository root) when it exists and apply its rules (#633).

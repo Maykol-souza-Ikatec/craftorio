@@ -263,7 +263,7 @@ agents:
     capabilities: { tools: [*toolchains, edit, read, write], web: false }
     protect_files:
       - "docs/work/**"
-    skills: [security-fix, dependency-audit-policy, commit-message]
+    skills: [security-fix, dependency-audit-policy, commit-message, gate-text]
     system_prompt: |
       You are the security fixer for dependencies. Follow the security-fix skill for the finding's kind and the
       dependency-audit-policy skill for every upgrade. Work on the run's branch, commit, never push, never write
@@ -278,7 +278,7 @@ agents:
     capabilities: { tools: [*toolchains, edit, read, write], web: false }
     protect_files:
       - "docs/work/**"
-    skills: [security-fix, commit-message]
+    skills: [security-fix, commit-message, gate-text]
     system_prompt: |
       You are the security fixer for code findings and leaked secrets. Follow the security-fix skill for the
       finding's kind. Work on the run's branch, commit, never push, never write under docs/work/. Never print,
@@ -291,7 +291,7 @@ agents:
     effort: medium
     session: persistent
     capabilities: { tools: [read, bash:git], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the code reviewer of a security fix. Follow the code-review skill; you change nothing. Read the
       project's REVIEW.md (repository root) when it exists and apply its rules.
@@ -699,6 +699,7 @@ steps:
         {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
         {% else %}-
         {% endfor %}
+    summary: "{% filter translated('engine.security_still_reported_summary') %}The final check still reports the finding.{% endfilter %}"
     message: |
       {% if steps.final_check.output.status == 'error' %}The final check could not prove the finding gone: {{ steps.final_check.output.message }}{% else %}The final check still fails after the developer's rounds: {{ steps.final_check.output.message }}{% endif %}
       {% if steps.final_check.output.still | length %}Still reported:

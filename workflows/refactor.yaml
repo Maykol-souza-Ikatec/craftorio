@@ -216,7 +216,7 @@ agents:
     session: persistent
     max_context: 120k
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true }
-    skills: ["unit-test-writer-{{ inputs.language }}", context-economy, commit-message]
+    skills: ["unit-test-writer-{{ inputs.language }}", context-economy, commit-message, gate-text]
     system_prompt: |
       You are the test writer of a refactor: you pin the CURRENT behaviour of the target with
       characterization tests before anyone changes its structure, following the test skill for
@@ -240,7 +240,7 @@ agents:
     protect_files:
       - "{{ steps.pin_behaviour.output.tests_added }}"
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message]
+    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message, gate-text]
     system_prompt: |
       You are a senior software engineer doing a REFACTOR: you change the structure of the code,
       never its behaviour. The behaviour is pinned by characterization tests written before you
@@ -276,7 +276,7 @@ agents:
     session: persistent
     # read-only by role: the toolchains only to measure (line counts, a complexity tool)
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the reviewer of a refactor. You answer one question: same behaviour, simpler
       structure? Follow the code-review skill for the correctness axis, and measure the target
@@ -289,7 +289,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: ["build-audit-{{ inputs.language }}"]
+    skills: ["build-audit-{{ inputs.language }}", gate-text]
     system_prompt: |
       You are the builder. You build the application and check its dependencies for
       vulnerabilities, following the build skill for this language. You do not change
@@ -402,6 +402,7 @@ steps:
     type: human_approval
     recommend: "stop: {% filter translated('engine.refactor_pin_failed_recommend') %}the characterization tests still fail; the behaviour is not pinned.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.refactor_pin_failed_summary') %}The characterization tests do not pass: the behaviour is not pinned.{% endfilter %}"
     message: |
       {% if steps.green_check.output and steps.green_check.output.status == 'blocked' %}The characterization tests could not run:
       {{ steps.green_check.output.reason }}
@@ -590,6 +591,7 @@ steps:
     type: human_approval
     recommend: "reject: {% filter translated('engine.refactor_tests_failed_recommend') %}the suite is red; the refactor is not tested green.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_suite_red_summary') %}The project's test suite is not green with the change.{% endfilter %}"
     message: |
       {% if steps.suite.output and steps.suite.output.status == 'blocked' %}The project's test suite could not run:
       {{ steps.suite.output.reason }}
@@ -666,6 +668,7 @@ steps:
     type: human_approval
     recommend: "stop: {% filter translated('engine.refactor_build_failed_recommend') %}the build is not green; read the build report.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
+    summary: "{% filter translated('engine.gate_build_failed_summary') %}The build or its dependency audit does not pass.{% endfilter %}"
     message: |
       {% if steps.build.output.build_status == 'success' %}The build passes but the dependency audit blocks it (a refactor upgrades no dependency):{% else %}The build is still failing:{% endif %}
       {{ steps.build.output.report }}
@@ -789,6 +792,7 @@ steps:
   - id: review_blocked
     type: human_approval
     recommend: "reject: {% filter translated('engine.refactor_review_blocked_recommend') %}the reviewer finds no simpler structure after 3 rounds.{% endfilter %}"
+    summary: "{% filter translated('engine.refactor_review_blocked_summary') %}After 3 rounds the reviewer finds no simpler structure with the same behaviour.{% endfilter %}"
     message: |
       The reviewer still does not find the same behaviour with a simpler structure after 3 rounds:
       same behaviour: {{ steps.review.output.same_behaviour }}, simpler structure: {{ steps.review.output.simpler_structure }}.

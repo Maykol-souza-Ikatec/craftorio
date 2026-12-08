@@ -258,7 +258,7 @@ agents:
     # #303 a task naming an item of a separate documents repository is read there
     read_dirs: ["{{ inputs.docs_repo }}"]
     # #49: the secret scan's findings
-    skills: [secret-triage, commit-message]
+    skills: [secret-triage, commit-message, gate-text]
     system_prompt: |
       You are the developer. You reproduce the bug, then fix its root cause on the run's branch with a
       small change that follows the project's conventions and a regression test that failed before
@@ -280,7 +280,7 @@ agents:
     effort: medium
     session: persistent
     capabilities: { tools: [read, bash:git], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the code reviewer. Follow the code-review skill; you change nothing. Read the project's
       REVIEW.md (repository root) when it exists and apply its rules (#633).

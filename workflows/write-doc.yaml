@@ -302,7 +302,7 @@ agents:
     provider: "{{ inputs.reviewer_provider }}"
     model: "{{ inputs.reviewer_model }}"
     session: persistent   # checks whether its previous notes were addressed
-    skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
+    skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}", gate-text]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
     read_dirs: *product_dir

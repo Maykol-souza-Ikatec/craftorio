@@ -181,7 +181,7 @@ agents:
     protect_files:
       - "docs/work/**"
     # #49: the secret scan's findings
-    skills: ["ci-pipeline-{{ inputs.git_platform }}", secret-triage, commit-message]
+    skills: ["ci-pipeline-{{ inputs.git_platform }}", secret-triage, commit-message, gate-text]
     system_prompt: |
       You are the developer of a CI pipeline and release-process change. You edit the pipeline files
       (GitHub Actions workflows, GitLab CI), the release tooling's configuration and the project's

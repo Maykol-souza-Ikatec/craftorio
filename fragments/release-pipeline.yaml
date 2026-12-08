@@ -132,6 +132,7 @@ steps:
     recommend: "reject: {% filter translated('engine.release_pipeline_release_ci_failed_recommend') %}the release CI is red.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     display: Release CI failed
+    summary: "{% filter translated('engine.gate_release_ci_failed_summary', { tag: steps.tag.output.tag }) %}The release CI of {{ steps.tag.output.tag }} did not pass.{% endfilter %}"
     message: |
       The release CI of {{ steps.tag.output.tag }} did not pass{% if steps.release_ci.output %} ({{ steps.release_ci.output.run_url }}){% endif %}.
       {% if steps.release_ci.output %}Last error: {{ steps.release_ci.output.failure_log or '(none reported)' }}{% endif %}

@@ -662,7 +662,7 @@ agents:
     # design-system (#387): the tokens it builds with, the ones the ui_reviewer checks against;
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
     # commit-message (#279): Conventional Commits, as the commit_check step checks them
-    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review, commit-message]
+    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review, commit-message, gate-text]
     # #123: the rules the develop prompt and the context-economy skill already carry (acceptance
     # tests, own tests, focused runs, sub-agents, the review next) are not repeated here
     system_prompt: |
@@ -700,7 +700,7 @@ agents:
     capabilities: { tools: [read, bash:git], web: false }
     # Criteria, severities and per-language rules live in the skill
     # (<workspace>/skills/code-review, editable in the Skills screen).
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are the code reviewer of this workflow. Follow the code-review skill:
       detect the languages in the diff and read the rules for each one before the verdict.
@@ -714,7 +714,7 @@ agents:
     model: gpt-6-luna
     session: persistent
     capabilities: { tools: [read, bash:git], web: false }
-    skills: [code-review]
+    skills: [code-review, gate-text]
     system_prompt: |
       You are a second, independent code reviewer of this workflow, on another model than the first.
       Review the change on your own, following the code-review skill. Report real problems only.
@@ -823,7 +823,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: ["build-audit-{{ inputs.language }}"]
+    skills: ["build-audit-{{ inputs.language }}", gate-text]
     system_prompt: |
       You are the builder. You build the application and check its dependencies for
       vulnerabilities, following the build skill for this language. You do not change
@@ -837,7 +837,7 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, *toolchains], web: false }
-    skills: [claim-verification]
+    skills: [claim-verification, gate-text]
     system_prompt: |
       You are the verifier. You prove or disprove that the change does what the task
       asked, by running the same command before and after it. You do not change code and
@@ -850,7 +850,7 @@ agents:
     session: ephemeral
     capabilities: { tools: [read, *toolchains], web: false }
     # #151: it collects evidence only; the visual review is the ui_reviewer's, in code_review
-    skills: [implementation-evidence]
+    skills: [implementation-evidence, gate-text]
     system_prompt: |
       You collect evidence that the change works: UI screenshots, HTTP requests and their
       responses, CLI output or log lines, local and simulated only. You do not change code, do not
@@ -865,7 +865,7 @@ agents:
     session: persistent
     # screenshots: false: it reads traces and accessibility snapshots, never captures screenshots
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true, screenshots: false }
-    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy, commit-message]
+    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy, commit-message, gate-text]
     system_prompt: |
       You are the E2E healer. The orchestrator ran the issue's end-to-end scenarios and one is
       red. You sort each failure: a stale locator or a missing wait in the scenario's step

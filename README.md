@@ -1915,6 +1915,7 @@ What is shared by a family lives in a suffix-less skill referenced with `uses:`.
 | `developer-self-review` | developer | Before handing over: the reuse pass on the diff, and each task of the issue mapped to the files of the diff (`left_out` otherwise) |
 | `e2e-scenarios` | via `uses` | User-visible changes only, extend the screen's scenarios first (a new one only for a new path) reusing existing steps; development runs write and parse-check them (pending); the release workflow runs them all; per-scenario status with reason |
 | `e2e-test-writer-{js,python,go,java,csharp,rust}` | test writer, E2E runner | E2E/BDD framework detection, feature folder, the parse check of a development run and the release run's commands |
+| `gate-text` | developer, test writer, reviewer, verifier, build, merge resolver | Agent text that lands in a gate: one fact line, a number, no recap, no hedging (#438) |
 | `implementation-evidence` | evidence | Evidence by kind of change (screenshots, HTTP request/response, CLI output, logs), local and simulated only, one list per issue |
 | `intent-writing` | write-doc (`document: intent`) | Intent structure (problem, proposed outcome, affected users and systems, constraints, open questions) and scoring rubric |
 | `issue-creator-{gh,gl}` | issue (code_analyzer, issue_filer), backlog planner (#30), any agent that files issues | Search for duplicates, create/comment/edit issues with gh or glab, existing labels only (new ones only when a person confirmed them) |
