@@ -44,3 +44,33 @@ test('#420 the [Language] line names the repository language for branch names', 
 test('#420 the [Language] line names the repository language for the documents\' source file', () => {
   assert.equal(/documents[^;]*English/.test(languageLine(PT_ON_EN_REPO)), true);
 });
+
+// review round 1: a repository that is not English (English interface, pt-BR repository)
+const EN_ON_PT_REPO = { language: { interface: 'en', repository: 'pt-BR' } };
+
+test('#420 an English interface on a pt-BR repository: the line names pt-BR for issues, commits and branch names', () => {
+  const line = languageLine(EN_ON_PT_REPO);
+  assert.equal(/commit messages[^;.]*Português \(Brasil\)/.test(line), true, line);
+  assert.equal(/branch names[^;.]*Português \(Brasil\)/.test(line), true, line);
+  assert.equal(/\.craftorio\/project\.yaml/.test(line), true, line);
+});
+
+test('#420 an English interface on a pt-BR repository: chat replies and documents stay in the agents\' language', () => {
+  const line = languageLine(EN_ON_PT_REPO);
+  assert.equal(/chat replies[^;]*documents in English;/.test(line), true, line);
+  assert.equal(/documents \(their source file\)/.test(line), false, line);
+});
+
+test('#420 the line for an English interface on an English repository is the short English line', () => {
+  assert.equal(languageLine({ language: { interface: 'en', repository: 'en' } }), '[Language] English: prose, issues, PRs and commits.');
+});
+
+test('#420 a repository tag outside the language list maps by its primary subtag (pt -> pt-BR, en-US -> en)', () => {
+  assert.equal(issuesLanguage({ language: { interface: 'en', repository: 'pt' } }), 'pt-BR');
+  assert.equal(issuesLanguage({ language: { interface: 'pt-BR', repository: 'en-US' } }), 'en');
+  assert.equal(issuesLanguage({ language: { interface: 'pt-BR', repository: 'pt-br' } }), 'pt-BR');
+});
+
+test('#420 a repository language Craftorio does not write in (ru) falls back to English, not to the interface', () => {
+  assert.equal(issuesLanguage({ language: { interface: 'pt-BR', repository: 'ru' } }), 'en');
+});

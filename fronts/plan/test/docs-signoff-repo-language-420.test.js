@@ -55,6 +55,15 @@ test('#420 preview: the toggle is locked with the reason when the repository set
   assert.equal(free.languageNote, '');
 });
 
+// review round 1: a third language (the plan's issues only have en and pt-BR titles): English, locked
+test('#420 a repository in a third language (es) chooses English and locks the toggle', () => {
+  const S = load('pt-BR');
+  assert.equal(S.defaultLanguage('pt-BR', { language: { issues: 'pt-BR' } }, 'es'), 'en');
+  const v = S.preview(base({ repoLang: 'es' }));
+  assert.equal(v.languages.every((l) => l.disabled === true), true);
+  assert.equal(v.languageNote.length > 0, true);
+});
+
 test('#420 the page renders the locked toggle and its note', () => {
   const S = load('en');
   const v = S.preview(base({ repoLang: 'en' }));
