@@ -12,8 +12,10 @@
 //   commit being replayed (REBASE_HEAD): the test_conflict route counts its visits per commit
 //   (`visits_per`, run/transitions.js applyCounters).
 // - `rebaseState(dir)` / `abortRebase(dir)`: a rebase in progress, and putting the branch back on its last
-//   commit (`git rebase --abort`), what workflow.js runStep does when a step that started without a
-//   rebase in progress fails with one.
+//   commit (`git rebase --abort`).
+// - `claimRebase(run, step, st, again)` / `abortOwnRebase(run, step, st)`: workflow.js runStep; a step
+//   that started without a rebase in progress owns the one it starts, aborted when the step fails or
+//   the run leaves it (a gate such as merge_blocked, an exhausted route).
 
 'use strict';
 
@@ -100,8 +102,40 @@ async function handOverTestConflict(dir, files, text) {
   return { text: withAnswer(text, answer), files, commit: state?.replaying || null };
 }
 
+// the working folder of a step that hands test conflicts over, or null
+function stepDir(run, step) {
+  const agent = typeof step.agent === 'string' ? run.wf.agents?.[step.agent] : null;
+  return agent && handsOverTests(step) ? run.workingDir({ ...(run.wf.defaults || {}), ...agent }) : null;
+}
+
+// workflow.js runStep, before the turn: a visit that does not come from the step itself (its
+// test_conflict route) and finds no rebase in progress owns the rebase it starts (st.ownsRebase: the
+// folder); a rebase already in progress (the user's, outside a run worktree) is never claimed
+async function claimRebase(run, step, st, again) {
+  const dir = stepDir(run, step);
+  if (dir && !again) st.ownsRebase = (await rebaseState(dir)) ? null : dir;
+}
+
+// `git rebase --abort` of the rebase the step owns and left in progress (it failed, or the run leaves
+// it) → the sentence for the error and the gate ('' when there was none), also logged; a failed abort
+// is reported, never thrown
+async function abortOwnRebase(run, step, st) {
+  const dir = st.ownsRebase;
+  if (!dir) return '';
+  /** @type {{ head?: string, error?: string } | null} */
+  const res = await abortRebase(dir).catch((e) => ({ error: e.message }));
+  if (!res) return '';
+  const message = res.error
+    ? `The rebase ${step.id} left in progress could not be aborted (${res.error}): run \`git rebase --abort\` in ${dir} before a Retry.`
+    : `The rebase it left in progress was aborted (git rebase --abort): the branch is back on its last commit ${short(res.head)}, so a Retry starts a clean rebase.`;
+  run.emitEvent('log', { level: res.error ? 'error' : 'warn', kind: 'rebase_aborted', step_id: step.id, message: `${step.id}: ${message}` });
+  return message;
+}
+
 module.exports = {
+  abortOwnRebase,
   abortRebase,
+  claimRebase,
   handOverTestConflict,
   handsOverTests,
   markRebaseCommit,

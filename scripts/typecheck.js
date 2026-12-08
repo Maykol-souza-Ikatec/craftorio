@@ -192,6 +192,7 @@ const CHECKED = [
   'packages/engine/engine/run/pr-footer.js',
   'packages/engine/engine/run/project-map-steps.js',
   'packages/engine/engine/run/push-base-output.js',
+  'packages/engine/engine/run/rebase-guard.js',
   'packages/engine/engine/run/record-release-step.js',
   'packages/engine/engine/run/refactor-proposals-steps.js',
   'packages/engine/engine/run/release-steps.js',
