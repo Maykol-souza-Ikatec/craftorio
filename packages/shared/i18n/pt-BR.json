@@ -3339,6 +3339,8 @@
   "engine.dependency_check_no_manifest": "Dependências não checadas: o projeto não tem package.json.",
   "engine.dependency_check_pipeline_dependency_found_recommend": "o desenvolvedor pode remover o pacote sinalizado.",
   "engine.dependency_check_pipeline_dependency_gate_recommend": "um pacote novo precisa de um motivo; aprove quando houver.",
+  "engine.dependency_check_pipeline_dependency_gate_recommend_clean": "todo pacote novo tem motivo e nenhuma verificação avisa.",
+  "engine.dependency_check_pipeline_dependency_gate_recommend_warnings": "um pacote tem aviso ou uma verificação não rodou.",
   "engine.dependency_check_unreadable": "Dependências não checadas: não foi possível ler os manifestos ({error}).",
   "engine.dependency_found_developer": "Voltar ao desenvolvedor",
   "engine.dependency_found_developer_help": "O desenvolvedor recebe os pacotes de novo e os remove; as checagens rodam de novo depois da correção.",

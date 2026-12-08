@@ -3339,6 +3339,8 @@
   "engine.dependency_check_no_manifest": "Dependencies not checked: the project has no package.json.",
   "engine.dependency_check_pipeline_dependency_found_recommend": "the developer can drop the flagged package.",
   "engine.dependency_check_pipeline_dependency_gate_recommend": "a new package needs a stated reason; Approve once it has one.",
+  "engine.dependency_check_pipeline_dependency_gate_recommend_clean": "every new package has a stated reason and no check warns.",
+  "engine.dependency_check_pipeline_dependency_gate_recommend_warnings": "a package has a warning or a check did not run.",
   "engine.dependency_check_unreadable": "Dependencies not checked: the manifests could not be read ({error}).",
   "engine.dependency_found_developer": "Back to the developer",
   "engine.dependency_found_developer_help": "The developer gets the packages again and removes them; the checks run again after the fix.",

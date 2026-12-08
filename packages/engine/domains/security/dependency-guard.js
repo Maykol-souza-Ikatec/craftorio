@@ -510,6 +510,16 @@ function gateLines(output) {
   return output?.kind === 'dependency_check' ? listed(output.packages || []).join('\n') : '';
 }
 
+// The gate's recommendation (filter `dependency_advice`, #438): 'warnings' when a package has a warning or a check
+// did not run, 'no_reason' when a new direct dependency has no stated reason, else 'clean'; '' when the step did not run
+function gateAdvice(output) {
+  if (output?.kind !== 'dependency_check') return '';
+  const packages = output.packages || [];
+  if (output.not_checked?.length || packages.some((p) => (p.warnings || []).length)) return 'warnings';
+  const missing = packages.some((p) => p.direct && p.change === 'added' && !String(p.reason || '').trim());
+  return missing ? 'no_reason' : 'clean';
+}
+
 // The code review's required item about the dependencies (filter `dependency_review`); '' when the step did not run.
 function reviewPrompt(output) {
   if (!output || output.kind !== 'dependency_check') return '';
@@ -538,6 +548,7 @@ module.exports = {
   closeToPopular,
   diffDependencies,
   findingsPrompt,
+  gateAdvice,
   gateLines,
   installScriptAllowed,
   lockEntries,

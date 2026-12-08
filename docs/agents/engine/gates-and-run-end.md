@@ -41,10 +41,18 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   reason, source }, options, user_action? }` on the gate record and its `approval.requested` event,
   plus `approve` / `reject: { label, help }` on an Approve / Reject gate and `help` on choices
   (packages/engine/engine/gate-summary.js). Without `summary:` (and on engine-made gates) the headline is the
-  first two sentences of the message; a summary that fails to render is logged and left out. The
-  supervisor on call's `recommend` (one of the gate's answers), `recommendation` (one line) and
-  `options` (up to 3) win over the workflow's `recommend:`; its full note stays under the message.
-  In the UI, an answer opposite to the recommendation asks once to confirm. The notification, the
+  first two sentences of the message; a summary that fails to render is logged and left out.
+  Every gate also carries `shape: { what, recommend: { option, reason } | null, no_recommendation?,
+  options: [{ id, consequence }], before?, details[], status }` (#438, packages/engine/engine/run/
+  gate-shape.js): line 1 what happened, line 2 the recommendation, one consequence per option,
+  details collapsed. `checkGateShape` runs before the gate opens (line 1 ≤ 30 words, a recommendation
+  that names an existing option or says what is missing, one consequence per option, no long
+  paragraph outside details, banned patterns, English prose in a pt-BR gate); agent text that fails
+  is repaired once, a template that fails breaks a test. The supervisor's diagnosis maps to it:
+  `what`, `recommend` (option + reason), `options` (one consequence per button) and `details[]`
+  (its reasoning, only in details); it wins over the workflow's `recommend:`. Options keep one
+  order (move forward first, Stop the run last); the card pre-selects the recommended option and
+  answers with one Confirm button. An answer opposite to the recommendation asks once to confirm. The notification, the
   toast, the roadmap's waiting badge and the Oracle's wake line use the headline.
 - Agent-raised gates (#567, 12-Factor Agents factor 7): an agent step with `ask_human: true` (one
   agent, an `output_schema`; load refuses it otherwise) gets the shared `needs_human: { question,
