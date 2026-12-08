@@ -29,17 +29,18 @@ const GITHUB_BACKLOG = { projectId: 'p1', platform: 'github', repo: GITHUB_PROJE
 const TASK = 'The totals row hides the last column on a small window';
 
 // The Backlog of `project`, the Start drawer's openDrawer / startRun wrapped (recorded, then the real ones run).
-async function backlog({ project = LOCAL_PROJECT, data = LOCAL_BACKLOG, lang = 'en' } = {}) {
+// `workflows`: what api.listWorkflows lists; `started`: what api.startRun answers.
+async function backlog({ project = LOCAL_PROJECT, data = LOCAL_BACKLOG, lang = 'en', workflows = [ISSUE_WORKFLOW], started = { runId: 'r-403' } } = {}) {
   const page = await loadPage({
     api: {
       listProjects: async () => [plain(project)],
       listPipelines: async () => [],
-      listWorkflows: async () => [plain(ISSUE_WORKFLOW)],
+      listWorkflows: async () => plain(workflows),
       getBacklog: async () => plain(data),
       syncBacklog: async () => plain(data),
       getSettings: async () => ({ setupDone: true, language: { interface: lang } }),
       setSettings: async (s) => ({ setupDone: true, ...s }),
-      startRun: async () => ({ runId: 'r-403' }),
+      startRun: async () => plain(started),
     },
   });
   const drawerCalls = { openDrawer: [], startRun: [] };
@@ -245,6 +246,73 @@ test('#403 Create and write another starts the run and keeps the dialog open wit
   assert.deepEqual(
     [runs.length, runs[0]?.file, runs[0]?.inputs?.request, still === null, String(still?.querySelector('textarea')?.value ?? '(none)')],
     [1, 'issue.yaml', TASK, false, ''],
+  );
+});
+
+// Opens the dialog, cancels it, opens it again: the reopened dialog (each step asserted).
+async function reopenNewIssue(page) {
+  const first = await openNewIssue(page);
+  assert.equal(first === null, false, 'the New issue dialog, first time');
+  const cancel = buttonNamed(first, 'Cancel');
+  assert.equal(cancel === null, false, 'Cancel');
+  await click(cancel);
+  assert.equal(newIssueDialog(page) === null, true, 'Cancel closed the dialog');
+  const again = await openNewIssue(page);
+  assert.equal(again === null, false, 'the New issue dialog, reopened');
+  return again;
+}
+
+test('#403 reopened after Cancel, Create issue starts exactly one run', async () => {
+  const page = await backlog();
+  const dialog = await reopenNewIssue(page);
+  await fillFixBreaking(page, dialog);
+  await click(buttonNamed(dialog, 'Create issue'));
+  const runs = startRunPayloads(page);
+  assert.deepEqual([runs.length, runs[0]?.file, runs[0]?.inputs?.request], [1, 'issue.yaml', TASK], JSON.stringify(runs));
+});
+
+test('#403 reopened after Cancel, Create and write another starts exactly one run', async () => {
+  const page = await backlog();
+  const dialog = await reopenNewIssue(page);
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  const another = buttonNamed(dialog, 'Create and write another');
+  assert.equal(another === null, false, 'Create and write another');
+  await click(another);
+  const runs = startRunPayloads(page);
+  assert.deepEqual([runs.length, runs[0]?.file, runs[0]?.inputs?.request], [1, 'issue.yaml', TASK], JSON.stringify(runs));
+});
+
+test('#403 with no issue workflow in the workspace, Create issue starts no other workflow and keeps the dialog', async () => {
+  const OTHER = { ...ISSUE_WORKFLOW, file: 'other.yaml', name: 'Other workflow' };
+  const page = await backlog({ workflows: [OTHER] });
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  await click(buttonNamed(dialog, 'Create issue'));
+  const runs = startRunPayloads(page);
+  const still = newIssueDialog(page);
+  assert.deepEqual(
+    [runs.length, still === null, String(still?.querySelector('textarea')?.value ?? '(none)')],
+    [0, false, TASK],
+    JSON.stringify(runs),
+  );
+});
+
+test('#403 Create and write another on a base behind origin (#805) shows the base notice and keeps the text', async () => {
+  const baseCheck = { base: 'main', behind: 2, state: 'behind', canUpdate: true };
+  const page = await backlog({ started: { confirm: true, baseCheck } });
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  const another = buttonNamed(dialog, 'Create and write another');
+  assert.equal(another === null, false, 'Create and write another');
+  await click(another);
+  const notice = page.$('[data-testid="start-base-notice"]');
+  // the request is not lost: the New issue dialog, when still shown, keeps it (the notice's choice starts it again)
+  const kept = newIssueDialog(page);
+  assert.deepEqual(
+    [notice === null, isHidden(notice), String(kept ? kept.querySelector('textarea')?.value : TASK)],
+    [false, false, TASK],
   );
 });
 
