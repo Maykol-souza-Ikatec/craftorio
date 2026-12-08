@@ -196,6 +196,45 @@ async function stepFailedRecord(stepId) {
   return JSON.parse(JSON.stringify(gate));
 }
 
+// a workflow gate opened by the engine (its record carries shape.status) and the same record as an older run kept
+// it (no shape.status): the card shows the same status for both
+async function workflowGateRecord(step, steps = {}) {
+  const { methods: gates } = require('@craftorio/engine/engine/run/gates');
+  const run = {
+    ...gates,
+    pausing: false, nApproval: 0, inputs: {}, approvals: new Map(), orchestrator: {}, issues: [], localPreview: null,
+    ctx: { inputs: {}, vars: {}, steps, feedback: [] },
+    abort: new AbortController(),
+    emitEvent() {}, syncGateClock() {}, setStatus() {}, resolveApproval() {}, stop() {},
+    displayNames: () => ({ agents: {} }),
+  };
+  run.requestApproval({ type: 'human_approval', recommend: 'approve: the change is ready.', ...step }).catch(() => {});
+  const [gate] = run.pendingGates();
+  assert.ok(gate, 'the engine opened the gate');
+  return JSON.parse(JSON.stringify(gate));
+}
+const statusClasses = (gate) => [...gate.classList].filter((c) => /^gate-status-(failed|attention|ready|waiting)$/.test(c));
+
+const SAME_STATUS = [
+  { id: 'build_failed', message: 'The build failed twice.' },
+  { id: 'approve_merge', message: 'The pull request is ready to merge.' },
+  { id: 'secret_found', message: 'A secret was found in the diff.' },
+  { id: 'write_plan', message: 'The plan is written.' },
+  { id: 'new_dependency', message: 'The change adds a package.', dependencies: 'dependency_check' },
+];
+for (const step of SAME_STATUS) {
+  test(`#438 gate card: the engine's status of ${step.id} and the card's guess for an older record agree`, async () => {
+    const steps = step.dependencies ? { dependency_check: { output: { kind: 'dependency_check', packages: [{ name: 'left-pad', version: '1.3.0' }], reason: 'padding' } } } : {};
+    const record = await workflowGateRecord(step, steps);
+    const recorded = String(record.shape?.status || '');
+    assert.equal(['failed', 'attention', 'ready', 'waiting'].includes(recorded), true, `shape.status: ${recorded}`);
+    const older = JSON.parse(JSON.stringify(record));
+    delete older.shape.status;
+    const { gate } = await drawnGate(older);
+    assert.deepEqual(statusClasses(gate), [`gate-status-${recorded}`]);
+  });
+}
+
 for (const stepId of ['code_review', 'rule_check', 'resolve_merge']) {
   test(`#438 gate card: the engine's "step failed" gate of ${stepId} has the failed status`, async () => {
     const record = await stepFailedRecord(stepId);

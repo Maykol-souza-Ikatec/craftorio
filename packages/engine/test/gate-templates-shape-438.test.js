@@ -23,7 +23,7 @@ function gates() {
     if (Array.isArray(node)) { node.forEach((n) => walk(n, file)); return; }
     if (!node || typeof node !== 'object') return;
     const id = node.id || key;
-    if (node.type === 'human_approval' && id) found.push({ where: `${file}#${id}`, step: node });
+    if (node.type === 'human_approval' && id) found.push({ where: `${file}#${id}`, id: String(id), step: node });
     Object.entries(node).forEach(([k, v]) => walk(v, file, k));
   };
   for (const folder of FOLDERS) {
@@ -70,6 +70,43 @@ test('#438 in every choices: list with continue and retry, continue comes before
     .map(({ where, step }) => ({ where, ids: step.choices.map((c) => String(c.id)) }))
     .filter((g) => g.ids.includes('continue') && g.ids.includes('retry') && g.ids.indexOf('retry') < g.ids.indexOf('continue'))
     .map((g) => `${g.where}: ${g.ids.join(', ')}`);
+  assert.deepEqual(wrong, []);
+});
+
+// "a template that fails breaks a test": each bundled gate opened in pt-BR (the real requestApproval of
+// run/gates.js on a run that is never started, a run's usual inputs and no step output yet) gives a shape that
+// passes checkGateShape in pt-BR. A gate whose message cannot render without its steps' outputs is skipped.
+function openedInPtBr(id, step) {
+  const I18n = require('@craftorio/shared/i18n');
+  const { methods } = require('../engine/run/gates');
+  const run = {
+    ...methods,
+    pausing: false, nApproval: 0, inputs: {}, approvals: new Map(), orchestrator: {}, issues: [], localPreview: null,
+    ctx: { inputs: { mode: 'remote', base_branch: 'main', ci: 'pr', task: 'Add a cache' }, vars: {}, steps: {}, feedback: [] },
+    abort: new AbortController(),
+    emitEvent() {}, syncGateClock() {}, setStatus() {}, resolveApproval() {}, stop() {},
+    displayNames: () => ({ agents: {} }),
+  };
+  I18n.setLanguage('pt-BR');
+  try {
+    // a fragment keys its steps by id: the id goes on the step, as the engine expands it
+    run.requestApproval({ ...step, id, timeout: undefined }).catch(() => {});
+    return JSON.parse(JSON.stringify(run.pendingGates()[0] || null));
+  } catch {
+    return null;
+  } finally {
+    I18n.setLanguage('en');
+  }
+}
+
+test('#438 every bundled human gate, rendered in pt-BR, passes checkGateShape in pt-BR', () => {
+  const { checkGateShape } = require('../engine/run/gate-shape.js');
+  const opened = gates().map(({ where, id, step }) => ({ where, gate: openedInPtBr(id, step) }));
+  assert.equal(opened.filter((o) => o.gate?.shape).length >= 60, true, `${opened.filter((o) => o.gate?.shape).length} gates rendered`);
+  const wrong = opened.filter((o) => o.gate?.shape)
+    .map(({ where, gate }) => ({ where, problems: checkGateShape(gate.shape, { language: 'pt-BR' }).problems }))
+    .filter((o) => o.problems.length)
+    .map((o) => `${o.where}: ${o.problems.map((p) => p.rule).join(', ')}`);
   assert.deepEqual(wrong, []);
 });
 

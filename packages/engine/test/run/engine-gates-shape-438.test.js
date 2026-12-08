@@ -359,6 +359,26 @@ test('#438 a workflow gate: the details carry no Markdown marks (bold, code, lis
   assert.equal(hasShape(gate), true, 'a shape');
   const details = gate.shape.details || [];
   assert.equal(details.some((d) => d.includes('ENOSPC')), true, details.join(' | '));
-  const marked = details.filter((d) => /\*\*|__|`|^\s*[-*+#]\s|\]\(/.test(d));
+  // __ marks emphasis only around words (`__2 of 2__`), never inside a path (src/__tests__, __init__.py)
+  const marked = details.filter((d) => /\*\*|(^|\s)__\S|\S__(\s|$)|`|^\s*[-*+#]\s|\]\(/.test(d.replace(/(?:[\w.-]+\/)+[\w.-]+|\b[\w-]*__\w+__\.\w+/g, '')));
   assert.deepEqual(marked, []);
+});
+
+test('#438 a workflow gate: a path with double underscores stays intact in the details', () => {
+  const gate = openYaml({
+    ...yamlGate(),
+    message: [
+      'The build failed twice on the same error.',
+      'Failing test: src/__tests__/a.test.js',
+      '- Missing module: pkg/__init__.py',
+      '__init__.py is empty in the package.',
+    ].join('\n'),
+  });
+  assert.equal(hasShape(gate), true, 'a shape');
+  const details = gate.shape.details || [];
+  assert.deepEqual([
+    details.includes('Failing test: src/__tests__/a.test.js'),
+    details.includes('Missing module: pkg/__init__.py'),
+    details.includes('__init__.py is empty in the package.'),
+  ], [true, true, true], details.join(' | '));
 });
