@@ -117,7 +117,7 @@ test('#404 pt-BR: restoring an archived issue of a local project asks without th
   await click(page, '#bl-filters [data-f="all"]');
   await click(page, '#bl-list [data-n="2"] [data-restore]');
   const message = said(page, '#confirm-message');
-  assert.deepEqual([message.length > 0, message.includes('the platform')], [true, false], message);
+  assert.deepEqual([message.includes('#L-2'), message.includes('the platform')], [true, false], message);
 });
 
 for (const lang of ['en', 'pt-BR']) {
@@ -133,6 +133,30 @@ test('#404 the Epics tab of a GitHub project keeps GitHub\'s epic help (guard)',
   const page = await screen('en', { data: syncedData([issue(1)]) });
   await epicsTab(page);
   assert.equal(said(page, '#bl-list').includes(catalogs.en['platform.github.epic_help']), true);
+});
+
+test('#404 the Epics tab of a GitLab project keeps GitLab\'s epic help (guard)', async () => {
+  const GL = 'https://gitlab.com/o/lista';
+  const page = await screen('en', { repo: GL, data: syncedData([issue(1)], { platform: 'gitlab', repo: GL }) });
+  await epicsTab(page);
+  const text = said(page, '#bl-list');
+  assert.deepEqual([text.includes(catalogs.en['platform.gitlab.epic_help']), /local/i.test(text)], [true, false], text);
+});
+
+test('#404 the run column says the run\'s state, and the row still shows the title once', async () => {
+  const run = { runId: 'run-405', workflow: 'software-development.yaml', status: 'running', title: 'Issue 1', issues: [{ number: 1, title: 'Issue 1' }] };
+  const page = await screen('en', { data: syncedData([issue(1, { column: 'doing', runs: [run] })]) });
+  await listMode(page);
+  const row = rowText(page, 1);
+  assert.deepEqual([row.includes('Running'), count(row, 'Issue 1')], [true, 1], row);
+});
+
+test('#404 with epics: still a single "Organize into epics…" on the Epics tab', async () => {
+  const epics = [{ id: '#10', title: 'Epic Alpha', kind: 'issue', state: 'open', url: `${REPO}/issues/10`, members: [1] }];
+  const page = await screen('en', { data: syncedData([issue(1, { epic: '#10' }), issue(2), issue(10, { title: 'Epic Alpha', labels: [{ name: 'epic' }], isEpic: true })], { epics }) });
+  await epicsTab(page);
+  const text = said(page, '#bl-list');
+  assert.equal(count(text, 'Organize into epics…'), 1, text);
 });
 
 test('#404 no epics yet: one "Organize into epics…" and no "Auto-place new issues"', async () => {
