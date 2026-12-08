@@ -119,6 +119,29 @@ test('#402 an infrastructure failure in the ci wait re-runs the failed jobs once
   assert.ok(events.some((e) => e.type === 'step.transition' && e.from === 'ci' && e.to === 'stuck'));
 });
 
+// #444: the infra failure seen again after its re-run ends the step with wait.infra_output (failure_log:
+// "{{ probe.detail }}", the ci_failed gate's "Last error") without calling an agent, yet the detail said
+// "woke the agent: ...": it says what happened (the jobs were re-run, no agent called)
+test('#444 an infrastructure failure seen again after its re-run: the failure_log the ci_failed gate shows says no agent was called', { timeout: 60000 }, async (t) => {
+  const { simulated } = require('../engine/machine-actions');
+  const machine = simulated();
+  machine.rerunJobs = async () => ({});
+  const infraLog = 'The self-hosted runner: ci-runner-3 lost communication with the server.';
+  const infra = { state: 'failed', detail: 'checks failed: test', snapshot: snap({ jobs: [job('test', 'completed', 'failure', infraLog), job('lint', 'completed', 'success')] }) };
+  const { events, turns } = await runWait(t, {
+    machine,
+    mockSequences: { ci_status: ['pending'] },
+    probes: [infra, { state: 'pending', detail: '1 of 2 checks still running', snapshot: snap({ jobs: [job('test', 'in_progress'), job('lint', 'completed', 'success')] }) }, infra],
+  });
+  assert.equal(turns('ci').length, 1, 'no agent turn for the infra failure');
+  const done = events.find((e) => e.type === 'step.finished' && e.step_id === 'ci' && e.probe);
+  const log = String(done?.output?.failure_log || '');
+  assert.match(log, /lost communication/, 'the job\'s log stays');
+  assert.doesNotMatch(log, /woke the agent/, `no agent was called: ${log}`);
+  assert.match(log, /re-run/, `it says the jobs were re-run: ${log}`);
+  assert.match(log, /no agent/, `it says no agent was called: ${log}`);
+});
+
 test('#402 green jobs the platform does not call passed (a manual job waiting) wake the agent with the platform\'s reason', { timeout: 60000 }, async (t) => {
   const greenJobs = [job('test', 'completed', 'success'), job('e2e', 'completed', 'success')];
   const { events, turns, finished } = await runWait(t, {
