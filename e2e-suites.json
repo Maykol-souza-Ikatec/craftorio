@@ -536,8 +536,8 @@
         "fronts/build/views/workflows/workflows.*"
       ],
       "budget": {
-        "scenarios": 15,
-        "stepDefinitions": 82
+        "scenarios": 17,
+        "stepDefinitions": 91
       }
     },
     {

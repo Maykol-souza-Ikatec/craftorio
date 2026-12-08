@@ -4,6 +4,7 @@
 // of a file that is not bundled (data-testid="code-trust-warning", role="dialog"; its confirm button
 // saves, Cancel saves nothing), remembered per file by its fingerprint. A not-bundled workflow is a
 // copy of a bundled one under another file name in <scratch>/workspace/workflows (origin "custom").
+// #408: the Builder's Save / Run buttons, Run's missing reason and its labels in Português (Brasil).
 // Locators are roles and data-testid only (skills/ui-conventions).
 
 const fs = require('fs');
@@ -80,4 +81,53 @@ Then('the workflow file {string} holds {string}', async ({ e2e }, file, text) =>
 
 Then('the workflow file {string} does not hold {string}', async ({ e2e }, file, text) => {
   expect(readWorkflow(e2e, file)).not.toContain(text);
+});
+
+// ---- #408: the Builder's Save / Run buttons and its labels ---------------------------------------------
+// Save is the primary button (class "primary"), Run (#wb-run) a secondary one; Run is disabled until the
+// workflow has a name and every step a task, the reason next to it (data-testid="wb-run-reason",
+// "Missing: name and step 1 task"). The Builder's area is data-testid="workflow-builder"; its text
+// (textContent: the category select's options too) holds no English label in Português (Brasil).
+const builder = (page) => page.getByTestId('workflow-builder').filter({ visible: true });
+const builderButton = (page, name) => builder(page).getByRole('button', { name, exact: true }).filter({ visible: true });
+const runReason = (page) => builder(page).getByTestId('wb-run-reason');
+const list = (s) => s.split(', ');
+const wordRe = (s) => new RegExp(`(^|[^\\p{L}])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u');
+
+Then('{string} is the builder\'s primary button and {string} a secondary one', async ({ e2e }, primary, secondary) => {
+  await expect(builderButton(e2e.window, primary)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.soft(builderButton(e2e.window, primary)).toHaveClass(/\bprimary\b/);
+  await expect.soft(builderButton(e2e.window, secondary)).toBeVisible();
+  await expect.soft(builderButton(e2e.window, secondary)).not.toHaveClass(/\bprimary\b/);
+});
+
+Then('the builder\'s {string} button is disabled, saying {string}', async ({ e2e }, name, reason) => {
+  await expect(builderButton(e2e.window, name)).toBeDisabled({ timeout: LOAD_TIMEOUT });
+  await expect(runReason(e2e.window)).toBeVisible();
+  await expect(runReason(e2e.window)).toHaveText(reason);
+});
+
+Then('the builder\'s {string} button is enabled, with no missing reason', async ({ e2e }, name) => {
+  await expect(builderButton(e2e.window, name)).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await expect(runReason(e2e.window).filter({ visible: true })).toHaveCount(0);
+});
+
+// a field of the bar ("Workflow name") or of the selected desk ("What the agent does in this step": its task)
+When('I fill the builder\'s {string} with {string}', async ({ e2e }, name, text) => {
+  await builder(e2e.window).getByRole('textbox', { name, exact: true }).fill(text);
+});
+
+When('I click {string} in the builder', async ({ e2e }, name) => {
+  await builderButton(e2e.window, name).click();
+});
+
+Then('the builder shows {string}', async ({ e2e }, texts) => {
+  await expect(builder(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const text of list(texts)) await expect.soft(builder(e2e.window)).toContainText(text);
+});
+
+// whole words: "Custom" is not found inside "Customizar"
+Then('the builder does not show {string}', async ({ e2e }, texts) => {
+  await expect(builder(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const text of list(texts)) await expect.soft(builder(e2e.window)).not.toContainText(wordRe(text));
 });
