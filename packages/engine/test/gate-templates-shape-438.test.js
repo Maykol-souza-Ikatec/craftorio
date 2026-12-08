@@ -64,6 +64,15 @@ test('#438 in every choices: list, the stop option is the last one', () => {
   assert.deepEqual(wrong, []);
 });
 
+// the option that moves forward first, the corrective one next (the stuck-step gate: Continue, Retry, Stop)
+test('#438 in every choices: list with continue and retry, continue comes before retry', () => {
+  const wrong = gates().filter(({ step }) => Array.isArray(step.choices))
+    .map(({ where, step }) => ({ where, ids: step.choices.map((c) => String(c.id)) }))
+    .filter((g) => g.ids.includes('continue') && g.ids.includes('retry') && g.ids.indexOf('retry') < g.ids.indexOf('continue'))
+    .map((g) => `${g.where}: ${g.ids.join(', ')}`);
+  assert.deepEqual(wrong, []);
+});
+
 test('#438 no human gate\'s summary or message carries the ✖ or ✔ symbols', () => {
   const wrong = gates().flatMap(({ where, step }) => ['summary', 'message']
     .filter((field) => /[✖✔]/.test(String(step[field] ?? '')))

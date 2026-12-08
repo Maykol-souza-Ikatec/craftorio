@@ -148,3 +148,59 @@ test('#438 gate card: Confirm without another pick answers the recommended optio
   await settle(20);
   assert.deepEqual(page.callsTo('resolveApproval').map((args) => args[1]), ['stop']);
 });
+
+// ---- review fixes: a gate without a recommendation, the status of the engine's "step failed" gate ----------
+
+const NO_RECOMMENDATION = {
+  ...RECORD,
+  approval_id: 'a2',
+  brief: { headline: 'Build failed', body: '', recommendation: null, options: [] },
+  shape: { ...SHAPE, recommend: null, no_recommendation: 'No agent could tell whether the error comes from the change.' },
+};
+
+test('#438 gate card without a recommendation: no option is marked or pre-selected', async () => {
+  const { gate } = await drawnGate(NO_RECOMMENDATION);
+  assert.deepEqual(options(gate).map((b) => [b.getAttribute('data-recommended') === 'true', preSelected(b)]), [[false, false], [false, false], [false, false]]);
+});
+
+test('#438 gate card without a recommendation: Confirm with nothing picked answers nothing and the gate stays open', async () => {
+  const { page, gate } = await drawnGate(NO_RECOMMENDATION);
+  const confirm = gate.querySelector('[data-testid="gate-confirm"]');
+  assert.ok(confirm, 'a Confirm button');
+  confirm.click();
+  await settle(20);
+  assert.deepEqual(page.callsTo('resolveApproval').map((args) => args[1]), []);
+  page.run('renderRunGates()');
+  await settle(5);
+  assert.equal(page.$('#run-gates [data-testid="run-gate"]') === null, false);
+});
+
+// the "step failed" gate as the engine opens it (run/supervision.js supervisorAsksHuman) for a failed step:
+// its step id is the step's own, whatever it is called
+async function stepFailedRecord(stepId) {
+  const { methods: gates } = require('@craftorio/engine/engine/run/gates');
+  const { methods } = require('@craftorio/engine/engine/run/supervision');
+  const run = {
+    ...methods, ...gates,
+    pausing: false, nApproval: 0, inputs: {}, approvals: new Map(), orchestrator: {}, issues: [], localPreview: null,
+    ctx: { inputs: {}, vars: {}, steps: {}, feedback: [] },
+    abort: new AbortController(),
+    emitEvent() {}, syncGateClock() {}, setStatus() {}, resolveApproval() {}, stop() {},
+    displayNames: () => ({ agents: {} }),
+  };
+  const decision = { action: 'ask_human', explanation: 'The agent answered without the json block twice.' };
+  run.supervisorAsksHuman({ id: stepId }, decision, () => ({ goto: stepId }), []).catch(() => {});
+  for (let i = 0; i < 20 && !run.pendingGates().length; i++) await settle(10);
+  const [gate] = run.pendingGates();
+  assert.ok(gate, 'the engine opened the gate');
+  return JSON.parse(JSON.stringify(gate));
+}
+
+for (const stepId of ['code_review', 'rule_check', 'resolve_merge']) {
+  test(`#438 gate card: the engine's "step failed" gate of ${stepId} has the failed status`, async () => {
+    const record = await stepFailedRecord(stepId);
+    const { gate } = await drawnGate(record);
+    const status = [...gate.classList].filter((c) => /^gate-status-(failed|attention|ready|waiting)$/.test(c));
+    assert.deepEqual(status, ['gate-status-failed']);
+  });
+}

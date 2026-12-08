@@ -220,8 +220,8 @@ const yamlGate = () => ({
   ],
 });
 
-function openYaml(step, diagnosis = null) {
-  const { run } = fakeRun();
+function openYaml(step, diagnosis = null, extra = {}) {
+  const { run } = fakeRun({}, extra);
   run.requestApproval(step, diagnosis).catch(() => {});
   return JSON.parse(JSON.stringify(run.pendingGates()[0]));
 }
@@ -279,4 +279,86 @@ test('#438 an escalation gate with the supervisor\'s diagnosis: the supervisor\'
   assert.equal(hasShape(gate), true, 'a shape');
   const details = gate.shape.details || [];
   assert.deepEqual([details.includes('Missing module: better-sqlite3'), details.includes('Same error in rounds 1 and 2')], [true, true]);
+});
+
+// ---- review fixes: consequences from the transitions, a YAML gate in pt-BR, Markdown in the details ----------
+
+// an Approve / Reject gate without approve_help: its options' consequences come from its transitions
+const approveGate = (transitions) => ({
+  id: 'review_blocked', type: 'human_approval',
+  summary: 'The reviewer finds no real gain after 3 rounds.',
+  message: 'The reviewer finds no real gain after 3 rounds.',
+  recommend: 'reject: the reviewer finds no real gain after 3 rounds.',
+  transitions,
+});
+const consequenceOf = (gate, id) => String((gate.shape.options || []).find((o) => String(o.id) === id)?.consequence || '');
+
+test('#438 an Approve gate whose approval merges the branch does not say "the run ends." for Approve', () => {
+  const gate = openYaml(approveGate([
+    { when: 'approved', merge: 'local', goto: 'end', on_error: 'merge_blocked' },
+    { when: 'rejected', goto: 'end', status: 'failed' },
+  ]));
+  assert.equal(hasShape(gate), true, 'a shape');
+  const approve = consequenceOf(gate, 'approve');
+  assert.notEqual(approve, 'the run ends.');
+  assert.equal(/merg/i.test(approve), true, approve);
+});
+
+test('#438 perf review_blocked in local mode: Approve says the branch is merged, not that the run ends', () => {
+  // the transitions of workflows/perf.yaml review_blocked: in local mode only the third one applies (merge: local)
+  const gate = openYaml(approveGate([
+    { when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'", goto: 'pr_open' },
+    { when: "approved and inputs.mode != 'local'", goto: 'ci' },
+    { when: 'approved', merge: 'local', goto: 'end', on_error: 'merge_blocked' },
+    { when: 'rejected', goto: 'end', status: 'failed' },
+  ]), null, { ctx: { inputs: { mode: 'local', base_branch: 'main', ci: 'none' }, vars: {}, steps: {}, feedback: [] } });
+  assert.equal(hasShape(gate), true, 'a shape');
+  const approve = consequenceOf(gate, 'approve');
+  assert.notEqual(approve, 'the run ends.');
+  assert.equal(/merg/i.test(approve), true, approve);
+});
+
+test('#438 an Approve gate: Reject that ends the run as failed says so', () => {
+  const gate = openYaml(approveGate([
+    { when: 'approved', merge: 'local', goto: 'end', on_error: 'merge_blocked' },
+    { when: 'rejected', goto: 'end', status: 'failed' },
+  ]));
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.equal(/fail/i.test(consequenceOf(gate, 'reject')), true, consequenceOf(gate, 'reject'));
+});
+
+test('#438 a workflow gate in pt-BR whose summary is English keeps its fact on line 1, not the generic text', () => {
+  I18n.setLanguage('pt-BR');
+  const gate = openYaml(yamlGate());
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.notEqual(gate.shape.what, 'A etapa build_failed espera a sua resposta.');
+  assert.equal(gate.shape.what.includes('The build failed twice on the same error'), true, gate.shape.what);
+});
+
+test('#438 a workflow gate in pt-BR with only an English message keeps the message\'s fact on line 1', () => {
+  I18n.setLanguage('pt-BR');
+  const noSummary = yamlGate();
+  delete noSummary.summary;
+  const gate = openYaml({ ...noSummary, message: 'The lint found 4 errors in src/app.js.\n\nSee the lint report.' });
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.notEqual(gate.shape.what, 'A etapa build_failed espera a sua resposta.');
+  assert.equal(gate.shape.what.includes('The lint found 4 errors'), true, gate.shape.what);
+});
+
+test('#438 a workflow gate: the details carry no Markdown marks (bold, code, list marks, headings, links)', () => {
+  const gate = openYaml({
+    ...yamlGate(),
+    message: [
+      'The build failed twice on the same error.',
+      '## Build report',
+      '- **Error:** `ENOSPC` on the runner',
+      '* Rounds: __2 of 2__',
+      'See [the build log](https://ci.example.com/build/42) for the full output.',
+    ].join('\n'),
+  });
+  assert.equal(hasShape(gate), true, 'a shape');
+  const details = gate.shape.details || [];
+  assert.equal(details.some((d) => d.includes('ENOSPC')), true, details.join(' | '));
+  const marked = details.filter((d) => /\*\*|__|`|^\s*[-*+#]\s|\]\(/.test(d));
+  assert.deepEqual(marked, []);
 });
