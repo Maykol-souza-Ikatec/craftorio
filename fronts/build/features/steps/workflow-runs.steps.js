@@ -199,3 +199,62 @@ Then('the runs summary counts {int} fewer runs succeeded in the last 24 hours th
   expect(e2e.runsSucceeded24h, 'noted in this scenario').toEqual(expect.any(Number));
   await expect.poll(() => succeededLast24h(e2e.window), { timeout: LOAD_TIMEOUT }).toBe(e2e.runsSucceeded24h - fewer);
 });
+
+// ---- #424: the run queue and the runs that only wait, on Workflows › Runs -------------------------------
+// What the screen exposes (new for #424, the renderer's contract for these steps):
+//   runs-queue-section     the "Queue" section, above the runs listing (above the first run-list-row),
+//                          shown while something is queued; its title reads "Queue"
+//   runs-queue-item        one queued run or roadmap item, in queue order (a returning run first, marked
+//                          as going first); its text holds its position ("1"), its title, its issue
+//                          ("#3912") and why it waits (e.g. "waiting for a free run slot")
+//   runs-queue-since       inside runs-queue-item: since when it waits (a time or "2 min ago"), not empty
+//   runs-waiting-section   the "Waiting" section: the live runs that hold no slot (#423), each waiting
+//                          for a merge or for a person's answer
+//   runs-waiting-item      one of them: its title and why it waits ("… person's answer" / "… merge")
+//   runs-waiting-link      inside runs-waiting-item: the link to its gate (a person's answer) or its PR
+// Simulated turns of a few seconds keep a queued item queued while it is checked (roadmap.steps.js).
+const RUN_TIMEOUT = 240000; // a simulated local-hero run at mock delay scale 1 (roadmap.steps.js)
+const queueSection = (page) => page.getByTestId('runs-queue-section').filter({ visible: true }).first();
+const queueItems = (page) => queueSection(page).getByTestId('runs-queue-item');
+const waitingItem = (page, title) => page.getByTestId('runs-waiting-section').filter({ visible: true }).first()
+  .getByTestId('runs-waiting-item').filter({ hasText: title }).first();
+
+Then('the Queue above the runs lists {string} at position {int}, with its issue {string}, why it waits and since when', async ({ e2e }, title, position, issue) => {
+  const page = e2e.window;
+  const section = queueSection(page);
+  await expect(section).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(section).toContainText(/\bQueue\b/);
+  const item = queueItems(page).nth(position - 1);
+  await expect(item).toContainText(title, { timeout: LOAD_TIMEOUT });
+  await expect(item).toContainText(new RegExp(`(^|\\D)${position}(\\D|$)`));
+  await expect(item).toContainText(issue);
+  await expect(item).toContainText(/slot/i);
+  await expect(item.getByTestId('runs-queue-since')).toHaveText(/\S/);
+  // above the runs listing
+  const firstRow = (await listedRows(page)).first();
+  const [sectionBox, rowBox] = [await section.boundingBox(), await firstRow.boundingBox()];
+  expect(sectionBox.y, 'the Queue\'s top, above the first run of the list').toBeLessThan(rowBox.y);
+});
+
+// the queued item leaves the Queue once its run starts, while the screen stays open: no reload (a mark
+// left on the page survives) and no click
+Then('the Queue above the runs empties as {string} starts, without a reload', async ({ e2e }, title) => {
+  const page = e2e.window;
+  await page.evaluate(() => { window.__e2eQueueNoReload = true; });
+  await expect(queueSection(page).getByTestId('runs-queue-item').filter({ hasText: title })).toHaveCount(0, { timeout: RUN_TIMEOUT });
+  await expect(page.getByTestId('runs-queue-section').filter({ visible: true })).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+  expect(await page.evaluate(() => window.__e2eQueueNoReload === true), 'the page was not reloaded').toBe(true);
+});
+
+Then('the Waiting list of the runs shows {string} waiting for a person\'s answer, with a link to its gate', async ({ e2e }, title) => {
+  const item = waitingItem(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item).toContainText(/answer/i);
+  await expect(item.getByTestId('runs-waiting-link')).toBeVisible();
+});
+
+When('I open the gate of {string} from the Waiting list', async ({ e2e }, title) => {
+  const item = waitingItem(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await item.getByTestId('runs-waiting-link').click();
+});

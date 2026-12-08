@@ -463,7 +463,7 @@
       ],
       "budget": {
         "scenarios": 23,
-        "stepDefinitions": 108
+        "stepDefinitions": 111
       }
     },
     {
@@ -506,8 +506,8 @@
         "packages/ui-kit/run-list*"
       ],
       "budget": {
-        "scenarios": 13,
-        "stepDefinitions": 67
+        "scenarios": 14,
+        "stepDefinitions": 81
       }
     },
     {
