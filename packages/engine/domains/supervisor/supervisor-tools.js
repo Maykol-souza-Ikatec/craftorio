@@ -120,7 +120,11 @@ const oneNext = (step) => (Array.isArray(step.next) && step.next.length === 1 ? 
 // Nor a `next` that only names the following step, or `end` after the last one (#303): a step with no `next` goes
 // there, as the engine runs it (packages/engine/engine/run/transitions.js, a step with no transitions).
 const sequentialNext = (step, following) => (step.next === (following?.id ?? 'end') ? (({ next, ...rest }) => rest)(step) : step);
-const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(oneSkill(shortType(compactStep(s)))), steps[i + 1]); return [stepKey(id, i), rest]; }));
+// Nor a step's type when it is the step's id (#443: refactor.yaml's clean_history (#425) pushed the list over
+// MAX_CHARS again; 40 bundled steps, `"secret_scan":{"type":"secret_scan"}`): an agent step always names its agent or
+// agents, so a step with neither a type nor an agent is of the type its id names.
+const typeById = (step, id) => (step.type != null && step.type === id ? (({ type, ...rest }) => rest)(step) : step);
+const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(oneSkill(shortType(compactStep(s)))), steps[i + 1]); return [stepKey(id, i), typeById(rest, id)]; }));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a

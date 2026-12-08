@@ -371,3 +371,17 @@ test('list_workflows gives a human_approval step as type gate', async () => {
   assert.equal(w.steps.ok.type, 'gate');
   assert.equal(w.steps.work.type, undefined);
 });
+
+// #443: refactor.yaml's clean_history (#425) pushed the list over MAX_CHARS again
+test('list_workflows omits a step\'s type when it is the step\'s id; a type that differs from the id stays', async () => {
+  const [w] = await listed([{ file: 'w.yaml', name: 'w', agents: { a: { provider: 'claude' } }, steps: [
+    { id: 'secret_scan', type: 'secret_scan', next: ['suite'] },
+    { id: 'suite', type: 'suite' },
+    { id: 'e2e', type: 'suite' },
+    { id: 'work', type: 'agent', agent: 'a' },
+  ] }]);
+  assert.equal('type' in w.steps.secret_scan, false, 'its id names its type');
+  assert.equal('type' in w.steps.suite, false);
+  assert.equal(w.steps.e2e.type, 'suite', 'a type its id does not name stays');
+  assert.deepEqual({ ...w.steps.work }, { agent: 'a' }, 'an agent step names its agent, so it never reads as a type');
+});
