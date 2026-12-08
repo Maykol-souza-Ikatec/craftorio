@@ -63,6 +63,11 @@ Given('the app is open on a machine where {string} is ready and {string} is not 
   await e2e.open({ env: { CRAFTORIO_E2E_CLI_READY: aiId(ready), CRAFTORIO_E2E_CLI_SIGNED_OUT: aiId(signedOut) } });
 });
 
+// #413: the saved (default) orchestrator's CLI installed but not signed in, another CLI not installed
+Given('the app is open on a machine where {string} is not signed in and {string} is not installed', async ({ e2e }, signedOut, missing) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_CLI_SIGNED_OUT: aiId(signedOut), CRAFTORIO_E2E_CLI_MISSING: aiId(missing) } });
+});
+
 // ---- the Setup's AIs step -----------------------------------------------------------------------------
 
 Then("the Setup's AIs step asks {string}", async ({ e2e }, question) => {
@@ -142,6 +147,36 @@ When('I choose {string} as the orchestrator in Agents & CLIs', async ({ e2e }, n
   const radio = settingsRadio(e2e.window, name);
   await expect(radio).toBeEnabled({ timeout: CHECK_TIMEOUT });
   await radio.check();
+});
+
+// #413: the saved orchestrator's CLI is not ready (not signed in / not installed). The screen keeps the
+// saved choice (still checked, see 'the orchestrator in Agents & CLIs is') and says so, with the action
+// that fixes it. NEW, the developer adds them, in the interface language:
+//   settings-orchestrator-warning     in Settings › Agents & CLIs (settings-clis), the visible warning on
+//                                     the saved orchestrator's row ("Real runs will not start until you
+//                                     sign in ..."), holding a button "Sign in to <CLI>" (or "Install <CLI>")
+//   settings-orchestrator-<id>-reason the visible reason next to a disabled orchestrator radio ("Not installed")
+Then('Agents & CLIs warns that real runs will not start until {string} is signed in, with a {string} action', async ({ e2e }, name, action) => {
+  orchestratorId(name);
+  const page = e2e.window;
+  await expect(settingsSection(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const warning = settingsSection(page).getByTestId('settings-orchestrator-warning');
+  await expect(warning, 'the orchestrator warning').toBeVisible({ timeout: CHECK_TIMEOUT });
+  await expect(warning).toContainText(/real runs will not start/i);
+  await expect(warning).toContainText(/sign in/i);
+  await expect(warning.getByRole('button', { name: new RegExp(escRe(action), 'i') })).toBeVisible();
+});
+
+Then('{string} cannot be chosen as the orchestrator in Agents & CLIs and its reason reads {string}', async ({ e2e }, name, reason) => {
+  const id = orchestratorId(name);
+  const page = e2e.window;
+  const radio = settingsRadio(page, name);
+  await expect(radio).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(radio).toBeDisabled({ timeout: CHECK_TIMEOUT });
+  await expect(radio).not.toBeChecked();
+  const why = settingsSection(page).getByTestId(`settings-orchestrator-${id}-reason`);
+  await expect(why, `the reason ${name} cannot be chosen`).toBeVisible({ timeout: CHECK_TIMEOUT });
+  await expect(why).toContainText(reason, { ignoreCase: true });
 });
 
 // ---- #111: a Codex account without Codex's mapped models ------------------------------------------------
