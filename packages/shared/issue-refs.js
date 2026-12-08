@@ -32,5 +32,5 @@
     referencedIssues,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else /** @type {any} */ (root).IssueRefs = api;
-})(typeof window !== 'undefined' ? window : globalThis);
+  else root.IssueRefs = api;
+})(/** @type {{ IssueRefs?: object }} */ (typeof window !== 'undefined' ? window : globalThis));

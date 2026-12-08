@@ -187,6 +187,8 @@ function runDefaultsNow(ctx, project) {
  * #267: the workflow's `project: true` inputs the run left empty follow resolveProjectInputs (this project's
  * `workflowInputs` of the file's kind > the repository's kinds > the detected run defaults); `notices` (an
  * array, optional) gets one log line naming the project values taken.
+ * @param {any} ctx
+ * @param {{ file: string, inputs: Record<string, any>, projectId: string, notices?: any[] | null }} opts
  */
 function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
   const read = projectRead(ctx, projectId, file);
