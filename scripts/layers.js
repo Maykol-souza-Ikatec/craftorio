@@ -8,7 +8,8 @@
 // them; the renderer only shared, and nothing else requires it. The desktop entry is apps/desktop/host/ (phase 1
 // of docs/reorganisation-study-2026-10.md): the Electron host, required by nothing else.
 // Every relative `require` of every source file is read, and every `require` of a workspace package
-// (`@craftorio/shared/…`, resolved to its file), lazy ones (inside a function) included, comments skipped. A require is allowed when AREAS lets the requiring area reach the
+// (`@craftorio/shared/…`, resolved to its file), lazy ones (inside a function) included, comments skipped
+// (the graph and its cycles: scripts/require-graph.js). A require is allowed when AREAS lets the requiring area reach the
 // required one, or when EXCEPTIONS lists it with its reason. The exceptions may only shrink: one
 // that no file has any more fails ('leave-list') until it leaves the list. A require cycle fails
 // too, however its requires are written. Where a new module goes: docs/agents/code-map.md
@@ -16,14 +17,11 @@
 //
 //   node scripts/layers.js   report, exit 1 when a require breaks the rules
 
-const fs = require('fs');
 const path = require('path');
-const { withoutComments } = require('@craftorio/engine/engine/source-text');
+const { cycles, requireGraph } = require('./require-graph');
 const {
   frontEngineDirs,
   fronts,
-  resolvePackagePath,
-  sourceFiles,
   uiKit,
 } = require('./source-tree');
 
@@ -159,36 +157,6 @@ const EXCEPTIONS = [
   { from: 'packages/engine/engine/workflow.js', to: 'packages/engine/domains/agents/skills.js', reason: 'the templates\' skill_dir(name) resolves a skill\'s folder (workspace first, then bundled)' },
 ];
 
-const posix = (p) => p.split(path.sep).join('/');
-
-// A require's target file: a relative spec from the requiring file, or a workspace package's path
-// (`@craftorio/shared/i18n` → packages/shared/i18n.js); null for an npm package or a missing file.
-function resolveLocal(root, fromAbs, target) {
-  const pkgPath = target.startsWith('.') ? null : resolvePackagePath(root, target);
-  if (!target.startsWith('.') && !pkgPath) return null;
-  const base = pkgPath ? path.join(root, pkgPath) : path.resolve(path.dirname(fromAbs), target);
-  for (const p of [base, `${base}.js`, path.join(base, 'index.js')]) {
-    if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
-  }
-  return null;
-}
-
-// Every require of a source file (scripts/source-tree.js sourceFiles) that names another file of
-// the repository, relative or through a workspace package: [{ from, to, line }], paths from root.
-function requireGraph(root) {
-  const edges = [];
-  for (const rel of sourceFiles(root)) {
-    const abs = path.join(root, rel);
-    const code = withoutComments(fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'));
-    for (const m of code.matchAll(/\brequire\(\s*(['"])([^'"]*)\1\s*\)/g)) {
-      const to = resolveLocal(root, abs, m[2]);
-      if (!to || !to.endsWith('.js')) continue;
-      edges.push({ from: rel, to: posix(path.relative(root, to)), line: code.slice(0, m.index).split('\n').length });
-    }
-  }
-  return edges;
-}
-
 function allowed(from, to) {
   const area = areaOf(from);
   const target = areaOf(to);
@@ -203,42 +171,18 @@ function rule(from, to) {
   return `the ${area} area may require only ${AREAS[area].may.join(', ')}, not the ${target} area (scripts/layers.js; move the shared code down, or list the exception with its reason)`;
 }
 
-// Strongly connected components of two files or more (or a file requiring itself), sorted.
-function cycles(edges) {
-  const deps = {};
-  for (const e of edges) (deps[e.from] ||= []).push(e.to);
-  const index = {};
-  const low = {};
-  const stack = [];
-  const onStack = new Set();
-  const found = [];
-  let next = 0;
-  const visit = (f) => {
-    index[f] = low[f] = next++;
-    stack.push(f);
-    onStack.add(f);
-    for (const d of deps[f] || []) {
-      if (!(d in index)) { visit(d); low[f] = Math.min(low[f], low[d]); } else if (onStack.has(d)) low[f] = Math.min(low[f], index[d]);
-    }
-    if (low[f] !== index[f]) return;
-    const comp = [];
-    let x;
-    do { x = stack.pop(); onStack.delete(x); comp.push(x); } while (x !== f);
-    if (comp.length > 1 || (deps[f] || []).includes(f)) found.push(comp.sort());
-  };
-  for (const f of Object.keys(deps).sort()) if (!(f in index)) visit(f);
-  return found;
+// The requires the table forbids and no exception lists: 'forbidden' problems.
+function forbiddenProblems(edges, exceptions) {
+  const listed = (e) => exceptions.some((x) => x.from === e.from && x.to === e.to);
+  return edges
+    .filter((e) => !allowed(e.from, e.to) && !listed(e))
+    .map((e) => ({ file: e.from, line: e.line, kind: 'forbidden', message: `${e.from}:${e.line} requires ${e.to}: ${rule(e.from, e.to)}` }));
 }
 
-// Problems [{ file, line, kind, message }], kind 'forbidden', 'cycle' or 'leave-list'; [] when clean.
-function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
-  const edges = requireGraph(root);
+// The ratchet: an exception no require needs any more (gone, or the table allows it now) must
+// leave the list: 'leave-list' problems, line 0.
+function staleExceptionProblems(edges, exceptions) {
   const problems = [];
-  const listed = (e) => exceptions.some((x) => x.from === e.from && x.to === e.to);
-  for (const e of edges) {
-    if (allowed(e.from, e.to) || listed(e)) continue;
-    problems.push({ file: e.from, line: e.line, kind: 'forbidden', message: `${e.from}:${e.line} requires ${e.to}: ${rule(e.from, e.to)}` });
-  }
   for (const x of exceptions) {
     const still = edges.some((e) => e.from === x.from && e.to === x.to);
     if (still && !allowed(x.from, x.to)) continue;
@@ -249,16 +193,30 @@ function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
       message: `${x.from} -> ${x.to} is listed in EXCEPTIONS of scripts/layers.js but ${still ? 'the table allows it now' : 'no such require is left'}: remove it from the list`,
     });
   }
-  for (const comp of cycles(edges)) {
+  return problems;
+}
+
+// Each require cycle between files: a 'cycle' problem at its first file's require into the cycle.
+function cycleProblems(edges) {
+  return cycles(edges).map((comp) => {
     const edge = edges.find((e) => e.from === comp[0] && comp.includes(e.to));
-    problems.push({
+    return {
       file: comp[0],
       line: edge ? edge.line : 0,
       kind: 'cycle',
       message: `require cycle between ${comp.join(', ')} (lazy requires included): move what both use into a lower module`,
-    });
-  }
-  return problems;
+    };
+  });
+}
+
+// Problems [{ file, line, kind, message }], kind 'forbidden', 'cycle' or 'leave-list'; [] when clean.
+function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
+  const edges = requireGraph(root);
+  return [
+    ...forbiddenProblems(edges, exceptions),
+    ...staleExceptionProblems(edges, exceptions),
+    ...cycleProblems(edges),
+  ];
 }
 
 module.exports = {
