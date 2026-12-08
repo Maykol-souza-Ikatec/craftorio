@@ -134,3 +134,49 @@ for (const name of ['feature', 'fix']) {
     assertRemoteCleans(wf, `${name}.yaml`, 'pr_open');
   });
 }
+
+// ---- if_step (load.js expandFragments) and the way back from ci / pr_open ----------------------------
+
+const evalExpr = (expr, scope) => require('../../engine/run/templates').evalExpr(String(expr ?? 'true'), scope);
+const firstTransition = (wf, id, scope) => (stepOf(wf, id).transitions || []).find((tr) => evalExpr(tr.when, scope));
+const REMOTE_SCOPE = { inputs: { mode: 'remote', ci: 'pr+release', base_branch: 'main', parent_branch: '' }, steps: {} };
+
+for (const name of ['feature', 'fix']) {
+  test(`#425 bundled ${name}.yaml: ci and pr_open with wip_commits (the engine's wip_guard) go back to clean_history, no if_step left`, () => {
+    const wf = bundled(name);
+    for (const id of ['ci', 'pr_open']) {
+      assert.equal(stepOf(wf, id).wip_guard, true, `${id} is guarded`);
+      assert.equal(firstTransition(wf, id, { ...REMOTE_SCOPE, output: { wip_commits: true, wip: [] } })?.goto, 'clean_history', id);
+      assert.deepEqual(all(wf).filter((x) => 'if_step' in x.t).map((x) => x.from), [], 'the loader drops the if_step key');
+    }
+  });
+}
+
+// the bundled workflow without its clean_history step (the steps that went there go to ci instead)
+function withoutCleanHistory(t) {
+  const wf = yaml.load(fs.readFileSync(path.join(ROOT, 'workflows', 'feature.yaml'), 'utf8'));
+  wf.steps = wf.steps.filter((s) => s.id !== 'clean_history');
+  const redirect = (v) => {
+    if (Array.isArray(v)) {
+      for (let i = v.length - 1; i >= 0; i--) if (v[i] === 'clean_history') v.splice(i, 1); else redirect(v[i]);
+    } else if (v && typeof v === 'object') {
+      if (v.goto === 'clean_history') v.goto = 'ci';
+      Object.values(v).forEach(redirect);
+    }
+  };
+  redirect(wf);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wfc-425-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const file = path.join(dir, 'feature.yaml');
+  fs.writeFileSync(file, yaml.dump(wf));
+  return loadWorkflow(file);
+}
+
+test('#425 if_step: a workflow without clean_history loads pr-pipeline\'s ci and pr_open without the way back to it', (t) => {
+  const wf = withoutCleanHistory(t);
+  for (const id of ['ci', 'pr_open']) {
+    const ts = [...transitionsOf(stepOf(wf, id))];
+    assert.ok(ts.length, `${id} keeps its other transitions`);
+    assert.equal(ts.some((x) => x.goto === 'clean_history' || 'if_step' in x || String(x.when).includes('wip_commits')), false, id);
+  }
+});

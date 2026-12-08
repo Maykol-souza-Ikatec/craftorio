@@ -35,7 +35,7 @@ function landing(wf, mode) {
   const first = (id, s) => (stepOf(wf, id).transitions || []).find((tr) => templates().evalExpr(String(tr.when ?? 'true'), s));
   const tr = first('verify_change', scope(mode));
   if (tr?.goto !== 'clean_history') return tr;
-  return first('clean_history', { ...scope(mode), output: { commits: [], blocked: false, summary: '', history: { status: 'cleaned' } } });
+  return first('clean_history', { ...scope(mode), output: { status: 'ready', commits: [], summary: '', history: { status: 'cleaned' } } });
 }
 
 const offered = (input) => [...(Array.isArray(input?.enum) ? input.enum : []), ...Object.keys(input?.options || {})].map(String);
