@@ -1,0 +1,150 @@
+// #438 (acceptance tests, written before the code): the gate card in the fixed shape, on the Run screen
+// (views/run/run.js renderRunGates with packages/ui-kit/gate-panel.js), the whole page loaded as
+// gate-choices-redesign.test.js does. The gate record carries `shape` (the input of
+// packages/engine/engine/run/gate-shape.js checkGateShape):
+//   { what, recommend: { option, reason } | null, no_recommendation?, options: [{ id, label, consequence }],
+//     before?, details?: string[] }
+// The names these tests assume (new ones marked *):
+//   [data-testid="run-gate"]            the card; * one class gate-status-failed | gate-status-attention |
+//                                       gate-status-ready | gate-status-waiting (its border, from the gate's kind)
+//   * [data-testid="gate-what"]         the card's title: shape.what
+//   [data-testid="run-gate-choice"]     one per option, in the shape's order (data-choice = the option id);
+//                                       .gate-choice-help under the label: the option's consequence;
+//                                       * data-recommended="true" on the recommended option only, which is also
+//                                       the highlighted one (class primary) and the pre-selected one
+//                                       (aria-checked="true", or a checked radio input inside it), wherever it sits
+//   * [data-testid="gate-before-answering"] "Before answering: …" (shape.before), above the options
+//   * [data-testid="gate-details"]      a <details> element, collapsed (no `open`), one <li> per fact
+//   * [data-testid="gate-confirm"]      the one Confirm button: it answers the selected option
+// No ✖ / ✔ in the card's text. Only strings, booleans and counts are compared.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const I18n = require('@craftorio/shared/i18n');
+const { loadPage, settle } = require('./agent-chat-page-harness');
+
+test.afterEach(() => I18n.setLanguage('en'));
+
+const SHAPE = {
+  what: 'The build ran out of disk space twice.',
+  recommend: { option: 'stop', reason: 'the same error came back after the fix round.' },
+  options: [
+    { id: 'go_on', label: 'Go on anyway', consequence: 'the tests run on a red build.' },
+    { id: 'retry', label: 'Retry the build', consequence: 'the build runs again on the same branch.' },
+    { id: 'stop', label: 'Stop the run', consequence: 'the run ends and the branch keeps the work.' },
+  ],
+  before: 'Free some disk space on the build machine.',
+  details: ['Error: ENOSPC', 'Rounds: 2 of 2', 'Branch: feat/438-gates'],
+};
+
+// the gate as approval.requested carries it: its older fields (message, brief) and its shape
+const RECORD = {
+  approval_id: 'a1',
+  step_id: 'build_failed',
+  message: '✖ The build failed twice.\n✔ The lint passed.',
+  choices: [{ id: 'go_on', label: 'Go on anyway' }, { id: 'retry', label: 'Retry the build' }, { id: 'stop', label: 'Stop the run' }],
+  feedback: null,
+  brief: { headline: 'Build failed (the older headline)', body: '', recommendation: { source: 'workflow', answer: 'stop', label: 'Stop the run', reason: 'the same error came back after the fix round.' }, options: [] },
+  shape: SHAPE,
+};
+
+async function drawnGate(record = RECORD) {
+  I18n.setLanguage('en');
+  const page = await loadPage({ api: { resolveApproval: async () => ({}) } });
+  page.sandbox.I18n.setLanguage('en');
+  const fire = (ev) => { for (const fn of page.handlers.onEvent || []) fn({ run_id: 'r1', ...ev }); };
+  fire({ seq: 1, ts: '2026-12-07T10:00:00.000Z', type: 'workflow.started', workflow: 'fixture', version: '1', mock: false, inputs: {}, steps: [{ id: record.step_id }] });
+  fire({ seq: 2, ts: '2026-12-07T10:00:01.000Z', type: 'approval.requested', ...record });
+  let gate = null;
+  for (const deadline = Date.now() + 10000; gate === null && Date.now() < deadline;) {
+    await settle(20);
+    page.run('state.runId = "r1"; renderRunGates()');
+    await settle(5);
+    gate = page.$('#run-gates [data-testid="run-gate"]');
+  }
+  assert.equal(gate === null, false, 'the Run screen draws the gate');
+  return { page, gate };
+}
+
+const text = (el) => String(el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const options = (gate) => gate.querySelectorAll('[data-testid="run-gate-choice"]');
+const preSelected = (el) => el.getAttribute('aria-checked') === 'true' || !!el.querySelector('input[type="radio"]:checked');
+
+test('#438 gate card: the title is the shape\'s what', async () => {
+  const { gate } = await drawnGate();
+  assert.equal(text(gate.querySelector('[data-testid="gate-what"]')), 'The build ran out of disk space twice.');
+});
+
+test('#438 gate card: the options keep the shape\'s order (move forward, corrective, Stop last)', async () => {
+  const { gate } = await drawnGate();
+  assert.deepEqual(options(gate).map((b) => b.getAttribute('data-choice')), ['go_on', 'retry', 'stop']);
+});
+
+test('#438 gate card: only the recommended option (Stop, the last) is marked data-recommended', async () => {
+  const { gate } = await drawnGate();
+  assert.deepEqual(options(gate).map((b) => b.getAttribute('data-recommended') === 'true'), [false, false, true]);
+});
+
+test('#438 gate card: the recommended option is the highlighted one, not the first', async () => {
+  const { gate } = await drawnGate();
+  assert.deepEqual(options(gate).map((b) => b.classList.contains('primary')), [false, false, true]);
+});
+
+test('#438 gate card: the recommended option is the pre-selected one', async () => {
+  const { gate } = await drawnGate();
+  assert.deepEqual(options(gate).map(preSelected), [false, false, true]);
+});
+
+test('#438 gate card: each option shows its consequence under its label', async () => {
+  const { gate } = await drawnGate();
+  assert.deepEqual(options(gate).map((b) => text(b.querySelector('.gate-choice-help'))), [
+    'the tests run on a red build.',
+    'the build runs again on the same branch.',
+    'the run ends and the branch keeps the work.',
+  ]);
+});
+
+test('#438 gate card: the "Before answering" text is shown', async () => {
+  const { gate } = await drawnGate();
+  assert.equal(text(gate.querySelector('[data-testid="gate-before-answering"]')).includes('Free some disk space on the build machine.'), true);
+});
+
+test('#438 gate card: the "Before answering" text comes before the options', async () => {
+  const { gate } = await drawnGate();
+  const html = gate.innerHTML;
+  const before = html.indexOf('data-testid="gate-before-answering"');
+  const firstOption = html.indexOf('data-testid="run-gate-choice"');
+  assert.deepEqual([before >= 0, firstOption >= 0, before < firstOption], [true, true, true]);
+});
+
+test('#438 gate card: the details are a collapsed <details>, one item per fact', async () => {
+  const { gate } = await drawnGate();
+  const details = gate.querySelector('[data-testid="gate-details"]');
+  assert.equal(details?.tagName, 'DETAILS');
+  assert.equal(details.hasAttribute('open'), false);
+  assert.deepEqual(details.querySelectorAll('li').map(text), ['Error: ENOSPC', 'Rounds: 2 of 2', 'Branch: feat/438-gates']);
+});
+
+test('#438 gate card: the card has exactly one status class for its border', async () => {
+  const { gate } = await drawnGate();
+  const status = [...gate.classList].filter((c) => /^gate-status-(failed|attention|ready|waiting)$/.test(c));
+  assert.equal(status.length, 1, `classes: ${[...gate.classList].join(' ')}`);
+});
+
+test('#438 gate card: no ✖ or ✔ in the card\'s text', async () => {
+  const { gate } = await drawnGate();
+  assert.equal(/[✖✔]/.test(gate.textContent), false);
+});
+
+test('#438 gate card: one Confirm button', async () => {
+  const { gate } = await drawnGate();
+  assert.equal(gate.querySelectorAll('[data-testid="gate-confirm"]').length, 1);
+});
+
+test('#438 gate card: Confirm without another pick answers the recommended option', async () => {
+  const { page, gate } = await drawnGate();
+  const confirm = gate.querySelector('[data-testid="gate-confirm"]');
+  assert.ok(confirm, 'a Confirm button');
+  confirm.click();
+  await settle(20);
+  assert.deepEqual(page.callsTo('resolveApproval').map((args) => args[1]), ['stop']);
+});

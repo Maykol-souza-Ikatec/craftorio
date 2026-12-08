@@ -19,14 +19,27 @@ Feature: Runs and gates
     When I open "Runs" in the sidebar
     Then the run slots show 0 working and 1 waiting
 
-  @issue-222 @issue-759 @smoke
+  # #438: the Run screen's details show the gate as a full-width band in a fixed shape: what happened as
+  # its title, the options in a fixed order (move forward first, the corrective one in the middle, "Stop
+  # the run" last), each with its one-line consequence, one Confirm button, Details collapsed, no ✖ / ✔.
+  # The "Developer check" gate of a simulated feature run; its recommendation, when it has one, is checked
+  # on the seeded test gate of supervisor-gates-124.feature (deterministic). The baseline is created by
+  # the developer (npm run test:e2e:update).
+  @issue-222 @issue-759 @smoke @issue-438
   Scenario: The gate card shows its summary and its buttons
     Given the app is open
-    When I open the Start panel
+    When I choose the workflow "feature" in the Start panel
     And I pick "Validated" for "Validation"
     And I start a simulated run with the task "Add a /health endpoint"
     Then a gate card waits for my approval
     And the gate card shows its summary and its buttons
+    When I switch the run to its details
+    Then the gate card says "The developer finished" as its title, then offers these options in this order:
+      | Approve         |
+      | Ask for changes |
+      | Stop the run    |
+    And the gate card has one "Confirm" button, its Details collapsed and no ✖ or ✔ in its text
+    And the gate card looks like the baseline "gate-card-run-screen.png"
 
   # #221: one journey for #183 (the Oracle opened from a gate, its chip, its answer that never answers
   # the gate) and #320 (the gate card's Continue line, right after the turns). The simulated Oracle

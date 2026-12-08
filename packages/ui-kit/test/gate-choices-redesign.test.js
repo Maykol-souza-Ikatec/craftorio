@@ -62,7 +62,8 @@ test('developer_check: each answer is a card, its label over what it does (the o
   assert.deepEqual(cards.map((b) => text(b.querySelector('.gate-choice-label'))), ['Approve: go on to the code review', 'Ask for changes: back to the developer', 'Stop the run (branch kept to resume)']);
   assert.equal(cards.every((b) => !!b.querySelector('.gate-choice-help')), true, 'every card says what it does');
   assert.equal(gate.querySelector('.gate-card-buttons'), null);
-  assert.equal(cards[0].classList.contains('primary'), true, 'the first answer is the accent one');
+  // #438: the accent answer is the recommended one (gate-card-shape-438.test.js), at most one
+  assert.equal(cards.filter((b) => b.classList.contains('primary')).length <= 1, true, 'at most one accent answer');
   // its accessible name is the label alone, the help its description (a screen reader, a step finding it by name)
   assert.equal(cards[0].getAttribute('aria-label'), 'Approve: go on to the code review');
   const help = cards[0].querySelector('.gate-choice-help');

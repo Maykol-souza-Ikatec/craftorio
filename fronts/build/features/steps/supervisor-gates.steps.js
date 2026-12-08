@@ -16,7 +16,8 @@
 //       route: 'continue', explanation: <reason>,
 //       held: 'unsafe' }                                   NEW: why it did not answer by itself
 //     { type: 'approval.requested', step_id: 'test_failed', approval_id, message, choices: [continue, stop],
-//       brief: { headline, body, recommendation: { answer: 'stop', reason, source: 'workflow', label }, options: [] },
+//       brief: { headline, body, recommendation: { answer: 'stop', reason, source: 'workflow', label }, options: [],
+//         user_action },                                   #438: the card's "Before answering" line
 //       supervisor: { answer: 'continue', label, reason, evidence: [..], answered: false } }   NEW `supervisor`
 //   No owner answer, no summary.json; owner.json kept alive by another app (studio-pc): the run is
 //   running elsewhere and its gate waits.
@@ -56,6 +57,7 @@ const CHOICES = [
   { id: 'stop', label: 'Stop the run', label_key: 'engine.test_failed_stop' },
 ];
 const WORKFLOW_REASON = 'the change is not tested green; look at the failures, then resume the run.';
+const BEFORE_ANSWERING = 'Open logs/suite-2-full.log and read the failing test.';
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const labelOf = (id) => {
   const c = CHOICES.find((x) => x.id === id);
@@ -143,6 +145,8 @@ Given('the demo project has a Feature run {string} waiting at its test gate, whe
         brief: {
           headline: 'The test suite still fails after 2 round(s): 1 failing test(s) of this run.', body: '',
           recommendation: { answer: recommended, reason: WORKFLOW_REASON, source: 'workflow', label: labelOf(recommended) }, options: [],
+          // #438: shown as the card's "Before answering" line, above the options
+          user_action: BEFORE_ANSWERING,
         },
         supervisor: { answer: wanted, label: labelOf(wanted), reason, evidence: ['logs/suite-2-full.log: 1 failure, test/health.test.js'], answered: false },
       },

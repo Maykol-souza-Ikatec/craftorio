@@ -1,0 +1,282 @@
+// #438 (acceptance tests, written before the code): every gate the engine opens carries its fixed shape.
+// The contract these tests assume:
+//   - the gate record (pendingGates(), what runs:active and a reloaded window read) and the
+//     approval.requested event carry `shape`: the input of checkGateShape (packages/engine/engine/run/gate-shape.js):
+//     { what, recommend: { option, reason } | null, no_recommendation?, options: [{ id, label, consequence }],
+//       before?, details?: string[] }
+//   - the shape passes checkGateShape in the interface language (en, and pt-BR through the engine.* keys);
+//   - it recommends one of the gate's own choices (or says what is missing: no_recommendation);
+//   - its options are the gate's choices, in button order; a stop choice is always the last one, the option
+//     that moves forward first (the stuck-step gate: Continue, then Done: run again, then Stop).
+// The 8 gates the engine builds itself, each opened through its own method on a fake run (as
+// gate-message-key-165.test.js and stack-parent-807.test.js do), with the real requestApproval of
+// run/gates.js: context_limit (run/costs.js askContextLimit), step stuck (run/supervision.js superviseStall,
+// user_action), step failed (supervisorAsksHuman), fix_limit and fix_failed (run/pr-fix.js), parent_closed and
+// restack_conflict (run/transitions.js followStackParent), needs_human (run/gates.js askHuman); plus a
+// workflow gate (YAML) and an escalation gate with the supervisor's diagnosis in the new short fields.
+// gate-shape.js is loaded inside each test: it does not exist before the change.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('os');
+const I18n = require('@craftorio/shared/i18n');
+
+const loadShape = () => require('../../engine/run/gate-shape.js');
+const tick = () => new Promise((r) => setTimeout(r, 10));
+
+test.afterEach(() => I18n.setLanguage('en'));
+
+const PARENT = 'https://github.com/acme/widgets/pull/7';
+const OWN = 'https://github.com/acme/widgets/pull/9';
+
+// a run that is never started: the module's methods, the real gate methods, and stubs for the rest
+function fakeRun(methods = {}, extra = {}) {
+  const { methods: gates } = require('../../engine/run/gates');
+  const events = [];
+  const run = {
+    ...methods,
+    ...gates,
+    pausing: false, nApproval: 0, inputs: {}, approvals: new Map(), orchestrator: {}, issues: [], localPreview: null,
+    ctx: { inputs: {}, vars: {}, steps: {}, feedback: [] },
+    abort: new AbortController(),
+    emitEvent: (type, payload) => events.push({ type, ...payload }),
+    syncGateClock() {}, setStatus() {}, resolveApproval() {}, stop() {},
+    displayNames: () => ({ agents: { dev: 'Developer' } }),
+    ...extra,
+  };
+  return { run, events };
+}
+
+// each engine gate, opened the way the run opens it → { gate (the record), event (approval.requested) }
+const GATES = {
+  context_limit: async () => {
+    const { methods } = require('../../engine/run/costs');
+    const { run, events } = fakeRun(methods, { contextAllowance: 60e6 });
+    run.askContextLimit('develop', 60.4e6, 60e6).catch(() => {});
+    return opened(run, events);
+  },
+  step_stuck: async () => {
+    const { methods } = require('../../engine/run/supervision');
+    const diagnosis = {
+      action: 'user_action',
+      explanation: 'The dev server of the last turn still listens on port 3000, so the next start fails with EADDRINUSE.',
+      user_action: 'Stop the process listening on port 3000.',
+    };
+    const { run, events } = fakeRun(methods, {
+      onCallBlocked: () => null, resumableSteps: () => ['develop'], askOnCall: async () => diagnosis,
+      onCallDecided() {}, onCallGoto: () => true, recordStall() {},
+    });
+    run.superviseStall({ id: 'develop' }, { visits: 3 }, [{ step: 'develop', kind: 'same_output', detail: '3 visits in a row' }], 'review').catch(() => {});
+    return opened(run, events);
+  },
+  step_failed: async () => {
+    const { methods } = require('../../engine/run/supervision');
+    const { run, events } = fakeRun(methods);
+    const decision = { action: 'ask_human', explanation: 'The agent answered without the json block twice; the schema needs files_changed.', instruction: 'End your answer with the json block the step asks for.' };
+    run.supervisorAsksHuman({ id: 'develop' }, decision, () => ({ goto: 'develop' }), []).catch(() => {});
+    return opened(run, events);
+  },
+  fix_limit: async () => {
+    const { prFixMethods, MAX_FIX_ROUNDS } = require('../../engine/run/pr-fix');
+    const { run, events } = fakeRun(prFixMethods, {
+      prFixRounds: MAX_FIX_ROUNDS, prMonitorTarget: () => ({ stepId: 'pr_monitor', url: OWN, card: {} }),
+    });
+    run.prFixFromApp({ prompt: 'Fix the lint error on line 12.' });
+    return opened(run, events);
+  },
+  fix_failed: async () => {
+    const { prFixMethods } = require('../../engine/run/pr-fix');
+    const { run, events } = fakeRun(prFixMethods, {
+      prFix: { round: 2, ids: [], note: '', requests: [], head: 'abc1234', report: 'I could not reproduce the failing check locally.' },
+      machine: { simulated: false },
+    });
+    run.prFixOutcome({ id: 'pr_monitor' }, { head: 'abc1234' }, { url: OWN }).catch(() => {});
+    return opened(run, events);
+  },
+  parent_closed: async () => {
+    const { methods } = require('../../engine/run/transitions');
+    const { run, events } = fakeRun(methods, {
+      ctx: { inputs: { mode: 'remote', base_branch: 'main', parent_branch: 'parent-1', parent_pr: PARENT }, vars: {}, steps: {}, feedback: [] },
+      worktree: null, probeOrError: async () => ({ state: 'closed', detail: 'closed' }),
+    });
+    run.followStackParent({ id: 'ci' }, { output: { pr_url: OWN }, iteration: 1 }, PARENT, { agent_calls: 0 }).catch(() => {});
+    return opened(run, events);
+  },
+  restack_conflict: async () => {
+    const { methods } = require('../../engine/run/transitions');
+    // a parent branch name the restack refuses at once: the rebase fails without touching git
+    const dir = os.tmpdir();
+    const { run, events } = fakeRun(methods, {
+      ctx: { inputs: { mode: 'remote', base_branch: 'main', parent_branch: 'bad..branch', parent_pr: PARENT }, vars: {}, steps: {}, feedback: [] },
+      worktree: { repo: dir, dir, workDir: dir, base: 'main' }, probeOrError: async () => ({ state: 'pending', detail: 'open' }),
+    });
+    run.followStackParent({ id: 'ci' }, { output: { pr_url: OWN }, iteration: 1 }, PARENT, { agent_calls: 0 }).catch(() => {});
+    return opened(run, events);
+  },
+  needs_human: async () => {
+    const { run, events } = fakeRun();
+    run.askHuman({ id: 'plan', agent: 'dev' }, {
+      question: 'Which store should the cache use?',
+      options: [{ id: 'redis', label: 'Redis' }, { id: 'sqlite', label: 'SQLite' }],
+      default: 'sqlite',
+    }).catch(() => {});
+    return opened(run, events);
+  },
+};
+
+async function opened(run, events) {
+  for (let i = 0; i < 20 && !run.pendingGates().length; i++) await tick();
+  const [gate] = run.pendingGates();
+  assert.ok(gate, 'the gate opened');
+  return { gate: JSON.parse(JSON.stringify(gate)), event: events.find((e) => e.type === 'approval.requested') };
+}
+
+const problemsOf = (shape, language) => loadShape().checkGateShape(shape, { language }).problems.map((p) => `${p.rule}: ${p.message}`);
+const hasShape = (gate) => !!gate.shape && typeof gate.shape === 'object';
+
+for (const [name, open] of Object.entries(GATES)) {
+  test(`#438 ${name}: the gate record carries its shape`, async () => {
+    const { gate } = await open();
+    assert.equal(hasShape(gate), true);
+  });
+
+  test(`#438 ${name}: its shape passes checkGateShape in English`, async () => {
+    const { gate } = await open();
+    assert.equal(hasShape(gate), true, 'a shape');
+    assert.deepEqual(problemsOf(gate.shape, 'en'), []);
+  });
+
+  test(`#438 ${name}: in pt-BR its shape passes checkGateShape in pt-BR`, async () => {
+    I18n.setLanguage('pt-BR');
+    const { gate } = await open();
+    assert.equal(hasShape(gate), true, 'a shape');
+    assert.deepEqual(problemsOf(gate.shape, 'pt-BR'), []);
+  });
+
+  test(`#438 ${name}: its shape recommends one of the gate's choices, or says what is missing`, async () => {
+    const { gate } = await open();
+    assert.equal(hasShape(gate), true, 'a shape');
+    const ids = (gate.choices || []).map((c) => String(c.id));
+    const rec = gate.shape.recommend;
+    const ok = rec ? ids.includes(String(rec.option)) : String(gate.shape.no_recommendation || '').trim() !== '';
+    assert.equal(ok, true, `recommend: ${JSON.stringify(rec)}, choices: ${ids.join(', ')}`);
+  });
+
+  test(`#438 ${name}: its shape has one option per button, in the buttons' order`, async () => {
+    const { gate } = await open();
+    assert.equal(hasShape(gate), true, 'a shape');
+    assert.deepEqual((gate.shape.options || []).map((o) => String(o.id)), (gate.choices || []).map((c) => String(c.id)));
+  });
+
+  test(`#438 ${name}: a stop choice, when the gate has one, is the last one`, async () => {
+    const { gate } = await open();
+    const ids = (gate.choices || []).map((c) => String(c.id));
+    const at = ids.indexOf('stop');
+    assert.equal(at === -1 || at === ids.length - 1, true, ids.join(', '));
+  });
+}
+
+test('#438 context_limit: approval.requested carries the same shape as the gate record', async () => {
+  const { gate, event } = await GATES.context_limit();
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.deepEqual(event.shape, gate.shape);
+});
+
+test('#438 step stuck: the option that moves forward comes first, the corrective one next, Stop last', async () => {
+  const { gate } = await GATES.step_stuck();
+  assert.deepEqual(gate.choices.map((c) => c.id), ['continue', 'retry', 'stop']);
+});
+
+test('#438 step stuck: the action only the person can take is the shape\'s "before" text', async () => {
+  const { gate } = await GATES.step_stuck();
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.equal(String(gate.shape.before || '').includes('Stop the process listening on port 3000'), true);
+});
+
+test('#438 step failed: the supervisor\'s explanation goes to the details, not to what', async () => {
+  const { gate } = await GATES.step_failed();
+  assert.equal(hasShape(gate), true, 'a shape');
+  const explanation = 'The agent answered without the json block twice';
+  assert.equal(gate.shape.what.includes(explanation), false);
+  assert.equal((gate.shape.details || []).some((d) => d.includes(explanation)), true);
+});
+
+test('#438 needs_human: the agent\'s default is the recommended option', async () => {
+  const { gate } = await GATES.needs_human();
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.equal(gate.shape.recommend?.option, 'sqlite');
+});
+
+// ---- a workflow gate (YAML) and an escalation gate with the supervisor's diagnosis --------------------
+
+const yamlGate = () => ({
+  id: 'build_failed', type: 'human_approval',
+  summary: 'The build failed twice on the same error.',
+  message: 'The build failed twice on the same error.\n\nSee the build report.',
+  recommend: 'retry: the error comes from the environment, not from the change.',
+  choices: [
+    { id: 'go_on', label: 'Go on anyway', help: 'the run moves to the tests with a red build.' },
+    { id: 'retry', label: 'Retry the build', help: 'the build runs again on the same branch.' },
+    { id: 'stop', label: 'Stop the run', help: 'the run ends and the branch keeps the work.' },
+  ],
+});
+
+function openYaml(step, diagnosis = null) {
+  const { run } = fakeRun();
+  run.requestApproval(step, diagnosis).catch(() => {});
+  return JSON.parse(JSON.stringify(run.pendingGates()[0]));
+}
+
+test('#438 a workflow gate: its shape recommends the option its recommend: names, with the reason', () => {
+  const gate = openYaml(yamlGate());
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.deepEqual(gate.shape.recommend, { option: 'retry', reason: 'the error comes from the environment, not from the change.' });
+});
+
+test('#438 a workflow gate: its shape passes checkGateShape in English', () => {
+  const gate = openYaml(yamlGate());
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.deepEqual(problemsOf(gate.shape, 'en'), []);
+});
+
+test('#438 a workflow gate: each option\'s consequence is its choice\'s help', () => {
+  const gate = openYaml(yamlGate());
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.deepEqual(gate.shape.options.map((o) => o.consequence), [
+    'the run moves to the tests with a red build.',
+    'the build runs again on the same branch.',
+    'the run ends and the branch keeps the work.',
+  ]);
+});
+
+// the supervisor on call's diagnosis in the new short fields (packages/engine/domains/supervisor/supervisor.js onCallSchema)
+const DIAGNOSIS = {
+  action: 'escalate',
+  what: 'The build fails on a missing native module in the CI image.',
+  recommend: { option: 'stop', reason: 'no agent can change the CI image.' },
+  options: [
+    { id: 'go_on', consequence: 'the tests run on a red build and fail the same way.' },
+    { id: 'retry', consequence: 'the build fails again on the same module.' },
+    { id: 'stop', consequence: 'the run ends; fix the CI image, then resume it.' },
+  ],
+  details: ['Missing module: better-sqlite3', 'Same error in rounds 1 and 2'],
+  explanation: 'Both rounds failed on the same missing native module in the CI image.',
+};
+
+test('#438 an escalation gate with the supervisor\'s diagnosis: the shape recommends the supervisor\'s option', () => {
+  const gate = openYaml(yamlGate(), DIAGNOSIS);
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.equal(gate.shape.recommend?.option, 'stop');
+});
+
+test('#438 an escalation gate with the supervisor\'s diagnosis: the shape passes checkGateShape', () => {
+  const gate = openYaml(yamlGate(), DIAGNOSIS);
+  assert.equal(hasShape(gate), true, 'a shape');
+  assert.deepEqual(problemsOf(gate.shape, 'en'), []);
+});
+
+test('#438 an escalation gate with the supervisor\'s diagnosis: the supervisor\'s details are in the shape\'s details', () => {
+  const gate = openYaml(yamlGate(), DIAGNOSIS);
+  assert.equal(hasShape(gate), true, 'a shape');
+  const details = gate.shape.details || [];
+  assert.deepEqual([details.includes('Missing module: better-sqlite3'), details.includes('Same error in rounds 1 and 2')], [true, true]);
+});
