@@ -156,7 +156,7 @@ for (const phrase of ['I hope this helps', 'Great question', 'As mentioned above
   });
 }
 
-for (const phrase of ['Espero ter ajudado', 'Vale ressaltar', 'Como mencionado acima']) {
+for (const phrase of ['Espero ter ajudado', 'Vale ressaltar', 'Como mencionado acima', 'Ótima pergunta']) {
   test(`#438 checkGateShape: the pt-BR filler "${phrase}" fails with banned_pattern`, () => {
     const res = check({ ...portugueseGate(), what: `${phrase}: a revisão pediu mudanças em dois arquivos.` }, 'pt-BR');
     assert.equal(res.ok, false);
@@ -168,6 +168,15 @@ test('#438 checkGateShape: an emoji in the gate fails with banned_pattern', () =
   const res = check({ ...englishGate(), what: 'The tests failed twice on the same check 🚨' });
   assert.equal(res.ok, false);
   assert.equal(rules(res).includes('banned_pattern'), true);
+});
+
+// #432: the banned list moved to domains/writing/slop-check.js ("Ótima" needs a unicode letter boundary)
+test('#432 repairShape: the shared banned list still strips "Ótima pergunta" from a pt-BR gate', () => {
+  const g = { ...portugueseGate(), what: 'Ótima pergunta! A revisão pediu mudanças em dois arquivos.' };
+  const s = load().repairShape(g, { language: 'pt-BR' });
+  assert.equal(/Ótima pergunta/i.test(s.what), false, s.what);
+  assert.match(s.what, /A revisão pediu mudanças em dois arquivos/);
+  assert.equal(check(s, 'pt-BR').problems.some((p) => p.rule === 'banned_pattern'), false);
 });
 
 test('#438 checkGateShape: an English sentence in a pt-BR gate fails with wrong_language', () => {

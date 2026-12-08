@@ -5,6 +5,8 @@
 // passes a clean text. Each hit is pinned to the passage it is about (its `match` is a substring of the text).
 // Seam (assumed, the issue names none): packages/engine/domains/writing/slop-check.js exports
 //   checkSlop(text, { language }) -> { ok: boolean, score: number, hits: [{ id: string, match: string }] }
+// and, after the code, humanTextHits(output, fields) (a step's `human_text` fields, list paths like issues[].body)
+// and rewritePrompt(found) (the one rewrite request sent back to the writer).
 // The module does not exist before the change: it is loaded inside each test.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -90,6 +92,9 @@ const SLOP_PT = [
   ['"Certamente!"', 'Certamente! O parser recusa uma tarefa vazia.'],
   ['"de forma robusta"', 'O parser agora trata entradas vazias de forma robusta.'],
   ['"Em resumo," before a repeated summary', CLOSING_SUMMARY_PT],
+  ['"de forma eficiente"', 'O parser agora valida a tarefa de forma eficiente.'],
+  ['"de forma abrangente"', 'Os testes cobrem o parser de forma abrangente.'],
+  ['stacked adverbs', 'O parser agora valida rapidamente e facilmente a tarefa.'],
 ];
 
 const summary = (r) => JSON.stringify((r.hits || []).map((h) => ({ id: h.id, match: h.match })));
@@ -152,6 +157,51 @@ test('#432 the slop check scores a clean text above a sloppy one (a number usabl
   assert.equal(typeof sloppy.score, 'number');
   assert.ok(clean.score > sloppy.score, `clean ${clean.score} > sloppy ${sloppy.score}`);
   assert.ok(sloppy.hits.length >= 4, `several distinct hits: ${summary(sloppy)}`);
+});
+
+test('#432 the slop check passes pt-BR verbs that end in -mente (not stacked adverbs)', () => {
+  const { checkSlop } = load();
+  for (const text of ['Documente e implemente a mudança no parser.', 'Comente e alimente a fila com 3 itens.']) {
+    const r = checkSlop(text, { language: 'pt-BR' });
+    assert.equal(r.ok, true, `${text}: unexpected hits ${summary(r)}`);
+  }
+});
+
+test('#432 the slop check passes a single -mente adverb and a plain "robusta" without "de forma"', () => {
+  const { checkSlop } = load();
+  const r = checkSlop('O parser agora recusa rapidamente uma tarefa vazia. A versão 2 ficou mais robusta nos testes.', { language: 'pt-BR' });
+  assert.equal(r.ok, true, `unexpected hits: ${summary(r)}`);
+});
+
+test('#432 humanTextHits checks each item of a list field (issues[].body) and names the field', () => {
+  const { humanTextHits } = load();
+  const output = {
+    message: 'Filed 2 issues for the parser.',
+    issues: [
+      { title: 'Reject an empty task', body: 'The parser accepts an empty `--task` and the run starts with no goal.' },
+      { title: 'Exit code on error', body: 'Great question! The CLI exits with 0 on a parser error.' },
+    ],
+  };
+  const found = humanTextHits(output, ['message', 'issues[].body']);
+  assert.deepEqual(found.map((f) => f.field), ['issues[].body']);
+  assert.deepEqual(found[0].hits.map((h) => h.match), ['Great question']);
+});
+
+test('#432 humanTextHits finds nothing in a clean output, a missing field or a non-string value', () => {
+  const { humanTextHits } = load();
+  assert.deepEqual(humanTextHits({ message: 'Filed 2 issues.' }, ['message', 'summary', 'issues[].body']), []);
+  assert.deepEqual(humanTextHits({ issues: 'not a list', message: 3 }, ['issues[].body', 'message']), []);
+  assert.deepEqual(humanTextHits(null, ['message']), []);
+});
+
+test('#432 the rewrite request quotes each hit with its field and asks to keep every fact', () => {
+  const { humanTextHits, rewritePrompt } = load();
+  const text = rewritePrompt(humanTextHits({ message: 'Great question! The export is robust.' }, ['message']));
+  assert.match(text, /message/);
+  assert.match(text, /Great question/);
+  assert.match(text, /robust/);
+  assert.match(text, /human-writing/);
+  assert.match(text, /fact/i);
 });
 
 test('#432 the engine\'s fixed review-thread reply passes the slop check and is still recognised as the agent\'s', () => {
