@@ -3173,13 +3173,12 @@ steps:
     # #418: loaded here, on each visit, instead of in the developer's first-turn system part
     skills: [merge-conflict-resolver]
     prompt: |
-      {% if vars.push_rejected %}Branch `{{ steps.develop.output.branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it was
+      {% if vars.push_rejected and (vars.push_rejected_after or '') == (action_error.at if action_error else '') %}Branch `{{ steps.develop.output.branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it was
       rejected: origin/{{ inputs.base_branch }} moved during the run (#370). The engine fetched it and put the local
       {{ inputs.base_branch }} back on origin/{{ inputs.base_branch }} (`{{ vars.push_rejected }}`); your branch still has every commit of
       the run. Bring the change onto it as for a conflict below (`git rebase {{ inputs.base_branch }}`): the resolution is then
       reviewed, tested and verified, merged and pushed again by the engine.
-      {% if action_error %}The last merge error: {{ action_error.message }}
-      {% endif %}{% else %}Merging branch `{{ steps.develop.output.branch }}` into the local `{{ inputs.base_branch }}` failed:
+      {% else %}Merging branch `{{ steps.develop.output.branch }}` into the local `{{ inputs.base_branch }}` failed:
       {{ action_error.message if action_error else 'unknown error' }}
       {% endif %}
 

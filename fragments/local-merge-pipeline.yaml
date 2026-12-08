@@ -65,7 +65,7 @@ steps:
     # a rebase replays the tests' commits: resolving their conflicts is part of the job
     edits_tests: true
     prompt: |
-      {% if vars.push_rejected %}Branch `{{ run_branch or (steps | developer_output).branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it
+      {% if vars.push_rejected and (vars.push_rejected_after or '') == (action_error.at if action_error else '') %}Branch `{{ run_branch or (steps | developer_output).branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it
       was rejected: origin/{{ inputs.base_branch }} moved during the run. The engine fetched it and put the local
       {{ inputs.base_branch }} back on origin/{{ inputs.base_branch }} (`{{ vars.push_rejected }}`); your branch still has every commit of the run.
       Bring the change onto it: on your branch run `git rebase {{ inputs.base_branch }}`, resolve every conflict keeping the
@@ -73,8 +73,7 @@ steps:
       `git rebase --continue`, run the focused tests of the files you resolved and of the files origin's new commits
       changed that the change touches, and make sure everything is committed. Never fetch, pull or push: the engine
       merges and pushes again.
-      {% if action_error %}The last merge error: {{ action_error.message }}
-      {% endif %}{% else %}Merging branch `{{ run_branch or (steps | developer_output).branch }}` into the local `{{ inputs.base_branch }}` failed:
+      {% else %}Merging branch `{{ run_branch or (steps | developer_output).branch }}` into the local `{{ inputs.base_branch }}` failed:
       {{ action_error.message if action_error else 'unknown error' }}
       {% endif %}If it is a conflict with the local {{ inputs.base_branch }}: on your branch run
       `git rebase {{ inputs.base_branch }}`, resolve every conflict keeping the intent of both sides,
@@ -132,13 +131,17 @@ steps:
   # #370: a push rejected because origin/<base> moved (`moved`: the engine put the local base back on the fetched
   # origin/<base>) goes back to resolve_merge, which rebases the run's branch onto it; its merge then comes back
   # here (2 rounds, then the owner). A push that did not land for another reason (auth, network, a protected
-  # branch: `failed`) ends the run as failed with the reason, never as a plain success.
+  # branch: `failed`) ends the run as failed with the reason, never as a plain success. The exception (#861's
+  # decision): an origin that is the person's own folder, dirty or diverged there, ends merged locally with the commands.
   push_main:
     type: push_base
     display: Push main
     transitions:
+      # push_rejected_after: the merge error known at the rejection (its `at`). A transition's `set:` only runs when
+      # its merge succeeds, so a later merge failure cannot clear push_rejected: resolve_merge's prompt tells the
+      # rejected push only while action_error is still that one (no merge failed since).
       - when: "output.moved"
-        set: { push_rejected: "{{ output.onto }}" }
+        set: { push_rejected: "{{ output.onto }}", push_rejected_after: "{{ action_error.at if action_error else '' }}" }
         goto: resolve_merge
         max_visits: 2
         on_exhausted: merge_blocked

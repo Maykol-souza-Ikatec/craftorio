@@ -18,9 +18,15 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   step puts the local base back on the fetched origin/<base> (`rewindToOrigin`, only when the run's branch holds
   every local commit and the base's checkout is clean) and answers `moved` + `onto`: push_main goes to
   resolve_merge (`vars.push_rejected`, the developer rebases onto it), whose merge comes back to push_main
-  (`max_visits: 2`, then merge_blocked). Not pushed and no retry possible (`cause: error`, or a base that cannot
-  go back): `failed`, and push_main ends the run as failed with the summary. Pushed after such a rebase: `rebased_onto`
-  and "<base> had moved: rebased onto <sha> and pushed", also on result.md's Push line.
+  (`max_visits: 2`, then merge_blocked). `vars.push_rejected_after` keeps the `action_error.at` of that moment: a
+  transition's `set:` only runs when its merge succeeds, so resolve_merge's prompt tells the rejected push only
+  while no merge failed since (else it shows the newer merge error). Not pushed and no retry possible (`cause: error`,
+  or a base that cannot go back): `failed`, and push_main ends the run as failed with the summary. Pushed after such
+  a rebase: `rebased_onto` and "<base> had moved: rebased onto <sha> and pushed", also on result.md's Push line.
+  The exception, by #861's decision: an origin that is the person's own folder with `<base>` checked out, dirty or
+  diverged there, is neither `moved` nor `failed` (`pushed: false` with the commands to run, [worktrees.md](../worktrees.md)):
+  the run ends merged locally, as before. The classification of git's refusal is
+  `packages/engine/engine/push-refusal.js` `classifyPushRefusal`, shared with `push_docs`.
 - **`type: push_docs`** (#290, `push_docs` of `sdlc-record`, after its `merge: local`): no agent, no model call. Only for documents in another project's repository (`inputs.docs_repo`; the product repository is never pushed). `runPushDocsStep` → the machine adapter's `pushDocs` → `packages/engine/engine/docs-push.js`: with `push: "{{ inputs.docs_push }}"` = `yes` (Project Settings › Documents › "Commit and push automatically", `docs.push`, off by default) it first checks every file the push would publish (the `record` step's files and those changed by every commit of the base origin lacks, read from the base's commit: no home-folder path, no Windows user path, nothing shaped like a token from `redact-baseline.js`), then `git push origin <base>` (never forced). Output `{ kind: 'push_docs', status: waiting | blocked | rejected | failed | pushed | skipped, pushed, findings, reason, message }` and a log line (`waiting`: the commit waits for the owner's push). Never fails the run: the commit stays in the local base whatever happens. A simulated run pushes nothing.
 - **`type: release_notes`** (#224, after `release_version`): the product's changelog section, from the version step's output ([release.md](../../features/release.md) › Release notes).
 - **`type: release_version`** (#325, release.yaml's first step): no agent; the rendered `version`

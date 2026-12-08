@@ -81,6 +81,30 @@ for (const name of ['feature', 'fix']) {
     assert.doesNotMatch(merged, /moved during the run/);
   });
 
+  // a transition's `set:` only runs when its merge succeeds: push_rejected outlives a later failed merge
+  test(`#370 workflows/${name}.yaml: a merge that failed after a rejected push shows that merge's error, not the old push`, () => {
+    const wf = loadWorkflow(path.join(root, 'workflows', `${name}.yaml`));
+    const moved = routeOf(wf, MOVED);
+    const { render } = require('../../engine/run/templates');
+    const earlier = { message: 'local merge: an older conflict.', at: '2026-12-08T10:00:00.000Z' };
+    // push_main records the merge error known at the rejection
+    const setAt = (action_error) => render(String(moved.set?.push_rejected_after), { output: MOVED, action_error, steps: {}, inputs: {} }).trim();
+    assert.equal(setAt(earlier), earlier.at);
+    assert.equal(setAt(null), '');
+    const step = wf.steps.find((s) => s.id === 'resolve_merge');
+    const scope = { inputs: { base_branch: 'main' }, steps: { develop: { output: { branch: 'fix/x' } } }, run_branch: 'fix/x' };
+    const vars = { push_rejected: 'b'.repeat(40), push_rejected_after: earlier.at };
+    // no merge failed since the rejection: the push story, without the older merge error
+    const pushed = render(step.prompt, { ...scope, vars, action_error: earlier });
+    assert.match(pushed, /origin\/main moved during the run/);
+    assert.doesNotMatch(pushed, /an older conflict/);
+    // another run's merge conflicted since: that error, never "the push was rejected"
+    const later = { message: 'local merge: fix/x conflicts with the local main in b.js.', at: '2026-12-08T11:00:00.000Z' };
+    const merged = render(step.prompt, { ...scope, vars, action_error: later });
+    assert.match(merged, /conflicts with the local main in b\.js/);
+    assert.doesNotMatch(merged, /moved during the run/);
+  });
+
   test(`#370 workflows/${name}.yaml: a push that failed for another reason never ends the run as a plain success`, () => {
     const t = routeOf(loadWorkflow(path.join(root, 'workflows', `${name}.yaml`)), AUTH);
     assert.ok(t, 'a transition matches');

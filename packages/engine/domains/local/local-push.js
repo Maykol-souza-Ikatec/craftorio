@@ -13,10 +13,13 @@
 //     then the push. A conflict aborts the rebase: <base> is left exactly as it was, nothing is lost;
 //     that update is packages/engine/engine/base-update.js updateBase (#358, sdlc-record's push_docs uses it too);
 //   - #370: pushBase tells origin moving (`rejected`, `moved`) apart from a refusal by origin itself (a protected
-//     branch, a hook: thrown, code push_refused); a run's push_main then puts the local <base> back on origin/<base>
-//     with base-update.js rewindToOrigin, so resolve_merge rebases onto it.
+//     branch, a hook: thrown, code push_refused) with engine/push-refusal.js classifyPushRefusal; a run's push_main
+//     then puts the local <base> back on origin/<base> with base-update.js rewindToOrigin, so resolve_merge rebases
+//     onto it. Not a local-folder origin (#861): its checkout dirty or diverged stays `pushed: false` with the
+//     commands for the owner (no `rejected`), so the run ends merged locally as #861 decided.
 
 const { defaultBase, updateBase } = require('../../engine/base-update');
+const { classifyPushRefusal } = require('../../engine/push-refusal');
 const {
   compareWithOrigin,
   git,
@@ -83,14 +86,6 @@ async function localStatus({ repo, base = null, fetch = true }) {
   return { ...out, ahead, behind };
 }
 
-// #370: why git refused the push. MOVED: origin/<base> has commits the local <base> has not (a non-fast-forward:
-// `! [rejected] main -> main (fetch first)`), which a rebase onto it fixes. REFUSED: origin itself declined it
-// (`! [remote rejected] … (protected branch hook declined)`, another `[rejected]` reason), which no rebase fixes.
-const MOVED = /\[rejected\][^\n]*\((?:fetch first|non-fast-forward|stale info)\)|Updates were rejected because the (?:remote contains work|tip of your current branch is behind)/i;
-const REFUSED = /\[remote rejected\]|\[rejected\]/i;
-const refusalLine = (message) => String(message).split('\n').map((l) => l.trim()).find((l) => REFUSED.test(l))
-  || String(message).split('\n')[0];
-
 // #861: the commands a person runs in their own repository to bring the clone's <base> over by hand.
 const syncCommands = (origin, clone, base, ffOnly = true) => [
   `git -C "${origin}" fetch "${clone}" ${base}`,
@@ -151,8 +146,9 @@ async function pushBase({ repo, base = null }) {
   } catch (e) {
     // #370: only origin moving is `rejected` (Update and push, a rebase, fixes it); a refusal by origin
     // (a protected branch, a hook) throws with its reason, as an auth or network failure does
-    if (!MOVED.test(e.message)) {
-      if (REFUSED.test(e.message)) throw Object.assign(new Error(`origin refused the push of ${before.base}: ${refusalLine(e.message)}`), { code: 'push_refused' });
+    const why = classifyPushRefusal(e.message);
+    if (!why.moved) {
+      if (why.refused) throw Object.assign(new Error(`origin refused the push of ${before.base}: ${why.line}`), { code: 'push_refused' });
       throw e;
     }
     return { pushed: false, rejected: true, moved: true, how: 'push', target, error: e.message, reason: `origin/${before.base} moved: the push was rejected.`, commits, issues, status: await localStatus({ repo, base: before.base, fetch: false }) };

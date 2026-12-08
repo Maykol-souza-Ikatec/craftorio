@@ -248,7 +248,7 @@ steps:
     fragment: local-merge-pipeline
     agent: developer
     prompt: |
-      {% if vars.push_rejected %}Branch `{{ steps.develop.output.branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it to
+      {% if vars.push_rejected and (vars.push_rejected_after or '') == (action_error.at if action_error else '') %}Branch `{{ steps.develop.output.branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it to
       the fork was rejected: origin/{{ inputs.base_branch }} moved during the sync (#370). The engine fetched it and put the
       local {{ inputs.base_branch }} back on origin/{{ inputs.base_branch }} (`{{ vars.push_rejected }}`); your branch still has every commit.
       Bring the sync onto it as below (`git merge {{ inputs.base_branch }}`): the engine merges and pushes again.
