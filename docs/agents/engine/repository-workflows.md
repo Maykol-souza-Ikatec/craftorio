@@ -1,6 +1,6 @@
 # Repository workflows (#485)
 
-A repository's `.craftorio/project.yaml`: the workflows a project is worked on with, how a name resolves, and why a repository's own workflow is accepted per commit and capped. Craftorio's own repository declares none (#306): it runs on the bundled workflows only.
+A repository's `.craftorio/project.yaml`: the workflows a project is worked on with, how a name resolves, and why a repository's own workflow is accepted per commit and capped; its `language` field sets the language Craftorio writes into the repository (#420). Craftorio's own repository declares none (#306): it runs on the bundled workflows only.
 
 - **The manifest** (`packages/engine/domains/project/project-manifest.js`, pure): `workflows: [{ name, file?, category?, description? }]`,
   `version`, `requires` (an app version range, e.g. `>=1.2`). `{ name }` names a bundled or workspace
