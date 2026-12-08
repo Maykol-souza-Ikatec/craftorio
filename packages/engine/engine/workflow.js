@@ -289,7 +289,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.nightLimits = typeof nightLimits === 'function' ? nightLimits : null;
     this.grantedLimits = null;
     // #309: Settings › Execution's context guard rail (tokens), the allowance of a workflow without context keys
-    this.contextGuardRail = contextGuardRail ?? null;
+    this.contextGuardRail = contextGuardRail; // guardRailOf reads a missing or invalid value as 200M
     this.dropDisabledAgents();
     // #111: a Codex model the account does not offer runs on its fallback, noted in the log (any orchestrator);
     // after dropDisabledAgents, so an agent left out of the run gets no note
