@@ -20,7 +20,7 @@ const { FEATURE } = require('../support/workflows');
 
 const root = path.join(__dirname, '..', '..');
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const sidebar = (page) => page.getByRole('navigation');
+const sidebar = (page) => page.getByTestId('sidebar-menu');
 const header = (page) => page.getByRole('banner');
 // a sidebar entry by its label; a count badge may follow it ("Backlog 2", or "Night watch ☾ 0" while a watch is on),
 // and a lab screen's LAB flag (#215, Developer mode on: "Errors LAB")
