@@ -798,8 +798,8 @@ ${partial}` : ''}`, error: true });
       if (busy && list.length) return { deferred: true };
       // the run's cost is `runCostUsd`: a notice itself costs nothing
       // #416: a finished run's notice keeps its marker (the feed groups only those), its issue (key, label) for
-      // the feed's sentence and link, and its error
-      const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), ...(n.event ? { event: String(n.event) } : {}), ...(n.issue ? { issue: n.issue } : {}), ...(n.error ? { error: String(n.error) } : {}) }));
+      // the feed's sentence and link, and the run's error as `runError` (`error` marks a failed Oracle answer)
+      const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), ...(n.event ? { event: String(n.event) } : {}), ...(n.issue ? { issue: n.issue } : {}), ...(n.error ? { runError: String(n.error) } : {}) }));
       if (!list.length) return { message: null, notices: posted };
       const refused = refusal();
       if (refused) {

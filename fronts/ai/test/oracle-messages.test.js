@@ -32,8 +32,16 @@ test('#416: a local issue reads L-<n> and its link carries the key', () => {
 });
 
 test('#416: a failed run keeps its error in the visible sentence', () => {
-  const v = M.noticeView(notice('a', { key: '#12', label: '#12 Report export', number: 12 }, { status: 'failed', error: 'tests failed' }));
+  const v = M.noticeView(notice('a', { key: '#12', label: '#12 Report export', number: 12 }, { status: 'failed', runError: 'tests failed' }));
   assert.match(v.after, /\(tests failed\)/);
+});
+
+test('#416: a failed run\'s notice last in the history is not the chat\'s error state', () => {
+  const messages = [{ id: 'u', ts: TS, role: 'user', text: 'Hi?' }, { id: 'o', ts: TS, role: 'oracle', text: 'Hello.' },
+    notice('a', { key: '#12', label: '#12 Report export', number: 12 }, { status: 'failed', runError: 'tests failed' })];
+  const v = M.chatView({ messages, service: { available: true }, open: true });
+  assert.notEqual(v.state, 'error');
+  assert.equal(v.resendText, '');
 });
 
 test('#416: an older notice (no issue) is its own text, with no link', () => {

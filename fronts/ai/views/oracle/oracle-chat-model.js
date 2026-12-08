@@ -224,7 +224,7 @@
    * #416: a run notice (kind 'notice', packages/engine/domains/oracle/oracle-wake.js routineNotice) as one sentence:
    * { before, link: { label, target } | null, after, runId, status, title }. With the run's issue, its label (the
    * engine's finishedIssue: "L-3 Title (+1)") is the link (target as linkTarget's, + key, runId and repo) between
-   * `before` and `after`, `title` says where the link goes, and the run's error ends the sentence; the sentence is
+   * `before` and `after`, `title` says where the link goes, and the run's error (`runError`) ends the sentence; the sentence is
    * the engine's own (oracle_wake.run_finished_issue). An older notice (no issue) is its own text, `title` too.
    * fmtCost: the app's money format (I18n.formatCost).
    */
@@ -242,7 +242,7 @@
       ...(m.runId ? { runId: m.runId } : {}),
     };
     const status = I18nApi()?.translated?.(`status_pill.status_${m.status}`, m.status) ?? (m.status || '');
-    const error = m.error ? ` (${m.error})` : '';
+    const error = m.runError ? ` (${m.runError})` : '';
     const [before, after = ''] = t('oracle_wake.run_finished_issue', { issue: SLOT, status, cost: fmtCost(m.runCostUsd || 0), error }).split(SLOT);
     return { ...base, title: t('oracle.open_issue_in_the_backlog', { issue: key }), before, link: { label: issue.label || key, target }, after };
   }

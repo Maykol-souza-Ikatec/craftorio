@@ -1717,7 +1717,7 @@
     // matches that number only; #416: a local issue's key ("L-3") matches that local issue only
     focusIssue: (number) => {
       if (!number) return;
-      bl.q = /^L-\d+$/.test(String(number)) ? `${number} ` : `#${number} `;
+      bl.q = `${RoadmapModel.keyLabel(number)} `;
       if (bl.mode === 'roadmap') bl.mode = bl.board;
       const input = $b('#bl-search');
       if (input) input.value = bl.q;
