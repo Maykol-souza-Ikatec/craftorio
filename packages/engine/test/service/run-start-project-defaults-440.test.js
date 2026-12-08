@@ -68,6 +68,12 @@ test('#440 a run started without projectId on a project\'s folder gets its auto-
   );
 });
 
+test('#440 guard: run:start with no argument answers a named error, never a raw TypeError (the #333 sweep)', async (t) => {
+  const { api } = makeService(t);
+  const error = await Promise.resolve().then(() => api['run:start']()).then(() => null, (e) => e);
+  assert.ok(error && !(error instanceof TypeError), String(error?.stack || error));
+});
+
 test('#440 guard: with projectId the run gets the project\'s auto-merge (unchanged)', async (t) => {
   const { service, api, p, folder } = await projectWithSettings(t);
   const events = await runEvents(service, api, { inputs: { task: 'Add retries', repo_path: folder }, projectId: p.id });

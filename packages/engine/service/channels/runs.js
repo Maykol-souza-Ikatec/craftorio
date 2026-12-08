@@ -96,9 +96,9 @@ module.exports = (ctx) => [
     // { confirm, baseCheck } and starts nothing until it says 'update' or 'continue' (areas/local-push.js); a run
     // that went on from such a base answers its baseCheck too, for the screens that do not ask.
     fn: (payload) => {
-      const { file, inputs, mock, mockSequences, issues, confirmed, attachments, then, agentOverrides, workspace, baseChoice } = requireObject(payload, 'run options');
+      const { file, inputs, mock, mockSequences, projectId: named, issues, confirmed, attachments, then, agentOverrides, workspace, baseChoice } = requireObject(payload, 'run options');
       // #440: a start that names no project gets the settings of the project whose folder it runs on
-      const projectId = runProjectId(ctx, payload.projectId, inputs);
+      const projectId = runProjectId(ctx, named, inputs);
       // #207: a local issue keeps `local` (no URL); one sent without it is marked by the project's local issues
       const given = Array.isArray(issues) && issues.length
         ? issues.map((i) => ({ number: Number(i.number), url: String(i.url || ''), title: String(i.title || ''), ...(i.local && !i.url ? { local: true } : {}) }))
