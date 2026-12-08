@@ -174,6 +174,87 @@ test('#411 Night watch: off, the end time field and Turn on show before the swit
   for (const help of page.document.querySelectorAll('[data-testid="nw-perm-help"]')) assert.equal(help.classList.contains('nw-cut'), false, 'permission texts are not cut');
 });
 
+// ---- acceptance tests (test writer, #392): the issue's criteria through the whole page ----
+
+// "every action is a focusable button with a name": the controls a person acts on are <button>s
+// (focusable by nature) with a visible text or an aria-label, never a clickable <div>/<span>
+const nameOf = (el) => clean(el.getAttribute('aria-label') || textOf(el));
+function assertNamedButtons(page, root, where) {
+  const acts = [...page.$(root).querySelectorAll('[data-act], [data-origin], [role="menuitem"], [aria-haspopup]')];
+  assert.ok(acts.length > 0, `${where}: actions are drawn`);
+  for (const el of acts) {
+    assert.equal(el.localName, 'button', `${where}: ${el.getAttribute('data-testid') || el.getAttribute('data-act') || el.getAttribute('data-origin')} is a <button>`);
+    assert.ok(nameOf(el), `${where}: ${el.getAttribute('data-testid') || el.getAttribute('data-act')} has a name`);
+  }
+}
+
+test('#409 acceptance: Agents\' search, filters and card actions (menu open too) are named buttons', async () => {
+  const page = await openView('agents', { listAgents: async () => AGENTS, listSkills: async () => SKILLS });
+  const search = page.$('[data-testid="agents-search"]');
+  assert.ok(nameOf(search) || search.getAttribute('placeholder'), 'the search field has a name');
+  assertNamedButtons(page, '[data-testid="agents-origin-filter"]', 'origin filter');
+  page.$('#agents-list [data-id="helper"] [data-testid="agent-card-menu"]').click();
+  await settle(5);
+  assertNamedButtons(page, '#agents-list', 'agent cards');
+});
+
+test('#409 acceptance: Skills\' filters and card actions (menu open too) are named buttons', async () => {
+  const page = await openView('skills', { listAgents: async () => AGENTS, listSkills: async () => SKILLS });
+  assert.ok(nameOf(page.$('[data-testid="skills-search"]')), 'the search field has a name');
+  assertNamedButtons(page, '[data-testid="skills-origin-filter"]', 'use filter');
+  page.$('#skills-list [data-id="notes"] [data-testid="skill-card-menu"]').click();
+  await settle(5);
+  assertNamedButtons(page, '#skills-list', 'skill cards');
+});
+
+test('#409 acceptance: a skill\'s Move to trash is in its ⋯ menu and its confirmation names the agents that use it', async () => {
+  const page = await openView('skills', { listAgents: async () => AGENTS, listSkills: async () => SKILLS, removeSkill: async () => ({}) });
+  page.sandbox.__asked = [];
+  page.run('confirmDialog = async (title, text) => { __asked.push(String(text)); return true; };');
+  assert.equal(page.$('#skills-list [data-id="notes"] [data-testid="skill-menu-remove"]'), null, 'not on the card itself');
+  page.$('#skills-list [data-id="notes"] [data-testid="skill-card-menu"]').click();
+  await settle(5);
+  page.$('#skills-list [data-id="notes"] [data-testid="skill-menu-remove"]').click();
+  await settle(10);
+  assert.equal(page.sandbox.__asked.length, 1, 'one confirmation');
+  assert.match(page.sandbox.__asked[0], /Helper/, 'the confirmation names the agent that uses the skill');
+  assert.deepEqual(page.callsTo('removeSkill').map(([id]) => id), ['notes']);
+});
+
+test('#410 acceptance: in pt-BR Tokens mode no figure sits under a "Custo" label', async (t) => {
+  const page = await openUsage({}, { error: 'x' });
+  page.run("I18n.setLanguage('pt-BR'); renderUsage();");
+  t.after(() => page.run("I18n.setLanguage('en')"));
+  await settle(5);
+  const labels = statLabels(page);
+  assert.ok(labels.length > 0, 'the provider card shows its figures');
+  assert.ok(labels.some((l) => /m[eê]s/i.test(l)), `the labels are in pt-BR (${labels.join(' | ')})`);
+  for (const label of labels) assert.doesNotMatch(label, /custo|cost/i, label);
+});
+
+test('#411 acceptance: off, "In 8 h" then "Turn the night watch on" turns it on until about 8 h from now, the switch untouched', async () => {
+  const page = await openView('nightwatch', {
+    nightWatchState: async () => NIGHT({ on: false, active: false }),
+    nightWatchReport: async () => ({ nights: [] }),
+    setOracleNightWatch: async () => ({}),
+  });
+  const preset = page.$('[data-testid="nightwatch-preset"]');
+  assert.ok(preset, 'the "In 8 h" shortcut shows while the watch is off');
+  assert.match(clean(textOf(preset)), /8/);
+  const before = Date.now();
+  preset.click();
+  await settle(5);
+  page.$('[data-testid="nightwatch-turn-on"]').click();
+  await settle(20);
+  const calls = page.callsTo('setOracleNightWatch');
+  assert.equal(calls.length, 1, 'the watch is turned on');
+  assert.equal(calls[0][0].on, true);
+  const until = Date.parse(calls[0][0].until);
+  const eight = 8 * 3600e3;
+  // the field keeps minutes (datetime-local), so allow a couple of minutes either way
+  assert.ok(Math.abs(until - (before + eight)) < 3 * 60e3, `until is about 8 h from now (${calls[0][0].until})`);
+});
+
 test('#411 Night watch: on, there is no turn-on form', async () => {
   const until = new Date(Date.now() + 3600e3).toISOString();
   const page = await openView('nightwatch', { nightWatchState: async () => NIGHT({ on: true, active: true, until }), nightWatchReport: async () => ({ nights: [] }) });

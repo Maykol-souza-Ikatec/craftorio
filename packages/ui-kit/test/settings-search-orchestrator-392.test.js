@@ -61,6 +61,29 @@ test('#412 Settings: every section header says changes save by themselves; the m
   assert.match(css, /\.settings-nav \.sec-nav-summary\s*\{\s*display:\s*none/, 'settings.css hides the summary in its menu only');
 });
 
+// acceptance (test writer): the menu offers the 11 sections, and the search finds a setting by a word of its name
+test('#412 acceptance: the menu has the 11 sections; a word from the middle of a setting\'s name opens its section', async () => {
+  const page = await openSettings();
+  const tabs = [...page.document.querySelectorAll('.settings-tab')].map((tab) => tab.getAttribute('data-stab'));
+  assert.equal(new Set(tabs).size, 11, `the 11 sections (${tabs.join(', ')})`);
+  // a multi-word setting name outside General, searched by its last word only, a word no other
+  // setting name (nor any section's whole label) holds, so the expected row is unambiguous
+  const rows = [...page.document.querySelectorAll('.settings-page .s-row .s-label')]
+    .map((l) => ({ name: clean(textOf(l.querySelector('b'))), label: clean(textOf(l)).toLowerCase(), section: l.closest('.settings-page').getAttribute('data-spage') }));
+  const pick = rows.find((x) => {
+    const words = x.name.split(' ');
+    const word = words[words.length - 1].toLowerCase();
+    return x.section !== 'general' && words.length > 1 && word.length > 3 && rows.filter((r) => r.label.includes(word)).length === 1;
+  });
+  assert.ok(pick, 'a multi-word setting name outside General with a word of its own');
+  const word = pick.name.split(' ').pop();
+  search(page, word);
+  const marked = page.document.querySelectorAll('.s-row.s-row-match');
+  assert.equal(marked.length, 1, `"${word}" marks one row`);
+  assert.equal(clean(textOf(marked[0].querySelector('.s-label b'))), pick.name, 'the row of that setting');
+  assert.equal(openPage(page), pick.section, `the search opens its section (${pick.section})`);
+});
+
 async function openClis(tools, settings = {}) {
   const page = await loadPage({
     api: {
