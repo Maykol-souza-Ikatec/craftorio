@@ -271,12 +271,52 @@ module.exports = (ctx) => {
     };
   }
 
+  // #424: the child runs (a `type: workflow` step's) waiting in waitForSlot for their first slot, in the order they
+  // came: slot → { since, file, title, issue }; slotAgain's waits are runs of `active`, never listed here
+  const slotWaiters = new Map();
+  // #424: when a live run started only waiting for a merge (no time is recorded for it): runId → ms, kept in memory
+  const mergeSince = new Map();
+  const iso = (ms) => new Date(ms || Date.now()).toISOString();
+  const issueOf = (r) => r.issues?.[0]?.number ?? null;
+  const liveTitleOf = (r) => { try { return String(ctx.liveTitle?.(r)?.title || runLabel(r)); } catch { return runLabel(r); } };
+
+  // #424: the run queue (runs:queue) for the Runs screen and the sidebar's indicator, of one project when `projectId` is
+  // given. `queued`: who waits for a free slot, in the order they get it: the runs going back to work (slotAgain, #423)
+  // first, then the new child runs (waitForSlot), then the roadmaps' items no slot lets start (areas/roadmap.js).
+  // `waiting`: the live runs that only wait (onlyWaits) and are not queued: for a person's merge or a gate's answer.
+  function runQueue(projectId = null) {
+    const mine = (r) => !projectId || r.projectId === projectId;
+    const live = [...active.values()].filter(mine);
+    const returning = live.filter((r) => r.slotQueued).map((r) => ({
+      runId: r.runId, title: liveTitleOf(r), issue: issueOf(r), reason: 'returning', since: iso(r.slotQueuedAt || r.startedAt), returning: true,
+      ...(r.pr?.number ? { pr: r.pr.number } : {}),
+    }));
+    const children = [...slotWaiters].filter(([slot]) => mine(slot)).map(([, w]) => ({
+      runId: null, title: w.title, issue: w.issue, reason: 'slot', since: iso(w.since), returning: false,
+    }));
+    let items = [];
+    try { items = ctx.queuedRoadmapItems?.(projectId) || []; } catch (e) { console.error('run queue: roadmap items:', e.message); }
+    const queued = [...returning, ...children, ...items].map((x, i) => ({ position: i + 1, ...x }));
+    const waiting = live.filter((r) => onlyWaits(r) && !r.slotQueued).map((r) => {
+      const gate = r.prMonitor ? null : r.pendingGates?.()?.[0] || null;
+      if (r.prMonitor && !mergeSince.has(r.runId)) mergeSince.set(r.runId, Date.now());
+      return {
+        runId: r.runId, title: liveTitleOf(r), issue: issueOf(r), waits: r.prMonitor ? 'merge' : 'gate',
+        pr: r.prMonitor ? r.pr?.number ?? null : null, prUrl: r.prMonitor ? r.pr?.url || null : null, gate: gate?.approval_id || null,
+        since: gate?.requested_at || iso(mergeSince.get(r.runId) || r.startedAt),
+      };
+    });
+    for (const id of mergeSince.keys()) if (!active.get(id)?.prMonitor) mergeSince.delete(id);
+    return { queued, waiting };
+  }
+
   // #423: a run that only waited has work again (a human gate's answer, a PR monitor's fix round): it waits for a
   // free slot like any run (not counted meanwhile), then counts again in the tick its reservation goes
   async function slotAgain(run) {
     const slot = { mock: !!run.mock, projectId: run.projectId || null, parentRunId: parentOf(run) };
     const signal = run.abort?.signal || null;
     run.slotQueued = true;
+    run.slotQueuedAt = Date.now(); // #424: the queue's "since"
     try {
       await waitForSlot(slot, signal, (busy) => run.emitEvent?.('log', { level: 'info', message: `Waiting for a free run slot before working again: ${busy}` }));
     } catch (e) {
@@ -284,6 +324,7 @@ module.exports = (ctx) => {
       throw e;
     } finally {
       run.slotQueued = false;
+      run.slotQueuedAt = null;
       reserved.delete(slot);
     }
   }
@@ -549,8 +590,10 @@ module.exports = (ctx) => {
     // #809: a run recovered in its PR monitor (areas/recover.js) needs no slot: it never waits for one; #423: nor
     // does one recovered at an open human gate (it waits for a slot again after the answer, slotAgain)
     const slot = { mock: !!mock, projectId: forcedProject, parentRunId: parent?.run_id || null, waits: recoveredWaiting(recover) };
+    // #424: a child waiting for its slot is in the run queue, named like a run in a refusal (runLabel)
+    const queued = parent ? { file, title: runLabel({ file, inputs }), issue: issues?.[0]?.number ?? null } : null;
     // a child waits for its slot (waitForSlot reserves it); any other run fails when none is free
-    if (parent) await waitForSlot(slot, signal, onSlotWait);
+    if (parent) await waitForSlot(slot, signal, onSlotWait, queued);
     else {
       const busy = slot.waits ? '' : slotProblem(slot);
       if (busy) throw new Error(busy);
@@ -574,7 +617,7 @@ module.exports = (ctx) => {
       if (parent) {
         if (projectChanged) {
           reserved.delete(slot);
-          await waitForSlot(slot, signal, onSlotWait);
+          await waitForSlot(slot, signal, onSlotWait, queued);
         }
       } else {
         const busyProject = slot.waits ? '' : slotProblem(slot, slot);
@@ -711,12 +754,18 @@ module.exports = (ctx) => {
   // A child run waits until slotProblem lets it start (#175), the limit per project included, then
   // reserves the slot in the same tick as the check that let it through: children of a foreach step
   // start together and must see each other's reservation. The parent's stop ends the wait.
-  async function waitForSlot(slot, signal, onWait) {
+  // #424: `queued` ({ file, title, issue }, a new child run) lists the wait in the run queue (slotWaiters) meanwhile.
+  async function waitForSlot(slot, signal, onWait, queued = null) {
     let told = false;
-    for (let busy = slotProblem(slot, slot); busy; busy = slotProblem(slot, slot)) {
-      if (signal?.aborted) break;
-      if (!told) { told = true; onWait?.(busy); }
-      await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
+    try {
+      for (let busy = slotProblem(slot, slot); busy; busy = slotProblem(slot, slot)) {
+        if (signal?.aborted) break;
+        if (!told) { told = true; onWait?.(busy); }
+        if (queued && !slotWaiters.has(slot)) slotWaiters.set(slot, { since: Date.now(), ...queued });
+        await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
+      }
+    } finally {
+      slotWaiters.delete(slot);
     }
     if (signal?.aborted) throw new Error('Cancelled: the parent run was stopped before this child run could start.');
     reserved.add(slot);
@@ -852,6 +901,7 @@ module.exports = (ctx) => {
     reportInterruptedRun,
     runAlive,
     runIsLive,
+    runQueue,
     runSlots,
     runWorkflow,
     slotProblem,

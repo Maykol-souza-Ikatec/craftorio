@@ -25,6 +25,7 @@
 // Simulated issues (#38): a real start of an item with a local issue marked simulated is refused (the item records
 // the error, local-backlog.js simulatedRefusal): whatever planned it, a real run never takes simulated work.
 // Finished (#417): the "Roadmap finished" notice is the catalogue's (notifications.js roadmapFinishedNotice).
+// Run queue (#424): queuedRoadmapItems lists the current stage's items no free run slot lets start (areas/runs.js runQueue).
 
 const fs = require('fs');
 const path = require('path');
@@ -784,6 +785,36 @@ module.exports = (ctx) => {
     return live ? live.pauseState() : line;
   }
 
+  // #424: when each roadmap item was first seen in the run queue ("<projectId>:<itemId>" → ms; no time is stored)
+  const queuedSince = new Map();
+  // #424: the run queue's roadmap items (areas/runs.js runQueue): the planned items of a started roadmap's current stage
+  // that advanceRoadmap would start (stageStep: no parent to wait for) but no free run slot lets start (slotProblem)
+  function queuedRoadmapItems(projectId = null) {
+    const out = [];
+    const ids = projectId ? [projectId] : roadmaps.roadmapProjects(ctx.ws.backlog);
+    for (const id of ids) {
+      const r = roadmaps.readRoadmap(ctx.ws.backlog, id);
+      if (r.state !== 'running') continue;
+      const at = roadmaps.currentStage(r);
+      const stage = at >= 0 ? r.stages[at] : null;
+      if (!stage || stage.disabled) continue;
+      for (const x of stage.items) {
+        if (x.status !== 'planned' || x.runId || roadmaps.parentWaits(r, x)) continue;
+        if (!ctx.slotProblem({ mock: !!x.mock || !!r.simulated, projectId: id })) continue;
+        const key = `${id}:${x.id}`;
+        if (!queuedSince.has(key)) queuedSince.set(key, Date.now());
+        const issue = x.issues?.[0] || null;
+        out.push({
+          runId: null, itemId: x.id, projectId: id, stage: at + 1, title: x.title || issue?.title || x.workflowName || x.workflow,
+          issue: issue?.number ?? null, reason: 'slot', since: new Date(queuedSince.get(key)).toISOString(), returning: false,
+        });
+      }
+    }
+    const listed = new Set(out.map((x) => `${x.projectId}:${x.itemId}`));
+    for (const key of queuedSince.keys()) if (!listed.has(key) && (!projectId || key.startsWith(`${projectId}:`))) queuedSince.delete(key);
+    return out;
+  }
+
   return {
     allowKeptWork,
     checkWaitingPrs,
@@ -794,6 +825,7 @@ module.exports = (ctx) => {
     parkStage,
     parkedRun,
     pauseStage,
+    queuedRoadmapItems,
     roadmapView,
     startRoadmap,
     startTest,

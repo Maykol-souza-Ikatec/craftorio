@@ -1,5 +1,5 @@
 {
- "hash": "bf393a6bbdc9",
+ "hash": "e245083297d0",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -17632,6 +17632,60 @@
       {
        "type": "null"
       }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "runs:queue",
+   "method": "runQueue",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "oneOf": [
+        {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+         "title": "project id",
+         "description": "A project id (projects/<projectId>.json)."
+        },
+        {
+         "type": "string",
+         "maxLength": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "queued": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      },
+      "waiting": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      }
+     },
+     "required": [
+      "queued",
+      "waiting"
      ]
     }
    }
