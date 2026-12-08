@@ -130,7 +130,7 @@
   }
   async function create(another) {
     if (!ctx || busy) return;
-    if (!field().value.trim()) { showError(t('backlog.new_issue_empty')); field().focus(); return; }
+    if (!field().value.trim()) { showError(t('backlog.new_issue_empty')); field().focus({ preventScroll: true }); return; }
     const mine = ctx;
     showError('');
     busy = true;
