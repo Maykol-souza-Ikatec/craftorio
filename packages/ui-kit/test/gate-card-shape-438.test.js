@@ -198,7 +198,7 @@ async function stepFailedRecord(stepId) {
 
 // a workflow gate opened by the engine (its record carries shape.status) and the same record as an older run kept
 // it (no shape.status): the card shows the same status for both
-async function workflowGateRecord(step, steps = {}) {
+async function workflowGateRecord(step, steps = {}, diagnosis = null) {
   const { methods: gates } = require('@craftorio/engine/engine/run/gates');
   const run = {
     ...gates,
@@ -208,7 +208,7 @@ async function workflowGateRecord(step, steps = {}) {
     emitEvent() {}, syncGateClock() {}, setStatus() {}, resolveApproval() {}, stop() {},
     displayNames: () => ({ agents: {} }),
   };
-  run.requestApproval({ type: 'human_approval', recommend: 'approve: the change is ready.', ...step }).catch(() => {});
+  run.requestApproval({ type: 'human_approval', recommend: 'approve: the change is ready.', ...step }, diagnosis).catch(() => {});
   const [gate] = run.pendingGates();
   assert.ok(gate, 'the engine opened the gate');
   return JSON.parse(JSON.stringify(gate));
@@ -221,13 +221,30 @@ const SAME_STATUS = [
   { id: 'secret_found', message: 'A secret was found in the diff.' },
   { id: 'write_plan', message: 'The plan is written.' },
   { id: 'new_dependency', message: 'The change adds a package.', dependencies: 'dependency_check' },
+  // a gate the supervisor on call diagnosed, on an id the name rule reads as ready: failed for both (the older
+  // record keeps the diagnosis in `supervisor`)
+  {
+    id: 'code_review', message: 'The review found 2 blocking findings.', expect: 'failed',
+    diagnosis: {
+      action: 'escalate', what: 'The reviewer blocks the change on 2 findings.',
+      recommend: { option: 'reject', reason: 'the findings need the developer.' },
+      options: [{ id: 'approve', consequence: 'the change merges with the findings.' }, { id: 'reject', consequence: 'the run ends as failed.' }],
+      details: ['Finding 1: missing null check'], explanation: 'The reviewer found the same 2 findings twice.',
+    },
+  },
+  // an engine gate (raw), on an id the name rule reads as waiting: failed for both
+  {
+    id: 'deploy_wait', raw: true, message: 'The deploy waits for the parent run.', expect: 'failed',
+    choices: [{ id: 'continue', label: 'Continue' }, { id: 'stop', label: 'Stop the run' }],
+  },
 ];
-for (const step of SAME_STATUS) {
-  test(`#438 gate card: the engine's status of ${step.id} and the card's guess for an older record agree`, async () => {
+for (const { expect, diagnosis, ...step } of SAME_STATUS) {
+  test(`#438 gate card: the engine's status of ${step.id}${diagnosis ? ' (diagnosed)' : step.raw ? ' (engine gate)' : ''} and the card's guess for an older record agree`, async () => {
     const steps = step.dependencies ? { dependency_check: { output: { kind: 'dependency_check', packages: [{ name: 'left-pad', version: '1.3.0' }], reason: 'padding' } } } : {};
-    const record = await workflowGateRecord(step, steps);
+    const record = await workflowGateRecord(step, steps, diagnosis || null);
     const recorded = String(record.shape?.status || '');
     assert.equal(['failed', 'attention', 'ready', 'waiting'].includes(recorded), true, `shape.status: ${recorded}`);
+    if (expect) assert.equal(recorded, expect);
     const older = JSON.parse(JSON.stringify(record));
     delete older.shape.status;
     const { gate } = await drawnGate(older);
