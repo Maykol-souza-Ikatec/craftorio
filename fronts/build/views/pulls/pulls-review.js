@@ -1,14 +1,15 @@
 // @ts-check
 // #421: Craftorio's review of a pull request a person opened (engine/pr-review.js, service/areas/pr-review.js), on the
 // PRs screen: the selected PR's pane and its Details (pulls-preview.js) draw html(p) from the list item's
-// `craftorioReview` ({ status: approved | changes_requested | running | failed, score, threshold, costUsd, budgetUsd });
+// `craftorioReview` ({ status: approved | changes_requested | commented (the platform took it only as a comment) |
+// running | failed, score, threshold, costUsd, budgetUsd });
 // nothing for a PR Craftorio did not review (a run's PR has none). The status is a badge, the score against the owner's
 // threshold and the cost against the review's budget are short mono figures.
 // Uses app.js globals (esc, t) and usage-widget.js fmtUsd.
 // Browser: window.PullsCraftorioReview = { html }.
 
 (() => {
-  const TONE = { approved: 'ok', changes_requested: 'warn', running: 'run', failed: 'bad' };
+  const TONE = { approved: 'ok', changes_requested: 'warn', commented: 'idle', running: 'run', failed: 'bad' };
   const L = (key, params) => t(`pulls_preview.craftorio_review.${key}`, params);
   const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? String(Number(v)) : '—');
 

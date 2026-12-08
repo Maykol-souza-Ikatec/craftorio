@@ -11,11 +11,14 @@
 // run's evidence/mockups/ for the UI Reviewer. A claim per PR and head (triggers.js claimEvent), with the state read
 // again once claimed, keeps two apps from starting it twice. When the run ends, the code review's score and notes (and
 // the UI review's notes) are posted on the PR (areas/pulls.js postPrReview: a GitHub review, or GitLab discussions +
-// approval) with the PR template's gaps (templateFindings); the status follows only once it is posted, a failed post
-// is tried again on the next ticks, `failed` after POST_ATTEMPTS. It never merges, never pushes, never answers a gate.
+// approval) with the PR template's gaps (templateFindings); the status follows only once it is posted (`commented`
+// when the platform took it only as a comment), a failed post is tried again on the next ticks (on GitLab only the
+// part not posted yet: `pending`), `failed` after POST_ATTEMPTS. A PR whose files cannot be read waits for the next
+// poll. It never merges, never pushes, never answers a gate.
 // The state, per project, is <workspace>/backlog/pr-review/<id>.json: { memory: { <url>: head reviewed },
-// reviews: { <url>: { status: running | approved | changes_requested | failed, score, threshold, costUsd, budgetUsd,
-// runId, head, body, files, folders, posted, attempts, error? } } }; prReviewOf(url) gives the PRs screen its record
+// reviews: { <url>: { status: running | approved | changes_requested | commented | failed, score, threshold, costUsd,
+// budgetUsd, runId, head, body, files, folders, posted, attempts, event?, pending?, error? } } }; prReviewOf(url) gives
+// the PRs screen its record
 // (run-pr.js listPulls reviewOf).
 // Under CRAFTORIO_SIMULATION_ONLY=1 the platform is never read nor written: nothing polls.
 
@@ -93,14 +96,18 @@ module.exports = (ctx) => {
     }
   }
 
-  async function startReview(project, settings, start, title) {
+  // `pull`: the listed PR (its title, its base branch: parsePull)
+  async function startReview(project, settings, start, pull) {
     if (ctx.budgetBlock({}, 0)) return null;
     if (ctx.slotProblem({ mock: false, projectId: project.id })) return null;
-    const [detail, facts] = await Promise.all([
-      ctx.pullRequestDetail({ projectId: project.id, url: start.url }).catch(() => null),
-      ctx.prReviewFacts({ projectId: project.id, url: start.url }).catch(() => ({ files: [], body: '' })),
-    ]);
-    const body = facts.body || detail?.body || '';
+    const facts = await ctx.prReviewFacts({ projectId: project.id, url: start.url }).catch(() => ({ files: [], body: '' }));
+    // the PR's files unread: no review without them (the template check and the UI plan need them), the next poll
+    // tries again
+    if (!facts.files.length) {
+      console.error(`[pr-review] ${project.id}: the files of ${start.url} cannot be read: the review waits for the next poll.`);
+      return null;
+    }
+    const body = facts.body || '';
     const issue = linkedIssue(project, body);
     const notices = [{ level: 'info', message: `Started by the PR review (#421): ${start.url} at ${String(start.head).slice(0, 12)}.` }];
     // the project's parameters first (its ui_folders), the review's own inputs win (its threshold and budget are the
@@ -110,9 +117,9 @@ module.exports = (ctx) => {
     const plan = prReview.reviewPlan({ files: facts.files, issueBody: issue.body, folders });
     const typed = {
       repo_path: project.folder, pr_url: start.url, head_sha: start.head, issue: issue.url, issue_body: issue.body,
-      pr_title: String(title || detail?.title || ''), pr_body: body, changed_files: facts.files.join('\n'), ui: plan.ui,
+      pr_title: String(pull?.title || ''), pr_body: body, changed_files: facts.files.join('\n'), ui: plan.ui,
       threshold: settings.threshold, budget_usd: settings.budget_usd, git_platform: backlog.platformOf(project) === 'gitlab' ? 'gl' : 'gh',
-      ...(detail?.base ? { base_branch: detail.base } : {}),
+      ...(pull?.base ? { base_branch: String(pull.base) } : {}),
     };
     const started = await ctx.startWorkflowRun({ file: FILE, inputs: { ...defaults, ...typed }, mock: false, projectId: project.id, notices });
     if (!started) return null;
@@ -137,8 +144,7 @@ module.exports = (ctx) => {
       try {
         // another app may have started (and released) this head since the state was read
         if (readState(project.id).memory[s.url] === s.head) continue;
-        const title = listed.pulls.find((p) => p.url === s.url)?.title;
-        const started = await startReview(project, settings, s, title);
+        const started = await startReview(project, settings, s, listed.pulls.find((p) => p.url === s.url));
         // a start held (budget, a busy slot) stays unreviewed: the next poll tries again
         if (!started) continue;
         const now = readState(project.id);
@@ -180,23 +186,14 @@ module.exports = (ctx) => {
       changed = true;
       r.costUsd = end.costUsd;
       if (!end.code || typeof end.code.score !== 'number') { r.status = 'failed'; continue; }
-      const notes = [...[].concat(end.code.notes || []), ...[].concat(end.ui?.notes || [])];
-      const score = end.code.score;
-      r.score = score;
-      // the PR's files as the platform lists them (the model's own list only for an older record)
-      const files = Array.isArray(r.files) ? r.files : [].concat(end.code.files || []);
-      const findings = prReview.templateFindings({ body: r.body, files, folders: r.folders || [] });
-      const summary = [end.code.summary, end.ui?.summary ? `UI review: ${end.ui.summary}` : null].filter(Boolean).join('\n\n');
-      let error = '';
-      try {
-        const res = await ctx.postPrReview({ projectId: project.id, url, review: { head: r.head, score, threshold: r.threshold, summary, notes, findings } });
-        r.posted = !!res?.ok;
-        if (!res?.ok) error = String(res?.error || 'unknown error');
-      } catch (e) {
-        error = String(e?.message || e);
-      }
+      r.score = end.code.score;
+      const { event, error } = await postOne(project, url, r, end);
       if (r.posted) {
-        r.status = prReview.reviewEvent({ score, threshold: r.threshold }) === 'approve' ? 'approved' : 'changes_requested';
+        delete r.pending;
+        r.event = event || null;
+        // what the PR shows: a review the platform took only as a comment (approving one's own PR) says so
+        r.status = event === 'COMMENT' ? 'commented'
+          : prReview.reviewEvent({ score: r.score, threshold: r.threshold }) === 'approve' ? 'approved' : 'changes_requested';
         continue;
       }
       r.attempts = (Number(r.attempts) || 0) + 1;
@@ -204,6 +201,25 @@ module.exports = (ctx) => {
       if (r.attempts >= POST_ATTEMPTS) { r.status = 'failed'; r.error = error; }
     }
     if (changed) writeState(project.id, state);
+  }
+
+  // one ended run's review posted on its PR (record `r`: posted, pending) → { event (what the PR shows), error }
+  async function postOne(project, url, r, end) {
+    const notes = [...[].concat(end.code.notes || []), ...[].concat(end.ui?.notes || [])];
+    // the PR's files as the platform lists them (the model's own list only for an older or empty record)
+    const files = Array.isArray(r.files) && r.files.length ? r.files : [].concat(end.code.files || []);
+    const findings = prReview.templateFindings({ body: r.body, files, folders: r.folders || [] });
+    const summary = [end.code.summary, end.ui?.summary ? `UI review: ${end.ui.summary}` : null].filter(Boolean).join('\n\n');
+    const review = { head: r.head, score: r.score, threshold: r.threshold, summary, notes, findings, ...(r.pending ? { pending: r.pending } : {}) };
+    try {
+      const res = await ctx.postPrReview({ projectId: project.id, url, review });
+      r.posted = !!res?.ok;
+      // GitLab: the discussions and the approval are posted, only the note is left for the next attempt
+      if (res?.pending) r.pending = res.pending;
+      return { event: String(res?.event || ''), error: res?.ok ? '' : String(res?.error || 'unknown error') };
+    } catch (e) {
+      return { event: '', error: String(e?.message || e) };
+    }
   }
 
   const nextAt = new Map(); // projectId -> when it polls next

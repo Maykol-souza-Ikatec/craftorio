@@ -373,7 +373,8 @@ module.exports = (ctx) => {
   // (gitlabReviewPayload; no "request changes" there). A note on a line the diff does not show goes to the body (the
   // platform refuses the comment, GitHub the whole review with it). A refused GitHub review (approving one's own PR) is
   // posted again once as a plain comment with every note in its body; on GitLab a refused line or approval is said in
-  // the note. → { ok, event (APPROVE | REQUEST_CHANGES | COMMENT: what the PR shows), error? }. Never a merge.
+  // the note. → { ok, event (APPROVE | REQUEST_CHANGES | COMMENT: what the PR shows), error?, pending? (GitLab: only
+  // the note is left, see postGitlabReview) }. Never a merge.
   async function postPrReview({ projectId, url, review } = {}) {
     const { t, p } = requestTarget(projectId, url);
     const changes = await pullChanges(t);
@@ -389,8 +390,15 @@ module.exports = (ctx) => {
   }
 
   // #421: on GitLab each line note is a diff discussion at its diffPosition (a renamed file's old path, an unchanged
-  // line's old line); a refused one, or a refused approval (one's own MR), is said in the note posted last
+  // line's old line); a refused one, or a refused approval (one's own MR), is said in the note posted last. A failed
+  // note returns `pending` ({ text, event }: the discussions and the approval are done); a retry given it back as
+  // `review.pending` posts only that note, never the discussions twice
   async function postGitlabReview({ t, p, review, changes }) {
+    const note = (text) => write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text }).args);
+    if (review.pending?.text) {
+      const again = await note(String(review.pending.text));
+      return again.ok ? { ...again, event: review.pending.event } : { ...again, pending: review.pending };
+    }
     const refs = await mrDiffRefs(t);
     const gl = prReview.gitlabReviewPayload({ ...review, head: review.head || refs.head, base: refs.base, start: refs.start });
     const refused = [];
@@ -406,8 +414,8 @@ module.exports = (ctx) => {
       if (!a.ok) { event = REVIEW_EVENTS.comment; approval = `The approval could not be given: ${a.error}`; }
     }
     const text = [gl.note, refused.length ? ['Notes GitLab refused on their line:', ...refused].join('\n') : '', approval].filter(Boolean).join('\n\n');
-    const r = await write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text }).args);
-    return r.ok ? { ...r, event } : r;
+    const r = await note(text);
+    return r.ok ? { ...r, event } : { ...r, pending: { text, event } };
   }
 
   // the MR's diff_refs (glab mr view), its head sha when GitLab gives none

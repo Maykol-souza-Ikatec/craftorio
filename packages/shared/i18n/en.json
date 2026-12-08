@@ -6728,6 +6728,7 @@
   "pulls_preview.craftorio_review.score": "Score {score} of {threshold}",
   "pulls_preview.craftorio_review.status.approved": "Approved",
   "pulls_preview.craftorio_review.status.changes_requested": "Changes requested",
+  "pulls_preview.craftorio_review.status.commented": "Posted as a comment",
   "pulls_preview.craftorio_review.status.failed": "Review failed",
   "pulls_preview.craftorio_review.status.running": "Running",
   "pulls_preview.craftorio_review.title": "Craftorio's own reviewers (code and UI) reviewed this pull request; it never merges it.",
