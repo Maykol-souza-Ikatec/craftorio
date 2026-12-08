@@ -398,6 +398,58 @@ test('#403 Create and write another then Cancel while the start is pending: the 
   assert.deepEqual([newIssueDialog(page) === null, page.$('#drawer').classList.contains('open')], [true, false]);
 });
 
+const BEHIND = { confirm: true, baseCheck: { base: 'main', behind: 2, state: 'behind', canUpdate: true } };
+
+test('#403 Create issue on a base behind origin (#805) hands over to the Start drawer\'s base question', async () => {
+  const page = await backlog({ started: BEHIND });
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  await click(buttonNamed(dialog, 'Create issue'));
+  const notice = page.$('[data-testid="start-base-notice"]');
+  assert.deepEqual(
+    [newIssueDialog(page) === null, page.$('#drawer').classList.contains('open'), notice === null, isHidden(notice)],
+    [true, true, false, false],
+  );
+});
+
+test('#403 Cancel while the start is pending, then a base question (#805): the Start drawer stays open to ask it', async () => {
+  let finish;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  const page = await backlog({ started: () => pending });
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  await click(buttonNamed(dialog, 'Create issue'));
+  assert.equal(page.callsTo('startRun').length, 1, 'the start is under way');
+  await click(buttonNamed(dialog, 'Cancel'));
+  finish(plain(BEHIND));
+  await settle(60);
+  const notice = page.$('[data-testid="start-base-notice"]');
+  assert.deepEqual([page.$('#drawer').classList.contains('open'), notice === null, isHidden(notice)], [true, false, false]);
+});
+
+test('#403 Create and write another, Cancel, reopen and Cancel again while the start is pending: no drawer is left open', async () => {
+  let finish;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  const page = await backlog({ started: () => pending });
+  const first = await openNewIssue(page);
+  assert.equal(first === null, false, 'the New issue dialog');
+  page.dom.type(first.querySelector('textarea'), TASK);
+  await click(buttonNamed(first, 'Create and write another'));
+  assert.equal(page.callsTo('startRun').length, 1, 'the start is under way');
+  await click(buttonNamed(first, 'Cancel'));
+  const again = await openNewIssue(page);
+  assert.equal(again === null, false, 'the New issue dialog, reopened');
+  await click(buttonNamed(again, 'Cancel'));
+  finish({ runId: 'r-403' });
+  await settle(60);
+  assert.deepEqual(
+    [newIssueDialog(page) === null, page.$('#drawer').classList.contains('open'), page.callsTo('startRun').length],
+    [true, false, 1],
+  );
+});
+
 test('#403 in Português (Brasil) the New issue dialog is headed in pt-BR, not the English "New issue"', async (t) => {
   const page = await backlog({ lang: 'pt-BR' });
   t.after(() => { try { page.run('I18n.setLanguage("en")'); } catch { /* the page is gone */ } });
