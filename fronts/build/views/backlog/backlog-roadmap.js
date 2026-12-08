@@ -1650,7 +1650,7 @@
     { selector: '[data-rm-menu]', run: ({ ctx }) => { [menuOpen, pauseOpen] = [!menuOpen, false]; ctx.render(); focusMenu(menuOpen ? `:is(${window.Menu?.ENTRY || '[role="menuitem"]'})` : '[data-rm-menu]'); } },
     { selector: '[data-rm-summary-releases]', run: ({ ctx }) => { byReleaseOpen = !byReleaseOpen; ctx.render(); } },
     // #405: the header's Product Owner proposal drawer (its field gets the focus) and, with no stage, Plan Backlog issues (the Backlog's board)
-    { selector: '[data-rm-proposal-open], [data-rm-proposal-close]', run: ({ ctx }, el) => { proposalOpen = 'rmProposalOpen' in el.dataset; ctx.render(); if (proposalOpen) /** @type {HTMLElement | null} */ (document.querySelector?.('#rm-proposal'))?.focus(); } },
+    { selector: '[data-rm-proposal-open], [data-rm-proposal-close]', run: ({ ctx }, el) => { proposalOpen = 'rmProposalOpen' in el.dataset; ctx.render(); if (proposalOpen) /** @type {HTMLElement | null} */ (document.querySelector?.('#rm-proposal'))?.focus({ preventScroll: true }); } },
     { selector: '[data-rm-plan-backlog]', run: ({ ctx }) => ctx.showBoard?.() },
     { selector: '[data-rm-stage-menu]', run: toggleStageMenu }, // #282: a stage's ⋮ button, the same way (one menu open at a time)
     { selector: '[data-rm-release-menu]', run: toggleStageMenu }, // #210: a release block's
