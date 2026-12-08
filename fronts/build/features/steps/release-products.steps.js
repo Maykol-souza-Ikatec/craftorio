@@ -145,7 +145,8 @@ Then('the gate card shows the release notes of {string}', async ({ e2e }, versio
   const card = gateCard(e2e.window);
   const notes = releaseNotes(e2e.window);
   await expect(notes).toBeAttached({ timeout: GATE_TIMEOUT });
-  if (!(await notes.isVisible())) await card.getByText('Details', { exact: true }).click();
+  // #481: the Details summary counts its facts since #438 ("Details · 16 items"): opened by its test id
+  if (!(await notes.isVisible())) await card.getByTestId('gate-details').locator(':scope > summary').click();
   await expect(notes).toBeVisible();
   await expect(notes).toContainText(new RegExp(`\\[?${escapeRe(version)}\\]?\\s*[-–]\\s*\\d{4}-\\d{2}-\\d{2}`));
 });

@@ -223,8 +223,10 @@ Feature: The PRs screen lists merged and closed pull requests too, with filters 
     And I open the details of the pull request #301 in the Preview
     And I open the review of the pull request
     Then the review draft holds 2 comments
-    When I publish the review on GitHub as "Request changes"
-    Then the platform received one review of the pull request #301 as "Request changes", with only the comment on "src/health.js" line 14
+    # #481: #301 is e2e-owner's own pull request (a run's, opened with the owner's account): since #317 the
+    # review form draws Approve and Request changes disabled there (GitHub refuses them), so the verdict is Comment
+    When I publish the review on GitHub as "Comment"
+    Then the platform received one review of the pull request #301 as "Comment", with only the comment on "src/health.js" line 14
     And the review draft holds 1 comment
     When I open the details of the pull request #302 in the Preview
     Then the details show no run
