@@ -4,7 +4,8 @@
 // gates waiting or interrupted, CLI sessions waiting, push merge conflicts...). A click on one marks
 // it read and opens its run, terminal or project Backlog; "Mark all read" clears the count. The count
 // follows 'notifications:changed', pushed by the service, and a desktop notification's click marks
-// its row read too. Uses app.js globals ($, esc, openNotificationTarget).
+// its row read too. openNotificationTarget, where a notification leads, lives here (app.js's desktop click
+// calls it too). Uses app.js globals ($, esc, showRun, showView).
 
 const notificationCenter = { open: false, unread: 0 };
 
@@ -38,6 +39,24 @@ async function renderNotificationPanel() {
   } catch (e) {
     list.innerHTML = `<p class="error small nc-empty">${esc(e?.message || String(e))}</p>`;
   }
+}
+
+// Where a notification leads (desktop click, wired by app.js's initNotifications, or this center): its
+// terminal, the project's Backlog (a push conflict; with the Product Owner's drawer open for its answer,
+// #149), or its run; an Oracle's action under Night watch (#123) opens the Oracle. Moved from app.js (#443).
+function openNotificationTarget(t) {
+  if (t.terminalId) { window.SessionsView?.focusTerminal(t.terminalId); return; }
+  if (t.openOracle) { window.OracleChat?.open(); return; }
+  // a Night watch's morning summary (#172)
+  if (t.view === 'nightwatch') { showView('nightwatch'); return; }
+  // (a roadmap's notice opens the Roadmap screen, #254)
+  if (t.view === 'backlog' || t.view === 'roadmap') {
+    window.BacklogActions?.focusProject(t.projectId);
+    showView(t.view);
+    if (t.openPO) window.BacklogPO?.open();
+    return;
+  }
+  if (t.runId) showRun(t.runId, { workflow: t.workflow });
 }
 
 async function openNotification(n) {

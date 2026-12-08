@@ -372,24 +372,7 @@ function reportNotifyContext() {
 }
 window.reportNotifyContext = reportNotifyContext;
 
-// Where a notification leads (desktop click or the notification center): its terminal, the
-// project's Backlog (a push conflict; with the Product Owner's drawer open for its answer, #149),
-// or its run; an Oracle's action under Night watch (#123) opens the Oracle.
-function openNotificationTarget(t) {
-  if (t.terminalId) { window.SessionsView?.focusTerminal(t.terminalId); return; }
-  if (t.openOracle) { window.OracleChat?.open(); return; }
-  // a Night watch's morning summary (#172)
-  if (t.view === 'nightwatch') { showView('nightwatch'); return; }
-  // (a roadmap's notice opens the Roadmap screen, #254)
-  if (t.view === 'backlog' || t.view === 'roadmap') {
-    window.BacklogActions?.focusProject(t.projectId);
-    showView(t.view);
-    if (t.openPO) window.BacklogPO?.open();
-    return;
-  }
-  if (t.runId) showRun(t.runId, { workflow: t.workflow });
-}
-
+// a notification's click leads where openNotificationTarget (notification-center.js) says
 function initNotifications() {
   window.addEventListener('focus', reportNotifyContext);
   // gates answered or requested while the window was in the background, or while the browser UI

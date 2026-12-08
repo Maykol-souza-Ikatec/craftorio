@@ -38,7 +38,7 @@ const {
 } = require('@craftorio/shared/run-progress-model');
 const { ending } = require('@craftorio/shared/default-workflow');
 const chain = require('@craftorio/shared/chain-model');
-const { DOCS_FOLDER, findItemByIssue } = require('./work-item'); // #290
+const { DOCS_FOLDER } = require('./work-item'); // #290
 const { breakingRun, commitPrefix } = require('./conventional-commits'); // #279, #288
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
@@ -109,20 +109,8 @@ function runMachine(machine, mock, sequences) {
 const runWorkers = (testWorkers, suiteWorkers) => (Number.isInteger(testWorkers) && testWorkers >= 1 ? { testWorkers, suite: functionOrNull(suiteWorkers) || testWorkers } : null);
 // A service hook given as an option (architectureOracle, refactorPriorityOptions): the function, else null
 const functionOrNull = (f) => (typeof f === 'function' ? f : null);
-// #631: feature.yaml's "Retrospective after" (the old develop-to-retrospective pipeline): the
-// retrospective analyses this run when it ends, unless the run already has a then
-const thenWithRetrospective = (then, inputs) => (!then && [true, 'true'].includes(inputs.retrospective)
-  ? chain.normalizeThen({ action: 'workflow', workflow: 'retrospective.yaml', map: { run_id: '@run' } })
-  : then);
-// #702: a Code & Build run (its workflow declares `evidence`) whose issue names docs/work/<item>/plan.md
-// chains sdlc-record (chain-model defaultThen), unless it was started with a then (Nothing included);
-// #290 or whose issue an item of the project's documents repository (`docs`) lists in its front matter
-const itemOfIssues = (docs, issues) => (docs ? (issues || []).map((i) => findItemByIssue(docs.repo, i, docs.folder)).find(Boolean) || '' : '');
-const sdlcRecordThen = (wf, given, inputs, issues, docs) => (wf.outputs?.evidence && given == null
-  ? chain.normalizeThen(chain.defaultThen({ status: 'success', task: inputs.task, issues: issues || [], item: itemOfIssues(docs, issues) })) : null);
-// the then a run starts with: the given one, the retrospective (#631), else sdlc-record's default (#702);
-// a run with `retrospective: true` chains the retrospective, not sdlc-record (record it by hand then)
-const startThen = (run, given) => thenWithRetrospective(run.then, run.inputs) || sdlcRecordThen(run.wf, given, run.inputs, run.issues, run.docs);
+// the then a run starts with: the given one, the retrospective (#631), else sdlc-record's default (#702)
+const { startThen } = require('./run/start-then');
 // #396: the failures of the suite steps that ended red, with their class (in or outside the change)
 const testedFailures = (steps) => Object.entries(steps)
   .filter(([, s]) => s?.output?.kind === 'suite' && s.output.status === 'fail')

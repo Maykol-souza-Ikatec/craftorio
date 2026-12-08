@@ -1,8 +1,8 @@
-// packages/ui-kit/app.js: where a notification's click leads (openNotificationTarget, #76 finding 1),
-// shared by the desktop notification's click and the notification center's own click
-// (packages/ui-kit/notification-center.js's openNotification delegates to it). It runs only inside the
-// Electron renderer, so the pure helper is pulled out of the source and evaluated in a sandbox, the
-// way test/renderer-run-gates.test.js checks app.js as a seam.
+// packages/ui-kit/notification-center.js (in app.js before #443): where a notification's click leads
+// (openNotificationTarget, #76 finding 1), shared by the desktop notification's click (app.js's
+// initNotifications) and the notification center's own click (openNotification delegates to it). It runs
+// only inside the Electron renderer, so the pure helper is pulled out of the source and evaluated in a
+// sandbox, the way test/renderer-run-gates.test.js checks app.js as a seam.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -10,10 +10,11 @@ const path = require('path');
 const vm = require('vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const ncSrc = fs.readFileSync(path.join(__dirname, '..', 'notification-center.js'), 'utf8');
 
 function loadOpenNotificationTarget() {
-  const fn = /function openNotificationTarget\(t\) \{[\s\S]*?\n\}/.exec(src)[0];
-  assert.ok(fn, 'openNotificationTarget not found in app.js: the source moved');
+  const fn = /function openNotificationTarget\(t\) \{[\s\S]*?\n\}/.exec(ncSrc)?.[0];
+  assert.ok(fn, 'openNotificationTarget not found in notification-center.js: the source moved');
   const calls = { showRun: [], showView: [], focusTerminal: [], focusProject: [], openPO: [] };
   const sandbox = {
     showRun: (...a) => calls.showRun.push(a),
@@ -30,7 +31,7 @@ function loadOpenNotificationTarget() {
 }
 
 test('notification-center.js and the desktop click share one target handler', () => {
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'notification-center.js'), 'utf8'), /openNotificationTarget\(n\.target \|\| \{\}\)/);
+  assert.match(ncSrc, /openNotificationTarget\(n\.target \|\| \{\}\)/);
   assert.match(src, /api\.onNotificationClick\(\(target\) => openNotificationTarget\(target \|\| \{\}\)\)/);
 });
 
