@@ -27,8 +27,8 @@
 steps:
   # #425: the PR/MR opens or is updated only after this step: the merge agent writes the clean commits' messages
   # from the diff and the issue's Tasks; after its turn the engine squashes the run's branch into them
-  # (`squash_history`, checkout.js squashRunHistory → worktree.js cleanHistory: deterministic git, the tree checked
-  # identical, never the base; only the run's own commits: origin/<base> in Remote, checkout.js runCommitRange) and
+  # (`squash_history`, history-guard.js squashRunHistory → worktree.js cleanHistory: deterministic git, the tree checked
+  # identical, never the base; only the run's own commits: origin/<base> in Remote, history-guard.js runCommitRange) and
   # the output gets `history` { status: cleaned | unchanged | refused }. ci and pr_open (`wip_guard`) never push a
   # branch that still has a WIP commit: the engine skips their turn with wip_commits and comes back here.
   # `status` is an enum whose first value is the way on (a simulated run answers ready).
@@ -68,8 +68,14 @@ steps:
         summary: { type: string }
     # by mode: a workflow with the local merge's steps (merge_blocked, push_main: feature.yaml, fix.yaml) lands
     # here in Local mode (`if_step` keeps those transitions only there, load.js expandFragments)
+    # (the way to merge_blocked is never guarded by `inputs.mode == 'local'`: run-progress-model.js workflowStations
+    # would read that human gate as one the Local mode turns on, a station of its own on the card)
     transitions:
-      - when: "output.status == 'blocked' and inputs.mode == 'local'"
+      - when: "output.status == 'blocked' and inputs.mode != 'local'"
+        goto: end
+        status: failed
+        message: "The branch's history could not be cleaned: {{ output.summary }}"
+      - when: "output.status == 'blocked'"
         if_step: merge_blocked
         goto: merge_blocked
       - when: "output.status == 'blocked'"
@@ -99,7 +105,7 @@ steps:
 
   ci:
     display: Pull request and CI
-    # #425: before each turn the engine reads the run's commits: a WIP one skips it (output.wip_commits, checkout.js wipGuardOutput)
+    # #425: before each turn the engine reads the run's commits: a WIP one skips it (output.wip_commits, history-guard.js wipGuardOutput)
     wip_guard: true
     goal:
       description: "{% set dev = steps | developer_output %}{% set branch = run_branch or dev.branch %}CI green on the PR/MR for branch {{ branch }}"

@@ -10,7 +10,7 @@
 steps:
   # #425: the change lands only through here: the merge agent (resolve_merge's agent) writes the clean commits'
   # messages from the diff and the issue's Tasks; after its turn the engine squashes the run's branch into them
-  # (`squash_history`, checkout.js squashRunHistory → worktree.js cleanHistory: deterministic git, the tree checked
+  # (`squash_history`, history-guard.js squashRunHistory → worktree.js cleanHistory: deterministic git, the tree checked
   # identical, never the base) and the step's output gets `history` { status: cleaned | unchanged | refused }.
   # A refusal (a message off the project's commit convention, a `through` not on the branch) comes back here; the
   # merge itself refuses a branch that still has a WIP commit (worktree.js mergeLocally, code wip_commits), which

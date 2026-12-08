@@ -417,6 +417,7 @@
     'workflow.child_started',
     'workflow.finished',
     'workflow.started',
+    'worktree.history_cleaned',
     'worktree.kept',
     'worktree.merged',
     'worktree.processes_stopped',

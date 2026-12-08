@@ -42,7 +42,7 @@ const revsOf = ({ base, own }) => (own?.revs?.length ? own.revs : [`${base}..HEA
 /**
  * #425: the work-in-progress commits of the run's branch (the engine's WIP commit, the developer's "wip" steps,
  * isWipSubject): a branch with any of them never lands (mergeLocally) and goes back to the clean_history step.
- * `own` (optional): the run's own commits, { revs } (run/checkout.js runCommitRange); without it base..HEAD.
+ * `own` (optional): the run's own commits, { revs } (run/history-guard.js runCommitRange); without it base..HEAD.
  * @param {{ dir: string, base?: string, own?: { revs: string[], from?: string } | null }} options
  * @returns {Promise<Array<{ sha: string, subject: string }>>}
  */
@@ -71,7 +71,7 @@ function cleanMessagesProblem(commits, convention) {
  * commit takes the tree of its `through` (git commit-tree), so the code is not changed, and the final tree
  * is checked byte-identical to the one before; the branch moves with a compare-and-swap. The messages follow
  * the project's commit convention (`.craftorio` commit_convention) and are never a WIP.
- * `own` (optional, run/checkout.js runCommitRange): the run's own commits { revs, from } (HEAD --not the refs whose
+ * `own` (optional, run/history-guard.js runCommitRange): the run's own commits { revs, from } (HEAD --not the refs whose
  * commits are not the run's: origin/<base> in Remote, the parent's branch of a stacked run), so a stale local base
  * never folds someone else's merged commits into the run's; `from` (their fork point) is the new commits' parent.
  * Without it, <merge-base base HEAD>..HEAD.

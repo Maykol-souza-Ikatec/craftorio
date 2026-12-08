@@ -2,7 +2,7 @@
 # Workflow: Refactor (#355): one refactor, done safely, in any language
 # -----------------------------------------------------------------------------
 #   pin_behaviour ─► green_check ─► refactor ─► rule_check ─► suite ─► build ─► review ─┬─ Local:       merge: local ─► end
-#        ▲               │             ▲             │          │        │        │      └─ Remote|Fork: ci (PR + CI) ─► pr_monitor ─► end
+#        ▲               │             ▲             │          │        │        │      └─ Remote|Fork: clean_history ─► ci (PR + CI) ─► pr_monitor ─► end
 #        └──(red: fails on the unchanged code)       └──────────┴────────┴────────┘ (behaviour changed, or not simpler)
 #
 # Structure only gets worse when every run adds behaviour: this workflow improves it, one target at a
@@ -318,7 +318,7 @@ groups:
   - name: Review
     steps: [review, review_blocked, migration_notes, breaking_gate]
   - name: Merge
-    steps: [merge_blocked, ci, ci_failed, pr_open, stack_follow, pr_monitor]
+    steps: [clean_history, merge_blocked, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -774,11 +774,9 @@ steps:
       # #288: a breaking change writes its migration notes and waits for the owner before it lands
       - when: "breaking"
         goto: migration_notes
-      # #130 Remote / Fork + PR: the pull-request half, no local merge
-      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
+      # #130 Remote / Fork + PR: the pull-request half, no local merge (#425: after clean_history)
       - when: "inputs.mode != 'local'"
-        goto: ci
+        goto: clean_history
       - when: "true"
         merge: local
         goto: end
@@ -796,10 +794,8 @@ steps:
     transitions:
       - when: "approved and breaking"
         goto: migration_notes
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
       - when: "approved and inputs.mode != 'local'"
-        goto: ci
+        goto: clean_history
       - when: "approved"
         merge: local
         goto: end
@@ -817,10 +813,8 @@ steps:
     display_key: workflow_texts.breaking_step_breaking_gate
     diff_base: "{{ inputs.base_branch }}"
     transitions:
-      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
       - when: "approved and inputs.mode != 'local'"
-        goto: ci
+        goto: clean_history
       - when: "approved"
         merge: local
         goto: end
@@ -828,6 +822,37 @@ steps:
       - when: "rejected"
         goto: end
         status: failed
+
+  # #425: the branch's history is cleaned before its PR/MR opens (Remote / Fork + PR). Local merges straight
+  # from the review (#130), and a local merge refused for a work-in-progress commit comes here
+  # (run/transitions.js actionErrorRoute): it then lands with merge: local, as the review would have.
+  - id: clean_history
+    fragment: pr-pipeline
+    agent: developer
+    transitions:
+      # (never `inputs.mode == 'local'` on the way to merge_blocked: the card would read it as a Local gate)
+      - when: "output.status == 'blocked' and inputs.mode != 'local'"
+        goto: end
+        status: failed
+        message: "The branch's history could not be cleaned: {{ output.summary }}"
+      - when: "output.status == 'blocked'"
+        goto: merge_blocked
+      - when: "output.history and output.history.status == 'refused' and inputs.mode == 'local'"
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: merge_blocked
+      - when: "output.history and output.history.status == 'refused'"
+        goto: clean_history
+        max_visits: 3
+        on_exhausted: fail
+      - when: "inputs.mode != 'local' and inputs.ci == 'pr+release'"
+        goto: ci
+      - when: "inputs.mode != 'local'"
+        goto: pr_open
+      - when: "true"
+        merge: local
+        goto: end
+        on_error: merge_blocked
 
   - id: merge_blocked
     type: human_approval
