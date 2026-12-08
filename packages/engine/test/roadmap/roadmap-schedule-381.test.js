@@ -151,6 +151,39 @@ test('#381 advance: a dependency on a closed issue outside the roadmap holds not
   assert.deepEqual(step.start.map((x) => x.id), ['m']);
 });
 
+// added after the second review: advance's `open(key)` (the backlog knows the issue and it is open) decides which
+// outside dependency holds; an issue the backlog does not know (e.g. older than the issues read) never holds.
+// Without `open`, a dependency that is not closed holds (the test above).
+test('#381 advance: a dependency on an issue the backlog does not know holds nothing; a known open one holds', () => {
+  const r = () => plan([stage('s1', [item('m', 5, { body: dependsOn(99) })])]);
+  const unknown = roadmaps().advance(r(), { runOf: () => null, open: () => false });
+  const known = roadmaps().advance(r(), { runOf: () => null, open: (key) => String(key).endsWith('99') });
+  assert.deepEqual([unknown.start.map((x) => x.id), known.start.map((x) => x.id)], [['m'], []]);
+});
+
+// a stage left with only planned items whose wait never ends by itself, and nothing running: the roadmap pauses
+// with the reason in its error (never waits forever in silence)
+test('#381 advance: a stage left with only a cycle, nothing running, pauses the roadmap naming the cycle', () => {
+  const step = roadmaps().advance(plan([stage('s1', [item('x', 1, { body: dependsOn(2) }), item('y', 2, { body: dependsOn(1) })])]), { runOf: () => null });
+  assert.deepEqual([step.start.length, step.roadmap.state, /cycle #1, #2/.test(String(step.roadmap.error))], [0, 'paused', true]);
+});
+
+test('#381 advance: an item depending on an issue of a later stage, nothing running, pauses the roadmap naming it', () => {
+  const step = roadmaps().advance(plan([stage('s1', [item('d', 415, { body: dependsOn(413) })]), stage('s2', [item('a', 413)])]), { runOf: () => null });
+  assert.deepEqual([step.start.length, step.roadmap.state, String(step.roadmap.error).includes('#413')], [0, 'paused', true]);
+});
+
+test('#381 advance: an item depending on an open issue outside the roadmap, nothing running, pauses the roadmap naming it', () => {
+  const step = roadmaps().advance(plan([stage('s1', [item('m', 5, { body: dependsOn(99) })])]), { runOf: () => null });
+  assert.deepEqual([step.start.length, step.roadmap.state, String(step.roadmap.error).includes('#99')], [0, 'paused', true]);
+});
+
+test('#381 advance: an item waiting for a running one does not pause the roadmap', () => {
+  const r = plan([stage('s1', [started('a', 413), item('d', 415, { body: dependsOn(413) })])]);
+  const step = roadmaps().advance(r, { runOf: runningA });
+  assert.deepEqual([step.start.length, step.roadmap.state], [0, 'running']);
+});
+
 test('#381 saveStages fills an item\'s dependsOn from its issue\'s "## Depends on" section', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roadmap-381-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

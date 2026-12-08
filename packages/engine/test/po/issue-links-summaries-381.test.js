@@ -35,6 +35,19 @@ test('#381 runInputs: a group run\'s task says "#362 after #328" when #362 depen
   assert.equal(String(task).includes('#362 after #328'), true);
 });
 
+// the CLI boundary of fileSpec: records the body of each issue CREATE call only (a later native link call,
+// writeIssueLinks' `gh api ...`, or a view/edit, is answered but not counted)
+function filingCli() {
+  const bodies = [];
+  const exec = async (cli, args) => {
+    if (!(args.includes('issue') && args.includes('create'))) return '{"id": 9328, "number": 328, "iid": 328, "body": ""}';
+    const i = args.indexOf('--body-file');
+    bodies.push(i >= 0 ? fs.readFileSync(args[i + 1], 'utf8') : String(args[args.indexOf('--body') + 1] ?? args[args.indexOf('--description') + 1]));
+    return `${REPO}/issues/41\n`;
+  };
+  return { bodies, exec };
+}
+
 test('#381 fileSpec: a draft that depends on #328 is filed with a "## Depends on" section listing "- #328"', async (t) => {
   const AT = '2026-12-08T10:00:00.000Z';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'po-381-'));
@@ -43,12 +56,7 @@ test('#381 fileSpec: a draft that depends on #328 is filed with a "## Depends on
   fs.mkdirSync(backlogDir, { recursive: true });
   const spec = { item: 'links', issues: [{ title: 'Second part', body: '- [ ] Do the second part', dependsOn: [328] }], coverage: { ok: true, covered: [], missing: [], later: [], errors: [] } };
   fs.writeFileSync(path.join(backlogDir, 'demo.po.jsonl'), `${JSON.stringify({ ts: AT, role: 'po', text: '', answer: { summary: '', groups: [], conflicts: [], enrich: [], spec } })}\n`);
-  const bodies = [];
-  const exec = async (cli, args) => {
-    const i = args.indexOf('--body-file');
-    bodies.push(i >= 0 ? fs.readFileSync(args[i + 1], 'utf8') : String(args[args.indexOf('--body') + 1] ?? args[args.indexOf('--description') + 1]));
-    return `${REPO}/issues/41\n`;
-  };
+  const { bodies, exec } = filingCli();
   await productOwner.fileSpec({ backlogDir, projectId: 'demo', runsDir: path.join(dir, 'runs'), at: AT, preview: false, platform: 'github', repo: REPO, exec });
   assert.deepEqual([bodies.length, /## Depends on\s*\n- #328/.test(bodies[0] || '')], [1, true]);
 });
@@ -63,12 +71,7 @@ test('#381 fileSpec: a draft body that already has "## Depends on" and "## Block
   const body = '- [ ] Do the second part\n\n## Depends on\n- #328\n\n## Blocks\n- #364\n';
   const spec = { item: 'links', issues: [{ title: 'Second part', body }], coverage: { ok: true, covered: [], missing: [], later: [], errors: [] } };
   fs.writeFileSync(path.join(backlogDir, 'demo.po.jsonl'), `${JSON.stringify({ ts: AT, role: 'po', text: '', answer: { summary: '', groups: [], conflicts: [], enrich: [], spec } })}\n`);
-  const bodies = [];
-  const exec = async (cli, args) => {
-    const i = args.indexOf('--body-file');
-    bodies.push(i >= 0 ? fs.readFileSync(args[i + 1], 'utf8') : String(args[args.indexOf('--body') + 1] ?? args[args.indexOf('--description') + 1]));
-    return `${REPO}/issues/41\n`;
-  };
+  const { bodies, exec } = filingCli();
   await productOwner.fileSpec({ backlogDir, projectId: 'demo', runsDir: path.join(dir, 'runs'), at: AT, preview: false, platform: 'github', repo: REPO, exec });
   const filed = bodies[0] || '';
   assert.deepEqual([bodies.length, /## Depends on\s*\n- #328/.test(filed), /## Blocks\s*\n- #364/.test(filed)], [1, true, true]);
