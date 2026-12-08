@@ -655,8 +655,10 @@
   // The Roadmap scrolled to stage `n` (1-based; an applied group's badge in the Product Owner's drawer, #140).
   // Asked before the backlog was read in this window (Home's "Open roadmap", #255): shown once it is drawn.
   function openStage(n) {
+    const shown = state.view === 'roadmap';
     showRoadmap();
-    if (!bl.data) { stageToShow = n; return; }
+    // already on the Roadmap with no backlog (focusProject dropped another project's): read it, then scroll
+    if (!bl.data) { stageToShow = n; if (shown) refreshBacklog(); return; }
     const el = document.querySelector(`#bl-list .rm-stage[data-stage="${Number(n) - 1}"]`);
     if (!el) return;
     el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1736,8 +1738,10 @@
       if (input) input.value = bl.q;
     },
     // the project the next refresh shows (a notification's click, before showView('backlog')): the app's (#254)
+    // Another project's backlog loaded: dropped, so the next open (openStage too, #424) reads this one's first
     focusProject: (id) => {
       if (!id) return;
+      if (id !== bl.projectId) { bl.seq++; bl.syncing = false; bl.data = null; }
       bl.projectId = id;
       window.CurrentProject.set(id, { redraw: false });
     },
