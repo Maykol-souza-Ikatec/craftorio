@@ -2,7 +2,8 @@
 // (oracle:history), the service state (oracle:state) and the drafts, the drawer's state (empty,
 // conversation, answering, error, paused, unavailable), the unread count, whether Send is
 // enabled, the pasted images, the memory form, a message's meta line and where a link goes; and
-// (#123) an action card's badge and buttons, a delegation's meta line and the Night watch.
+// (#123) an action card's badge and buttons, a delegation's meta line and the Night watch; (#416) the run
+// notices that finished together and whether the conversation is at its start (the suggestions).
 // No DOM here: views/oracle/oracle.js renders it, a test feeds it plain objects.
 // Browser: window.OracleChatModel; Node: module.exports.
 (function (root) {
@@ -215,77 +216,46 @@
     return currentId || null;
   }
 
-  // #416: "L-<n>" for a local issue, "#<n>" for the platform's (roadmap-model.js issueLabel), as run-badges.js
-  const Roadmap = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/roadmap-model') : root.RoadmapModel);
-  const I18nApi = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n);
-  const SLOT = '\u0001';
+  // #416: run notices posted within one wake-up window (packages/engine/domains/oracle/oracle-wake.js BATCH_MS) finished together
+  const GROUP_MS = 30e3;
+  const isRunNotice = (m) => m?.kind === 'notice' && !!m.issueKey;
+  /**
+   * #416: the run notices that finished together, drawn as one group: the group (its notices) at its
+   * first notice, null at the others (drawn by the first), undefined when all[i] is not a run notice of an issue.
+   */
+  function noticeGroup(all = [], i = 0) {
+    if (!isRunNotice(all[i])) return undefined;
+    const together = (a, b) => isRunNotice(a) && isRunNotice(b) && Math.abs(ms(b.ts) - ms(a.ts)) <= GROUP_MS;
+    if (i > 0 && together(all[i - 1], all[i])) return null;
+    const group = [all[i]];
+    for (let j = i + 1; j < all.length && together(all[j - 1], all[j]); j++) group.push(all[j]);
+    return group;
+  }
 
   /**
-   * #416: a run notice (kind 'notice', packages/engine/domains/oracle/oracle-wake.js routineNotice) as one sentence:
-   * { before, link: { label, target } | null, after, runId, status, title }. With the run's issue, its label (the
-   * engine's finishedIssue: "L-3 Title (+1)") is the link (target as linkTarget's, + key, runId and repo) between
-   * `before` and `after`, `title` says where the link goes, and the run's error (`runError`) ends the sentence; the sentence is
-   * the engine's own (oracle_wake.run_finished_issue). An older notice (no issue) is its own text, `title` too.
-   * fmtCost: the app's money format (I18n.formatCost).
+   * #416: why a run notice's run failed: the engine's text ends with "(<error>)." after the issue
+   * (oracle-wake.js finishedNotice); '' when there is none (a success). Language-independent: it looks after the issue's title.
    */
-  function noticeView(m = {}, { fmtCost = (n) => I18nApi().formatCost(n) } = {}) {
-    const base = { runId: m.runId || '', status: m.status || 'notice', title: m.text || '' };
-    const issue = m.issue && m.issue.number != null ? m.issue : null;
-    if (!issue) return { ...base, before: m.text || '', link: null, after: '' };
-    const key = issue.key || Roadmap()?.issueLabel?.(issue) || `#${issue.number}`;
-    const fromUrl = issue.url ? linkTarget(issue.url) : null;
-    const target = {
-      kind: 'issue',
-      number: Number(issue.number),
-      ...(issue.local ? { local: true, key } : {}),
-      ...(fromUrl?.kind === 'issue' && fromUrl.repo ? { repo: fromUrl.repo } : {}),
-      ...(m.runId ? { runId: m.runId } : {}),
-    };
-    const status = I18nApi()?.translated?.(`status_pill.status_${m.status}`, m.status) ?? (m.status || '');
-    const error = m.runError ? ` (${m.runError})` : '';
-    const [before, after = ''] = t('oracle_wake.run_finished_issue', { issue: SLOT, status, cost: fmtCost(m.runCostUsd || 0), error }).split(SLOT);
-    return { ...base, title: t('oracle.open_issue_in_the_backlog', { issue: key }), before, link: { label: issue.label || key, target }, after };
+  function noticeReason(m) {
+    const text = String(m?.text || '');
+    const after = [m?.issueTitle, m?.issueKey].filter(Boolean).map((s) => text.indexOf(s) + (text.includes(s) ? s.length : 0)).find((n) => n > 0) || 0;
+    const open = text.indexOf('(', after);
+    const close = text.lastIndexOf(')');
+    return open >= 0 && close > open ? text.slice(open + 1, close).trim() : '';
   }
 
-  // #416: finished-run notices group when they arrived together: posted within this of each other (one wake-up's
-  // flush posts them at once; oracle-wake.js batches events for 30 s)
-  const GROUP_MS = 60e3;
-  const isFinishedNotice = (m) => m?.kind === 'notice' && m.event === 'finished';
-  const together = (a, b) => Math.abs(Date.parse(b?.ts) - Date.parse(a?.ts)) <= GROUP_MS;
-
-  /**
-   * #416: finished-run notices (event 'finished') that arrived together (consecutive in the history and within
-   * GROUP_MS) as one group: { id (the first's), ts (the last's), role: 'system', kind: 'notice-group', items:
-   * [notice] }; a lone notice, the other notices (a supervisor retry, an interruption) and every other message
-   * pass unchanged.
-   */
-  function groupNotices(messages = []) {
-    const out = [];
-    for (const m of messages) {
-      const prev = out.at(-1);
-      if (!isFinishedNotice(m)) { out.push(m); continue; }
-      if (prev?.kind === 'notice-group' && together(prev.items.at(-1), m)) { prev.items.push(m); prev.ts = m.ts; continue; }
-      if (isFinishedNotice(prev) && together(prev, m)) { out[out.length - 1] = { id: prev.id, ts: m.ts, role: 'system', kind: 'notice-group', items: [prev, m] }; continue; }
-      out.push(m);
-    }
-    return out;
-  }
-
-  /** #416: the suggested questions show at the start of a conversation: no question from the owner yet (run notices alone do not hide them), and the Oracle can answer. */
-  function showSuggestions(messages = [], state = 'empty') {
-    if (['error', 'paused', 'unavailable'].includes(state)) return false;
-    return !messages.some((m) => m?.role === 'user');
-  }
+  /** #416: a conversation still at its start: no question asked and no answer yet (only run notices or wake-ups, or nothing). */
+  const conversationStart = (messages = []) => !messages.some((m) => m.role === 'user' || m.role === 'oracle');
 
   const api = {
     actionView,
     addImages,
     cancelMemory,
     chatView,
+    conversationStart,
     defaultNightEnd,
     delegationParts,
     editMemory,
-    groupNotices,
     issueProject,
     LIMITS,
     linkPieces,
@@ -293,11 +263,11 @@
     memoryForm,
     metaParts,
     nightWatchView,
-    noticeView,
+    noticeGroup,
+    noticeReason,
     removeImage,
     repoSlug,
     saveMemory,
-    showSuggestions,
     tokenTotal,
     unreadCount,
   };

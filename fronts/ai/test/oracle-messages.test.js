@@ -1,90 +1,159 @@
-// #416: the Oracle's run notices as sentences (fronts/ai/views/oracle/oracle-chat-model.js): noticeView gives the
-// issue's label (the engine's, "L-3 Title") as a link (L-n for a local issue, #n for the platform's), says where the
-// link goes on hover, ends with the run's error, and falls back to the notice's own text for an older notice;
-// groupNotices groups the finished runs that arrived together ("2 runs finished"), never a supervisor retry nor
-// notices far apart; showSuggestions keeps the suggested questions until the owner's first question.
+// #416 acceptance tests (written before the code): the Oracle's screen.
+// - The question box has a visible "Your question" label tied to its text box, and the keyboard hint (Enter
+//   sends, Shift+Enter a new line, paste a screenshot) is text below the box, not its placeholder.
+// - A finished run reads as one sentence naming its issue (key and title, a link), not its run id; runs that
+//   finish together are grouped ("2 runs finished"); money goes through I18n.formatCost.
+// - The suggested questions are buttons at the start of a conversation, even with run notices in it.
+// Seam: the whole page (agent-chat-page-harness.js) with the Oracle's drawer open, fed a history through
+// api.oracleHistory, as oracle-feed-ptbr-121.test.js does.
+// Assumed data shape: a run notice in the history is { role: 'system', kind: 'notice', runId, status,
+// runCostUsd, text, issueKey, issueTitle } (packages/engine/domains/oracle/oracle.js posts it; issueKey and
+// issueTitle are new, see packages/engine/test/oracle/oracle-wake-issue-416.test.js). `text` keeps today's
+// engine wording with the run id, so the drawer composes the sentence from the fields.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const I18n = require('@craftorio/shared/i18n');
-const M = require('../views/oracle/oracle-chat-model');
+const { loadPage, settle } = require('@craftorio/ui-kit/test/agent-chat-page-harness');
+
+const RUN_A = '20261208-100000-0a1b2c3d';
+const RUN_B = '20261208-100100-4e5f6a7b';
+const TS = '2026-12-08T10:05:00.000Z';
+const textOf = (el) => String(el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const notice = (id, runId, issueKey, issueTitle, cost) => ({
+  id, ts: TS, role: 'system', kind: 'notice', runId, status: 'success', runCostUsd: cost, issueKey, issueTitle,
+  text: `Run ${runId} finished Success, cost $${cost.toFixed(2)}.`,
+});
+const ONE = [notice('n1', RUN_A, 'L-1', 'Fix the login button', 1234.5)];
+const TWO = [notice('n1', RUN_A, 'L-1', 'Fix the login button', 0.4), notice('n2', RUN_B, '#12', 'Show the price table', 0.6)];
 
 test.afterEach(() => I18n.setLanguage('en'));
 
-const RUN = '20261208-110000-0a1b2c3d';
-const TS = '2026-12-08T11:00:00Z';
-const notice = (id, issue, extra = {}) => ({ id, ts: TS, role: 'system', kind: 'notice', event: 'finished', runId: RUN, status: 'success', runCostUsd: 1.5, text: `Run ${RUN} finished`, ...(issue ? { issue } : {}), ...extra });
+// the Oracle's drawer in English with `messages` as its history
+// (`lang`: the interface language; `service`: what oracle:state answers)
+async function drawer(messages, { lang = 'en', service = null } = {}) {
+  const api = { oracleHistory: async () => [], ...(service ? { oracleState: async () => ({ ...service }) } : {}) };
+  const page = await loadPage({ api });
+  page.sandbox.NodeFilter = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
+  page.document.createTreeWalker = () => ({ nextNode: () => false, currentNode: null });
+  api.oracleHistory = async () => messages;
+  I18n.setLanguage(lang);
+  page.run(`I18n.setLanguage('${lang}')`);
+  page.run("state.view = 'workflows'");
+  page.sandbox.OracleChat.open();
+  await settle(20);
+  const el = page.$('#oracle-drawer');
+  assert.equal(el === null, false, 'the Oracle\'s drawer is on the page');
+  return { page, el };
+}
 
-test('#416: a notice with a platform issue links its label to the issue, the run id not in the sentence', () => {
-  const v = M.noticeView(notice('a', { key: '#12', label: '#12 Report export', number: 12, title: 'Report export', url: 'https://github.com/o/n/issues/12' }));
-  assert.equal(v.link.label, '#12 Report export');
-  assert.deepEqual(v.link.target, { kind: 'issue', number: 12, repo: 'o/n', runId: RUN });
-  const sentence = `${v.before}${v.link.label}${v.after}`;
-  assert.equal(sentence.includes(RUN), false, sentence);
-  assert.equal(sentence.includes(I18n.formatCost(1.5)), true, sentence);
-  assert.equal(v.title, 'Open #12 in the Backlog', 'the hover says where the link goes');
+// ---- the question box: its label and the keyboard hint ----------------------------------------------
+
+test('#416 the question box has a visible <label> "Your question" bound to its text box', { timeout: 60000 }, async () => {
+  const { page } = await drawer([]);
+  const label = page.$('#oracle-drawer label[for="oracle-q-drawer"]');
+  assert.equal(label === null, false, 'a <label for="oracle-q-drawer"> is in the drawer');
+  assert.equal(textOf(label), 'Your question');
 });
 
-test('#416: a local issue reads L-<n> and its link carries the key', () => {
-  const v = M.noticeView(notice('a', { label: 'L-3 Settings search', number: 3, title: 'Settings search', local: true }));
-  assert.equal(v.link.label, 'L-3 Settings search');
-  assert.equal(v.link.target.local, true);
-  assert.equal(v.link.target.key, 'L-3');
+test('#416 the question box\'s placeholder no longer carries the keyboard hint', { timeout: 60000 }, async () => {
+  const { page } = await drawer([]);
+  const box = page.$('#oracle-q-drawer');
+  assert.equal(box === null, false, 'the question box is in the drawer');
+  const placeholder = String(box.getAttribute('placeholder') || '');
+  assert.equal(placeholder.includes('Enter'), false, placeholder);
 });
 
-test('#416: a failed run keeps its error in the visible sentence', () => {
-  const v = M.noticeView(notice('a', { key: '#12', label: '#12 Report export', number: 12 }, { status: 'failed', runError: 'tests failed' }));
-  assert.match(v.after, /\(tests failed\)/);
+test('#416 the keyboard hint (Shift+Enter, paste a screenshot) is text below the question box', { timeout: 60000 }, async () => {
+  const { el } = await drawer([]);
+  const html = String(el.innerHTML);
+  const at = html.indexOf('id="oracle-q-drawer"');
+  assert.notEqual(at, -1, 'the question box is in the drawer');
+  const after = html.slice(html.indexOf('</textarea>', at)).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  assert.equal(/Shift\s*\+\s*Enter/.test(after), true, 'the hint names Shift+Enter after the box');
+  assert.equal(/screenshot/i.test(after), true, 'the hint names pasting a screenshot after the box');
 });
 
-test('#416: a failed run\'s notice last in the history is not the chat\'s error state', () => {
-  const messages = [{ id: 'u', ts: TS, role: 'user', text: 'Hi?' }, { id: 'o', ts: TS, role: 'oracle', text: 'Hello.' },
-    notice('a', { key: '#12', label: '#12 Report export', number: 12 }, { status: 'failed', runError: 'tests failed' })];
-  const v = M.chatView({ messages, service: { available: true }, open: true });
-  assert.notEqual(v.state, 'error');
-  assert.equal(v.resendText, '');
+// ---- run events as sentences --------------------------------------------------------------------------
+
+test('#416 a finished run names its issue key and title as a link', { timeout: 60000 }, async () => {
+  const { el } = await drawer(ONE);
+  const links = Array.from(el.querySelectorAll('.oracle-log a')).map(textOf);
+  assert.equal(links.some((s) => s.includes('L-1') && s.includes('Fix the login button')), true, links.join(' | '));
 });
 
-test('#416: an older notice (no issue) is its own text, with no link', () => {
-  const v = M.noticeView(notice('a', null));
-  assert.equal(v.link, null);
-  assert.equal(v.before, `Run ${RUN} finished`);
+test('#416 a finished run\'s sentence does not show the raw run id', { timeout: 60000 }, async () => {
+  const { el } = await drawer(ONE);
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(log.includes('L-1'), true, log);
+  assert.equal(log.includes(RUN_A), false, log);
 });
 
-test('#416 pt-BR: the sentence and the money are in Portuguese', () => {
-  I18n.setLanguage('pt-BR');
-  const v = M.noticeView(notice('a', { key: '#12', label: '#12 Report export', number: 12, title: 'Report export' }));
-  assert.match(v.after, /terminou/);
-  assert.equal(v.after.includes(I18n.formatCost(1.5, 'pt-BR')), true, v.after);
+test('#416 a finished run\'s cost is formatted by I18n.formatCost ("$1,234.50" in English)', { timeout: 60000 }, async () => {
+  const { el } = await drawer(ONE);
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(log.includes('$1,234.50'), true, log);
 });
 
-test('#416: consecutive finished runs group, a lone notice and other messages stay', () => {
-  const user = { id: 'u', role: 'user', text: 'hi' };
-  const out = M.groupNotices([notice('a', null), notice('b', null), notice('c', null), user, notice('d', null)]);
-  assert.equal(out.length, 3);
-  assert.equal(out[0].kind, 'notice-group');
-  assert.equal(out[0].id, 'a');
-  assert.deepEqual(out[0].items.map((m) => m.id), ['a', 'b', 'c']);
-  assert.equal(out[1], user);
-  assert.equal(out[2].kind, 'notice');
-  assert.equal(I18n.t('oracle_chat_model.runs_finished', { count: 2 }), '2 runs finished');
+test('#416 two runs that finish together read as one group, "2 runs finished"', { timeout: 60000 }, async () => {
+  const { el } = await drawer(TWO);
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(/\b2 runs finished\b/.test(log), true, log);
+  assert.equal(log.includes('L-1'), true, `the group names the first issue: ${log}`);
+  assert.equal(log.includes('#12'), true, `the group names the second issue: ${log}`);
 });
 
-test('#416: a supervisor retry next to a finished run does not group with it', () => {
-  const retry = { id: 'r', ts: TS, role: 'system', kind: 'notice', runId: RUN, status: 'retry', text: 'Supervisor decided retry' };
-  const out = M.groupNotices([retry, notice('a', null)]);
-  assert.deepEqual(out.map((m) => m.kind), ['notice', 'notice']);
+// ---- the suggested questions at the start of a conversation ------------------------------------------
+
+test('#416 the suggested questions are buttons at the start of a conversation that only has run notices', { timeout: 60000 }, async () => {
+  const { el } = await drawer(ONE);
+  const buttons = Array.from(el.querySelectorAll('button[data-testid="oracle-suggestion"]')).map(textOf);
+  assert.equal(buttons.length, 4, buttons.join(' | '));
+  assert.equal(buttons.includes('What happened overnight?'), true, buttons.join(' | '));
 });
 
-test('#416: finished runs far apart in time do not group', () => {
-  const out = M.groupNotices([notice('a', null), notice('b', null, { ts: '2026-12-09T11:00:00Z' }), notice('c', null, { ts: '2026-12-09T11:00:20Z' })]);
-  assert.deepEqual(out.map((m) => m.kind), ['notice', 'notice-group']);
-  assert.deepEqual(out[1].items.map((m) => m.id), ['b', 'c']);
+test('#416 guard: an empty conversation shows the four suggested questions as buttons', { timeout: 60000 }, async () => {
+  const { el } = await drawer([]);
+  assert.equal(el.querySelectorAll('button[data-testid="oracle-suggestion"]').length, 4);
 });
 
-test('#416: the suggestions show until the owner asks, run notices alone do not hide them', () => {
-  assert.equal(M.showSuggestions([], 'empty'), true);
-  assert.equal(M.showSuggestions([notice('a', null)], 'conversation'), true);
-  assert.equal(M.showSuggestions([{ role: 'user', text: 'q' }], 'conversation'), false);
-  assert.equal(M.showSuggestions([], 'unavailable'), false);
-  assert.equal(M.showSuggestions([], 'paused'), false);
+test('#416 a question asked ends the start of the conversation: no suggested questions', { timeout: 60000 }, async () => {
+  const { el } = await drawer([...ONE, { id: 'q1', ts: TS, role: 'user', text: 'Why did it cost so much?' }]);
+  assert.equal(el.querySelectorAll('button[data-testid="oracle-suggestion"]').length, 0);
+});
+
+// ---- pt-BR ------------------------------------------------------------------------------------------
+
+test('#416 pt-BR: the label reads "Sua pergunta" and two runs that finish together read "2 execuções terminaram"', { timeout: 60000 }, async () => {
+  const { page, el } = await drawer(TWO, { lang: 'pt-BR' });
+  assert.equal(textOf(page.$('#oracle-drawer label[for="oracle-q-drawer"]')), 'Sua pergunta');
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(log.includes('2 execuções terminaram'), true, log);
+});
+
+test('#416 pt-BR: a finished run reads "<issue> terminou" with no run id', { timeout: 60000 }, async () => {
+  const { el } = await drawer(ONE, { lang: 'pt-BR' });
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(/L-1 Fix the login button terminou/.test(log), true, log);
+  assert.equal(log.includes(RUN_A), false, log);
+});
+
+// ---- a failed run, the read-only drawer -------------------------------------------------------------
+
+test('#416 a failed run of an issue still shows why it failed', { timeout: 60000 }, async () => {
+  const failed = {
+    ...notice('n1', RUN_A, 'L-1', 'Fix the login button', 0.4), status: 'failed',
+    text: `Run ${RUN_A} of L-1 Fix the login button finished Failed, cost $0.40 (npm test exited with code 1).`,
+  };
+  const { el } = await drawer([failed]);
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(log.includes('L-1'), true, log);
+  assert.equal(log.includes('npm test exited with code 1'), true, `the failure's reason is in the feed: ${log}`);
+});
+
+test('#416 unavailable (another app process owns the Oracle): no question label or keyboard hint without the box', { timeout: 60000 }, async () => {
+  const { page } = await drawer([], { service: { owner: { self: false, pid: 4242 } } });
+  const hiddenOrGone = (sel) => { const n = page.$(sel); return n === null || n.closest('.hidden') !== null; };
+  assert.equal(hiddenOrGone('#oracle-q-drawer'), true, 'the question box is hidden');
+  assert.equal(hiddenOrGone('#oracle-drawer label[for="oracle-q-drawer"]'), true, 'the label is hidden with the box');
+  assert.equal(hiddenOrGone('#oracle-drawer [data-testid="oracle-question-hint"]'), true, 'the hint is hidden with the box');
 });

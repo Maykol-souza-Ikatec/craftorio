@@ -65,10 +65,6 @@
 .oracle-md h1, .oracle-md h2, .oracle-md h3 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .oracle-link { cursor: pointer; color: var(--accent); text-decoration: underline dotted; }
 .oracle-path { cursor: copy; }
-/* #416: a run notice's sentence wraps (the issue's title is the link); the question field's label and its keyboard hint */
-.oracle-notice-text { overflow-wrap: anywhere; }
-.oracle-q-label { display: block; margin: 0 0 4px; font-weight: 600; color: var(--text); }
-.oracle-q-hint { margin: 4px 0 0; color: var(--muted); }
 
 /* pasted images: a removable thumbnail before sending, small ones in the log */
 .oracle-thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -79,6 +75,16 @@
 .oracle-thumb .icon-btn { position: absolute; top: 2px; right: 2px; padding: 1px; background: var(--panel); }
 .oracle-thumb .icon-btn svg { width: 12px; height: 12px; }
 .oracle-paste-error { margin: -4px 0 0; }
+
+/* #416: the question box's visible label above it, its keyboard hint below it */
+.oracle-q-label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+.oracle-q-hint { margin: -4px 0 0; }
+
+/* #416: a finished run's issue is its link; runs that finished together, one line each */
+.oracle-run-link { color: var(--accent); overflow-wrap: anywhere; }
+.oracle-notice-group { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.oracle-notice-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.oracle-notice-row .oracle-run-link { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* the paused and unavailable notices; the memory panel */
 .oracle-notice:empty { display: none; }

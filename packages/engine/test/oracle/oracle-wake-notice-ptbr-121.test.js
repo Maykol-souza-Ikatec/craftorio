@@ -41,8 +41,7 @@ test('#121 pt-BR: a finished run\'s notice keeps its cost and the error git or t
   const n = notice('pt-BR', { type: 'workflow.finished', status: 'failed', error: 'FAIL-121 boom', summary: { cost_usd: 1.25 } }, 'finished');
   assert.equal(n.costUsd, 1.25);
   assert.equal(n.status, 'failed');
-  // #416: money in the interface language (I18n.formatCost, #387)
-  assert.equal(n.text.includes(I18n.formatCost(1.25, 'pt-BR')), true, n.text);
+  assert.equal(n.text.includes('$1.25'), true, n.text);
   assert.equal(n.text.includes('FAIL-121 boom'), true, n.text);
 });
 

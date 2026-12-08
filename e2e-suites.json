@@ -27,8 +27,8 @@
         "fronts/ai/views/usage/**"
       ],
       "budget": {
-        "scenarios": 8,
-        "stepDefinitions": 45
+        "scenarios": 9,
+        "stepDefinitions": 50
       }
     },
     {
