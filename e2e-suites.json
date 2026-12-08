@@ -505,8 +505,8 @@
         "packages/ui-kit/run-list*"
       ],
       "budget": {
-        "scenarios": 12,
-        "stepDefinitions": 60
+        "scenarios": 13,
+        "stepDefinitions": 67
       }
     },
     {
