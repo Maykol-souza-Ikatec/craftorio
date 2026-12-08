@@ -93,7 +93,7 @@ function stateWith({ watch = { on: false, active: false }, catalog = night.PERMI
   };
 }
 
-function loadView(state) {
+function loadView(state, apiOverrides = {}) {
   const box = body();
   const replay = element();
   let view = null;
@@ -129,6 +129,7 @@ function loadView(state) {
       nightWatchReport: async () => ({ nights: [], baseline: night.BASELINE }),
       setOracleNightWatch: async (...args) => { calls.watch.push(args); return {}; },
       setNightWatchLimits: async (...args) => { calls.limits.push(args); return state.current; },
+      ...apiOverrides,
     },
   };
   sandbox.window = sandbox;
@@ -214,6 +215,59 @@ test('#411 turning it on with the prefilled end turns the watch on until that ti
   assert.equal(arg.on, true);
   assert.equal(arg.until, new Date(`${value}:00.000Z`).toISOString());
   assert.equal(calls.limits.length, 0, 'no limits sent when they are not expanded');
+});
+
+test('#411 ticking the switch with the watch off keeps it ticked and keeps the end time typed; unticking puts the default end back', async () => {
+  const { box, calls } = await openScreen();
+  const typed = inputValue(Date.now() + 3 * HOUR);
+  await change(box.testids['nw-until'], typed);
+  const sw = box.ids['nw-switch'];
+  sw.checked = true;
+  await sw.onchange({ target: sw });
+  assert.equal(box.ids['nw-switch'].checked, true, 'the switch shows ticked');
+  assert.equal(box.testids['nw-until'].value, typed, 'the typed end time is kept');
+  assert.equal(calls.watch.length, 0, 'ticking the switch alone does not turn the watch on');
+  const again = box.ids['nw-switch'];
+  again.checked = false;
+  await again.onchange({ target: again });
+  assert.equal(box.ids['nw-switch'].checked, false, 'the switch shows unticked');
+  assert.notEqual(box.testids['nw-until'].value, typed, 'unticking discards the typed end time');
+  const at = Date.parse(`${box.testids['nw-until'].value}:00.000Z`);
+  assert.ok(Math.abs(at - (Date.now() + 8 * HOUR)) < 2 * 60e3, `back to the default end (got ${box.testids['nw-until'].value})`);
+});
+
+test('#411 pressing Enter in the status block (submitting it) checks the end time like the button', async () => {
+  const { box, calls } = await openScreen();
+  await change(box.testids['nw-until'], inputValue(Date.now() - HOUR));
+  await box.ids['nw-form'].onsubmit({ preventDefault() {} });
+  assert.equal(calls.watch.length, 0, 'a past end time does not turn the watch on');
+  assert.match(textOf(box.html, 'nw-until-error') || '', /Pick an end time in the future/);
+  const future = inputValue(Date.now() + 2 * HOUR);
+  await change(box.testids['nw-until'], future);
+  await box.ids['nw-form'].onsubmit({ preventDefault() {} });
+  assert.equal(calls.watch.length, 1);
+  assert.equal(calls.watch[0][0].until, new Date(`${future}:00.000Z`).toISOString());
+});
+
+test('#411 a refusal to turn the watch on shows its reason under the end time and lets the person try again', async () => {
+  // the api is the system boundary: it refuses
+  const { view, box } = loadView({ current: stateWith() }, { setOracleNightWatch: async () => { throw new Error('The Oracle is not running'); } });
+  view.mount();
+  await view.show();
+  await click(box.testids['nw-turn-on']);
+  assert.match(textOf(box.html, 'nw-until-error') || '', /The Oracle is not running/);
+  assert.doesNotMatch(startTag(outerOf(box.html, 'nw-turn-on')), /\sdisabled\b/, 'the button can be used again');
+  assert.doesNotMatch(startTag(outerOf(box.html, 'nw-until')), /\sdisabled\b/, 'the field can be edited again');
+});
+
+test('#411 with the watch on (or under Self-healing) there is no status block to turn it on', async () => {
+  const until = new Date(Date.now() + 6 * HOUR).toISOString();
+  const on = { on: true, active: true, until, startedAt: new Date().toISOString(), by: 'the owner', selfHealing: false };
+  for (const watch of [on, { ...on, until: null, selfHealing: true }]) {
+    const { box } = await openScreen({ current: stateWith({ watch }) });
+    assert.equal(outerOf(box.html, 'nw-status'), null, `a status block with the watch on (selfHealing: ${watch.selfHealing})`);
+    assert.equal(outerOf(box.html, 'nw-turn-on'), null);
+  }
 });
 
 test('#411 every permission shows its description and its Undo in full, not cut', async () => {
