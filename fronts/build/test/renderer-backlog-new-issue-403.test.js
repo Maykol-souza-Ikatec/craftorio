@@ -29,7 +29,7 @@ const GITHUB_BACKLOG = { projectId: 'p1', platform: 'github', repo: GITHUB_PROJE
 const TASK = 'The totals row hides the last column on a small window';
 
 // The Backlog of `project`, the Start drawer's openDrawer / startRun wrapped (recorded, then the real ones run).
-// `workflows`: what api.listWorkflows lists; `started`: what api.startRun answers.
+// `workflows`: what api.listWorkflows lists; `started`: what api.startRun answers (a function: called, its promise awaited).
 async function backlog({ project = LOCAL_PROJECT, data = LOCAL_BACKLOG, lang = 'en', workflows = [ISSUE_WORKFLOW], started = { runId: 'r-403' } } = {}) {
   const page = await loadPage({
     api: {
@@ -40,7 +40,7 @@ async function backlog({ project = LOCAL_PROJECT, data = LOCAL_BACKLOG, lang = '
       syncBacklog: async () => plain(data),
       getSettings: async () => ({ setupDone: true, language: { interface: lang } }),
       setSettings: async (s) => ({ setupDone: true, ...s }),
-      startRun: async () => plain(started),
+      startRun: async () => (typeof started === 'function' ? started() : plain(started)),
     },
   });
   const drawerCalls = { openDrawer: [], startRun: [] };
@@ -314,6 +314,52 @@ test('#403 Create and write another on a base behind origin (#805) shows the bas
     [notice === null, isHidden(notice), String(kept ? kept.querySelector('textarea')?.value : TASK)],
     [false, false, TASK],
   );
+});
+
+// The text by which the focused element is read: a button's or summary's text, else its label (a short primitive).
+const focusedName = (page, dialog) => {
+  const el = page.document.activeElement;
+  if (!el || !dialog || !dialog.contains(el)) return '(outside the dialog)';
+  return el.localName === 'button' || el.localName === 'summary' ? textOf(el) : `${el.localName}:${labelOf(dialog, el)}`;
+};
+
+test('#403 with "How the issue is created" collapsed, Tab goes from its summary to Cancel and Shift+Tab back', async () => {
+  const page = await backlog();
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  const summary = dialog.querySelectorAll('summary').find((s) => textOf(s).includes('How the issue is created')) || null;
+  assert.equal(summary === null, false, 'the "How the issue is created" summary');
+  assert.equal(summary.parentNode.open, false, 'the section starts collapsed');
+  summary.focus();
+  page.dom.keydown(summary, 'Tab');
+  await settle(10);
+  const afterTab = focusedName(page, dialog);
+  const cancel = buttonNamed(dialog, 'Cancel');
+  assert.equal(cancel === null, false, 'Cancel');
+  cancel.focus();
+  page.dom.keydown(cancel, 'Tab', { shiftKey: true });
+  await settle(10);
+  assert.deepEqual([afterTab, focusedName(page, dialog)], ['Cancel', textOf(summary)]);
+});
+
+test('#403 Cancel and reopen while a start is pending: the pending start neither closes nor clears the reopened dialog', async () => {
+  let finish;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  const page = await backlog({ started: () => pending });
+  const first = await openNewIssue(page);
+  assert.equal(first === null, false, 'the New issue dialog');
+  page.dom.type(first.querySelector('textarea'), TASK);
+  await click(buttonNamed(first, 'Create issue'));
+  assert.equal(page.callsTo('startRun').length, 1, 'the start is under way');
+  await click(buttonNamed(first, 'Cancel'));
+  const again = await openNewIssue(page);
+  assert.equal(again === null, false, 'the New issue dialog, reopened');
+  const SECOND = 'A second request written while the first one starts';
+  page.dom.type(again.querySelector('textarea'), SECOND);
+  finish({ runId: 'r-403' });
+  await settle(60);
+  const still = newIssueDialog(page);
+  assert.deepEqual([still === null, String(still?.querySelector('textarea')?.value ?? '(none)')], [false, SECOND]);
 });
 
 test('#403 in Português (Brasil) the New issue dialog is headed in pt-BR, not the English "New issue"', async (t) => {
