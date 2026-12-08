@@ -158,19 +158,25 @@ span.po-applied { cursor: default; }
 /* ---- Backlog ---- */
 #bl-search { width: 240px; }
 #bl-platform { width: 130px; }
-.bl-row {
-  /* the title keeps 160px: a long status (run title, badges) wraps instead; the last column holds the
-     actions menu (⋯) or Restore, at a fixed width so the columns line up across rows */
-  display: grid; grid-template-columns: 16px 10px 48px minmax(160px, 1fr) auto 110px 130px 72px;
+.bl-row, .bl-list-head {
+  /* the title keeps 160px and wraps (#404: the full title, once); the state is a dot and its word; the
+     run column holds the run's state chip and badges, wrapping; the last column holds the actions menu
+     (⋯) or Restore. Fixed widths, so the columns line up across rows and under the header (#404) */
+  display: grid; grid-template-columns: 16px 84px 48px minmax(160px, 1fr) 180px 110px 130px 72px;
   align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer;
 }
+/* #404: the list's one header row ("Updated" there, not on every row) */
+.bl-list-head { padding-top: 4px; padding-bottom: 4px; cursor: default; border-bottom: 1px solid var(--border); }
+.bl-list-head > :nth-child(5) { justify-self: end; }
 .bl-row:hover { background: var(--panel-2); border-radius: 10px; }
 .pr-run.open .bl-row { border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
-.bl-state { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+.bl-state-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.bl-state-text { color: var(--muted); }
+.bl-state { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
 .bl-state.closed { background: var(--purple); }
 .bl-num { color: var(--muted); font-size: 12px; }
 .bl-main { min-width: 0; }
-.bl-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bl-title { font-weight: 600; overflow-wrap: anywhere; }
 .bl-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .bl-labels:empty { display: none; }
 /* Labels (#207): a pastel background in the label's colour, no border. The text is the colour mixed

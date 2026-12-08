@@ -244,13 +244,13 @@ test('#330 the real page booted in English shows the Backlog\'s tabs in pt-BR af
     return html[html.length - 1] || '';
   };
   const tab = (html, name) => (new RegExp(`data-bl-tab="${name}"[^>]*>([^<]*)<`).exec(html) || [])[1];
-  assert.equal(tab(drawn(), 'board'), 'Board');
+  assert.equal(tab(drawn(), 'board'), 'Issues'); // #404: the Board tab reads "Issues"
 
   app.run('InterfaceLanguage.apply({ language: { interface: "pt-BR" } })');
   await app.settle(10);
 
   assert.equal(app.run('I18n.getLanguage()'), 'pt-BR');
-  assert.equal(tab(drawn(), 'board'), pt('backlog.board'));
+  assert.equal(tab(drawn(), 'board'), pt('backlog.issues'));
   assert.equal(tab(drawn(), 'epics'), pt('backlog.epics'));
   assert.match(drawn(), new RegExp(`title="${pt('backlog.the_issues_as_a_list_or')}"`));
 });
