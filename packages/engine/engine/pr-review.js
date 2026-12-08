@@ -74,6 +74,7 @@ function uiFilesChanged(files, folders = []) {
   return list.some((f) => uiFiles([f], []).length > 0 || STYLE_FILE.test(f) || (UI_PLACE.test(f) && /\.(js|ts|mjs)$/i.test(f)));
 }
 
+/** @param {{ files: string[], issueBody?: string, folders?: string[] }} change */
 function reviewPlan({ files, issueBody, folders = [] }) {
   const ui = uiFilesChanged(files, folders);
   return { ui, mockups: ui ? issueMockups(issueBody) : [] };
