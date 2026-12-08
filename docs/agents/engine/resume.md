@@ -72,10 +72,13 @@ Resuming a run from a step: what the new run keeps, the service channels behind 
   output, each session's last snapshot (turns, tokens, cost: `summary.json` adds up the same
   figures as a run without a crash), the event/session/gate counters and the turns the crash cut
   (several in an `agents:` step). The run records `run.recovered { step_id, after_seq, gate,
-  lost_turns }`, never a second `workflow.started`; in the reduction it closes the gates opened
-  before it, so a second recovery never asks a gate the first one already asked again and the owner
-  answered. The gate it waited at asks again with a new id (the recovery never answers
-  it; `openIndex({ recovering })` does not close it as interrupted). Each cut turn is recorded as a
+  kept_gate?, lost_turns }`, never a second `workflow.started`; in the reduction it closes the gates
+  opened before it except `kept_gate`. #451: a run that waited at a workflow gate keeps that gate as
+  it was (`restoreGate`, gates.js: same id, message and `requested_at`, its timeout counted from
+  then), open before `run.recovered` so the index reopens it from that event; no `approval.requested`
+  and no second `step.started` (nothing wakes the Oracle or notifies again), no supervisor retry and
+  no new `check:`. The recovery never answers it. An agent's question or an engine gate is still
+  asked again with a new id (`openIndex({ recovering })` does not close it as interrupted). Each cut turn is recorded as a
   `session.attempt_stopped` (#233: its stream's usage priced, else `cost_usd: null`,
   `cost_not_recorded`), its ephemeral session closes, and that agent's next turn of the step gets
   the `<previous_attempt>` block (factor 9) after its prompt. A persistent session continues on the

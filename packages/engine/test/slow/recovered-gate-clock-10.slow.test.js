@@ -64,9 +64,11 @@ async function recoverAndAnswer(t, { file, events, now, inputs = {}, answers = {
   const emitted = [];
   run.on('event', (ev) => {
     emitted.push(ev);
-    if (ev.type === 'approval.requested') {
-      const answer = ev.step_id in answers ? answers[ev.step_id] : ev.choices?.[0]?.id ?? true;
-      setImmediate(() => run.resolveApproval(ev.approval_id, answer, 'user', ''));
+    // #451: the gate the run waited at is kept open by the recovery (run.recovered kept_gate), not asked again
+    const gate = ev.type === 'approval.requested' ? ev : ev.type === 'run.recovered' && ev.kept_gate ? run.pendingGates().find((g) => g.approval_id === ev.kept_gate) : null;
+    if (gate) {
+      const answer = gate.step_id in answers ? answers[gate.step_id] : gate.choices?.[0]?.id ?? true;
+      setImmediate(() => run.resolveApproval(gate.approval_id, answer, 'user', ''));
     }
   });
   await run.start();

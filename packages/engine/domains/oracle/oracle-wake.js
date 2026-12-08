@@ -19,6 +19,7 @@
 // code-only notices (routineNotice → onWake's `notices`), with no model call; only the events that
 // need a decision are `lines` and start a model turn.
 // #416: a finished run's notice names its issue (issueKey "L-1"/"#12", issueTitle) for the feed's sentence.
+// #451: a gate asked again the same way (step and message) while it is still open wakes nothing.
 
 const fs = require('fs');
 const path = require('path');
@@ -161,6 +162,25 @@ function createWake({ events, settings, file, projectOf = () => null, projectRun
   let batch = [];
   let timer = null;
   const invalid = new Map(); // `${runId} ${step}` → invalid outputs seen
+  // #451: the gates each run waits at, by what they ask (gateKey → their approval ids): a gate asked again
+  // the same way while one is open (a recovery before #451 re-asked it under a new id) is no news
+  const openGates = new Map(); // runId → Map(gateKey → Set(approval id))
+  const gateKey = (ev) => `${ev.step_id ?? ''}\n${ev.message ?? ''}`;
+  // whether `ev` (approval.requested / resolved, workflow.finished) repeats a gate already open; keeps the map
+  function repeatsOpenGate(ev) {
+    if (ev.type === 'workflow.finished') { openGates.delete(ev.run_id); return false; }
+    const gates = openGates.get(ev.run_id);
+    if (ev.type === 'approval.resolved') {
+      for (const [k, ids] of gates || []) if (ids.has(ev.approval_id)) gates.delete(k);
+      return false;
+    }
+    if (ev.type !== 'approval.requested') return false;
+    const ids = gates?.get(gateKey(ev));
+    if (ids) { ids.add(ev.approval_id); return true; }
+    if (!openGates.has(ev.run_id)) openGates.set(ev.run_id, new Map());
+    openGates.get(ev.run_id).set(gateKey(ev), new Set([ev.approval_id]));
+    return false;
+  }
   const read = () => {
     try {
       const j = JSON.parse(fs.readFileSync(file(), 'utf8'));
@@ -215,7 +235,7 @@ function createWake({ events, settings, file, projectOf = () => null, projectRun
       const left = s.watching.filter((w) => !(w.runId === ev.run_id || (w.projectId && w.projectId === projectOf(ev.run_id) && !projectRunning(w.projectId))));
       if (left.length !== s.watching.length) write({ ...s, watching: left });
     }
-    if (!kind) return false;
+    if (repeatsOpenGate(ev) || !kind) return false;
     const { wakeScope, wakeOn } = wakeSettings(settings());
     if (!wakeOn.includes(kind)) return false;
     const inScope = wakeScope === 'all' && !s.muted.includes(ev.run_id);

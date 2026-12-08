@@ -141,7 +141,10 @@ test('a run killed between two steps continues by itself at start-up, in its own
   assert.equal(readEvents(victim.runDir).filter((e) => e.type === 'workflow.finished').length, 1);
 });
 
-test('a run killed at a gate asks the gate again and waits for the owner; Resume from step is refused while it runs and works once it ended', async (t) => {
+// #451: the gate a recovered run waits at again (the same one, kept open: no new approval.requested)
+const keptGate = (s, runId) => s.api['runs:active']().find((r) => r.runId === runId)?.gates?.[0];
+
+test('a run killed at a gate keeps the gate open and waits for the owner; Resume from step is refused while it runs and works once it ended', async (t) => {
   const sc = scratch(t);
   const a = boot(sc);
   const victim = await runToEnd(a);
@@ -150,8 +153,8 @@ test('a run killed at a gate asks the gate again and waits for the owner; Resume
   const kept = crash(ws, victim.runDir, indexOf(readEvents(victim.runDir), (e) => e.type === 'approval.requested'));
 
   const b = boot(sc, { autoApprove: false });
-  await waitFor(() => b.events.some((e) => e.type === 'approval.requested' && e.run_id === victim.runId), 'the gate to be asked again');
-  const asked = b.events.find((e) => e.type === 'approval.requested' && e.run_id === victim.runId);
+  await waitFor(() => keptGate(b, victim.runId), 'the gate to be open again');
+  const asked = keptGate(b, victim.runId);
   assert.equal(asked.step_id, 'approve');
   assert.ok(b.api['runs:active']().some((r) => r.runId === victim.runId), 'the recovered run is live, with its own id');
 
@@ -248,7 +251,7 @@ test('a run recovered by one process is not recovered again by another started o
   const kept = crash(ws, victim.runDir, indexOf(readEvents(victim.runDir), (e) => e.type === 'approval.requested'));
 
   const b = boot(sc, { autoApprove: false });
-  await waitFor(() => b.events.some((e) => e.type === 'approval.requested' && e.run_id === victim.runId), 'the first recovery');
+  await waitFor(() => keptGate(b, victim.runId), 'the first recovery');
   // seen from another process: the owner is the recovering one, alive, with a fresh heartbeat
   const now = new Date().toISOString();
   fs.writeFileSync(path.join(victim.runDir, 'owner.json'), JSON.stringify({ pid: process.ppid, host: os.hostname(), started_at: now, heartbeat_at: now }));
@@ -256,10 +259,11 @@ test('a run recovered by one process is not recovered again by another started o
   const c = boot(sc, { autoApprove: false });
   await sleep(1500);
   assert.equal(c.api['runs:active']().some((r) => r.runId === victim.runId), false, 'the second process leaves it alone');
-  const asks = readEvents(victim.runDir).slice(kept).filter((e) => e.type === 'approval.requested');
-  assert.equal(asks.length, 1, 'the gate is asked again once, by the first recovery only');
+  const recoveries = readEvents(victim.runDir).slice(kept).filter((e) => e.type === 'run.recovered');
+  assert.equal(recoveries.length, 1, 'recovered once, by the first process only');
+  assert.equal(readEvents(victim.runDir).slice(kept).some((e) => e.type === 'approval.requested'), false, 'the gate is kept, not asked again (#451)');
 
-  const asked = b.events.find((e) => e.type === 'approval.requested' && e.run_id === victim.runId);
+  const asked = keptGate(b, victim.runId);
   b.api['approval:resolve']({ runId: victim.runId, id: asked.approval_id, answer: true });
   await waitFor(() => fs.existsSync(path.join(victim.runDir, 'summary.json')), 'the recovered run to end');
 });

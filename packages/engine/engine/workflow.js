@@ -590,7 +590,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     st.tools = { ran: 0, denials: 0, denied: [] }; // this visit's tool calls, for the blocked-loop check
     st.turnRecs = []; // this visit's turn records (turnLog), marked as waste when the visit was blocked
     this.noteRecoveredVisit(); // #10
-    this.emitEvent('step.started', { step_id: step.id, visit: st.visits, iteration: st.iteration, step_type: step.type || 'agent', agent: stepAgentLabel(step) });
+    // #451: the gate a recovery kept open: the visit its log started goes on (no second step.started)
+    const restored = GATE.includes(step.type) ? this.takeRestoredGate(step.id) : null;
+    if (!restored) this.emitEvent('step.started', { step_id: step.id, visit: st.visits, iteration: st.iteration, step_type: step.type || 'agent', agent: stepAgentLabel(step) });
 
     // a loop that ran out and sent the run here (finishStep handles the targets that are not gates)
     const exhausted = this.exhausted?.target === step.id ? this.exhausted : null;
@@ -601,10 +603,11 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     if (GATE.includes(step.type)) {
       // `kind: escalation`, or a gate an exhausted loop leads to: the supervisor on call tries first; else the gate opens with its diagnosis or
       // the answer it may not take alone (#124). A decision gate: it may only send the run back. A human_edit gate (#647) is the person's.
-      const oc = supervisedGate(step, exhausted) ? await this.superviseEscalation(step, st, t0, { decision: step.kind !== 'escalation' }) : null;
+      // #451: a restored gate was opened after its supervisor on call already tried: never a second try
+      const oc = !restored && supervisedGate(step, exhausted) ? await this.superviseEscalation(step, st, t0, { decision: step.kind !== 'escalation' }) : null;
       if (oc?.goto) { exhausted?.refund(); return oc.goto; }
       const routed = oc?.route !== undefined;
-      const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis);
+      const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis, restored);
       if (gate.recover) return gate.recover; // #423: an answered gate already waited for a free slot (requestApproval)
       const { answer, feedback } = gate;
       // who answered (#260): a `ship:` transition only follows the owner's own answer
