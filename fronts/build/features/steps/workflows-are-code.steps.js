@@ -118,7 +118,8 @@ When('I fill the builder\'s {string} with {string}', async ({ e2e }, name, text)
 });
 
 When('I click {string} in the builder', async ({ e2e }, name) => {
-  await builderButton(e2e.window, name).click();
+  // "+ Desk" / "+ Approval gate" exist in the toolbar (after the selected step) and after each arrow: the toolbar's is the first
+  await builderButton(e2e.window, name).first().click();
 });
 
 Then('the builder shows {string}', async ({ e2e }, texts) => {
