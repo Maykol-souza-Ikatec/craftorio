@@ -1,4 +1,4 @@
-/* global api, Robots, ChatModels, $, esc, errMsg, state, showToast, confirmDialog, openDrawer, showWorkflowsTab, showView, openModal, closeModal */
+/* global api, Robots, ChatModels, CATEGORIES, $, esc, errMsg, state, showToast, confirmDialog, openDrawer, showWorkflowsTab, showView, openModal, closeModal */
 // Workflows > Builder: a workflow drawn as desks in a line, each with an agent seated at it (the
 // robots of robots.js), plus approval gates. Saved as a regular workflow YAML in the workspace
 // (packages/engine/domains/workflow/workflow-builder.js converts both ways; the engine runs it unchanged).
@@ -12,7 +12,6 @@
   const PROVIDERS = ChatModels.PROVIDERS; // by CLI type: { label, key, models }
   const TYPE_OF = Object.fromEntries(Object.entries(PROVIDERS).map(([type, p]) => [p.key, type]));
   const EFFORTS = ['default', ...ChatModels.EFFORTS]; // default = the CLI's own (no effort flag)
-  const CATS = ['plan', 'build', 'monitor']; // #408: labels from builder.category_<value>, the values saved unchanged
 
   const b = {
     file: null,     // the workflow file being edited (null = new)
@@ -75,8 +74,8 @@
     if (!$('#wb') || !b.spec) return;
     $('#wb-name').value = b.spec.name;
     $('#wb-description').value = b.spec.description;
-    // drawn on every render: the labels follow the interface language
-    $('#wb-category').innerHTML = CATS.map((k) => opt(k, t(`builder.category_${k}`))).join('');
+    // drawn on every render: the labels (app.js's CATEGORIES) follow the interface language, the values saved unchanged
+    $('#wb-category').innerHTML = Object.entries(CATEGORIES).map(([k, l]) => opt(k, l)).join('');
     $('#wb-category').value = b.spec.category;
     for (const sel of ['#wb-name', '#wb-description', '#wb-category']) $(sel).disabled = !editable();
     $('#wb-file').textContent = b.file ? b.file : t('builder.new_workflow_not_saved_yet');
