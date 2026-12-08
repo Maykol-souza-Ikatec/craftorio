@@ -95,29 +95,30 @@ test('#315: no account state blocks a run: a host account hook that refuses is n
   }
 });
 
-test('concurrent runs: each run resolves its own gates, stop affects only its run, the limit refuses one more', async (t) => {
+// #423: a run at its gate holds no slot, so the runs that fill the limit are kept in their agent's turn (startRunAtWork)
+test('concurrent runs: the limit refuses one more run while the runs in progress are at work', async (t) => {
+  const { service, api } = makeService(t);
+  const spec = { file: 'fixture-service.yaml', inputs: {}, mock: true };
+  // off: one run at a time
+  oneAtATime(api);
+  const first = await startRunAtWork(t, service, api, spec);
+  await assert.rejects(api['run:start'](spec), /already running/);
+  api['settings:set']({ concurrentRuns: { enabled: true, max: 2, perProject: null, countSimulations: true } });
+  const second = await startRunAtWork(t, service, api, spec);
+  await assert.rejects(api['run:start'](spec), /2 of 2 runs in progress/);
+  assert.deepEqual(api['runs:active']().map((r) => r.runId).sort(), [first.runId, second.runId].sort());
+  assert.throws(() => service.setWorkspace(service.workspace()), /while workflows are running/);
+});
+
+test('concurrent runs: each run resolves its own gates, stop affects only its run', async (t) => {
   const { service, api } = makeService(t);
   const { gates, finished } = watchRuns(service);
   const start = () => api['run:start']({ file: 'fixture-service.yaml', inputs: {}, mock: true });
-
-  // #423: a run at its gate holds no slot, so both runs are kept in their (slowed) agent's turn while the limit is checked
-  const working = watchTurns(service);
-  const restore = slowMockTurns(t, 2);
-  // off: one run at a time
-  oneAtATime(api);
-  const first = await start();
-  await assert.rejects(start(), /already running/);
   api['settings:set']({ concurrentRuns: { enabled: true, max: 2, perProject: null, countSimulations: true } });
+  const first = await start();
   const second = await start();
-  await until(() => working.has(first.runId) && working.has(second.runId));
-  restore();
-  assert.deepEqual([gates.has(first.runId), gates.has(second.runId)], [false, false], 'both runs are still at work');
-  await assert.rejects(start(), /2 of 2 runs in progress/);
-  assert.deepEqual(api['runs:active']().map((r) => r.runId).sort(), [first.runId, second.runId].sort());
-  assert.throws(() => service.setWorkspace(service.workspace()), /while workflows are running/);
 
-  for (let i = 0; i < 600 && gates.size < 2; i++) await new Promise((r) => setTimeout(r, 50)); // their slowed turns: up to 30 s
-  assert.equal(gates.size, 2, 'both runs reached their gate');
+  await until(() => gates.size === 2);
   // both runs wait on a gate with the same id: without the run it is ambiguous
   assert.equal(gates.get(first.runId), gates.get(second.runId));
   assert.equal(api['approval:resolve']({ id: gates.get(first.runId), answer: true }), false);
@@ -294,8 +295,9 @@ steps:
     foreach: [1, 2]
     max_parallel: 2
 `);
-  // the first child's turn lasts seconds (its delays read the scale when it starts); the turns after the restore are quick
-  const restore = slowMockTurns(t, 2);
+  // the first child's turn lasts several seconds (its delays read the scale when it starts), a margin over the setup of
+  // the second child on a loaded machine; the turns after the restore are quick
+  const restore = slowMockTurns(t, 5);
   const { runId: parentId } = await api['run:start']({ file: 'fixture-parent-proj.yaml', inputs: {}, mock: true, projectId: 'proj-1' });
   const kids = () => api['runs:active']().filter((r) => r.runId !== parentId);
 
@@ -312,7 +314,7 @@ steps:
   );
 
   // the first child reaching its gate gives the project's slot back (#423): the second starts and reaches its own
-  for (let i = 0; i < 600 && !gates.has(firstChild.runId); i++) await new Promise((r) => setTimeout(r, 50)); // its slowed turn: up to 30 s
+  for (let i = 0; i < 1200 && !gates.has(firstChild.runId); i++) await new Promise((r) => setTimeout(r, 50)); // its slowed turn: up to 60 s
   assert.equal(gates.has(firstChild.runId), true, 'the first child reached its gate');
   await until(() => gates.size === 2);
   const [secondChild] = kids().filter((r) => r.runId !== firstChild.runId);

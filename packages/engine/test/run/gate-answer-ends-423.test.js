@@ -21,6 +21,23 @@ test('#423 a reject that goes to end with nothing to do ends the run; one with a
   assert.equal(answerEnds(ctx, acting, { answer: false }), false);
 });
 
+// The agent's own question (askHuman: raw, by: 'agent'): its answer goes back to the agent's next turn, so an
+// option the agent named 'stop' is still work (the run takes a slot before that turn)
+test('#423 an agent question answered with an option named stop is work, not an end', () => {
+  const step = { id: 'develop', raw: true, by: 'agent', agent: 'developer', choices: [{ id: 'go_on' }, { id: 'stop' }] };
+  assert.equal(answerEnds(ctx, step, { answer: 'stop', feedback: '' }), false);
+});
+
+test('#423 a transition to end that delegates to an agent first is work', () => {
+  const step = { id: 'approve', transitions: [{ when: 'rejected', goto: 'end', status: 'cancelled', delegate: { agent: 'developer', prompt: 'close it' } }] };
+  assert.equal(answerEnds(ctx, step, { answer: false, feedback: '' }), false);
+});
+
+test('#423 a transition to a step that is not end (even one named fail) is not an end', () => {
+  const step = { id: 'approve', transitions: [{ when: 'rejected', goto: 'fail' }] };
+  assert.equal(answerEnds(ctx, step, { answer: false, feedback: '' }), false);
+});
+
 test('#423 a choice gate routes by its choice; a withdrawn answer or no transitions is not an end', () => {
   const step = { id: 'pick', choices: [{ id: 'fix' }, { id: 'drop' }], transitions: [{ when: "choice == 'fix'", goto: 'develop' }, { when: "choice == 'drop'", goto: 'end' }] };
   assert.equal(answerEnds(ctx, step, { answer: 'drop' }), true);
