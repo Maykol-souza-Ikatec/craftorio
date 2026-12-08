@@ -477,7 +477,7 @@
   // an analysis was asked for: it runs or ran, or the engine waits for the clone to start it (#100, #102)
   const analysisAsked = () => ['analyzing', 'analyzed'].includes(cur.onboarding?.status) || !!cur.onboarding?.wanted;
 
-  const review = window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur: () => cur, docsWhere: () => docs.where(), jobOf: (id) => jobOf(id), jobReason, kindField, platformOfRepo, profileOf,
+  const review = window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur: () => cur, docsWhere: () => (docs.declared() ? 'manifest' : docs.where()), jobOf: (id) => jobOf(id), jobReason, kindField, platformOfRepo, profileOf,
     pushNotice, render: () => render(), renderSoon: () => renderSoon(), retryButton, spinner: SPINNER }); // the review step (project-wizard-review.js)
   const { createIssue, reviewStep } = review;
 

@@ -13,6 +13,9 @@
 //   visibility }), null for this repository (cleanDocs, packages/engine/domains/project/projects.js);
 // - where(): the answer, else the default: #475 "Local only" on an import (never commit into a repository that is not
 //   Craftorio's unless asked), "This repository" for a project Craftorio creates (model.source 'new');
+// - declared(): the repository manifest's `docs` ({ repo, folder }, cur().manifest) while the question is unanswered,
+//   else null: then no answer is picked, wizard-docs-manifest says the repository declares it, and patch() is null
+//   (the engine follows the manifest, docs-location.js);
 // - complete(): false while "Another repository" lacks its repository or its new name (step 1's Next stays off);
 // - onClick(act, e) / onInput(e, id): a documents' answer (redrawn) or field (no redraw, then afterInput); true
 //   when it was one.
@@ -29,6 +32,9 @@
 
     // #475 the answer, else the default by where the project comes from (the saved choice always wins)
     const where = () => (cur().docs || {}).where || (cur().model.source === 'new' ? 'project' : 'local');
+    // #475 the repository's manifest declares `docs` (cur().manifest, project-wizard-workflows.js loadManifest) and the
+    // question was not answered: Finish saves nothing, so the manifest decides (#308: only an explicit choice wins over it)
+    const declared = () => (!(cur().docs || {}).where && cur().manifest?.docs) || null;
 
     function candidates() {
       const c = cur();
@@ -56,7 +62,9 @@
           ${d.visibility === 'private' ? `<p class="muted small" data-testid="wizard-docs-lockdown">${esc(t('onboarding.new_docs_lockdown'))}</p>` : ''}`;
         }
       }
-      return `<div class="wizard-docs" data-testid="wizard-docs">${ask('docs', ['local', 'project', 'repo'], where())}${more}</div>`;
+      const m = declared();
+      const said = m ? `<p class="muted small" data-testid="wizard-docs-manifest">${esc(t('onboarding.new_docs_manifest'))}${m.repo ? ` · <span class="mono">${esc(m.repo)}</span>` : ''}</p>` : '';
+      return `<div class="wizard-docs" data-testid="wizard-docs">${ask('docs', ['local', 'project', 'repo'], m ? '' : where())}${said}${more}</div>`;
     }
 
     // whether the choice can be saved: "Another repository" needs its repository picked or its new name typed, so an
@@ -70,6 +78,7 @@
       const d = cur().docs || {};
       const w = where();
       const name = String(d.name || '').trim();
+      if (declared()) return null;
       if (w === 'local') return { mode: 'local' };
       if (w === 'repo' && d.repo === 'existing' && d.project) return { mode: 'repo', project: d.project };
       if (w === 'repo' && d.repo === 'new' && name) return { mode: 'new', name, visibility: d.visibility === 'public' ? 'public' : 'private' };
@@ -99,6 +108,15 @@
       return true;
     }
 
-    return { candidates, complete, html, onClick, onInput, patch, where };
+    return {
+      candidates,
+      complete,
+      declared,
+      html,
+      onClick,
+      onInput,
+      patch,
+      where,
+    };
   };
 })();

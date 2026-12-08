@@ -23,8 +23,10 @@ you push the documents repository yourself. The run gets `docs_repo`, `docs_fold
 from the project when it starts; without the setting they are empty and `docs/work`, as before.
 **Local only** (#304) keeps the documents in a git folder of the workspace that is never pushed nor part
 of any repository; the Documents screen and the runs work the same. The project wizard asks where the
-documents live when a project is created or imported (this repository by default, another repository,
-local only); a new documents repository is not created by Craftorio yet, so that choice is refused with
+documents live when a project is created or imported (#475: local only by default on an import, so
+Craftorio never commits into a repository unasked, and this repository by default for a project it
+creates; or another repository; an import whose `.craftorio/project.yaml` declares `docs` follows it
+unless answered); a new documents repository is not created by Craftorio yet, so that choice is refused with
 what to do (create it on the platform, add it to the workspace, pick it in Settings).
 
 | Stage | Who | What it does |

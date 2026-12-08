@@ -104,12 +104,13 @@
     }
 
     // #304 where the documents live, as step 1 answered it (this repository, another one, local only); #475 unanswered,
-    // step 1's default (docsWhere: local only on an import)
+    // step 1's default (docsWhere: local only on an import), or 'manifest' when the repository's manifest declares it
     function docsLine() {
       const d = cur().docs || {};
       const w = docsWhere();
-      const where = t(`onboarding.new_docs_${['repo', 'local'].includes(w) ? w : 'project'}`);
-      const other = w === 'repo' ? (d.repo === 'new' ? d.name : ((typeof state === 'object' && state?.projects) || []).find?.((p) => p.id === d.project)?.name || d.project) : '';
+      const where = t(`onboarding.new_docs_${['repo', 'local', 'manifest'].includes(w) ? w : 'project'}`);
+      const other = w === 'manifest' ? cur().manifest?.docs?.repo || ''
+        : w === 'repo' ? (d.repo === 'new' ? d.name : ((typeof state === 'object' && state?.projects) || []).find?.((p) => p.id === d.project)?.name || d.project) : '';
       return `<p class="muted small" data-testid="wizard-review-docs">${esc(t('onboarding.new_docs'))}: ${esc(where)}${other ? ` · <span class="mono">${esc(other)}</span>` : ''}</p>`;
     }
 
