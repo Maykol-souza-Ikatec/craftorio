@@ -39,12 +39,22 @@ const RUN_EVENT_SUMMARIES = {
   'action.executed': (ev) => `$ ${ev.command || ''}${!ev.skipped && ev.exit_code != null ? ` → ${ev.exit_code}` : ''}`,
   'session.stream': (ev) => { const it = ev.item || {}; return it.text || it.name || it.command || it.output || it.kind || ''; },
   'approval.resolved': (ev) => String(ev.choice ?? ev.approved ?? ''),
+  'workflow.finished': (ev) => `${ev.status || ''}${ev.error ? ` · ${ev.error}` : ''}`,
+  'session.opened': (ev) => { const s = ev.session || {}; return `${ev.session_id || ''}: ${s.agent || ''}${s.provider ? ` (${s.provider}${s.model ? ` · ${s.model}` : ''})` : ''}`; },
+  'session.closed': (ev) => `${ev.session_id || ''}${ev.status ? ` (${ev.status})` : ''}`,
+  'session.message_sent': (ev) => `→ ${ev.session_id || ''} · ${ev.turn ?? ''}${ev.prompt ? ` · ${ev.prompt}` : ''}`,
+  'session.message_received': (ev) => `← ${ev.session_id || ''} · ${ev.turn ?? ''}${ev.duration_ms != null ? ` · ${fmtDur(ev.duration_ms)}` : ''}`,
+  'file.saved': (ev) => `${ev.agent ? `${ev.agent}: ` : ''}${ev.path || ''}`,
 };
-const RUN_EVENT_SUMMARY_FIELDS = ['message', 'text', 'summary', 'status', 'reason', 'command', 'agent'];
+const RUN_EVENT_SUMMARY_FIELDS = ['message', 'text', 'summary', 'status', 'reason', 'command', 'path', 'agent'];
+/** Only a string or a number reads as a line (an object, e.g. workflow.finished's summary, never). @param {any} v */
+function runEventScalar(v) {
+  return (typeof v === 'string' && v.trim()) || (typeof v === 'number' && Number.isFinite(v)) ? String(v) : '';
+}
 /** @param {any} ev */
 function runEventSummary(ev) {
   const own = RUN_EVENT_SUMMARIES[ev.type];
-  const text = own ? own(ev) : (RUN_EVENT_SUMMARY_FIELDS.map((f) => ev[f]).find(Boolean) || '');
+  const text = own ? own(ev) : (RUN_EVENT_SUMMARY_FIELDS.map((f) => runEventScalar(ev[f])).find(Boolean) || '');
   return String(text).replace(/\s+/g, ' ').trim();
 }
 
@@ -96,7 +106,7 @@ function renderEvents() {
   renderRunEventChips(counts);
   $('#run-events-count').textContent = t('run.events_showing', { shown: fmtNum(shown.length), total: fmtNum(all.length) });
   // rebuilt only when what it shows changes (an event, the filter, the search, a row's JSON, the language)
-  const key = `${all.length}|${runEventsView.family}|${q}|${[...runEventsView.open].join(',')}|${window.I18n?.getLanguage?.() || ''}`;
+  const key = `${state.runId}|${all.length}|${runEventsView.family}|${q}|${[...runEventsView.open].join(',')}|${window.I18n?.getLanguage?.() || ''}`;
   if (body._key === key) return;
   body._key = key;
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;

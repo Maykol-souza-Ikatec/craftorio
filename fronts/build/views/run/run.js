@@ -128,6 +128,7 @@ function switchTab(tab) {
   $('#tab-events').classList.toggle('hidden', tab !== 'events');
   $('#tab-artifacts').classList.toggle('hidden', tab !== 'artifacts');
   $('#run-layout').classList.toggle('run-layout-summary', tab === 'summary');
+  $('#run-layout').classList.toggle('run-layout-events', tab === 'events'); // the table takes the steps' room
   scheduleRender();
 }
 
