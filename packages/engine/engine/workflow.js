@@ -326,8 +326,6 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // only has the last
     for (const s of this.wf.steps) this.ctx.steps[s.id] = { output: null, outputs: [], visits: 0 };
     this.resume = resume || null;
-    /** @type {Record<string, { output: any, visits: number }> | null} the outputs a resume carried in (#446, seedResume) */
-    this.carriedSteps = null;
     if (resume) this.seedResume(resume);
     this.recent = []; // last events, for the supervisor's timeline
     this.trail = new StepTrail(); // step visits with their agents, for the progress views (summary.progress)
@@ -423,8 +421,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       tests_plan: this.testsPlan.length ? this.testsPlan : undefined,
       attachments: Object.keys(this.attachments).length ? this.attachments : undefined,
       resumed_from: this.resume ? { run_id: this.resume.runId, step: this.resume.fromStep } : undefined,
-      // #446: the earlier steps' outputs the resume carried in ({ id: { output, visits } }), which resumeSpec gives back
-      carried_steps: this.carriedSteps && Object.keys(this.carriedSteps).length ? this.carriedSteps : undefined,
+      carried_steps: this.carriedStepsField(), // #446 (run/resume.js)
       then: this.then || undefined,
       from: this.from || undefined, ...orchestratorChoice.startedFields(this),
       parent_run: this.parent || undefined,

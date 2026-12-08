@@ -284,6 +284,12 @@ const methods = {
     this.resumeImages = checkAttachments(resume.images || []);
   },
 
+  // #446: workflow.started's carried_steps, the earlier steps' outputs the resume carried in
+  // ({ id: { output, visits } }), which resumeSpec gives back; undefined for a run that carried none
+  carriedStepsField() {
+    return this.carriedSteps && Object.keys(this.carriedSteps).length ? this.carriedSteps : undefined;
+  },
+
   // #607: a recovered run's engine state from its log (recover: { events, worktree }), as the process
   // the app died in held it: each visited step's last output and visits, `vars`, the handoff notes,
   // every agent session (an open persistent one is the agent's again), the event, session and gate
