@@ -222,6 +222,32 @@ test('#402 classifyFailure: runner and infrastructure errors are infra, a test f
   assert.equal(classifyFailure(null), 'unknown');
 });
 
+test('#402 classifyFailure and probes runnerFailure (#397) agree on which logs are a runner failure', () => {
+  const { classifyFailure } = load();
+  const { runnerFailure } = require('../engine/probes');
+  const infra = [
+    INFRA_LOG,
+    'db\tInitialize containers\tError response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint',
+    '##[error]The runner has received a shutdown signal.',
+    'The self-hosted runner: ci-runner-3 lost communication with the server. Verify the machine is running and has a healthy network connection.',
+    'ERROR: Job failed (system failure): Error response from daemon: Cannot connect to the Docker daemon at unix:///var/run/docker.sock',
+  ];
+  const notInfra = [
+    TEST_LOG,
+    'FAIL src/app.test.js\n  expected 2, received 3',
+    // a wrong image name or missing registry login: the workflow must change, a re-run cannot pass
+    'Error response from daemon: pull access denied for acme/app-db, repository does not exist or may require \'docker login\'',
+  ];
+  for (const log of infra) {
+    assert.equal(classifyFailure(log), 'infra', `classifyFailure: ${log}`);
+    assert.equal(runnerFailure(log) !== null, true, `runnerFailure: ${log}`);
+  }
+  for (const log of notInfra) {
+    assert.equal(classifyFailure(log), 'code', `classifyFailure: ${log}`);
+    assert.equal(runnerFailure(log), null, `runnerFailure: ${log}`);
+  }
+});
+
 // ---- the GitHub adapter -------------------------------------------------------------------------------
 
 const ghPr = (over = {}) => ({
