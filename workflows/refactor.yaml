@@ -45,7 +45,7 @@ kind: Workflow
 metadata:
   name: refactor
   version: 0.1.0
-  description: "One refactor, done safely, in any language: the test writer pins the target's current behaviour first (characterization tests, green on the unchanged code), the developer changes structure only (no test may change), then the full suite, the build audit and a review of \"same behaviour, simpler structure?\" from before/after figures. Local mode: merged into the local base branch. Remote mode: a pull request and its CI. Fork + PR: a pull request from your fork against the original."
+  description: "One refactor, done safely, in any language: the test writer pins the current behaviour (characterization tests), the developer changes structure only (no test may change), then the suite, the build audit and a before/after review. Local mode: merged into the local base branch. Remote mode: a pull request and its CI. Fork + PR: a pull request from your fork."
   tags: [dev, refactor, test, build, local, remote, worktree]
   # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
   category: build

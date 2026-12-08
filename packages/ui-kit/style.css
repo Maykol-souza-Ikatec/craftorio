@@ -1076,6 +1076,11 @@ body.resizing-dock .term-body { pointer-events: none; }
 .gate-status-badge-attention { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 40%, transparent); }
 .gate-status-badge-ready { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
 .gate-status-badge-waiting { color: var(--muted); }
+/* #438: the card's status on its left border, the badge's colour (gateStatusClass) */
+.gate-status-failed, .gate-status-attention, .gate-status-ready, .gate-status-waiting { border-left: 3px solid var(--muted); padding-left: 10px; }
+.gate-status-failed { border-left-color: var(--red); }
+.gate-status-attention { border-left-color: var(--orange); }
+.gate-status-ready { border-left-color: var(--green); }
 /* the request field an answer needs (Ask for changes): shown once that answer is clicked, Cancel / Send */
 .gate-feedback { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
 .gate-feedback-actions { justify-content: flex-end; gap: 8px; }

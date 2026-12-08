@@ -205,7 +205,7 @@ function gateCardHtml(runId, g) {
   const bySup = !g.shape && g.brief?.recommendation?.source === 'supervisor' || (!!g.supervisor && g.supervisor.answered !== false && !!g.supervisor.recommend);
   const label = s.recommend ? s.options.find((o) => o.key === s.recommend.key)?.label || s.recommend.key : '';
   const recHtml = s.recommend
-    ? `<div class="gate-card-rec gate-recommendation" data-testid="gate-recommendation"><span${bySup ? ' data-testid="gate-supervisor-recommendation"' : ''}><b>${bySup ? t('gate_panel.recommended_by_supervisor') : t('gate_panel.recommended')}</b> <b>${esc(label)}</b>${s.recommend.reason ? `. ${esc(s.recommend.reason)}` : ''}</span></div>`
+    ? `<div class="gate-card-rec gate-recommendation" data-testid="gate-recommendation"><span${bySup ? ' data-testid="gate-supervisor-recommendation"' : ''}${s.recommend.reason ? ` title="${esc(s.recommend.reason)}"` : ''}><b>${bySup ? t('gate_panel.recommended_by_supervisor') : t('gate_panel.recommended')}</b> <b>${esc(label)}</b></span></div>`
     : s.noRecommendation ? `<div class="gate-card-rec gate-recommendation muted" data-testid="gate-recommendation"><b>${t('gate_panel.no_recommendation')}</b> ${esc(s.noRecommendation)}</div>` : '';
   const supHtml = g.supervisor ? heldSupervisorAnswerHtml(g) : '';
   const before = s.before ? `<p class="gate-card-action small" data-testid="gate-before-answering"><b>${t('gate_panel.before_answering')}</b> ${esc(s.before)}</p>` : '';
@@ -285,9 +285,11 @@ window.gateHelpOf = gateHelpOf;
 // Its accessible name is the label alone (aria-label), the help its description (aria-describedby): a screen reader
 // says "Ship", then what it does, and a button is still found by its name.
 let gateChoiceSeq = 0;
-function gateChoiceButtonHtml({ label, help = '', primary = false, chosen = false, attrs = '' }) {
+// #438: `badgeHtml` (raw markup) goes after the label in one head line; `helpTestId` names the help line.
+function gateChoiceButtonHtml({ label, help = '', primary = false, chosen = false, attrs = '', badgeHtml = '', helpTestId = '' }) {
   const helpId = help ? `gate-choice-help-${++gateChoiceSeq}` : '';
-  return `<button type="button" class="btn gate-choice${primary ? ' primary' : ''}${chosen ? ' chosen' : ''}" aria-label="${esc(label)}"${helpId ? ` aria-describedby="${helpId}"` : ''} ${attrs}><span class="gate-choice-label">${esc(label)}</span>${help ? `<span class="gate-choice-help" id="${helpId}">${esc(help)}</span>` : ''}</button>`;
+  const labelHtml = `<span class="gate-choice-label">${esc(label)}</span>`;
+  return `<button type="button" class="btn gate-choice${primary ? ' primary' : ''}${chosen ? ' chosen' : ''}" aria-label="${esc(label)}"${helpId ? ` aria-describedby="${helpId}"` : ''} ${attrs}>${badgeHtml ? `<span class="gate-choice-head">${labelHtml}${badgeHtml}</span>` : labelHtml}${help ? `<span${helpTestId ? ` data-testid="${helpTestId}"` : ''} class="gate-choice-help" id="${helpId}">${esc(help)}</span>` : ''}</button>`;
 }
 window.gateChoiceButtonHtml = gateChoiceButtonHtml;
 
@@ -364,9 +366,7 @@ function gateOptionsHtml(g, rows, attrsOf, { answered = false, chosenOf = () => 
     // the Recommended badge right after the label, inside the row's line (as in the mockups); the button's name stays the label
     const badge = on ? ` <span class="badge gate-recommended-badge" data-testid="gate-recommended-badge">${esc(t('gate_panel.recommended_badge'))}</span>` : '';
     return `<div class="gate-option${on ? ' recommended' : ''}" data-testid="gate-option"${on ? ' data-recommended="true"' : ''}><input type="radio" class="gate-option-radio" name="${name}" aria-label="${esc(label)}"${on ? ' checked' : ''}${answered ? ' disabled' : ''}>`
-      + gateChoiceButtonHtml({ label, help, primary: on, chosen: chosenOf(c), attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` })
-        .replace('<span class="gate-choice-help"', '<span data-testid="gate-option-consequence" class="gate-choice-help"')
-        .replace(/<span class="gate-choice-label">[^<]*<\/span>/, (m) => `<span class="gate-choice-head">${m}${badge}</span>`)
+      + gateChoiceButtonHtml({ label, help, primary: on, chosen: chosenOf(c), badgeHtml: badge, helpTestId: 'gate-option-consequence', attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` })
       + `${on && rec.reason ? `<p class="gate-option-why small"><b>${esc(t('gate_panel.why_recommended'))}</b> ${esc(rec.reason)}</p>` : ''}</div>`;
   };
   const list = rows.map(({ c, key, label }) => row(c, key, label, c.intent ? '' : shape.options.find((x) => x.key === key)?.consequence || ''));
