@@ -29,13 +29,15 @@ const TWO = [notice('n1', RUN_A, 'L-1', 'Fix the login button', 0.4), notice('n2
 test.afterEach(() => I18n.setLanguage('en'));
 
 // the Oracle's drawer in English with `messages` as its history
-async function drawer(messages) {
-  const api = { oracleHistory: async () => [] };
+// (`lang`: the interface language; `service`: what oracle:state answers)
+async function drawer(messages, { lang = 'en', service = null } = {}) {
+  const api = { oracleHistory: async () => [], ...(service ? { oracleState: async () => ({ ...service }) } : {}) };
   const page = await loadPage({ api });
   page.sandbox.NodeFilter = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
   page.document.createTreeWalker = () => ({ nextNode: () => false, currentNode: null });
   api.oracleHistory = async () => messages;
-  page.run("I18n.setLanguage('en')");
+  I18n.setLanguage(lang);
+  page.run(`I18n.setLanguage('${lang}')`);
   page.run("state.view = 'workflows'");
   page.sandbox.OracleChat.open();
   await settle(20);
@@ -112,4 +114,46 @@ test('#416 the suggested questions are buttons at the start of a conversation th
 test('#416 guard: an empty conversation shows the four suggested questions as buttons', { timeout: 60000 }, async () => {
   const { el } = await drawer([]);
   assert.equal(el.querySelectorAll('button[data-testid="oracle-suggestion"]').length, 4);
+});
+
+test('#416 a question asked ends the start of the conversation: no suggested questions', { timeout: 60000 }, async () => {
+  const { el } = await drawer([...ONE, { id: 'q1', ts: TS, role: 'user', text: 'Why did it cost so much?' }]);
+  assert.equal(el.querySelectorAll('button[data-testid="oracle-suggestion"]').length, 0);
+});
+
+// ---- pt-BR ------------------------------------------------------------------------------------------
+
+test('#416 pt-BR: the label reads "Sua pergunta" and two runs that finish together read "2 execuções terminaram"', { timeout: 60000 }, async () => {
+  const { page, el } = await drawer(TWO, { lang: 'pt-BR' });
+  assert.equal(textOf(page.$('#oracle-drawer label[for="oracle-q-drawer"]')), 'Sua pergunta');
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(log.includes('2 execuções terminaram'), true, log);
+});
+
+test('#416 pt-BR: a finished run reads "<issue> terminou" with no run id', { timeout: 60000 }, async () => {
+  const { el } = await drawer(ONE, { lang: 'pt-BR' });
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(/L-1 Fix the login button terminou/.test(log), true, log);
+  assert.equal(log.includes(RUN_A), false, log);
+});
+
+// ---- a failed run, the read-only drawer -------------------------------------------------------------
+
+test('#416 a failed run of an issue still shows why it failed', { timeout: 60000 }, async () => {
+  const failed = {
+    ...notice('n1', RUN_A, 'L-1', 'Fix the login button', 0.4), status: 'failed',
+    text: `Run ${RUN_A} of L-1 Fix the login button finished Failed, cost $0.40 (npm test exited with code 1).`,
+  };
+  const { el } = await drawer([failed]);
+  const log = textOf(el.querySelector('.oracle-log'));
+  assert.equal(log.includes('L-1'), true, log);
+  assert.equal(log.includes('npm test exited with code 1'), true, `the failure's reason is in the feed: ${log}`);
+});
+
+test('#416 unavailable (another app process owns the Oracle): no question label or keyboard hint without the box', { timeout: 60000 }, async () => {
+  const { page } = await drawer([], { service: { owner: { self: false, pid: 4242 } } });
+  const hiddenOrGone = (sel) => { const n = page.$(sel); return n === null || n.closest('.hidden') !== null; };
+  assert.equal(hiddenOrGone('#oracle-q-drawer'), true, 'the question box is hidden');
+  assert.equal(hiddenOrGone('#oracle-drawer label[for="oracle-q-drawer"]'), true, 'the label is hidden with the box');
+  assert.equal(hiddenOrGone('#oracle-drawer [data-testid="oracle-question-hint"]'), true, 'the hint is hidden with the box');
 });

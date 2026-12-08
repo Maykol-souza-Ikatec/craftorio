@@ -292,3 +292,48 @@ test('#41 actionView: an action waiting for the owner reads "Waiting for you" in
     I18n.setLanguage('en');
   }
 });
+
+// ---- #416: noticeGroup and conversationStart ---------------------------------------------------
+
+const runNotice = (id, ts, issueKey) => ({ id, ts, role: 'system', kind: 'notice', runId: `run-${id}`, status: 'success', issueKey });
+const ids = (group) => (Array.isArray(group) ? group.map((m) => m.id) : group);
+
+test('#416 noticeGroup: run notices with the same time form one group, drawn by the first', () => {
+  const all = [runNotice('a', '2026-12-08T10:00:00Z', 'L-1'), runNotice('b', '2026-12-08T10:00:00Z', '#12')];
+  assert.deepEqual(ids(M.noticeGroup(all, 0)), ['a', 'b']);
+  assert.equal(M.noticeGroup(all, 1), null);
+});
+
+test('#416 noticeGroup: run notices within 30 s group, more than 30 s apart do not', () => {
+  const near = [runNotice('a', '2026-12-08T10:00:00Z', 'L-1'), runNotice('b', '2026-12-08T10:00:30Z', 'L-2')];
+  assert.deepEqual(ids(M.noticeGroup(near, 0)), ['a', 'b']);
+  const far = [runNotice('a', '2026-12-08T10:00:00Z', 'L-1'), runNotice('b', '2026-12-08T10:00:31Z', 'L-2')];
+  assert.deepEqual(ids(M.noticeGroup(far, 0)), ['a']);
+  assert.deepEqual(ids(M.noticeGroup(far, 1)), ['b']);
+});
+
+test('#416 noticeGroup: a notice with no issue between two run notices breaks the group', () => {
+  const ts = '2026-12-08T10:00:00Z';
+  const all = [runNotice('a', ts, 'L-1'), runNotice('x', ts, null), runNotice('b', ts, 'L-2')];
+  assert.deepEqual(ids(M.noticeGroup(all, 0)), ['a']);
+  assert.equal(M.noticeGroup(all, 1), undefined);
+  assert.deepEqual(ids(M.noticeGroup(all, 2)), ['b']);
+});
+
+test('#416 noticeGroup: a question or an answer is not a run notice (undefined)', () => {
+  const all = [{ role: 'user', text: 'hi', ts: '2026-12-08T10:00:00Z' }, { role: 'oracle', text: 'hello', ts: '2026-12-08T10:00:00Z' }];
+  assert.equal(M.noticeGroup(all, 0), undefined);
+  assert.equal(M.noticeGroup(all, 1), undefined);
+  assert.equal(M.noticeGroup([], 0), undefined);
+});
+
+test('#416 conversationStart: nothing, run notices or wake-ups are still the start of a conversation', () => {
+  assert.equal(M.conversationStart([]), true);
+  assert.equal(M.conversationStart(), true);
+  assert.equal(M.conversationStart([{ role: 'system', kind: 'notice' }, { role: 'system', kind: 'wake' }]), true);
+});
+
+test('#416 conversationStart: a question or an answer ends the start of a conversation', () => {
+  assert.equal(M.conversationStart([{ role: 'system', kind: 'notice' }, { role: 'user', text: 'hi' }]), false);
+  assert.equal(M.conversationStart([{ role: 'oracle', text: 'hello' }]), false);
+});

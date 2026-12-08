@@ -65,6 +65,22 @@ test('#416 the Oracle\'s history keeps the notice\'s issue key and title for the
   assert.equal(notices[0].issueTitle, 'Fix the login button');
 });
 
+test('#416 an issue with no title gives a clean sentence (no double space) and no title', () => {
+  const { routineNotice } = require('../../domains/oracle/oracle-wake');
+  const n = routineNotice(finished([{ number: 12, url: 'https://github.com/o/r/issues/12' }]), 'finished');
+  assert.equal(n.issueKey, '#12');
+  assert.equal(n.issueTitle || '', '');
+  assert.equal(n.text.includes('#12'), true, n.text);
+  assert.equal(/\s{2}/.test(n.text), false, JSON.stringify(n.text));
+});
+
+test('#416 pt-BR: the notice of a finished run with an issue names it in Portuguese', () => {
+  const { routineNotice } = require('../../domains/oracle/oracle-wake');
+  I18n.setLanguage('pt-BR');
+  const n = routineNotice(finished([LOCAL]), 'finished');
+  assert.equal(n.text.includes('L-1 Fix the login button terminou'), true, n.text);
+});
+
 test('#416 guard: a finished run with no issue still gives its notice, with no issue key', () => {
   const { routineNotice } = require('../../domains/oracle/oracle-wake');
   const n = routineNotice({ type: 'workflow.finished', run_id: RUN, status: 'success', summary: { cost_usd: 0.4 } }, 'finished');
