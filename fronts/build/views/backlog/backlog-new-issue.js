@@ -118,23 +118,27 @@
   }
 
   // Create: the Start drawer's own start, on the issue workflow and the project; `another` keeps this drawer open.
-  // `busy` guards a second click while the first one is still starting (one click, one run)
+  // `busy` guards a second click while the first one is still starting (one click, one run). `mine` is this open's
+  // ctx: after each await, a drawer closed (or closed and reopened) meanwhile is left alone
   let busy = false;
   async function create(another) {
     if (!ctx || busy) return;
     if (!field().value.trim()) { showError(t('backlog.new_issue_empty')); field().focus(); return; }
+    const mine = ctx;
     showError('');
     busy = true;
     setBusy(true);
     try {
-      await openDrawer({ workflow: ctx.workflow, project: ctx.project.id, inputs: inputs() });
+      await openDrawer({ workflow: mine.workflow, project: mine.project.id, inputs: inputs() });
+      if (ctx !== mine) return;
       // a workspace without the issue workflow: the Start drawer fell back to another one, never start it unseen
-      if (/** @type {HTMLSelectElement | null} */ ($n('#wf-select'))?.value !== ctx.workflow) {
+      if (/** @type {HTMLSelectElement | null} */ ($n('#wf-select'))?.value !== mine.workflow) {
         closeDrawer();
-        showError(t('backlog.new_issue_no_workflow', { workflow: ctx.workflow }));
+        showError(t('backlog.new_issue_no_workflow', { workflow: mine.workflow }));
         return;
       }
       await startRun(another ? { keepOpen: true } : {});
+      if (ctx !== mine) return;
       const failed = $n('#start-error')?.textContent || '';
       if (failed) { closeDrawer(); showError(failed); return; }
       // the Start drawer asks about a base behind origin (#805): nothing started, it keeps the request and asks
@@ -151,24 +155,41 @@
       // started (the Start drawer closed and shows the run), or the Start drawer asks about the base (#805)
       close();
     } catch (e) {
+      if (ctx !== mine) return;
       closeDrawer();
       showError(errMsg(e));
     } finally {
-      busy = false;
-      setBusy(false);
+      // a reopened drawer has its own busy state (open() resets it)
+      if (ctx === mine) {
+        busy = false;
+        setBusy(false);
+      }
     }
+  }
+
+  // inside a collapsed <details>, only its summary can take focus
+  function folded(el) {
+    for (let p = el.parentNode; p; p = p.parentNode) {
+      if (p.localName === 'details' && !(/** @type {HTMLDetailsElement} */ (p)).open) {
+        return !(el.localName === 'summary' && el.parentNode === p);
+      }
+    }
+    return false;
   }
 
   // Tab stays inside the dialog (aria-modal), as file-view.js and image-viewer.js
   function trapFocus(e) {
     const drawer = $n('#ni-drawer');
     if (!drawer) return;
-    const list = [...drawer.querySelectorAll('button:not([disabled]), textarea, input, summary')];
+    /** @type {HTMLElement[]} */
+    const list = [...drawer.querySelectorAll('button:not([disabled]), textarea, input, summary')]
+      .filter((el) => !folded(el))
+      .map((el) => /** @type {HTMLElement} */ (el));
     e.preventDefault();
     if (!list.length) return;
-    const i = list.indexOf(document.activeElement);
+    const i = list.indexOf(/** @type {HTMLElement} */ (document.activeElement));
     const next = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : (i + 1) % list.length;
-    list[next].focus?.({ preventScroll: true });
+    list[next].focus({ preventScroll: true });
   }
 
   // the root lives for the session and only its content is replaced: its delegated listeners are bound once (box)
@@ -204,6 +225,7 @@
     const root = box();
     ctx = { ...opts, returnFocus: document.activeElement };
     picked = false;
+    busy = false; // a start left pending by a closed drawer never blocks this one
     root.innerHTML = html(opts);
     setTimeout(() => field()?.focus({ preventScroll: true }), 0);
   }
