@@ -1,7 +1,8 @@
+// @ts-check
 // #432: the deterministic "AI slop" check for the text an agent writes for a person (PR bodies, review replies,
 // issues, run summaries, docs), the check side of skills/human-writing (the rules) and skills/clarity-score (the
 // reviewers' slop score). checkSlop(text) -> { ok, score, hits: [{ id, match }] } flags:
-//   filler (the banned phrases of run/gate-shape.js BANNED, one list for gates and every other text),
+//   filler (BANNED, the one list of banned phrases; engine/run/gate-shape.js checks gates with it too),
 //   filler_opener ("Certainly!", "Certamente!"), pt_filler ("É importante destacar"), inflated ("delve", "robust",
 //   "seamless", "de forma robusta"), stacked_adverbs ("rapidamente e facilmente"), emoji, triple_adjective
 //   ("fast, reliable and powerful"), long_paragraph (a prose paragraph over 5 lines of 100 characters) and
@@ -14,7 +15,38 @@
 
 'use strict';
 
-const { BANNED, EMOJI, linesOf, proseWords } = require('../../engine/run/gate-shape');
+// #432: the banned phrases, the emoji test and the two text measures live here, the bottom layer (a utility,
+// scripts/layers.js); engine/run/gate-shape.js (#438) takes them from here: one list for gates and every other text.
+// "Ótima" starts with a non-ASCII letter: \b never matches before it, so a letter lookbehind instead.
+const BANNED = [
+  /\bI hope this helps\b/i, /\bHope this helps\b/i, /\bGreat question\b/i, /\bAs mentioned (above|earlier|before)\b/i,
+  /\bIt is worth noting\b/i, /\bIt's worth noting\b/i, /\bFeel free to\b/i, /\bLet me know if\b/i,
+  /\bEspero ter ajudado\b/i, /\bVale ressaltar\b/i, /\bVale lembrar\b/i, /\bComo mencionado (acima|antes|anteriormente)\b/i,
+  /\bFico à disposição\b/i, /(?<!\p{L})Ótima pergunta\b/iu,
+];
+const EMOJI = /\p{Extended_Pictographic}/u;
+// the characters of one line (a gate card, a PR body read on screen), for the paragraph rules
+const LINE_CHARS = 100;
+
+/** @param {unknown} s */
+const str = (s) => String(s ?? '').trim();
+/**
+ * The lines a text takes: its own lines, each wrapped at LINE_CHARS
+ * @param {unknown} s
+ */
+const linesOf = (s) => str(s).split(/\r?\n/).filter((l) => l.trim()).reduce((n, l) => n + Math.max(1, Math.ceil(l.trim().length / LINE_CHARS)), 0);
+
+/**
+ * The words of a text that are prose: no path, branch, command, flag, code, number or URL
+ * @param {unknown} text
+ * @returns {string[]}
+ */
+function proseWords(text) {
+  return str(text).replace(/`[^`]*`/g, ' ').split(/\s+/)
+    .map((w) => w.replace(/^[("'«“]+|[)"'»”.,;:!?]+$/g, ''))
+    .filter((w) => w && !/[/\\=_@#<>{}[\]|~]|--|\.\w|\d/.test(w))
+    .map((w) => w.toLowerCase());
+}
 
 const PARAGRAPH_MAX_LINES = 5;
 const HIT_PENALTY = 15;
@@ -62,10 +94,16 @@ function maskCode(text) {
   }).join('\n');
 }
 
-// The paragraphs of the (masked) text: runs of non-blank lines, each { start (offset of its first line), lines }
+/**
+ * The paragraphs of the (masked) text: runs of non-blank lines, each { start (offset of its first line), lines }
+ * @param {string} masked
+ * @returns {{ start: number, lines: string[] }[]}
+ */
 function paragraphsOf(masked) {
+  /** @type {{ start: number, lines: string[] }[]} */
   const out = [];
   let offset = 0;
+  /** @type {{ start: number, lines: string[] } | null} */
   let cur = null;
   for (const line of masked.split('\n')) {
     if (line.trim()) {
@@ -155,8 +193,12 @@ function rewritePrompt(found) {
 }
 
 module.exports = {
+  BANNED,
   checkSlop,
+  EMOJI,
   humanTextHits,
+  linesOf,
   maskCode,
+  proseWords,
   rewritePrompt,
 };

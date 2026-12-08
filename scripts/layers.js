@@ -59,6 +59,7 @@ const ENGINE_ROOT_UTILITIES = [
   'packages/engine/domains/workspace/json-schema.js',
   'packages/engine/domains/workspace/settings.js',
   'packages/engine/domains/workspace/state-file.js',
+  'packages/engine/domains/writing/slop-check.js',
 ];
 
 // area -> the areas it may require (its own included) and what it holds. A file's area: areaOf.

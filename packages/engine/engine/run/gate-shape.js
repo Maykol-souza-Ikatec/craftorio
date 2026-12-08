@@ -19,21 +19,16 @@
 // factsOf: the facts of a text, one rule with the card's (packages/shared/gate-facts.js)
 const { factsOf } = require('@craftorio/shared/gate-facts');
 const { oneLine } = require('../gate-summary');
+// #432: the banned phrases, the emoji test and the text measures, one list with every other text a person reads
+const {
+  BANNED,
+  EMOJI,
+  linesOf,
+  proseWords,
+} = require('../../domains/writing/slop-check');
 
 const WHAT_MAX_WORDS = 30;
 const PARAGRAPH_MAX_LINES = 3;
-// the characters of one line of the card, for the paragraph rule
-const LINE_CHARS = 100;
-
-// #432: the slop check of every other text a person reads (domains/writing/slop-check.js) uses this list too.
-// "Ótima" starts with a non-ASCII letter: \b never matches before it, so a letter lookbehind instead.
-const BANNED = [
-  /\bI hope this helps\b/i, /\bHope this helps\b/i, /\bGreat question\b/i, /\bAs mentioned (above|earlier|before)\b/i,
-  /\bIt is worth noting\b/i, /\bIt's worth noting\b/i, /\bFeel free to\b/i, /\bLet me know if\b/i,
-  /\bEspero ter ajudado\b/i, /\bVale ressaltar\b/i, /\bVale lembrar\b/i, /\bComo mencionado (acima|antes|anteriormente)\b/i,
-  /\bFico à disposição\b/i, /(?<!\p{L})Ótima pergunta\b/iu,
-];
-const EMOJI = /\p{Extended_Pictographic}/u;
 
 // the small words that tell the two languages apart (a word both use, like "a", is in neither)
 const EN_WORDS = new Set(['the', 'and', 'is', 'are', 'was', 'were', 'of', 'to', 'in', 'on', 'for', 'with', 'because', 'not',
@@ -44,16 +39,6 @@ const PT_WORDS = new Set(['de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos
 
 const str = (s) => String(s ?? '').trim();
 const words = (s) => str(s).split(/\s+/).filter(Boolean);
-// the lines a text takes on the card: its own lines, each wrapped at LINE_CHARS
-const linesOf = (s) => str(s).split(/\r?\n/).filter((l) => l.trim()).reduce((n, l) => n + Math.max(1, Math.ceil(l.trim().length / LINE_CHARS)), 0);
-
-// the words of a text that are prose: no path, branch, command, flag, code, number or URL
-function proseWords(text) {
-  return str(text).replace(/`[^`]*`/g, ' ').split(/\s+/)
-    .map((w) => w.replace(/^[("'«“]+|[)"'»”.,;:!?]+$/g, ''))
-    .filter((w) => w && !/[/\\=_@#<>{}[\]|~]|--|\.\w|\d/.test(w))
-    .map((w) => w.toLowerCase());
-}
 
 // An English sentence of several words (a heuristic): at least 3 English small words, more than Portuguese ones
 function englishSentence(text) {
@@ -249,15 +234,11 @@ function stackedGateShape(kind, go, { parent, base, branch }, why, t) {
 }
 
 module.exports = {
-  BANNED,
   buildShape,
   checkGateShape,
-  EMOJI,
   englishSentence,
   factsOf,
   fitsWhat,
-  linesOf,
-  proseWords,
   repairShape,
   stackedGate,
 };
