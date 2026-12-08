@@ -36,7 +36,9 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // draft and the permission-refused review; reason in 225-prs-list-states.feature), then to 17 scenarios and 114
 // steps (#229: the Checks tab, the failed log, rerun and the fix run), then to 18 scenarios and 116 steps (#230:
 // a GitLab project's merge requests, a new path), then to 117 steps (#231: the run's PR card opens the PR on the
-// PRs screen), so its ceiling follows main; build/projects' step budget rose to 68 (#267: the project settings in
+// PRs screen), then to 119 steps (#422: the PR's auto-merge state), then to 19 scenarios and 120 steps (#402: the Merge station shows why the deterministic PR watcher
+// did not wake the agent, from a seeded PR snapshot; a new path, reason in run-pr-checks-wait-184.feature),
+// so its ceiling follows main; build/projects' step budget rose to 68 (#267: the project settings in
 // sections and the per-kind workflow parameters, 8 scenarios: the new one opens a 1100x800 window from the start), then to 75 (#290: the
 // Documents section's "Commit and push automatically" switch and its public-repository warning, 4 new phrases
 // and 3 definitions the suite did not use yet; reason in projects.feature), then to 77 (#278: each issue type's
@@ -62,7 +64,7 @@ const TODAY = {
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
   'build/projects': { scenarios: 8, stepDefinitions: 80 }, // #422: the Project Settings auto-merge switch and its method / score controls (2 new phrases, extending the settings scenario)
   'build/releases': { scenarios: 24, stepDefinitions: 96 }, // #285: the release flow switch's steps; #286: the Release process card's steps; #280: the version suggestion's reason step
-  'build/run-pull-requests': { scenarios: 18, stepDefinitions: 119 }, // #422: a project with auto-merge on and the PR's auto-merge state on the PRs screen (2 new phrases, extending the existing PR scenarios)
+  'build/run-pull-requests': { scenarios: 19, stepDefinitions: 120 }, // #422: a project with auto-merge on and the PR's auto-merge state on the PRs screen (2 new phrases, extending the existing PR scenarios); #402: the Merge station's watcher reason (1 new scenario, 1 new phrase)
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
   'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
@@ -86,7 +88,7 @@ const ISSUES = {
   'build/product-owner': [26, 95, 160, 161, 162, 234, 242, 481, 609, 670, 785, 806],
   'build/projects': [354, 730, 741, 742],
   'build/releases': [46, 171, 224, 260, 290, 376, 436, 454, 489, 556],
-  'build/run-pull-requests': [184, 225, 809, 810, 811, 812],
+  'build/run-pull-requests': [184, 225, 402, 809, 810, 811, 812],
   'build/runs-list': [199, 310, 378, 631, 634, 650],
   'build/workflows': [27, 40, 474, 485, 488, 554, 568, 729, 790, 791, 794],
   'plan/discovery': [166, 257, 258, 259, 311, 648, 649],
