@@ -1,40 +1,110 @@
 /* global api */
-// Skills screen: the skill cards (Folder, Remove; a click edits it) and the New / Edit skill dialog
-// (name, description, SKILL.md body). Registers itself with registerView (view-registry.js); uses
-// app.js globals ($, esc, state, api, errMsg, dateOf, openModal, closeModal, confirmDialog).
+// Skills screen: the skills' table and the New / Edit skill dialog (name, description, SKILL.md body).
+// #409: a search field (name, description) and origin filters (window.AgentCards.listToolbar, agents.js)
+// above the table; a skill's origin is the origin of the agents that use it (System, Mine, Workflows).
+// Each row (skill-row) has its name, description, "Used by" (the agents whose skills name it) and the
+// buttons Edit and ⋯: the shared menu (window.Menu) with Folder and Move to trash, whose confirmation
+// names the agents that use the skill. Only #skills-list redraws, so the search keeps its focus.
+// Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
+// errMsg, dateOf, openModal, closeModal, confirmDialog, showToast).
+// load: after agents.js (the toolbar, window.AgentCards.listToolbar)
+
+const skillList = { q: '', origin: 'all', agents: [], menu: null, anchor: null };
+
+// the agents whose skills name the skill (by id or name)
+const skillUsers = (s) => skillList.agents.filter((a) => (a.skills || []).some((k) => k === s.id || k === s.name));
+const skillOrigins = (s) => new Set(skillUsers(s).map((a) => (a.system ? 'system' : a.workflow ? 'workflows' : 'mine')));
+function skillMatches(s) {
+  const q = skillList.q.trim().toLowerCase();
+  return !q || [s.name, s.id, s.description].some((v) => String(v || '').toLowerCase().includes(q));
+}
 
 async function refreshSkills() {
-  state.skills = await api.listSkills();
+  // a failed agents list only empties "Used by"
+  [state.skills, skillList.agents] = await Promise.all([api.listSkills(), api.listAgents().catch(() => [])]);
+  renderSkillList();
+}
+
+function renderSkillList() {
   const box = $('#skills-list');
+  closeSkillMenu();
   if (!state.skills.length) {
     box.innerHTML = `<div class="empty-state"><b>${t('skills.no_skills_yet')}</b><p class="muted">${t('skills.skills_are_reusable_instructions_skill_md')}</p><button class="btn primary" id="empty-new-skill">${t('skills.new_skill')}</button></div>`;
     $('#empty-new-skill').onclick = () => openSkillModal(null);
     return;
   }
-  box.innerHTML = state.skills.map((s) => `
-    <div class="card clickable" data-id="${esc(s.id)}">
-      <div class="card-head">
-        <span class="card-icon bolt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg></span>
-        <b class="card-title mono">${esc(s.name)}</b>
-      </div>
-      <p class="muted small clamp">${esc(s.error ? t('skills.error_error', { error: s.error }) : s.description || t('skills.no_description'))}</p>
-      <div class="card-actions">
-        <span class="muted small">${s.updatedAt ? `updated ${esc(dateOf(s.updatedAt))}` : ''}${s.files?.length ? t('skills.length_file_s', { length: s.files.length }) : ''}</span>
-        <span class="spacer"></span>
-        <button class="btn sm ghost" data-act="open">${t('skills.folder')}</button>
-        <button class="btn sm ghost danger" data-act="remove">${t('common.remove')}</button>
-      </div>
-    </div>`).join('');
-  box.querySelectorAll('.card').forEach((c) => (c.onclick = async (e) => {
-    const s = state.skills.find((x) => x.id === c.dataset.id);
-    const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'open') return api.openPath(s.path);
-    if (act === 'remove') {
-      if (await confirmDialog(t('skills.remove_skill'), t('skills.move_the_skill_name_to_the', { name: s.name }), t('common.remove'))) { await api.removeSkill(s.id); refreshSkills(); }
-      return;
-    }
-    openSkillModal(s);
+  const found = state.skills.filter(skillMatches);
+  for (const b of $('#skills-origin-filter').querySelectorAll('[data-origin]')) {
+    const on = b.dataset.origin === skillList.origin;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+    const n = b.querySelector('[data-count]');
+    if (n) n.textContent = String(b.dataset.origin === 'all' ? found.length : found.filter((s) => skillOrigins(s).has(b.dataset.origin)).length);
+  }
+  const shown = found.filter((s) => skillList.origin === 'all' || skillOrigins(s).has(skillList.origin));
+  if (!shown.length) {
+    box.innerHTML = `<div class="empty-state" data-testid="skills-no-match"><b>${t('skills.no_skill_matches')}</b></div>`;
+    return;
+  }
+  box.innerHTML = `<table class="u-table skills-table">
+    <thead><tr><th>${t('skills.col_name')}</th><th>${t('skills.col_description')}</th><th>${t('skills.used_by')}</th><th class="skills-cell-actions"><span class="sr-only">${t('skills.col_actions')}</span></th></tr></thead>
+    <tbody>${shown.map((s) => {
+    const users = skillUsers(s).map((a) => a.name);
+    const more = t('skills.more_actions_for', { name: s.name });
+    const facts = [s.updatedAt ? t('skills.updated_date', { date: dateOf(s.updatedAt) }) : '', s.files?.length ? t('skills.files_count', { count: s.files.length }) : ''].filter(Boolean).join(' · ');
+    return `<tr data-testid="skill-row" data-id="${esc(s.id)}">
+      <td class="skills-cell-name"><b class="mono" data-testid="skill-name">${esc(s.name)}</b>${facts ? `<div class="muted small">${esc(facts)}</div>` : ''}</td>
+      <td><span class="muted small clamp" title="${esc(s.description || '')}">${esc(s.error ? t('skills.error_error', { error: s.error }) : s.description || t('skills.no_description'))}</span></td>
+      <td data-testid="skill-used-by">${users.length ? users.map((n) => `<span class="badge">${esc(n)}</span>`).join(' ') : `<span class="muted small">${t('skills.used_by_none')}</span>`}</td>
+      <td class="skills-cell-actions">
+        <button type="button" class="btn sm ghost" data-act="edit">${t('skills.edit')}</button>
+        <button type="button" class="btn sm ghost" data-act="menu" data-testid="skill-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" title="${esc(more)}">⋯</button>
+      </td>
+    </tr>`;
+  }).join('')}</tbody></table>`;
+  box.querySelectorAll('[data-testid="skill-row"]').forEach((row) => (row.onclick = (e) => {
+    const s = state.skills.find((x) => x.id === row.dataset.id);
+    const btn = e.target.closest('[data-act]');
+    if (btn?.dataset.act === 'menu') return skillList.anchor === btn ? closeSkillMenu() : openSkillMenu(s, btn);
+    if (btn?.dataset.act === 'edit') openSkillModal(s);
   }));
+}
+
+// #409: a skill's ⋯ menu (packages/ui-kit/menu.js): Folder, then Move to trash
+function openSkillMenu(s, anchor) {
+  closeSkillMenu();
+  const host = $('#skills-menu-host');
+  host.innerHTML = window.Menu.menuHtml([
+    { id: 'folder', label: t('skills.folder'), testid: 'skill-menu-folder' },
+    { divider: true },
+    { id: 'trash', label: t('skills.move_to_trash'), danger: true, testid: 'skill-menu-trash' },
+  ], { label: t('skills.menu_label'), testid: 'skill-menu-list' });
+  const menu = host.querySelector('.ui-menu');
+  anchor.setAttribute('aria-expanded', 'true');
+  skillList.anchor = anchor;
+  window.Menu.place(menu, anchor);
+  skillList.menu = window.Menu.bindLater(menu, {
+    anchor,
+    onPick: (id) => { closeSkillMenu(); if (id === 'folder') api.openPath(s.path); if (id === 'trash') trashSkill(s); },
+    onClose: (why) => { closeSkillMenu(); if (why === 'escape') anchor.focus(); },
+  }, (opened) => skillList.menu === opened);
+}
+function closeSkillMenu() {
+  skillList.menu?.close();
+  skillList.menu = null;
+  skillList.anchor?.setAttribute('aria-expanded', 'false');
+  skillList.anchor = null;
+  const host = $('#skills-menu-host');
+  if (host) host.innerHTML = '';
+}
+
+// #409: Move to trash, its confirmation naming the agents that use the skill
+async function trashSkill(s) {
+  const users = skillUsers(s).map((a) => a.name);
+  const message = [t('skills.move_the_skill_name_to_the', { name: s.name }), users.length ? t('skills.move_to_trash_used_by', { agents: users.join(', ') }) : ''].filter(Boolean).join(' ');
+  if (!(await confirmDialog(t('skills.move_to_trash'), message, t('skills.move_to_trash')))) return;
+  try { await api.removeSkill(s.id); } catch (e) { showToast(t('skills.remove_skill'), errMsg(e)); return; }
+  refreshSkills();
 }
 
 let editingSkill = null;
@@ -80,7 +150,9 @@ registerView({
             <button id="btn-new-skill" class="btn primary">${t('skills.new_skill')}</button>
           </div>
         </div>
-        <div id="skills-list" class="card-grid"></div>
+        ${window.AgentCards.listToolbar('skills')}
+        <div id="skills-list" class="skills-list"></div>
+        <div id="skills-menu-host"></div>
       </section>`,
   modals: () => `
   <div id="skill-modal" class="modal hidden">
@@ -112,6 +184,13 @@ registerView({
     $('#btn-skills-folder').onclick = () => api.openPath(state.ws.skills);
     $('#skill-form').onsubmit = saveSkill;
     $('#btn-sk-cancel').onclick = () => closeModal('#skill-modal');
+    // #409: the search and the origin filters redraw the table only
+    $('#skills-search').value = skillList.q; // a redrawn screen (language change) keeps its search
+    $('#skills-search').oninput =(e) => { skillList.q = e.target.value; renderSkillList(); };
+    $('#skills-origin-filter').onclick = (e) => {
+      const b = e.target.closest('[data-origin]');
+      if (b) { skillList.origin = b.dataset.origin; renderSkillList(); }
+    };
   },
   show: refreshSkills,
 });
