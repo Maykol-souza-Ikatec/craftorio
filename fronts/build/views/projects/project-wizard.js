@@ -52,7 +52,7 @@
 //   saved as the project's kind) with their wizard-chip buttons (aria-pressed on the
 //   pick, OnboardingModel.CREATE_ANSWERS / CREATE_DEFAULTS). Next (api.createOnboarding) creates it, ready at
 //   once: step 3 ("Workflows") without the clone; a private repository not made shows wizard-remote-warning.
-// - #304 where the documents live (wizard-docs, data-question="docs"), on both repository steps: project-wizard-docs.js; Finish saves `docs`.
+// - #304 where the documents live (wizard-docs, data-question="docs"), on both repository steps: project-wizard-docs.js; Finish saves `docs` (#475 its default by source).
 // - errors: wizard-error data-error="no-access" | "clone-failed" with the engine's reason and Retry
 //   (api.retryOnboarding); no-access also offers Edit the URL (wizard-edit-repo: the fields open again for a new
 //   import, the failed one stays in the tray); #107: an import refused before anything was made (no projectId)
@@ -377,14 +377,14 @@
   function answerIcons() { return window.WorkflowTiles?.ICONS || {}; }
 
   // one question of the right column: its title and its answers as tiles (icon, title, one line), the picked one
-  // aria-pressed, a tile named by the answer's label; #304 `plain` label-only chips, `act` their click, `picked` the value
-  function question(q, locked, { answers = M.CREATE_ANSWERS[q], picked = cur.answers[q], act = 'answer', plain = false, title = '' } = {}) {
+  // aria-pressed, a tile named by the answer's label; #304 `plain` label-only chips, `act` their click, `picked` the value, #475 `lines` + _text
+  function question(q, locked, { answers = M.CREATE_ANSWERS[q], picked = cur.answers[q], act = 'answer', plain = false, lines = false, title = '' } = {}) {
     const k = q.replace(/-/g, '_'); // #304 docs-repo → onboarding.new_docs_repo
     const tile = (v) => {
       const key = `onboarding.tile_${k}_${String(v).replace(/[^a-z0-9]+/gi, '_')}`;
       const label = answerLabel(k, v);
       const icon = answerIcons()[q]?.[v];
-      const body = plain ? `<span class="wizard-tile-title">${esc(label)}</span>` : `<span class="wizard-tile-icon" aria-hidden="true">${icon ? svg(icon) : ''}</span>
+      const body = plain ? `<span class="wizard-tile-title">${esc(label)}</span>${lines ? `<span class="wizard-tile-text">${esc(t(`${key.replace('.tile_', '.new_')}_text`))}</span>` : ''}` : `<span class="wizard-tile-icon" aria-hidden="true">${icon ? svg(icon) : ''}</span>
           <span class="wizard-tile-title">${esc(t(key))}</span><span class="wizard-tile-text">${esc(t(`${key}_text`))}</span>`;
       return `<button type="button" class="wizard-chip" data-act="${act}" data-question="${q}" data-value="${esc(v)}" data-testid="wizard-chip" aria-label="${esc(label)}" aria-pressed="${picked === v}"${locked}>${body}</button>`;
     };
@@ -477,7 +477,7 @@
   // an analysis was asked for: it runs or ran, or the engine waits for the clone to start it (#100, #102)
   const analysisAsked = () => ['analyzing', 'analyzed'].includes(cur.onboarding?.status) || !!cur.onboarding?.wanted;
 
-  const review = window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur: () => cur, jobOf: (id) => jobOf(id), jobReason, kindField, platformOfRepo, profileOf,
+  const review = window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur: () => cur, docsWhere: () => docs.where(), jobOf: (id) => jobOf(id), jobReason, kindField, platformOfRepo, profileOf,
     pushNotice, render: () => render(), renderSoon: () => renderSoon(), retryButton, spinner: SPINNER }); // the review step (project-wizard-review.js)
   const { createIssue, reviewStep } = review;
 
@@ -941,7 +941,7 @@
       document.body.appendChild(root);
     }
     // Import is selected when the wizard opens (mock-1); #632: the create step's choices start at mock-3's
-    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: { where: 'project' }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
+    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: {}, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
     root.hidden = false;
     render();
     tray.refresh(); // #724: hidden while the wizard is open

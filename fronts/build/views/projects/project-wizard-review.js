@@ -1,6 +1,6 @@
 /* global api, errMsg, esc, showToast, state, t */
 // The new-project wizard's last step, the review (#642, #669, mock-6), split out of project-wizard.js (its size cap).
-// window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur, jobOf, jobReason, kindField, platformOfRepo,
+// window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur, docsWhere, jobOf, jobReason, kindField, platformOfRepo,
 // profileOf, pushNotice, render, renderSoon, retryButton, spinner }) gives the wizard, over its own state (`cur()`):
 // - reviewStep(): wizard-review: the title row (the project's name, where it comes from), then two columns: the
 //   project (wizard-review-project: its code, its kind as tiles, its workflows) and what the analyses found
@@ -13,7 +13,7 @@
 // Uses app.js globals (api, errMsg, esc, showToast, state, t), window.OnboardingModel and window.ArchitectureFactsView.
 
 (function () {
-  window.ProjectWizardReview = function ({ activity, analysisAsked, column, costs, cur, jobOf, jobReason, kindField, platformOfRepo, profileOf, pushNotice, render, renderSoon, retryButton, spinner }) {
+  window.ProjectWizardReview = function ({ activity, analysisAsked, column, costs, cur, docsWhere, jobOf, jobReason, kindField, platformOfRepo, profileOf, pushNotice, render, renderSoon, retryButton, spinner }) {
     const M = window.OnboardingModel;
 
     // a section's state: ready (its analysis and read done), failed / skipped (its analysis answered without
@@ -103,11 +103,13 @@
       if (cur() === c) renderSoon();
     }
 
-    // #304 where the documents live, as step 1 answered it (this repository, another one, local only)
+    // #304 where the documents live, as step 1 answered it (this repository, another one, local only); #475 unanswered,
+    // step 1's default (docsWhere: local only on an import)
     function docsLine() {
       const d = cur().docs || {};
-      const where = t(`onboarding.new_docs_${['repo', 'local'].includes(d.where) ? d.where : 'project'}`);
-      const other = d.where === 'repo' ? (d.repo === 'new' ? d.name : ((typeof state === 'object' && state?.projects) || []).find?.((p) => p.id === d.project)?.name || d.project) : '';
+      const w = docsWhere();
+      const where = t(`onboarding.new_docs_${['repo', 'local'].includes(w) ? w : 'project'}`);
+      const other = w === 'repo' ? (d.repo === 'new' ? d.name : ((typeof state === 'object' && state?.projects) || []).find?.((p) => p.id === d.project)?.name || d.project) : '';
       return `<p class="muted small" data-testid="wizard-review-docs">${esc(t('onboarding.new_docs'))}: ${esc(where)}${other ? ` · <span class="mono">${esc(other)}</span>` : ''}</p>`;
     }
 
