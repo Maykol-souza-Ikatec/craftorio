@@ -59,13 +59,17 @@ const ADJECTIVES = [
   'intuitiv[oa]', 'elegante', 'modern[oa]', 'segur[oa]', 'abrangente', 'inovador[a]?', 'lev[e]',
 ].join('|');
 
+// a pt-BR -mente adverb: an adjective's stem (rapida-, facil-, feliz-, simples-, regular-, eficiente-, breve-)
+// plus "mente"; imperative verbs (documente, implemente, alimente) have another stem ending and stay out
+const ADVERB = '\\p{L}{2,}(?:[aáãlzsr]|[ntvrcdg]e)mente';
+
 const PATTERNS = [
   ...BANNED.map((re) => ({ id: 'filler', re })),
   { id: 'filler_opener', re: new RegExp(`${W('Certainly|Absolutely|Of course|Sure thing|Certamente|Com certeza|Claro que sim')}!`, 'iu') },
   { id: 'pt_filler', re: new RegExp(W('É importante (?:destacar|ressaltar|notar|mencionar)|Cabe (?:destacar|ressaltar)|Vale (?:destacar|mencionar)'), 'iu') },
   { id: 'inflated', re: /\b(?:delv(?:e|es|ed|ing)|robust(?:ly|ness)?|seamless(?:ly)?|cutting-edge|game-chang(?:er|ing))\b/i },
   { id: 'inflated', re: new RegExp(W('de (?:forma|maneira) (?:robusta|eficiente|abrangente|eficaz|transparente|perfeita)'), 'iu') },
-  { id: 'stacked_adverbs', re: new RegExp(W('\\p{L}{3,}mente,? (?:e )?\\p{L}{3,}mente'), 'iu') },
+  { id: 'stacked_adverbs', re: new RegExp(W(`${ADVERB},? (?:e )?${ADVERB}`), 'iu') },
   { id: 'triple_adjective', re: new RegExp(W(`(?:${ADJECTIVES}), (?:${ADJECTIVES}),? (?:and|or|e|ou) (?:${ADJECTIVES})`), 'iu') },
   { id: 'emoji', re: EMOJI },
 ];
