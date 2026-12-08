@@ -202,7 +202,7 @@
   }
 
   // what an item spent against its estimate: the meters, the run's timer, a stage's estimate, the Progress cell (backlog-roadmap-meters.js)
-  const { RELEASE_STATIONS, blockState, clock, costMeter, costOf, inTokens, meterHtml, mins, money, percentOf, plannedFacts, progressCellHtml, releaseGoing, releaseLineHtml, shortDate, stageCostHtml, tick, timeMeter, tokens, zone } = window.RoadmapMeters;
+  const { RELEASE_STATIONS, artLater, blockState, clock, costMeter, costOf, fillArt, inTokens, meterHtml, mins, money, percentOf, plannedFacts, progressCellHtml, releaseGoing, releaseLineHtml, shortDate, stageCostHtml, tick, timeMeter, tokens, zone } = window.RoadmapMeters;
   // #750: the header's money (its numbers and By release) in the interface's locale, the app's format elsewhere
   const cost = (n) => window.I18n?.formatCost?.(n) ?? money(n);
   // the open row's three meters: cost, time, and the run's progress (0% before it starts); `v`: runView(x)
@@ -414,19 +414,6 @@
   const AT = { running: 'pill-running', waiting: 'rm-pill-waiting', failed: 'pill-failed', stopped: 'pill-idle' }; // the states of the station a run is at, and its pill
   // the localized workflow's names win over run.stepNames recorded in its English (#36, #41): the file as read
   const stationName = (st, x, run) => (st.gate ? t('backlog_roadmap.your_check') : st.grouped ? RunProgress.groupName(st.name, t) : readable(st.name, WorkflowInputs.stepNamesOf(run?.stepNames, workflows?.get(fileOf(x))) || {}));
-  // #748: a long roadmap drew about a thousand hidden SVG nodes per stage in its stations' cards (the robots), which made
-  // every redraw and every lookup of the page slow. A card is drawn with its avatars (their names and hover cards) but
-  // without their art; the art (`cardArt`, by item and station, replaced at each draw) fills in when the card shows (placeWho)
-  const cardArt = new Map();
-  function withoutArt(html) { // the top-level <svg>…</svg> blocks left out (nested ones go with their parent)
-    let [out, depth, from] = ['', 0, 0];
-    for (const m of String(html).matchAll(/<svg\b|<\/svg>/g)) {
-      if (m[0] === '</svg>') { depth -= 1; if (!depth) from = m.index + 6; continue; }
-      if (!depth) out += html.slice(from, m.index);
-      depth += 1;
-    }
-    return depth ? html : out + html.slice(from);
-  }
   // `name`: its column's; `sid`: the row's status id (the pill's data-status); `edge`: first | last (where the track starts and ends)
   function stationHtml(st, x, v, name, sid, edge) {
     const run = v?.run || null;
@@ -436,11 +423,7 @@
     const text = pillAt ? (st.state === 'running' && 1 < st.round ? t('backlog_roadmap.pill_round', { round: st.round }) : StatusPill.statusLabel(st.state)) : '';
     // #213: the pill's label may be cut with an ellipsis in a narrow column: its full text in the card (no native title, #236)
     const pillText = text && text.toLowerCase() !== String(stationWord(st.state)).toLowerCase() ? `<span class="muted">${esc(text)}</span>` : '';
-    const avs = stationAvatars(st, x, run);
-    const art = withoutArt(avs);
-    const key = art === avs ? '' : `${x.id}|${st.name}`;
-    if (key) cardArt.set(key, avs);
-    const who = `<span class="rm-st-who" role="tooltip"><b>${esc(name)}</b><span class="muted">${esc(stationWord(st.state))}</span>${pillText}${merged ? `<span class="muted">${esc(merged)}</span>` : ''}<span class="rp-avs"${key ? ` data-rm-art="${esc(key)}"` : ''}>${art}</span></span>`;
+    const who = `<span class="rm-st-who" role="tooltip"><b>${esc(name)}</b><span class="muted">${esc(stationWord(st.state))}</span>${pillText}${merged ? `<span class="muted">${esc(merged)}</span>` : ''}${artLater(stationAvatars(st, x, run), `${x.id}|${st.name}`)}</span>`; // #748: the robots' art when the card shows (fillArt)
     let glyph = `<span class="rm-st-glyph" role="img" tabindex="0" aria-label="${esc(`${name}: ${stationWord(st.state)}${round}${merged ? `, ${merged}` : ''}`)}">${LI[st.state] || ''}</span>`;
     if (pillAt) {
       const at = st.gate ? st.host : st; // a click opens the run there (the gate: at the station that holds it)
@@ -452,12 +435,7 @@
   // sideways scroll never clips it), under its glyph or pill
   const placeWho = (e) => {
     const st = e.target?.closest?.('.rm-station');
-    const who = st?.querySelector(':scope > .rm-st-who');
-    const avs = who?.querySelector('[data-rm-art]');
-    if (avs && cardArt.has(avs.getAttribute('data-rm-art'))) { // #748: the robots' art, once the card shows
-      avs.innerHTML = cardArt.get(avs.getAttribute('data-rm-art'));
-      avs.removeAttribute('data-rm-art');
-    }
+    const who = fillArt(st?.querySelector(':scope > .rm-st-who')); // #748: the robots' art, once the card shows
     if (who && typeof placePopover === 'function') requestAnimationFrame(() => placePopover(who, st.querySelector('.rm-st-glyph, .rm-st-pill'), { gap: 6 }));
   };
   for (const type of ['mouseover', 'focusin']) document.addEventListener?.(type, placeWho);
