@@ -220,7 +220,7 @@ const methods = {
     const base = this.worktree?.base;
     let diff = [];
     // a diff that cannot be read: the steps' outputs still say what changed (else every language)
-    try { diff = this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base) : []; } catch (e) {
+    try { diff = this.ctx.worktree_dir && base ? changedFiles(this.ctx.worktree_dir, base, { remote: this.worktree?.remote !== false }) : []; } catch (e) {
       this.emitEvent('log', { level: 'warn', message: `Could not list the files this run changed (language skills): ${e.message}` });
     }
     const changed = [...diff, ...filesChangedByOutputs(this.ctx.steps)];

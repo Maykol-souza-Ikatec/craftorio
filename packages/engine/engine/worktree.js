@@ -131,17 +131,22 @@ function checkBase(base) {
  * origin/<base> then the local <base> for a remote run, the local <base> then origin/<base> for a local one;
  * null when neither exists (or <base> is no valid branch name). baseRef (the worktree's start) and the dependency
  * check (machine-actions.js realDependencyInputs) both read it, so the check compares with the run's own start.
+ * #444: baseRefCandidates is the order, also read by affected-tests.js changedFiles (synchronous git).
  * @returns {Promise<string|null>}
  */
 async function resolveBaseRef(repo, base, { remote = true } = {}) {
-  if (!base || !validBranchName(base)) return null;
-  for (const ref of remote ? [`origin/${base}`, base] : [base, `origin/${base}`]) {
+  for (const ref of baseRefCandidates(base, { remote })) {
     if (await refExists(repo, ref)) return ref;
   }
   return null;
 }
+/** @returns {string[]} the refs resolveBaseRef tries for the branch <base>, in order; [] for no valid branch name */
+function baseRefCandidates(base, { remote = true } = {}) {
+  if (!base || !validBranchName(base)) return [];
+  return remote ? [`origin/${base}`, base] : [base, `origin/${base}`];
+}
 
-const fetchBase = (repo, base) => git(['fetch', '--end-of-options', 'origin', base], repo, { timeout: FETCH_TIMEOUT_MS, auth: true });
+const fetchBase =(repo, base) => git(['fetch', '--end-of-options', 'origin', base], repo, { timeout: FETCH_TIMEOUT_MS, auth: true });
 
 /**
  * Fetches origin/<base> (a missing remote or no network only warns) and picks the start point:
@@ -926,6 +931,7 @@ module.exports = {
   git, gitStderr, identityArgs, FETCH_TIMEOUT_MS,
   FALLBACK_IDENTITY,
   baseCheckMessage,
+  baseRefCandidates,
   checkLocalBase,
   cleanHistory,
   compareWithOrigin,

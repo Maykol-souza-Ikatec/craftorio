@@ -2,7 +2,8 @@
 // graph is built from `require(...)`, `import ... from`, `import(...)` and `export ... from` of its
 // JS/TS files (relative specifiers only: packages are not the project's). A test file is affected
 // when it is changed itself or imports, directly or transitively, a file changed since the base (the
-// merge-base of the base ref and HEAD, plus uncommitted and untracked files). A changed file no
+// merge-base of the base ref and HEAD, plus uncommitted and untracked files; #444: a branch base resolved
+// as the run's worktree started from it, origin/<base> when it exists only on origin). A changed file no
 // code imports (a workflow YAML, a renderer script the tests read with fs) reaches the test files
 // whose code (not comments) names its path (`'views', 'run', 'run.js'`, `views/run/run.js`, or a
 // basename unique in the project).
@@ -36,6 +37,7 @@ const {
   withoutComments,
 } = require('./source-text');
 const { readPattern, readsOf } = require('./test-reads');
+const { baseRefCandidates } = require('./worktree');
 
 const CODE = /\.(c|m)?[jt]sx?$/;
 const TEST = /\.(test|spec)\.(c|m)?[jt]sx?$/;
@@ -65,8 +67,18 @@ function projectFiles(root) {
   return lines(git(root, ['ls-files', '--cached', '--others', '--exclude-standard']));
 }
 
+// #444: a branch base resolves as the run's worktree started from it (worktree.js baseRefCandidates, the order of
+// #394/#395's resolveBaseRef; `remote`: the run's worktree.remote): a base that exists only on origin is
+// origin/<base>, not a name git refuses. Any other revision (HEAD, a commit, HEAD^1) as it is.
+function resolvedBase(root, base, remote) {
+  if (base === 'HEAD') return base;
+  const known = (ref) => { try { git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]); return true; } catch { return false; } };
+  return baseRefCandidates(base, { remote }).find(known) || base;
+}
+
 // The files changed since `base` (a ref or commit): committed since the merge-base, uncommitted, untracked.
-function changedFiles(root, base) {
+function changedFiles(root, base, { remote = true } = {}) {
+  base = resolvedBase(root, base, remote);
   let from = base;
   try { from = git(root, ['merge-base', base, 'HEAD']).trim() || base; } catch { /* base unrelated: diff against it */ }
   const changed = new Set(lines(git(root, ['diff', '--name-only', '--no-renames', from])));
@@ -207,13 +219,13 @@ const verbOf = (r) => (r.read ? 'reads' : r.named ? 'names' : 'imports');
 const reasonOf = (r, f) => (r.seed === f ? 'changed' : `${verbOf(r)} ${r.seed}${r.via ? ` (through ${r.via})` : ''}`);
 
 // root: the project folder (a git checkout); base: the ref to compare with; changed: the changed
-// files when already known (else from git).
-function affectedTests({ root, base, changed } = {}) {
+// files when already known (else from git); remote: the run's worktree.remote (changedFiles).
+function affectedTests({ root, base, changed, remote = true } = {}) {
   const out = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: '' };
   let files;
   try {
     files = projectFiles(root);
-    out.changed = (changed || changedFiles(root, base)).map(slash).sort();
+    out.changed = (changed || changedFiles(root, base, { remote })).map(slash).sort();
   } catch (e) {
     out.why = `the changed files could not be listed (${e.message.split('\n')[0]}): the whole suite`;
     return out;

@@ -296,7 +296,12 @@ const prWatchMethods = {
       r.detail = seen.reason;
       // an infrastructure failure seen again after its re-run: wait.infra_output, no agent turn helps
       const infra = seen.event?.kind === 'ci_failed' && seen.failure_class === 'infra' && w.infra_output && seen.events.length === 1;
-      if (infra) r.detail = `${seen.reason}\n${seen.failure_log}`;
+      // #444: no agent is called there: the reason (the step.probe event, the ci_failed gate's "Last error" through
+      // wait.infra_output's failure_log) says what happened, not "woke the agent"
+      if (infra) {
+        Object.assign(r, { reason: `${seen.event.why}: no agent called (a code fix would not help)`, reason_key: 'run.watcher_infra_again', wake: false });
+        r.detail = `${r.reason}\n${seen.failure_log}`;
+      }
       const output = infra ? finishWith('infra_output') : null;
       return { action: output ? 'output' : 'agent', output };
     }

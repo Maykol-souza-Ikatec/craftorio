@@ -237,10 +237,11 @@ function real() {
     lastGreenOnMain: (root, projectId) => { try { return readStore(root, projectId).lastGreen?.commit || null; } catch { return null; } },
     // the test files the run's change can break (#212), plus those that failed in an earlier round;
     // only the failures the unit runner runs (#754 #755: never a .feature an E2E step failed);
-    // #736: plus the repository-wide guards (test/guards.json), in every affected selection
-    affectedTests({ root, base, failed = [] }) {
+    // #736: plus the repository-wide guards (test/guards.json), in every affected selection;
+    // #444 remote: the run's worktree.remote, how a branch base resolves (origin/<base> first)
+    affectedTests({ root, base, failed = [], remote = true }) {
       if (!root || !base) return { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: 'the run has no worktree or base branch: the whole suite' };
-      const sel = affectedTests({ root, base });
+      const sel = affectedTests({ root, base, remote });
       for (const f of failed) {
         if (sel.mode !== 'affected' || !isTest(f) || sel.files.includes(f) || !fs.existsSync(path.join(root, f))) continue;
         sel.files.push(f);
@@ -256,12 +257,12 @@ function real() {
     },
     // #200: a Cargo workspace's `cargo test` narrowed to the crates the change touches and their
     // dependents (cargo-affected.js): { command, crates }, null when there is nothing to narrow
-    async affectedCrates({ root, base, command, env }) {
+    async affectedCrates({ root, base, command, env, remote = true }) {
       if (!root || !base || !fs.existsSync(path.join(root, 'Cargo.toml'))) return null;
       const cmd = command || suiteStep.detectTestCommand(root) || '';
       if (!affectedCargoCommand(cmd, ['_'])) return null;
       let changed;
-      try { changed = changedFiles(root, base); } catch { return null; }
+      try { changed = changedFiles(root, base, { remote }); } catch { return null; }
       const metadata = await cargoMetadata(root, { env });
       const crates = metadata ? affectedCrates({ metadata, changedFiles: changed }) : null;
       // every member affected (a change in the base crate): the whole run decides, no round twice as long

@@ -184,7 +184,7 @@ test('#444 renderNavRuns: a running run waiting in pr_monitor reads "waiting for
   const I18n = require('@craftorio/shared/i18n.js');
   const before = I18n.getLanguage();
   t.after(() => I18n.setLanguage(before));
-  const steps = new Map([['ci', { status: 'done' }], ['pr_monitor', { status: 'waiting' }]]);
+  const steps = new Map([['ci', { type: 'agent', status: 'done' }], ['pr_monitor', { type: 'pr_monitor', status: 'waiting' }]]);
   state.runs.set('r1', runView(makeRun({ id: 'r1', status: 'running' }), { steps }));
   I18n.setLanguage('en');
   renderNavRuns();
@@ -192,6 +192,10 @@ test('#444 renderNavRuns: a running run waiting in pr_monitor reads "waiting for
   I18n.setLanguage('pt-BR');
   renderNavRuns();
   assert.match(elements.box.innerHTML, /nav-run-at">aguardando merge</);
+  // a run with no step running or waiting yet: "starting", translated too
+  state.runs.set('r1', runView(makeRun({ id: 'r1', status: 'running' })));
+  renderNavRuns();
+  assert.match(elements.box.innerHTML, /nav-run-at">iniciando</);
 });
 
 test('renderNavRuns: zero runs hides and clears the list, and the Run item reads idle', () => {
