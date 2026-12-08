@@ -144,6 +144,75 @@ test('#405 empty roadmap: the header\'s primary action is "Plan Backlog issues";
   assert.equal(/New issue/.test(H.visibleText(headOf(page))), false, H.visibleText(headOf(page)));
 });
 
+// ---------- after the code (test step): closing the drawer, the plan action, Done and disabled stages ----------
+
+async function openDrawer(out, d, ctx) {
+  await out.R.onClick(H.clickOn(headOf(html(out, d)), (e) => e.attrs['data-testid'] === 'rm-proposal-open'), ctx, d);
+  assert.equal(byTestId(html(out, d), 'rm-proposal-drawer').length, 1, 'the drawer is open');
+}
+
+test('#405 the drawer\'s close button (✕) closes it: the next draw has no drawer and no #rm-proposal', async () => {
+  const out = load();
+  const d = NOTHING_SPENT();
+  const { ctx } = H.makeCtx();
+  await openDrawer(out, d, ctx);
+  const drawer = byTestId(html(out, d), 'rm-proposal-drawer')[0];
+  await out.R.onClick(H.clickOn(drawer.outer, (e) => e.name === 'button' && 'data-rm-proposal-close' in e.attrs), ctx, d);
+  const page = html(out, d);
+  assert.equal(byTestId(page, 'rm-proposal-drawer').length, 0, 'no drawer after ✕');
+  assert.equal(H.findAll(page, (e) => e.attrs.id === 'rm-proposal').length, 0, 'no field after ✕');
+});
+
+test('#405 a proposal added from the drawer is sent unchanged (merge) and the drawer closes', async () => {
+  const out = load();
+  const sent = [];
+  out.sandbox.document.querySelector = (sel) => (sel === '#rm-proposal' ? { value: ' {"stages":[]} ', focus: () => {} } : null);
+  out.sandbox.api.proposeRoadmap = async (...args) => { sent.push(JSON.stringify(args)); return { roadmap: { state: 'planned', stages: [] }, dropped: [] }; };
+  const d = NOTHING_SPENT();
+  const { ctx, calls } = H.makeCtx();
+  await openDrawer(out, d, ctx);
+  const drawer = byTestId(html(out, d), 'rm-proposal-drawer')[0];
+  await out.R.onClick(H.clickOn(drawer.outer, (e) => e.name === 'button' && e.attrs['data-rm'] === 'propose'), ctx, d);
+  assert.deepEqual(sent, ['["p1",{"stages":[]},false]']);
+  assert.equal(calls.data.length, 1, 'the new roadmap is handed to the screen');
+  assert.equal(byTestId(html(out, d), 'rm-proposal-drawer').length, 0, 'the drawer closed once applied');
+});
+
+test('#405 an invalid proposal keeps the drawer open (the owner fixes the text)', async () => {
+  const out = load();
+  out.sandbox.document.querySelector = (sel) => (sel === '#rm-proposal' ? { value: '{not json', focus: () => {} } : null);
+  const d = NOTHING_SPENT();
+  const { ctx } = H.makeCtx();
+  await openDrawer(out, d, ctx);
+  const drawer = byTestId(html(out, d), 'rm-proposal-drawer')[0];
+  await out.R.onClick(H.clickOn(drawer.outer, (e) => e.name === 'button' && e.attrs['data-rm'] === 'propose'), ctx, d);
+  assert.equal(byTestId(html(out, d), 'rm-proposal-drawer').length, 1, 'still open after the JSON error');
+});
+
+test('#405 "Plan Backlog issues" takes the owner to the Backlog board', async () => {
+  const out = load();
+  const d = EMPTY();
+  const { ctx } = H.makeCtx();
+  let boards = 0;
+  ctx.showBoard = () => { boards += 1; };
+  await out.R.onClick(H.clickOn(rowOf(html(out, d)), (e) => e.attrs['data-testid'] === 'roadmap-plan-backlog'), ctx, d);
+  assert.equal(boards, 1);
+});
+
+test('#405 a roadmap with a stage has no "Plan Backlog issues" action', () => {
+  assert.equal(byTestId(html(load(), NOTHING_SPENT()), 'roadmap-plan-backlog').length, 0);
+});
+
+test('#405 Done counts only the stages not disabled; Planned counts what is left, "in 1 stage"', () => {
+  const d = data({ state: 'planned', stages: [
+    { id: 'st1', name: '', note: '', items: [it('i1', 'done', 1), it('i2', 'planned', 2)] },
+    { id: 'st2', name: '', note: '', disabled: true, items: [it('i3', 'done', 3)] },
+  ] });
+  const page = html(load(), d);
+  assert.match(column(page, 'Done'), /^Done 1\b.*\bin 1 stage\b/);
+  assert.match(column(page, 'Planned'), /^Planned 1 item\b.*\bin 1 stage\b/);
+});
+
 // ---------- pt-BR ----------
 
 test('#405 pt-BR: the new header words are translated (no English proposal button, plan action or "No planned items")', (t) => {
