@@ -62,7 +62,7 @@ const TODAY = {
   'build/artifacts': { scenarios: 10, stepDefinitions: 32 },
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
-  'build/projects': { scenarios: 8, stepDefinitions: 80 }, // #422: the Project Settings auto-merge switch and its method / score controls (2 new phrases, extending the settings scenario)
+  'build/projects': { scenarios: 8, stepDefinitions: 81 }, // #422: the Project Settings auto-merge switch and its method / score controls (2 new phrases, extending the settings scenario); #433: the Mode tiles laid out without overlap (1 new phrase, extending two scenarios)
   'build/releases': { scenarios: 24, stepDefinitions: 96 }, // #285: the release flow switch's steps; #286: the Release process card's steps; #280: the version suggestion's reason step
   'build/run-pull-requests': { scenarios: 19, stepDefinitions: 120 }, // #422: a project with auto-merge on and the PR's auto-merge state on the PRs screen (2 new phrases, extending the existing PR scenarios); #402: the Merge station's watcher reason (1 new scenario, 1 new phrase)
   'build/runs-list': { scenarios: 14, stepDefinitions: 67 }, // #406: Simulation mode lists simulated runs by default, the hidden line with its count and its Show action, a new path (the workspace in Simulation mode): 1 scenario, 7 new phrases (60 → 67)
