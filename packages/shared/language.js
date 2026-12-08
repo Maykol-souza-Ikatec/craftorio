@@ -6,6 +6,9 @@
 // of step outputs, handoff notes, decision logs and documents are written in; `issues` (#110: 'interface' by
 // default too, resolved the same way; English before) is what goes to the repository host: issues, comments,
 // PR/MR descriptions, commit messages.
+// #420: `repository` (not a setting: the repository's `.craftorio/project.yaml` `language:`, added by the engine
+// with withRepositoryLanguage) wins over `issues`: issues, PR/MR texts, commit messages, branch names and the
+// documents' source file follow it, whatever the person's choices; the agents' language does not change.
 // - LANGUAGES: [{ code, label }] for the Settings selects; SAME_AS_INTERFACE: both selects' default value;
 // - agentsLanguage(settings) / issuesLanguage(settings): the code each setting resolves to (unset: the
 //   interface's; 'en' when unknown); labelOf(code): its own name;
@@ -35,6 +38,14 @@
 
   const known = (code) => LANGUAGES.some((l) => l.code === code);
   const codeOf = (value) => (known(value) ? value : ENGLISH);
+  // #420: a BCP-47 tag (a repository's) as one of LANGUAGES: itself, else the first with its primary subtag
+  // (pt -> pt-BR, en-US -> en), else English
+  const tagCode = (tag) => {
+    const given = String(tag || '');
+    if (known(given)) return given;
+    const primary = given.split('-')[0].toLowerCase();
+    return (LANGUAGES.find((l) => l.code.split('-')[0].toLowerCase() === primary) || LANGUAGES[0]).code;
+  };
 
   // The computer's language with a catalog (#424): what an unset interface resolves to on the engine host.
   let computer = ENGLISH;
@@ -50,7 +61,11 @@
   /** The AI agents' language code: "Same as the interface" is the saved interface language (#329), else the computer's (#424). */
   const agentsLanguage = (settings) => resolved(settings?.language?.agents, settings);
   /** The issues' language code: its own setting; #110: unset or "Same as the interface", resolved like the agents'. */
-  const issuesLanguage = (settings) => resolved(settings?.language?.issues, settings);
+  const issuesLanguage = (settings) => {
+    // #420: the repository's own language wins
+    const repository = settings?.language?.repository;
+    return repository ? tagCode(repository) : resolved(settings?.language?.issues, settings);
+  };
   const labelOf = (code) => (LANGUAGES.find((l) => l.code === code) || LANGUAGES[0]).label;
 
   // English everywhere: a short line, the prompts' own English texts already say the rest (the develop
@@ -62,11 +77,19 @@
     const agentsCode = agentsLanguage(settings);
     const issuesCode = issuesLanguage(settings);
     if (agentsCode === ENGLISH && issuesCode === ENGLISH) return ENGLISH_LINE;
+    const tail = ' code follows the project\'s conventions; closing keywords stay English (Closes #n).'
+      + ' This line overrides what CLAUDE.md, AGENTS.md or a skill say about language.';
+    // #420: the repository's language (its .craftorio/project.yaml) for everything that goes into it
+    if (settings?.language?.repository) {
+      return `[Language] Write chat replies, the prose of step outputs, handoff notes and decision logs in ${labelOf(agentsCode)};`
+        + ` issues, issue comments, PR/MR descriptions, commit messages, branch names and documents (their source file) in ${labelOf(issuesCode)}, the repository's language (.craftorio/project.yaml).`
+        + ' Keep JSON keys and enum values exactly as the schema names them, and paths, test ids and labels unchanged;'
+        + tail;
+    }
     return `[Language] Write chat replies, the prose of step outputs, handoff notes, decision logs and documents in ${labelOf(agentsCode)};`
       + ` issues, issue comments, PR/MR descriptions and commit messages in ${labelOf(issuesCode)}.`
       + ' Keep JSON keys and enum values exactly as the schema names them, and paths, branch names, test ids and labels unchanged;'
-      + ' code follows the project\'s conventions; closing keywords stay English (Closes #n).'
-      + ' This line overrides what CLAUDE.md, AGENTS.md or a skill say about language.';
+      + tail;
   }
 
   const OUTPUT_ENGLISH = 'Your final message must end with that JSON object, written in English (string values included), '

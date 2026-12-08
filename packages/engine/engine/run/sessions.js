@@ -39,6 +39,7 @@ const {
 } = require('../language-skills');
 const sessionCache = require('../../domains/session/session-cache');
 const { isUnder } = require('../worktree');
+const { repositoryLanguage } = require('../repository-language');
 
 // #116: what a sandboxed writer (Codex) must write outside its folder to switch a branch and commit in a linked
 // worktree: the worktree's own git dir (<common>/worktrees/<run>: its HEAD, index and reflog) and, of the repository's
@@ -324,9 +325,22 @@ const methods = {
     if (runDirs.includes(tmpDir)) this.machine.runTmp(this.runDir);
   },
 
-  // #327: the settings' language ({ agents, issues }) now, or null (English); read at each turn
+  // #327: the settings' language ({ agents, issues }) now, or null (English); read at each turn.
+  // #420: plus `repository`, the run's repository's own language (.craftorio/project.yaml), read once per folder
   languageSetting() {
-    return this.language?.() || null;
+    const chosen = this.language?.() || null;
+    const repository = this.repositoryLanguageCode();
+    return repository ? { ...(chosen || {}), repository } : chosen;
+  },
+
+  // #420: the content language the run's repository (its worktree, else repo_path) sets, or null
+  repositoryLanguageCode() {
+    const folder = this.ctx?.worktree_dir || this.inputs?.repo_path;
+    if (!folder || typeof folder !== 'string') return null;
+    if (this._repositoryLanguage?.folder !== folder) {
+      this._repositoryLanguage = { folder, code: repositoryLanguage(folder) };
+    }
+    return this._repositoryLanguage.code;
   },
 
   // #327: the AI agents' language code now ('en' when unset)

@@ -621,10 +621,14 @@ function workflowForKind(project, kind) {
  * when its repository declares either, so DefaultWorkflow.current and kindEntry follow the engine's order.
  */
 // #422: and its `auto_merge` when the manifest turns it on (Project Settings show it as the starting value)
+// #420: and its `language` when the manifest sets one (the project page says the repository's content language)
 function withManifest(project) {
   const m = manifestOf(project);
   const autoMerge = m?.auto_merge?.enabled ? { auto_merge: m.auto_merge } : {};
-  return m?.default || Object.keys(m?.kinds || {}).length || autoMerge.auto_merge ? { ...project, manifest: { default: m.default, kinds: m.kinds, ...autoMerge } } : project;
+  const language = m?.language ? { language: m.language } : {};
+  return m?.default || Object.keys(m?.kinds || {}).length || autoMerge.auto_merge || language.language
+    ? { ...project, manifest: { default: m.default, kinds: m.kinds, ...autoMerge, ...language } }
+    : project;
 }
 
 const AFTER_CLONE = 'The repository could not be read without credentials: its workflows manifest will be read after cloning.';

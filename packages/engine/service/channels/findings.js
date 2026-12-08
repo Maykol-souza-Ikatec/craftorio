@@ -18,6 +18,7 @@ const projects = require('../../domains/project/projects');
 const simulation = require('../../engine/simulation');
 const workspace = require('../../domains/workspace/workspace');
 const { DEFAULT_PLATFORM, findPlatform } = require('@craftorio/shared/platforms');
+const { withRepositoryLanguage } = require('../../domains/project/project-manifest');
 const { BUNDLED_SKILLS_DIR, clientError, requireObject } = require('../common');
 const {
   args,
@@ -111,7 +112,9 @@ module.exports = (ctx) => {
         }
         const simulated = !!mock || simulation.simulationOnly();
         const imageUrl = simulated ? null : publishImage(projectId, found);
-        const issuesLanguage = Language.issuesLanguage(workspace.readSettings(ctx.ws)); // #328
+        // #328; #420: the project's repository language wins
+        const folder = projects.readProject(ctx.ws.projects, path.basename(String(projectId)))?.folder;
+        const issuesLanguage = Language.issuesLanguage(withRepositoryLanguage(workspace.readSettings(ctx.ws), folder));
         const { title, body } = findings.issueOf(found, { imageUrl, issuesLanguage });
         const ref = `findings-${found.id}-${Math.random().toString(36).slice(2, 6)}`;
         const out = await ctx.productOwnerRequest({

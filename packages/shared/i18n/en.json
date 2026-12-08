@@ -5844,6 +5844,7 @@
   "project.project": "Project",
   "project.projects": "← Projects",
   "project.refresh": "Refresh",
+  "project.repo_language": "Repository content: {language}, set by the repository's {file}",
   "project.repository": "repository",
   "project.search_runs": "Search runs",
   "project.settings": "Project settings",

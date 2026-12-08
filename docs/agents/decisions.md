@@ -309,6 +309,11 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   not this setting. Why: an owner who works in another language
   read English summaries and documents, and a repository's issues are not always in the owner's
   chat language; the output contract keeps the keys in English so #94 does not come back.
+  (#420, 2026-12-07) A repository's committed `.craftorio/project.yaml` may set `language: <BCP-47>`:
+  Craftorio then writes issues, PR/MR texts, commit messages, branch names and the documents' source
+  file into that repository in it, over the person's issues language; the chat stays the person's.
+  This repository sets `en`. Why: PRs #400 and #401 came in Portuguese from a pt-BR interface on an
+  English-only repository.
   The interface language (#329, #330, of 2026-10-12) is a setting too (Settings › General ›
   Language › Interface), separate from these two, and every screen follows it (#330: each view,
   the shared renderer modules, the Agents window and the screen text of `packages/shared/`); until one is chosen it follows the computer's
