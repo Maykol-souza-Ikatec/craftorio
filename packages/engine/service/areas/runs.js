@@ -279,7 +279,7 @@ module.exports = (ctx) => {
   async function slotAgain(run) {
     const slot = { mock: !!run.mock, projectId: run.projectId || null, parentRunId: parentOf(run) };
     const signal = run.abort?.signal || null;
-    run.slotQueued = true;
+    Object.assign(run, { slotQueued: true, slotQueuedAt: Date.now() }); // #424: the run queue's "since"
     try {
       await waitForSlot(slot, signal, (busy) => run.emitEvent?.('log', { level: 'info', message: `Waiting for a free run slot before working again: ${busy}` }));
     } catch (e) {

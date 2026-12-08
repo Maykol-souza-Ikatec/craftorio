@@ -133,11 +133,10 @@
   function queueHtml(q) {
     const list = q?.queued || [];
     if (!list.length) return '';
-    const row = (e) => {
-      const open = e.runId ? `data-rb-act="open" data-rb-id="${esc(e.runId)}"` : `data-rb-act="roadmap" data-rb-id="${esc(String(e.stage || ''))}"`;
+    const row = (e, i) => {
       return `<li class="rnb-queue-item${e.returning ? ' returning' : ''}" data-testid="runs-queue-item">
         <span class="rnb-queue-pos" aria-label="${esc(t('run_queue.position', { n: e.position }))}">${esc(String(e.position))}</span>
-        <button type="button" class="rnb-queue-title text-cut" ${open} title="${esc(e.title)}">${esc(e.title)}</button>
+        <button type="button" class="rnb-queue-title text-cut" data-rb-act="queue_entry" data-rb-id="q${i}" title="${esc(e.title)}">${esc(e.title)}</button>
         ${issueHtml(e.issue)}
         ${e.returning ? `<span class="badge live" title="${esc(t('run_queue.goes_first_hint'))}">${esc(t('run_queue.goes_first'))}</span>` : ''}
         <span class="rnb-queue-why muted text-cut">${esc(RunQueue.reasonText(e))}</span>
@@ -155,7 +154,7 @@
     const list = q?.waiting || [];
     if (!list.length) return '';
     const link = (w) => {
-      if (w.waits === 'gate') return `<button type="button" class="btn sm" data-testid="runs-waiting-link" data-rb-act="gate" data-rb-id="${esc(w.runId)}">${esc(t('run_queue.open_gate'))}</button>`;
+      if (w.waits === 'gate') return `<button type="button" class="btn sm" data-testid="runs-waiting-link" data-rb-act="review" data-rb-id="${esc(w.runId)}">${esc(t('run_queue.open_gate'))}</button>`;
       if (w.prUrl) return `<a class="btn sm" data-testid="runs-waiting-link" href="${esc(w.prUrl)}" target="_blank" rel="noopener">${esc(t('run_queue.open_pr', { pr: w.pr }))}</a>`;
       return `<button type="button" class="btn sm" data-testid="runs-waiting-link" data-rb-act="open" data-rb-id="${esc(w.runId)}">${esc(t('runsboard.open'))}</button>`;
     };
@@ -414,8 +413,7 @@
     try {
       if (action === 'open') return showRun(id);
       if (action === 'review') return state.runs.has(id) ? openGateOf(id) : showRun(id);
-      if (action === 'gate') return openGateOf(id);
-      if (action === 'roadmap') return id ? window.BacklogActions?.openStage(Number(id)) : window.BacklogActions?.showRoadmap();
+      if (action === 'queue_entry') return RunQueue.openEntry?.(rb.data?.queue?.queued?.[Number(String(id).slice(1))]);
       if (action === 'retry') return window.openResumeDialog ? window.openResumeDialog(id) : showRun(id);
       if (action === 'new_run') return openDrawer();
       if (action === 'open_folder') return await api.openPath(state.ws.workflows);

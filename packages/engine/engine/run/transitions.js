@@ -308,6 +308,7 @@ const methods = {
     const detail = target ? '' : (s.pr_open?.output?.detail || s.ci?.output?.detail || '');
     if (!target) { this.prMonitor = null; throw new Error(`${step.id}: no pull/merge request to wait for (no PR/MR URL${detail ? `: ${detail}` : ''}).`); }
     this.prMonitor = step.id;
+    this.prMonitorSince = t0; // #424: when this wait for the merge began (the run queue's "since")
     this.prMonitorUrl = target; // #810: what a merge or close from the app acts on
     this.sayPrMonitorWorktreeKept(step);
     const base = { step_id: step.id, url: target, number: parseTarget(target)?.id ?? null, fork: this.ctx.inputs?.mode === 'fork', ...this.prActionErrors() };

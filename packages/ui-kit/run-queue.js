@@ -1,8 +1,8 @@
-/* global api */
+/* global api, state */
 // The sidebar's run queue indicator (#424), next to the Run item: "2 queued · 3 waiting" (the runs waiting for a free
 // run slot, #423, and the live runs that only wait for a merge or a person's answer), hidden when both are zero. A click
-// opens a small panel listing them in queue order, each a button to its run (window.showRun), its gate
-// (window.openGateOf) or, for a roadmap item with no run yet, its stage on the Roadmap (BacklogActions.openStage).
+// opens a small panel listing them in queue order, each a button to where it leads (openEntry, shared with the Runs
+// screen): its run, its gate, its parent run, or, for a roadmap item with no run yet, its stage on its project's Roadmap.
 // Reads the engine's runs:queue (api.runQueue, areas/runs.js runQueue): on every run event (at most once a second) and
 // every 5 s. The Runs screen's Queue and Waiting sections (fronts/build/views/workflows/workflows-runs.js) share
 // reasonText and waitsText. Browser: window.RunQueue; Node: module.exports (the model, tested).
@@ -77,16 +77,22 @@
     panel()?.classList.add('hidden');
     button()?.setAttribute('aria-expanded', 'false');
   }
-  // an entry: its run, its gate, or its roadmap stage while it has no run
+  // Where an entry of the queue or the waiting list leads (this panel and the Runs screen): its gate (its run when the
+  // gate is not on screen, as the Runs screen's "review"), its run, its parent run (a new child has no run yet), or its
+  // roadmap stage, in the item's own project (BacklogActions.focusProject first, as notification-center.js does)
+  function openEntry(e) {
+    const w = /** @type {any} */ (window);
+    if (!e) return null;
+    if (e.waits === 'gate' && e.runId) return typeof state === 'object' && state?.runs?.has(e.runId) ? w.openGateOf?.(e.runId) : w.showRun?.(e.runId);
+    if (e.runId || e.parentRunId) return w.showRun?.(e.runId || e.parentRunId);
+    if (!e.itemId) return null;
+    if (e.projectId) w.BacklogActions?.focusProject(e.projectId);
+    return e.stage ? w.BacklogActions?.openStage(e.stage) : w.BacklogActions?.showRoadmap();
+  }
   function go(key) {
     const e = key[0] === 'q' ? last.queued[Number(key.slice(1))] : last.waiting[Number(key.slice(1))];
     close();
-    if (!e) return;
-    const w = /** @type {any} */ (window);
-    if (e.waits === 'gate' && e.runId) return w.openGateOf?.(e.runId);
-    if (e.runId) return w.showRun?.(e.runId);
-    if (e.itemId) return e.stage ? w.BacklogActions?.openStage(e.stage) : w.BacklogActions?.showRoadmap();
-    return null;
+    return openEntry(e);
   }
 
   async function refresh() {
@@ -120,6 +126,7 @@
     timer = setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
     refresh();
   }
+  root.RunQueue.openEntry = openEntry;
   root.RunQueue.refresh = refresh;
   root.RunQueue.soon = soon;
   root.RunQueue.stop = () => clearInterval(timer);

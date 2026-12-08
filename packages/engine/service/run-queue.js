@@ -4,8 +4,9 @@
 // get it: the runs going back to work (slotAgain, #423: `slotQueued`) first, then the new child runs waiting in
 // waitForSlot (`slotWaiters`, filled through childEntry), then the roadmaps' items no slot lets start
 // (areas/roadmap.js queuedRoadmapItems). `waiting`: the live runs that only wait (onlyWaits) and are not queued: for
-// a person's merge (PR monitor) or a gate's answer. No "since" is recorded for a run going back or waiting for a
-// merge: the first time the queue saw it is kept in memory (`seen`).
+// a gate's answer (first, also in a PR monitor) or a person's merge (PR monitor). "Since": a run going back, when
+// slotAgain queued it (`slotQueuedAt`); a merge, when its PR monitor step began (`prMonitorSince`); the first time
+// the queue saw it (`seen`, in memory) only when neither is set.
 
 /**
  * @typedef {{ file: string, title: string, issue: number | null }} QueueEntry
@@ -48,24 +49,29 @@ function createRunQueue({ active, onlyWaits, runLabel, ctx }) {
   // Its wait for a slot ended (started, aborted or failed)
   const dropWaiter = (/** @type {any} */ slot) => slotWaiters.delete(slot);
 
+  // A run that only waits: for a gate's answer when one is open (also in its PR monitor: a failed fix asks a gate,
+  // engine/run/pr-fix.js), else for its PR's merge; the PR's link is kept either way while it is in its monitor
   function waitingOf(/** @type {any} */ r) {
-    const gate = r.prMonitor ? null : r.pendingGates?.()?.[0] || null;
+    const gate = r.pendingGates?.()?.[0] || null;
+    const merge = !gate && !!r.prMonitor;
     return {
-      runId: r.runId, title: titleOf(r), issue: issueOf(r), waits: r.prMonitor ? 'merge' : 'gate',
+      runId: r.runId, title: titleOf(r), issue: issueOf(r), waits: gate ? 'gate' : 'merge',
       pr: r.prMonitor ? r.pr?.number ?? null : null, prUrl: r.prMonitor ? r.pr?.url || null : null, gate: gate?.approval_id || null,
-      since: gate?.requested_at || iso(r.prMonitor ? seenAt(`merge:${r.runId}`) : r.startedAt),
+      since: gate?.requested_at || iso(merge ? r.prMonitorSince || seenAt(`merge:${r.runId}`) : r.startedAt),
     };
   }
 
   function runQueue(/** @type {string | null} */ projectId = null) {
     const mine = (/** @type {any} */ r) => !projectId || r.projectId === projectId;
     const live = [...active.values()].filter(mine);
+    // `pr` only for a fix round of its PR monitor (engine/run/pr-fix.js waits for the slot with prMonitor still set)
     const returning = live.filter((r) => r.slotQueued).map((r) => ({
-      runId: r.runId, title: titleOf(r), issue: issueOf(r), reason: 'returning', since: iso(seenAt(`returning:${r.runId}`)), returning: true,
-      ...(r.pr?.number ? { pr: r.pr.number } : {}),
+      runId: r.runId, title: titleOf(r), issue: issueOf(r), reason: 'returning', since: iso(r.slotQueuedAt || seenAt(`returning:${r.runId}`)), returning: true,
+      ...(r.prMonitor && r.pr?.number ? { pr: r.pr.number } : {}),
     }));
-    const children = [...slotWaiters].filter(([slot]) => mine(slot)).map(([, w]) => ({
-      runId: null, title: w.title, issue: w.issue, reason: 'slot', since: iso(w.since), returning: false,
+    // a new child has no run of its own yet: its link is its parent run
+    const children = [...slotWaiters].filter(([slot]) => mine(slot)).map(([slot, w]) => ({
+      runId: null, parentRunId: slot.parentRunId || null, title: w.title, issue: w.issue, reason: 'slot', since: iso(w.since), returning: false,
     }));
     let items = [];
     try { items = ctx.queuedRoadmapItems?.(projectId) || []; } catch (e) { console.error('run queue: roadmap items:', /** @type {Error} */ (e).message); }
