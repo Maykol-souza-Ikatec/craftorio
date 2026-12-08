@@ -120,7 +120,7 @@ module.exports = (ctx) => {
     const typed = {
       repo_path: project.folder, pr_url: start.url, head_sha: start.head, issue: issue.url, issue_body: issue.body,
       pr_title: String(pull?.title || ''), pr_body: body, changed_files: facts.files.join('\n'), ui: plan.ui,
-      threshold: settings.threshold, budget_usd: settings.budget_usd, git_platform: backlog.platformOf(project) === 'gitlab' ? 'gl' : 'gh',
+      threshold: settings.threshold, budget_usd: settings.budget_usd, git_platform: platformOrDefault(backlog.platformOf(project)).short,
       ...(pull?.base ? { base_branch: String(pull.base) } : {}),
     };
     const started = await ctx.startWorkflowRun({ file: FILE, inputs: { ...defaults, ...typed }, mock: false, projectId: project.id, notices });

@@ -24,7 +24,7 @@ metadata:
   name: pr-review
   version: 0.1.0
   # kept short: list_workflows (the supervisor's tool) must stay under its MAX_CHARS
-  description: "Reviews a pull request a person opened with the code reviewer and, when screens changed, the UI Reviewer against the linked issue's frames; the score and the notes are posted on the PR. Never merges."
+  description: "Reviews a person's PR (code; screens against the linked issue's frames) and posts the score and notes on it."
   tags: [review, pull-request, ui, remote]
   category: build
 

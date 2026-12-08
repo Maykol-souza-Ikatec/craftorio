@@ -28,7 +28,9 @@ const withoutUi = (map, ...fields) => Object.fromEntries(Object.entries(map || {
 // Nor a station's display_key (#197): the i18n key of its label, `display` already says it.
 // Nor a station's display (#166: the dependency steps pushed the list over MAX_CHARS again): the card's label of a
 // step the supervisor names by its id, as it already drops the agents' display; read_workflow has it.
-const CARD_ONLY = ['display', 'display_key', 'transitions'];
+// Nor a step's own skills (#421: pr-review.yaml pushed the list over MAX_CHARS again): the description names the
+// agents' skills, not the steps'; most are a template adding one skill on a retry; read_workflow has them.
+const CARD_ONLY = ['display', 'display_key', 'skills', 'transitions'];
 // Nor a step's type when it is the default `agent` (#279: the commit_check step pushed the list over MAX_CHARS again):
 // a step with no type reads as an agent step, as the engine reads it.
 const isDefault = (k, v) => k === 'type' && v === 'agent';
