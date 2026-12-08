@@ -141,7 +141,10 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   becomes the baseline (`st.probeBaseline`), so the same fingerprint later is `unchanged` (no agent);
   `runner_failed` (every failed job's log matches `RUNNER_FAILURES`) → the engine runs the probe's
   `reruns` (`gh run rerun --failed`, the machine's `prCommand`) once per head commit and visit, action
-  `rerun`, and a second one reaches the agent. Probe polls do not count as visits
+  `rerun`, and a second one reaches the agent. `runner_failed` is only read without the PR watcher's
+  snapshot (#402): a real run's `pr_checks` wait always asks for the snapshot, and the watcher's
+  `classifyFailure` then re-runs the jobs itself (`machine.rerunJobs`). Both read the one
+  `RUNNER_FAILURES` list (`engine/check-logs.js`): extend it there. Probe polls do not count as visits
   (mock sequences stay per agent visit). Events `step.probe`; `summary.probes`. The `probe`
   constructor option replaces the run's machine adapter's (tests); simulations use `MOCK_PROBES`
   (packages/engine/engine/machine-actions.js) or

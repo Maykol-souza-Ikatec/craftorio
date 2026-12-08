@@ -25,28 +25,14 @@
 
 const github = require('@craftorio/shared/platforms/github');
 const gitlab = require('@craftorio/shared/platforms/gitlab');
-
-// runner / infrastructure errors: re-running the job may pass, no code change helps (#397)
-const INFRA_PATTERNS = [
-  /error response from daemon/i,
-  /failed to create endpoint/i,
-  /network \S+ not found/i,
-  /cannot connect to the docker daemon/i,
-  /lost communication with the server/i,
-  /runner has received a shutdown signal/i,
-  /\b(?:502 bad gateway|503 service unavailable|504 gateway time-?out)\b/i,
-  /job failed \(system failure\)/i,
-  /no space left on device/i,
-  // probes.js RUNNER_FAILURES (#397) not covered above
-  /failed to set up container networking/i,
-  /driver failed programming external connectivity/i,
-];
+// runner / infrastructure errors: the one list, shared with #397's probes.js runner_failed
+const { runnerFailure } = require('./check-logs');
 
 /** @param {string | null | undefined} log @returns {'infra' | 'code' | 'unknown'} */
 function classifyFailure(log) {
   const text = String(log || '').trim();
   if (!text) return 'unknown';
-  return INFRA_PATTERNS.some((re) => re.test(text)) ? 'infra' : 'code';
+  return runnerFailure(text) ? 'infra' : 'code';
 }
 
 const FAILED = ['failure', 'cancelled'];
@@ -327,7 +313,10 @@ const prWatchMethods = {
         return { action: output ? 'output' : 'agent', output };
       }
       // the jobs look green but the platform does not say passed (a pipeline waiting on a manual job): the agent
-      if (!QUIET_STATES.includes(r.state)) return { action: 'agent', output: null };
+      if (!QUIET_STATES.includes(r.state)) {
+        Object.assign(r, { reason: `the jobs passed but the platform reports ${r.detail || r.state}: calling the agent`, reason_key: null });
+        return { action: 'agent', output: null };
+      }
     }
     // #184: no check on the head commit yet: the grace (or wait.no_trigger_output) still decides
     if (r.state === 'none') return this.noCheckYet(w, st, grace, finishWith);

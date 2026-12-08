@@ -145,8 +145,6 @@
     pullConflict,
     pullReview,
     pullState,
-    // #402: re-run a GitHub Actions run's failed jobs (the PR watcher's infra re-run, the PRs screen's rerun)
-    runRerunCommand: (t, run) => cmd(['run', 'rerun', String(run), '--failed', '--repo', `${t.host}/${t.repo}`]),
     // the collaborator permissions that may push (#811 run-pr.js: a PR comment's author; triggers.js: a comment's author)
     WRITE_PERMISSIONS: ['admin', 'maintain', 'write'],
     // `gh api` → { permission } of `login` on the repository (an error, 404, for a stranger)

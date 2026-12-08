@@ -27,6 +27,8 @@ const {
 const {
   checkRunOf,
   readCheckLog,
+  RUNNER_FAILURES,
+  runnerFailure,
 } = require('./check-logs');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
 const {
@@ -86,23 +88,15 @@ function ghPrState(pr) {
   return { state, detail, fingerprint, head: pr.headRefOid || null };
 }
 
-// #397: what a failed job's log says when the GitHub runner, not the code, failed it. Short on purpose:
-// extend it when a new case is seen (each one a line a code change cannot cause).
-const RUNNER_FAILURES = [
-  /failed to set up container networking/i,
-  /driver failed programming external connectivity/i,
-  /the runner has received a shutdown signal/i,
-  /lost communication with the server/i,
-  /error response from daemon:.*(?:503|service unavailable|i\/o timeout|tls handshake timeout)/i,
-];
-// a log → its first line matching RUNNER_FAILURES (trimmed), or null
-function runnerFailure(log) {
-  const line = String(log || '').split(/\r?\n/).find((l) => RUNNER_FAILURES.some((re) => re.test(l)));
-  return line ? line.trim().slice(0, 300) : null;
-}
-// the failed Actions jobs of a `gh pr view` rollup → [{ name, ids: { run, job } | null }] (a commit status has no job)
+// #397: what a failed job's log says when the runner, not the code, failed it: check-logs.js RUNNER_FAILURES (one
+// list with the #402 PR watcher's classifyFailure; extend it there)
+// the failed Actions jobs of a `gh pr view` rollup → [{ name, url, ids: { run, job } | null }] (a commit status has no job)
 function ghFailedJobs(pr) {
-  return (pr.statusCheckRollup || []).filter((c) => ghCheckBucket(c) === 'fail').map((c) => ({ name: checkName(c), ids: github.checkRunOf(c.detailsUrl) }));
+  return (pr.statusCheckRollup || []).filter((c) => ghCheckBucket(c) === 'fail').map((c) => ({ name: checkName(c), url: c.detailsUrl, ids: github.checkRunOf(c.detailsUrl) }));
+}
+// #397/#402: failed GitHub Actions jobs ({ url }) → one `gh run rerun <run> --failed` per workflow run
+function ghRerunCommands(t, jobs) {
+  return [...new Set(jobs.map((j) => checkRunOf(j.url)?.run).filter(Boolean))].map((id) => github.runRerunCommand(t, id));
 }
 // #397 pr_checks `failed` (every check done): when the log of EVERY failed job shows a runner failure, the state is
 // `runner_failed` with `reruns` (the { cli, args } re-running each run's failed jobs) and the engine re-runs them once.
@@ -118,8 +112,7 @@ async function withRunnerFailure(result, pr, t, readLog) {
     if (!line) return result;
     seen.push(`${j.name}: ${line}`);
   }
-  const runs = [...new Set(jobs.map((j) => j.ids.run))];
-  return { ...result, state: 'runner_failed', detail: `runner failure, not the code (${seen.join('; ')})`, reruns: runs.map((id) => github.runRerunCommand(t, id)) };
+  return { ...result, state: 'runner_failed', detail: `runner failure, not the code (${seen.join('; ')})`, reruns: ghRerunCommands(t, jobs) };
 }
 
 // pr_mergeable: the PR/MR state (ghPrState / glMrState) plus what only blocks the merge itself.
@@ -273,7 +266,7 @@ function rerunCommands(target, jobs) {
   if (resolvePlatform(t.platform).id === gitlab.id) {
     return [...new Set(jobs.map((j) => gitlab.jobIdOf(j.url) || j.id).filter(Boolean))].map((id) => gitlab.jobRetryCommand(t, id));
   }
-  return [...new Set(jobs.map((j) => checkRunOf(j.url)?.run).filter(Boolean))].map((id) => github.runRerunCommand(t, id));
+  return ghRerunCommands(t, jobs);
 }
 
 // { probe, target, cwd, signal, quota?, snapshot? } → { state, detail, fingerprint?, snapshot? }. Throws when the

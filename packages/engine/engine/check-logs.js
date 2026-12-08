@@ -4,7 +4,8 @@
 // logExcerpt: `gh run view --log-failed`'s text → its last LOG_LINES lines without the job, step and time prefixes;
 // traceExcerpt: a GitLab job's trace → its last LOG_LINES readable lines (no ANSI escapes, no section markers);
 // readJobLog / readCheckLog: one failed check's excerpt through a text runner (cli, args) → { exit_code, output },
-// null when it cannot be read. Moved down from pull-detail.js (which re-exports them) so the engine area reads them
+// null when it cannot be read. RUNNER_FAILURES / runnerFailure(log): the one list of log lines that show a runner or
+// infrastructure failure, not the code (#397 probes.js runner_failed, #402 pr-watcher.js classifyFailure). Moved down from pull-detail.js (which re-exports them) so the engine area reads them
 // without requiring the domains area.
 
 const github = require('@craftorio/shared/platforms/github');
@@ -65,11 +66,36 @@ async function readCheckLog(t, check, run) {
   return r && Number(r.exit_code) === 0 ? logExcerpt(r.output) : null;
 }
 
+// #397/#402: what a failed job's log says when the runner or the infrastructure, not the code, failed it: a re-run may
+// pass, no code change helps. The one copy (probes.js runnerFailure, pr-watcher.js classifyFailure). Extend it when a
+// new case is seen, each one a line a code change cannot cause: a bare "Error response from daemon" is not one (a
+// wrong image name or a missing registry login is the workflow's error).
+const RUNNER_FAILURES = [
+  /failed to set up container networking/i,
+  /driver failed programming external connectivity/i,
+  /failed to create endpoint/i,
+  /network \S+ not found/i,
+  /cannot connect to the docker daemon/i,
+  /runner has received a shutdown signal/i,
+  /lost communication with the server/i,
+  /error response from daemon:.*(?:503|service unavailable|i\/o timeout|tls handshake timeout)/i,
+  /\b(?:502 bad gateway|503 service unavailable|504 gateway time-?out)\b/i,
+  /job failed \(system failure\)/i,
+  /no space left on device/i,
+];
+// a log → its first line matching RUNNER_FAILURES (trimmed), or null
+function runnerFailure(log) {
+  const line = String(log || '').split(/\r?\n/).find((l) => RUNNER_FAILURES.some((re) => re.test(l)));
+  return line ? line.trim().slice(0, 300) : null;
+}
+
 module.exports = {
   checkRunOf,
   LOG_LINES,
   logExcerpt,
   readCheckLog,
   readJobLog,
+  RUNNER_FAILURES,
+  runnerFailure,
   traceExcerpt,
 };
