@@ -101,6 +101,18 @@ test('withQuota: running or green checks, other hosts and an unknown quota chang
   assert.equal((await withQuota({ state: 'none' }, gh, undefined)).state, 'none');
 });
 
+test('withQuota (#441): a failed check with another still running stays failing, the watcher keeps waiting', async () => {
+  const gh = parseTarget('https://github.com/acme/app/pull/45');
+  const exhausted = async () => 'GitHub Actions quota exhausted until 2027-01-01 (11,179 of 2,000 minutes used)';
+  const pr = { state: 'OPEN', mergeable: 'MERGEABLE', mergeStateStatus: 'UNSTABLE', headRefOid: 'abc', statusCheckRollup: [
+    { __typename: 'CheckRun', name: 'quick', status: 'COMPLETED', conclusion: 'FAILURE' },
+    { __typename: 'CheckRun', name: 'slow', status: 'IN_PROGRESS', conclusion: '' },
+  ] };
+  const state = ghPrState(pr);
+  assert.equal(state.state, 'failing');
+  assert.equal((await withQuota(state, gh, exhausted)).state, 'failing', 'a running check proves the quota is not exhausted');
+});
+
 test('loadWorkflow validates wait:', () => {
   const tmp = path.join(os.tmpdir(), `wf-wait-${process.pid}.yaml`);
   const write = (wait, loop = 'loop: { interval: 1s }') => fs.writeFileSync(tmp, `agents: { a: { provider: claude, model: m } }\nsteps:\n  - id: s1\n    agent: a\n    ${loop}\n    wait: ${wait}\n`);
