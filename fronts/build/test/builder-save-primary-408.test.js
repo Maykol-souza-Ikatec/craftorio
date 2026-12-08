@@ -95,6 +95,32 @@ test('#408 with the name filled but step 2\'s task empty, the reason names step 
   assert.doesNotMatch(why, /\bname\b/i);
 });
 
+test('#408 an approval gate needs no task: name and both desks\' tasks filled around a gate, Run is enabled', async () => {
+  const page = await builderPage();
+  await type(page, '#wb-name', 'my-flow');
+  await type(page, '#wb-panel #wb-brief', 'Read the task and plan it.');
+  await click(page, '#wb-add-gate');
+  await click(page, '#wb-add-desk');
+  assert.equal(runDisabled(page), true, 'the new desk has no task yet');
+  await type(page, '#wb-panel #wb-brief', 'Write the code.');
+  assert.equal(reason(page), '', 'no reason once every desk has its task');
+  assert.equal(runDisabled(page), false, 'Run is enabled');
+});
+
+// a workflow the Builder cannot redraw ('fixed') or one bundled with the app ('readonly') is not checked:
+// its steps come from its YAML, so Run stays as it was before #408
+for (const mode of ['fixed', 'readonly']) {
+  test(`#408 a workflow opened in '${mode}' mode keeps Run enabled, with no reason`, async () => {
+    const page = await builderPage();
+    const spec = { name: '', description: '', category: 'build', steps: [{ id: 'plan', kind: 'agent', brief: '', context: true, access: 'read', agent: { source: 'custom', agentId: null, name: 'planner', appearance: null, provider: 'claude', model: 'claude-opus-5-5', effort: 'default', system_prompt: '', skills: [] } }] };
+    await page.run(`window.openSpecInBuilder({ spec: ${JSON.stringify(spec)}, mode: '${mode}' })`);
+    await settle();
+    assert.equal(page.run('window.builderContext()').includes(`mode ${mode}`), true, `the Builder is in ${mode} mode`);
+    assert.equal(runDisabled(page), false, 'Run is enabled');
+    assert.equal(reason(page), '', 'no reason shown');
+  });
+}
+
 test('#408 in pt-BR the Builder\'s labels and effort levels are translated, their values unchanged', async () => {
   const page = await builderPage('pt-BR');
   const categories = [...page.document.querySelectorAll('#wb-category option')];
