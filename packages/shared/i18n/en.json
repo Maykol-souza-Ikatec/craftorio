@@ -3442,6 +3442,7 @@
   "engine.needs_human_recommend": "it is the agent's own default.",
   "engine.needs_human_send": "Send my answer",
   "engine.needs_human_what": "{agent} asks: {question}",
+  "engine.needs_human_what_in_details": "{agent} asks a question in another language; it is in Details.",
   "engine.parent_closed_rebase": "Rebase onto {base}",
   "engine.parent_closed_rebase_help": "the branch moves onto {base} and its PR/MR targets {base}.",
   "engine.parent_closed_recommend": "the work is kept and can still merge into {base}.",

@@ -3442,6 +3442,7 @@
   "engine.needs_human_recommend": "é o padrão do próprio agente.",
   "engine.needs_human_send": "Enviar minha resposta",
   "engine.needs_human_what": "{agent} pergunta: {question}",
+  "engine.needs_human_what_in_details": "{agent} faz uma pergunta em outro idioma; ela está nos detalhes.",
   "engine.parent_closed_rebase": "Fazer rebase sobre {base}",
   "engine.parent_closed_rebase_help": "o branch passa para {base} e o PR/MR passa a mirar {base}.",
   "engine.parent_closed_recommend": "o trabalho fica e ainda pode entrar em {base}.",

@@ -21,6 +21,7 @@ const gateSummary = require('../gate-summary');
 const {
   buildShape,
   checkGateShape,
+  englishSentence,
   repairShape,
 } = require('./gate-shape');
 const mergeQueue = require('../merge-queue');
@@ -333,9 +334,12 @@ const methods = {
     const agent = this.displayNames().agents[step.agent] || step.agent;
     const offered = choices.some((c) => c.id === def) ? def : null;
     // #438: the question is line 1 (lines 1-2 are enough to answer; repairShape clips a long one to 30 words, the
-    // whole question stays in Details); its default is the recommendation
+    // whole question stays in Details); a question in English in a pt-BR interface stays in Details only (one
+    // language per card); its default is the recommendation
+    const question = String(q.question).trim();
+    const foreign = I18n.getLanguage() === 'pt-BR' && englishSentence(question);
     const shape = {
-      what: I18n.t('engine.needs_human_what', { agent, question: String(q.question).trim() }),
+      what: I18n.t(foreign ? 'engine.needs_human_what_in_details' : 'engine.needs_human_what', { agent, question }),
       ...(offered
         ? { recommend: { option: offered, reason: I18n.t('engine.needs_human_recommend') } }
         : { recommend: null, no_recommendation: I18n.t('engine.needs_human_no_recommendation') }),

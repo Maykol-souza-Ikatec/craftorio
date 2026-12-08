@@ -34,7 +34,7 @@ kind: Workflow
 metadata:
   name: perf
   version: 0.1.0
-  description: "One performance change, measured: the test writer pins the current behaviour, the engine measures the issue's measure N times on the base (median, spread), the developer optimizes without touching the pinned tests, the engine measures again and gates on the target with no tracked measure regressing (3 rounds at most, then you decide), then suite, build audit, review and merge as in feature."
+  description: "One performance change, measured: the test writer pins the current behaviour, the engine measures the base N times, the developer optimizes, the engine measures again and gates on the target with no measure regressing (3 rounds at most), then the rest as in feature."
   tags: [dev, perf, test, build, local, remote, worktree]
   # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
   category: build

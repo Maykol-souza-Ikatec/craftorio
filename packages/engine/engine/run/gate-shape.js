@@ -207,6 +207,7 @@ function repairShape(shape, { language = 'en', fallback = {} } = {}) {
 module.exports = {
   buildShape,
   checkGateShape,
+  englishSentence,
   factsOf,
   repairShape,
 };
