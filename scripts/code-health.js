@@ -111,7 +111,6 @@ const COMPLEXITY_EXCEPTIONS = {
   'fronts/build/views/backlog/backlog.js:onclick(#bl-list)': 27,
   'fronts/build/views/backlog/backlog.js:render': 36,
   'fronts/plan/views/discovery/discovery.js:onDetailClick': 28,
-  'fronts/ai/views/nightwatch/nightwatch.js:switchHtml': 28,
   'fronts/ai/views/oracle/oracle.js:messageHtml': 38,
   'fronts/ai/views/oracle/oracle.js:render': 36,
   'fronts/build/views/run/run.js:renderChainBanner': 53,
