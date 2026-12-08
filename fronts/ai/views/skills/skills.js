@@ -7,7 +7,7 @@
 // names the agents that use the skill. Only #skills-list redraws, so the search keeps its focus.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, dateOf, openModal, closeModal, confirmDialog, showToast).
-// load: after agents.js (the toolbar, window.AgentCards.listToolbar)
+// load: after views/agents/agents.js (the toolbar, window.AgentCards.listToolbar)
 
 const skillList = { q: '', origin: 'all', agents: [], menu: null, anchor: null };
 

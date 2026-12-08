@@ -103,7 +103,6 @@ const COMPLEXITY_EXCEPTIONS = {
   'packages/ui-kit/run-list.js:renderRunList': 30,
   'packages/ui-kit/run-list.js:runListRow': 27,
   'packages/ui-kit/start-drawer.js:selectWorkflow': 27,
-  'fronts/ai/views/agents/agents.js:agentCard': 26,
   'fronts/ai/views/agents/agents.js:openAgentModal': 35,
   'fronts/plan/views/arena/arena.js:onStepFinished': 36,
   'fronts/build/views/backlog/backlog-po.js:ask': 31,
