@@ -11,15 +11,16 @@ Feature: A local folder import keeps its real remote and its local backlog
   # repository is not a recognizable git URL: file:///…", Create issue on a review finding failed, and step 3's
   # manual workflows ignored the folder's GitHub remote. The folder is a real git repository under the scenario's
   # scratch folder; its GitHub remote is never reached (the simulated app has no gh signed in: the import goes on).
-  # #304: an import asks where the documents live too, this repository by default
-  @issue-105 @issue-304
+  # #304: an import asks where the documents live too; #475: "Local only" by default on import, so Craftorio never
+  # commits its documents into a repository that is not its own unless the person picks it (the review says so)
+  @issue-105 @issue-304 @issue-475
   Scenario: Importing a folder whose git has a GitHub remote gives the project that remote, and step 3 defaults to Remote PR
     Given the app is open
     And a local git repository whose remote is "https://github.com/acme/widget.git" is ready to import
     When I open the project wizard
     And I choose to import a repository in the wizard
     And I enter the local repository and the project name "widget-105"
-    Then the wizard asks "Where the documents live" with "This repository" chosen
+    Then the wizard asks "Where the documents live" with "Local only" chosen
     When I go to the next step of the wizard
     Then the wizard is on its "analysis" step
     When I choose "Define manually" in the wizard's suggested workflows
@@ -27,6 +28,7 @@ Feature: A local folder import keeps its real remote and its local backlog
     And the suggested "feature" workflow has "Remote PR · code first" picked
     When I go to the next step of the wizard
     Then the wizard is on its "review" step
+    And the review's project card says "Local only"
     When I finish the wizard
     Then the project page of "widget-105" is open
     When I open "Projects" in the sidebar
