@@ -114,8 +114,10 @@ function finishedNotice(ev, of, say) {
   const issue = (ev.summary?.issues || []).find((i) => i && i.number != null);
   if (!issue) return of(ev.status || 'finished', say('run_finished', params), cost);
   const issueKey = issueLabel(issue);
-  const issueTitle = clip(issue.title, 120);
-  return { ...of(ev.status || 'finished', say('run_finished_issue', { ...params, issue: issueKey, title: issueTitle }), cost), issueKey, issueTitle };
+  const issueTitle = issue.title ? clip(issue.title, 120) : '';
+  // an issue with no title: the key alone, no double space
+  const issueName = issueTitle ? `${issueKey} ${issueTitle}` : issueKey;
+  return { ...of(ev.status || 'finished', say('run_finished_issue', { ...params, issue: issueName }), cost), issueKey, issueTitle };
 }
 
 /**

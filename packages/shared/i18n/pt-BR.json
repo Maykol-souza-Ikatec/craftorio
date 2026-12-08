@@ -5515,7 +5515,7 @@
   "oracle_wake.agent_interrupted_at": "Execução {run}: um agente foi interrompido em {step}.",
   "oracle_wake.run_elsewhere": "A execução {run} está em andamento em outro processo do app.",
   "oracle_wake.run_finished": "A execução {run} terminou: {status}, custo {cost}{error}.",
-  "oracle_wake.run_finished_issue": "A execução {run} de {issue} {title} terminou: {status}, custo {cost}{error}.",
+  "oracle_wake.run_finished_issue": "A execução {run} de {issue} terminou: {status}, custo {cost}{error}.",
   "oracle_wake.run_interrupted": "A execução {run} foi interrompida (o app fechou durante a execução).",
   "oracle_wake.supervisor_decided": "Execução {run}: o supervisor decidiu {action}; nada para você fazer.",
   "oracle_wake.supervisor_decided_at": "Execução {run}: o supervisor decidiu {action} em {step}; nada para você fazer.",

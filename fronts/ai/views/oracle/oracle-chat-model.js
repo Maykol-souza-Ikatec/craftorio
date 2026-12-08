@@ -232,6 +232,18 @@
     return group;
   }
 
+  /**
+   * #416: why a run notice's run failed: the engine's text ends with "(<error>)." after the issue
+   * (oracle-wake.js finishedNotice); '' when there is none (a success). Language-independent: it looks after the issue's title.
+   */
+  function noticeReason(m) {
+    const text = String(m?.text || '');
+    const after = [m?.issueTitle, m?.issueKey].filter(Boolean).map((s) => text.indexOf(s) + (text.includes(s) ? s.length : 0)).find((n) => n > 0) || 0;
+    const open = text.indexOf('(', after);
+    const close = text.lastIndexOf(')');
+    return open >= 0 && close > open ? text.slice(open + 1, close).trim() : '';
+  }
+
   /** #416: a conversation still at its start: no question asked and no answer yet (only run notices or wake-ups, or nothing). */
   const conversationStart = (messages = []) => !messages.some((m) => m.role === 'user' || m.role === 'oracle');
 
@@ -252,6 +264,7 @@
     metaParts,
     nightWatchView,
     noticeGroup,
+    noticeReason,
     removeImage,
     repoSlug,
     saveMemory,

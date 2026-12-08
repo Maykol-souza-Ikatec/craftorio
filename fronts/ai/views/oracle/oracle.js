@@ -385,9 +385,11 @@
     }
     const cost = (n) => esc(I18n.formatCost(n.runCostUsd || 0));
     if (group.length === 1) {
-      return `<div class="sup-wmsg system oracle-notice-msg" data-testid="oracle-run-event" data-run="${esc(m.runId || '')}"><div class="sup-wmsg-meta oracle-meta">${esc(time(m.ts))} · ${StatusPill.statusPill(m.status || 'notice')}</div><div>${t('oracle.run_finished_issue', { issue: runLinkHtml(m), cost: cost(m) })}</div></div>`;
+      // a failed run keeps why it failed: the engine's notice text ends with "(<error>)." after the issue
+      const reason = M.noticeReason(m);
+      return `<div class="sup-wmsg system oracle-notice-msg" data-testid="oracle-run-event" data-run="${esc(m.runId || '')}"><div class="sup-wmsg-meta oracle-meta">${esc(time(m.ts))} · ${StatusPill.statusPill(m.status || 'notice')}</div><div>${t('oracle.run_finished_issue', { issue: runLinkHtml(m), cost: cost(m) })}</div>${reason ? `<div class="muted small" data-testid="oracle-run-reason">${esc(reason)}</div>` : ''}</div>`;
     }
-    const rows = group.map((n) => `<li class="oracle-notice-row" data-run="${esc(n.runId || '')}">${runLinkHtml(n)} ${StatusPill.statusPill(n.status || 'notice')} <span class="muted">${cost(n)}</span></li>`).join('');
+    const rows = group.map((n) => `<li class="oracle-notice-row" data-run="${esc(n.runId || '')}">${runLinkHtml(n)} ${StatusPill.statusPill(n.status || 'notice')} <span class="muted">${cost(n)}</span>${M.noticeReason(n) ? ` <span class="muted">(${esc(M.noticeReason(n))})</span>` : ''}</li>`).join('');
     return `<div class="sup-wmsg system oracle-notice-msg" data-testid="oracle-run-event"><div class="sup-wmsg-meta oracle-meta">${esc(time(m.ts))} · ${esc(t('oracle.runs_finished', { count: group.length }))}</div>
         <ul class="oracle-notice-group small">${rows}</ul></div>`;
   }
@@ -611,6 +613,8 @@
         ? suggestions().map((q) => `<button class="chip" type="button" data-testid="oracle-suggestion" data-oracle-q="${esc(q)}"${v.chipsEnabled ? '' : ' disabled'}>${esc(q)}</button>`).join('') : '';
       $(`#oracle-thumbs-${w}`).innerHTML = v.attachments.map((i) => `<span class="oracle-thumb draft" title="${esc(i.name || t('oracle.pasted_image'))}"><img src="${esc(i.dataUrl)}" alt="${t('oracle.pasted_image')}" /><button class="icon-btn" type="button" data-oracle-unpaste="${esc(i.id)}" title="${t('oracle.remove_this_image')}" aria-label="${t('oracle.remove_this_image')}"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg></button></span>`).join('');
       chat.form.classList.toggle('hidden', v.state === 'unavailable');
+      // #416: the question's label and keyboard hint go with the box (they sit outside the form)
+      for (const id of [`oracle-q-label-${w}`, `oracle-hint-${w}`]) $(`#${id}`)?.classList.toggle('hidden', v.state === 'unavailable');
       // Send and the text box follow the state (paused, unavailable, answering); the chips just redrawn get the busy lock
       chat.refresh();
       const pe = $(`#oracle-paste-error-${w}`);
