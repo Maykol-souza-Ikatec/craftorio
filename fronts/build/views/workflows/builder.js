@@ -154,7 +154,7 @@
           ${t.provider ? '' : `<div class="field"><label for="wb-provider">${I18n.t('builder.cli')}</label><select id="wb-provider">${Object.values(PROVIDERS).map((p) => opt(p.key, p.label, a.provider)).join('')}</select></div>`}
           ${t.model ? '' : `<div class="field"><label for="wb-model">${I18n.t('builder.model')}</label><select id="wb-model">${models.map((m) => opt(m, m, a.model)).join('')}</select></div>`}
         </div>`}
-        ${t.effort ? fixedText('Effort', t.effort) : `<div class="field"><label>${I18n.t('builder.effort')}</label><div class="seg sm" id="wb-effort">${EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${(a.effort || 'default') === e ? 'active' : ''}" title="${e === 'default' ? I18n.t('builder.the_cli_s_own_default_no') : ''}">${e}</button>`).join('')}</div></div>`}`;
+        ${t.effort ? fixedText('Effort', t.effort) : `<div class="field"><label>${I18n.t('builder.effort')}</label><div class="seg sm" id="wb-effort">${EFFORTS.map((e) => `<button type="button" data-effort="${e}" class="${(a.effort || 'default') === e ? 'active' : ''}" title="${e === 'default' ? I18n.t('builder.the_cli_s_own_default_no') : ''}">${ChatModels.effortLabel(e)}</button>`).join('')}</div></div>`}`;
   }
   function bindAgentFields(a) {
     const box = $('#wb-panel');

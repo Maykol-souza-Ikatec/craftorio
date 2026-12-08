@@ -440,7 +440,7 @@
 
   function renderEffort() {
     $a('#ag-effort').innerHTML = ['default', ...(window.ChatModels?.EFFORTS || ['low', 'medium', 'high', 'xhigh'])]
-      .map((e) => `<button type="button" data-effort="${e}" class="${e === ed.effort ? 'active' : ''}">${e}</button>`).join('');
+      .map((e) => `<button type="button" data-effort="${e}" class="${e === ed.effort ? 'active' : ''}">${effortText(e)}</button>`).join('');
   }
 
   function renderStates() {

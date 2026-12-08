@@ -151,7 +151,7 @@ function renderWatch() {
   sel.disabled = on;
   const effort = on ? w.effort || 'default' : p.effort;
   $('#sup-watch-effort').innerHTML = ['default', ...(window.ChatModels?.EFFORTS || [])]
-    .map((e) => `<button type="button" data-effort="${e}" class="${e === effort ? 'active' : ''}"${on ? ' disabled' : ''}>${e}</button>`).join('');
+    .map((e) => `<button type="button" data-effort="${e}" class="${e === effort ? 'active' : ''}"${on ? ' disabled' : ''}>${window.ChatModels?.effortLabel?.(e) ?? e}</button>`).join('');
   $('#sup-watch-cost').textContent = w && (on || w.costUsd) ? t('supervisor_drawer.watch_cost_value', { value: fmtCost(w.costUsd || 0) }) : '';
   $('#sup-watch-q').disabled = !on;
   $('#btn-sup-watch-ask').disabled = !on;
