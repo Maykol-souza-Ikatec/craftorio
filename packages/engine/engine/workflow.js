@@ -701,8 +701,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
         return step.on_error;
       }
       if (step.commit_tests) output = await this.commitLeftoverTests(step, st, output);
-      // #425: the clean_history step: the engine squashes the branch into the agent's clean commits
-      output = await this.squashRunHistory(step, output);
+      output = await this.squashRunHistory(step, output); // #425 clean_history: squashed into the agent's clean commits
       st.output = output;
       // #567: the agent asked the owner (needs_human): the step runs again with the answer, no transition yet
       const asked = await this.agentQuestion(step, st, output, t0);
