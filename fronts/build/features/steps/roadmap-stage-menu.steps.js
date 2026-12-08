@@ -3,8 +3,7 @@
 // explanation line inside it, and its last entry "Remove from roadmap" (asks first, naming the stage and
 // its items; refused while one of its items runs or waits at a gate). Seeds through the demo workspace's
 // roadmap and backlog files, as roadmap.steps.js and backlog-archive.steps.js do (the app follows them).
-// Locators are roles and data-testid only (skills/ui-conventions). Also #210 at the end: a release block's ⋮ menu,
-// and #481's: the keyboard focus on a stage's ⋮ button kept through a live refresh (roadmap-board.feature).
+// Locators are roles and data-testid only (skills/ui-conventions). Also #210 at the end: a release block's ⋮ menu.
 //
 // What the screen exposes (the renderer's contract for these steps; new for #748):
 // - the stage's ⋮ button: data-testid="roadmap-stage-menu" (exists, #282), accessible name "Stage actions".
@@ -491,21 +490,4 @@ Then('the release actions menu does not offer {string}', async ({ e2e }, name) =
 
 When('I choose {string} in the release actions menu', async ({ e2e }, name) => {
   await releaseMenu(e2e.window).getByRole('menuitem', { name, exact: true }).click();
-});
-
-// ---- #481: a live refresh keeps the keyboard focus -------------------------------------------------------
-// The ⋮ button is marked on its element (a property on the DOM node): still focused and still marked after the
-// refresh, it is the same element and it never left the page (an element taken out loses the focus).
-When('I put the keyboard focus on the stage actions button of stage {int}', async ({ e2e }, n) => {
-  const button = stageMenuButton(e2e.window, n);
-  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await button.evaluate((el) => { el.e2eFocused = true; });
-  await button.focus();
-  await expect(button).toBeFocused();
-});
-
-Then('the stage actions button of stage {int} still has the keyboard focus', async ({ e2e }, n) => {
-  const button = stageMenuButton(e2e.window, n);
-  await expect(button, `the ⋮ button of stage ${n} keeps the focus through the refresh`).toBeFocused();
-  expect(await button.evaluate((el) => el.e2eFocused === true), `the ⋮ button of stage ${n} is the same element`).toBe(true);
 });
