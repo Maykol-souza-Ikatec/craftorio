@@ -193,7 +193,7 @@
     if (envText) return `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>`;
     // #166: the "New dependency" gate's packages lead its card
     const deps = window.gateDependenciesHtml?.(it) || '';
-    if (it.brief?.headline) return deps + (window.gateCardHtml?.(chat.runId, open ? it : { ...it, runApp: false, localPreview: null }, full) || '');
+    if (it.shape || it.brief?.headline) return deps + (window.gateCardHtml?.(chat.runId, open ? it : { ...it, runApp: false, localPreview: null }, full) || '');
     return deps + (open ? window.gateBriefHtml?.(chat.runId, it, full) || '' : '');
   }
 
@@ -206,17 +206,17 @@
     const why = away ? 'The run waits in another app window: answer this gate there' : 'The run was interrupted: resume it to answer this gate';
     // with "Accept and save to issue #n" when the run is about an issue (gateChoices in app.js, #125)
     const choices = typeof gateChoices === 'function' ? gateChoices({ choices: it.choices, save_to_issue: it.saveToIssue }) : it.choices;
-    // the choices as cards, each saying what it does while the gate waits (redesign 2026-11-28, gate-panel.js)
+    // #438: the choices as a list in the gate's order, the recommended one pre-selected and highlighted (not the
+    // first), each with its consequence (gate-panel.js gateOptionsHtml); the chosen one marked once answered
     const asking = !it.resolved && !it.closed && !waits;
-    const buttons = choices.map((c, i) => {
-      const chosen = it.resolved && String(c.id) === it.resolved.choice && (c.intent || null) === (it.resolved.intent || null);
+    const attrsOf = (c) => {
       const title = waits ? why : c.intent ? c.title : '';
-      const attrs = `data-testid="run-gate-choice" data-approval="${esc(it.approvalId)}" data-choice="${esc(c.id)}"${c.intent ? ` data-intent="${esc(c.intent)}"` : ''}${title ? ` title="${esc(title)}"` : ''}${c.feedback_required ? ' data-needs-text="1"' : ''}${off}`;
-      const help = asking && !c.intent ? window.gateHelpOf?.(it, c.id) || '' : '';
-      return window.gateChoiceButtonHtml
-        ? gateChoiceButtonHtml({ label: c.label, help, primary: !it.resolved && i === 0, chosen, attrs })
-        : `<button type="button" class="btn sm ${!it.resolved && i === 0 ? 'primary' : ''}${chosen ? ' chosen' : ''}" ${attrs}>${esc(c.label)}</button>`;
-    }).join('')
+      return `data-testid="run-gate-choice" data-approval="${esc(it.approvalId)}" data-choice="${esc(c.id)}"${c.intent ? ` data-intent="${esc(c.intent)}"` : ''}${title ? ` title="${esc(title)}"` : ''}${c.feedback_required ? ' data-needs-text="1"' : ''}${off}`;
+    };
+    const chosenOf = (c) => !!it.resolved && String(c.id) === it.resolved.choice && (c.intent || null) === (it.resolved.intent || null);
+    const rows = choices.map((c) => ({ c, key: String(c.id) === 'true' ? 'approve' : String(c.id) === 'false' ? 'reject' : String(c.id), label: c.label }));
+    const buttons = (window.gateOptionsHtml ? gateOptionsHtml(it, rows, attrsOf, { answered: !asking, chosenOf })
+      : choices.map((c) => `<button type="button" class="btn sm" ${attrsOf(c)}>${esc(c.label)}</button>`).join(''))
       + (stale ? resumeButton() : '')
       // #183: "Interact with Oracle" at the end of the row
       + (window.GateOracle?.gateOracleButtonHtml({ approval_id: it.approvalId, run_id: chat.runId, step_id: it.stepId }) || '');
@@ -237,13 +237,16 @@
     const notes = window.gateNotesParts?.(chat.runId, parts.message) || { notesHtml: '', message: parts.message };
     const full = `${parts.reportHtml}${notes.notesHtml}<div class="rc-body md">${md(notes.message)}</div>`;
     const card = gateSummaryHtml(it, open, full);
+    // #438: one Confirm and the collapsed Details (one fact per item, then the whole message) under the options
+    const footer = card && window.gateFooterHtml ? gateFooterHtml(it, parts.reportHtml + notes.notesHtml, { answered: !asking, fullHtml: `<div class="rc-body md">${md(notes.message)}</div>` }) : '';
     const side = open && typeof gateSideHtml === 'function' ? gateSideHtml(it, chat.runId) : '';
     // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after
     const pill = asking ? `<span class="pill pill-warn" data-testid="run-chat-gate-state" data-state="waiting">${t('runchat.gate_waiting')}</span>`
       : it.resolved ? `<span class="pill pill-success" data-testid="run-chat-gate-state" data-state="answered">${t('runchat.gate_answered')}</span>` : '';
     const main = `<div class="rc-h"><b class="rc-author">${t('runchat.question_for_you')}</b>${stepTag(it.stepId)}${pill}<time>${clock(it.ts)}</time></div>
-      ${card || full}${tools}<div class="row gate-choices">${buttons}</div>${field}${state}`;
-    return `<div class="rc-gate rc-m rc-m-ask${asking ? ' waiting' : ''}${side ? ' wide' : ''}" data-speaker="ask" data-item="${it.id}">${speakerAvatar('ask')}<div class="rc-b duo-ask${side ? ' run-gate-wide' : ''}" data-testid="run-chat-gate" data-gate="${esc(it.approvalId)}">
+      ${card || full}${tools}<div class="row gate-choices">${buttons}</div>${field}${footer}${state}`;
+    const status = window.gateStatusClass ? ` ${gateStatusClass(it)}` : '';
+    return `<div class="rc-gate rc-m rc-m-ask${status}${asking ? ' waiting' : ''}${side ? ' wide' : ''}" data-speaker="ask" data-item="${it.id}">${speakerAvatar('ask')}<div class="rc-b duo-ask${side ? ' run-gate-wide' : ''}" data-testid="run-chat-gate" data-gate="${esc(it.approvalId)}">
       ${side ? `<div class="run-gate-main">${main}</div>${side}` : main}</div></div>`;
   }
 
@@ -722,7 +725,9 @@
       }
       if (e.target.closest('[data-gate-tool]')) { if (chat.live) onGateTool(e, chat.runId); return; }
       if (e.target.closest('[data-gate-feedback-cancel]')) { window.gateCloseFeedback?.(e.target.closest('.duo-ask')); return; }
-      const b = e.target.closest('button[data-approval]');
+      // #438: a radio picks an option; Confirm answers the picked one (the recommended one unless another was picked)
+      if (window.gatePickOption?.(e.target.closest('.duo-ask'), e.target)) return;
+      const b = e.target.closest('[data-gate-confirm]') ? window.gatePickedButton?.(e.target.closest('.duo-ask')) : e.target.closest('button[data-approval]');
       if (!b || !chat.live || b.disabled) return;
       // redesign (2026-11-28): "Ask for changes" first opens the request field; its Send answers the gate
       if (window.gateOpenFeedback?.(b.closest('.duo-ask'), b)) return;

@@ -297,6 +297,7 @@ steps:
   # nothing to revert: you name the commits (in the task) and look again, or stop
   - id: nothing_found
     type: human_approval
+    recommend: "reject: {% filter translated('engine.revert_nothing_found_recommend') %}no merged commit was found to revert.{% endfilter %}"
     display: No commit found
     feedback:
       label: Where to look (the commits, a branch or a run)
@@ -381,6 +382,7 @@ steps:
 
   - id: revert_blocked
     type: human_approval
+    recommend: "reject: {% filter translated('engine.revert_revert_blocked_recommend') %}the revert has conflicts left; resolve them by hand.{% endfilter %}"
     display: Revert blocked
     message: |
       The revert on branch `{{ steps.revert.output.branch }}` could not be finished: {{ steps.resolve_conflicts.output.summary }}
@@ -439,6 +441,7 @@ steps:
 
   - id: suite_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.revert_suite_failed_recommend') %}the suite is red after the revert.{% endfilter %}"
     display: Suite failed
     message: |
       The whole suite does not pass on branch `{{ steps.revert.output.branch }}` after the revert ({{ steps.suite.output.status }}): {{ steps.suite.output.message }}
@@ -482,6 +485,7 @@ steps:
   # the regression is still there: the revert did not undo it. Nothing lands and the issue stays as it is
   - id: regression_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.revert_regression_failed_recommend') %}the regression is still there after the revert.{% endfilter %}"
     display: Regression still there
     feedback:
       label: Where to look (the commits, a branch or a run)

@@ -772,7 +772,7 @@ function showGateToast(v, ev) {
   const shown = state.view === 'run' && state.runId === ev.run_id;
   if (shown || window.duoShowsRun?.(ev.run_id) || window.arenaShowsRun?.(ev.run_id) || window.runChatShowsRun?.(ev.run_id)) return;
   // the gate's "What happened" line (#213)
-  showToast(t('app.approval_waiting_run', { run: runLabel(v.run) }), t('app.gate_toast_click_to_open', { what: ev.brief?.headline || t('app.step_id', { step: ev.step_id }) }), ev.run_id, ev);
+  showToast(t('app.approval_waiting_run', { run: runLabel(v.run) }), t('app.gate_toast_click_to_open', { what: ev.shape?.what || ev.brief?.headline || t('app.step_id', { step: ev.step_id }) }), ev.run_id, ev);
 }
 
 // Runs picked up mid-way (a reload, a window opened while runs are in progress) and past runs

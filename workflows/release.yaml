@@ -810,6 +810,7 @@ steps:
   - id: ship
     display: Ship
     type: human_approval
+    recommend: "ship: {% filter translated('engine.release_ship_recommend') %}the suites ran; ship once the notes read right.{% endfilter %}"
     # #290: the release summary leads the message (rendered apart on the screens)
     report: "{{ steps.review.output.release_summary }}"
     summary: |
@@ -881,6 +882,7 @@ steps:
   - id: ship_failed
     display: Ship failed
     type: human_approval
+    recommend: "retry: {% filter translated('engine.release_ship_failed_recommend') %}part of the release is out; trying again finishes the rest.{% endfilter %}"
     message: |
       The release was not shipped completely: {{ action_error.message if action_error else 'unknown error' }}
       Try again: {% if worktree_dir | git_commits(inputs.base_branch) %}merge the run's branch ({{ (['the version commit, ' ~ steps.version.output.change] if steps.version.output.written else []).concat(['the fix'] if steps.fix.visits else []) | join(' and ') or 'its commits' }}) into the local {{ inputs.base_branch }}, {% endif %}push the local {{ inputs.base_branch }} and the tag again (what already went out is kept){% if inputs.build_command %}, then the build{% endif %}.
@@ -947,6 +949,7 @@ steps:
   - id: release_ci_failed
     display: Release CI failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.release_release_ci_failed_recommend') %}the release CI is red; the tag stays unpublished.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     message: |
       The release CI for `{{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}` did not pass (status: {{ steps.release_ci.output.ci_status }}).
@@ -963,6 +966,7 @@ steps:
   - id: regression_failed
     display: Regression not fixed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.release_regression_failed_recommend') %}the suite still fails after the fix rounds.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     message: |
       {% if vars.red_suite == 'exploratory' %}The exploratory suite still fails after {{ inputs.max_rounds }} fix round(s): {{ steps.exploratory.output.message }}
@@ -986,6 +990,7 @@ steps:
   - id: suite_blocked
     display: Suite could not run
     type: human_approval
+    recommend: "reject: {% filter translated('engine.release_suite_blocked_recommend') %}the suite could not run; fix the environment first.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     message: |
       {% if vars.red_suite == 'exploratory' %}The exploratory suite could not run: {{ steps.exploratory.output.reason or steps.exploratory.output.message }}

@@ -106,6 +106,7 @@ steps:
   # the owner's approval before the change lands (the interview's "validate every round")
   validate:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.dev_pipeline_validate_recommend') %}the verification passed; read the summary first.{% endfilter %}"
     display: Your approval
     feedback:
       label: Your note (sent back to the developer when you reject)

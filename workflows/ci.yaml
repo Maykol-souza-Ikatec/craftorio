@@ -288,6 +288,7 @@ steps:
 
   - id: validate_gate
     type: human_approval
+    recommend: "reject: {% filter translated('engine.ci_validate_gate_recommend') %}the lint still fails after the developer rounds.{% endfilter %}"
     display: Lint failed
     message: |
       The pipeline of branch `{{ steps.change.output.branch }}` still does not pass the local lint after {{ vars.validate_returns or 0 }} developer round(s):
@@ -397,6 +398,7 @@ steps:
   # repository's CI does not run on pull requests) has its own text and lets you go on to release_gate without proof
   - id: ci_gate
     type: human_approval
+    recommend: "reject: {% filter translated('engine.ci_ci_gate_recommend') %}CI is not green; look at the failing checks first.{% endfilter %}"
     display: CI failed
     approve_label: "{% if steps.ci.output and steps.ci.output.ci_status == 'untested' %}{{ 'Go on without CI proof' | translated('engine.ci_gate_untested_approve') }}{% endif %}"
     message: |
@@ -424,6 +426,7 @@ steps:
   # #285: what changes in the release process, before the merge. Yours only: no supervisor, no timeout
   - id: release_gate
     type: human_approval
+    recommend: "reject: {% filter translated('engine.ci_release_gate_recommend') %}CI is not green; releasing would ship an unchecked build.{% endfilter %}"
     display: Release process
     # the owner's note: what the developer changes after a reject (steps.release_gate.output.feedback)
     feedback: { label: "Your note for the developer (what to change when you reject)", placeholder: "e.g. Keep the owner tagging stable releases; publish a candidate on every merge.", label_key: engine.ci_release_gate_feedback, placeholder_key: engine.ci_release_gate_feedback_placeholder }

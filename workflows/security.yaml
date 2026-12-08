@@ -430,6 +430,7 @@ steps:
 
   - id: major_gate
     type: human_approval
+    recommend: "take_major: {% filter translated('engine.security_major_gate_recommend') %}only the major upgrade fixes the finding.{% endfilter %}"
     kind: decision
     display: Major upgrade
     feedback:
@@ -684,6 +685,7 @@ steps:
   # Still reported after the developer's returns (or the tool could not run): only you decide.
   - id: still_reported
     type: human_approval
+    recommend: "recheck: {% filter translated('engine.security_still_reported_recommend') %}the scanners may be stale; a new check is cheap.{% endfilter %}"
     kind: decision
     display: Still reported
     message_key: engine.security_still_reported_message
@@ -745,6 +747,7 @@ steps:
   # the fix: the platform's next scan does, after the change is pushed.
   - id: unproven_gate
     type: human_approval
+    recommend: "go_on: {% filter translated('engine.security_unproven_gate_recommend') %}the scanners found nothing new.{% endfilter %}"
     kind: decision
     display: Not provable here
     message_key: engine.security_unproven_gate_message
@@ -893,6 +896,7 @@ steps:
   # The code no longer has it, but the history and every copy of the key still do: the owner revokes it.
   - id: rotation_gate
     type: human_approval
+    recommend: "rotated: {% filter translated('engine.security_rotation_gate_recommend') %}the secret is out of the code; answer once it is revoked.{% endfilter %}"
     kind: decision
     display: Rotate the secret
     message_key: engine.security_rotation_gate_message
@@ -921,6 +925,7 @@ steps:
   # Rewriting the history is never automatic: it runs only on `rewrite`, and the run never force-pushes.
   - id: history_gate
     type: human_approval
+    recommend: "keep: {% filter translated('engine.security_history_gate_recommend') %}rewriting the history breaks every clone; the secret is already revoked.{% endfilter %}"
     kind: decision
     display: Rewrite the history?
     message_key: engine.security_history_gate_message

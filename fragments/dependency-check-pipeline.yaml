@@ -22,6 +22,7 @@ steps:
   # a decision: neither the supervisor nor a retry answers it, and every way on goes through the checks again
   dependency_found:
     type: human_approval
+    recommend: "developer: {% filter translated('engine.dependency_check_pipeline_dependency_found_recommend') %}the developer can drop the flagged package.{% endfilter %}"
     display: Malicious dependency
     display_key: engine.dependency_found_display
     summary: |
@@ -36,6 +37,7 @@ steps:
   # the owner approves each new direct dependency (and each warning or install script) before the review
   dependency_gate:
     type: human_approval
+    recommend: "refuse: {% filter translated('engine.dependency_check_pipeline_dependency_gate_recommend') %}a new package needs a stated reason; Approve once it has one.{% endfilter %}"
     display: New dependency
     display_key: engine.dependency_gate_display
     dependencies: dependency_check

@@ -177,6 +177,7 @@ steps:
   # the documents' branch (docs_branch of a separate documents repository, else the base branch)
   - id: approval
     type: human_approval
+    recommend: "approve: {% filter translated('engine.sdlc_release_approval_recommend') %}the release record is ready to merge.{% endfilter %}"
     message: |
       {{ steps.record.output.summary }}
       {{ steps.release.output.message }}

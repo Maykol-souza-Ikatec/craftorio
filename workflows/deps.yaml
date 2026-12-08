@@ -426,6 +426,7 @@ steps:
   # the install or the build cannot go on: you fix the environment and run them again, or stop
   - id: build_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.deps_build_failed_recommend') %}the updated branch does not build; read the build report.{% endfilter %}"
     display: Build failed
     message: |
       {% if steps.install.output and steps.install.output.install_status == 'failed' %}The install of branch `{{ steps.update.output.branch }}` failed:
@@ -475,6 +476,7 @@ steps:
 
   - id: suite_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.deps_suite_failed_recommend') %}the suite is red on the updated branch.{% endfilter %}"
     display: Suite failed
     message: |
       The whole suite does not pass on branch `{{ steps.update.output.branch }}` ({{ steps.suite.output.status }}): {{ steps.suite.output.message }}
@@ -516,6 +518,7 @@ steps:
   # #284: the major still breaks after the developer's rounds. A decision: neither the supervisor nor a retry answers it
   - id: major_gate
     type: human_approval
+    recommend: "minor: {% filter translated('engine.deps_major_gate_recommend') %}the major upgrade still fails; the current major keeps the build green.{% endfilter %}"
     kind: decision
     display: Major upgrade
     summary: |

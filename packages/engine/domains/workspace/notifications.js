@@ -44,7 +44,7 @@ function runNotice(ev, run = {}, { gateLink } = {}) {
       return notice('started', t('notify.run_started', { name: name() }), ev.resumed_from ? t('notify.resumed_from', { run: ev.resumed_from.run_id, step: ev.resumed_from.step }) : '');
     case 'approval.requested': {
       // the gate's "What happened" line (#213), else its message
-      const n = notice('waiting', t('notify.waiting', { name: name() }), ev.brief?.headline || ev.message || t('notify.approval_needed', { step: ev.step_id }));
+      const n = notice('waiting', t('notify.waiting', { name: name() }), ev.shape?.what || ev.brief?.headline || ev.message || t('notify.approval_needed', { step: ev.step_id }));
       if (gateLink && ev.approval_id) n.url = gateLink(ev.run_id, ev.approval_id);
       return n;
     }

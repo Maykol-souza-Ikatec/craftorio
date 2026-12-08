@@ -92,6 +92,7 @@ steps:
 
   merge_blocked:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.local_merge_pipeline_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     display: Merge blocked
     # #117: in the interface language (engine.merge_blocked_*); what git and the developer said stays as it came

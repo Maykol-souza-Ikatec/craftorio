@@ -463,6 +463,7 @@ steps:
   # The owner decides; the supervisor never answers this gate (a decision gate).
   - id: review
     type: human_approval
+    recommend: "create: {% filter translated('engine.issue_review_recommend') %}the writer drafted the issue; Revise if a part is wrong.{% endfilter %}"
     feedback:
       label: Your note (needed to revise; optional otherwise)
       label_key: engine.issue_review_feedback

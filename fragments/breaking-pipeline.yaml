@@ -49,6 +49,7 @@ steps:
   # always a human: neither the supervisor nor a timeout answers it
   breaking_gate:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.breaking_pipeline_breaking_gate_recommend') %}the migration notes are written; read them first.{% endfilter %}"
     display: Breaking change
     display_key: workflow_texts.breaking_step_breaking_gate
     summary: |

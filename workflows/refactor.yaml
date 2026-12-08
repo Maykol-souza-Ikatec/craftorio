@@ -400,6 +400,7 @@ steps:
 
   - id: pin_failed
     type: human_approval
+    recommend: "stop: {% filter translated('engine.refactor_pin_failed_recommend') %}the characterization tests still fail; the behaviour is not pinned.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     message: |
       {% if steps.green_check.output and steps.green_check.output.status == 'blocked' %}The characterization tests could not run:
@@ -587,6 +588,7 @@ steps:
 
   - id: tests_failed
     type: human_approval
+    recommend: "reject: {% filter translated('engine.refactor_tests_failed_recommend') %}the suite is red; the refactor is not tested green.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     message: |
       {% if steps.suite.output and steps.suite.output.status == 'blocked' %}The project's test suite could not run:
@@ -662,6 +664,7 @@ steps:
 
   - id: build_failed
     type: human_approval
+    recommend: "stop: {% filter translated('engine.refactor_build_failed_recommend') %}the build is not green; read the build report.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     message: |
       {% if steps.build.output.build_status == 'success' %}The build passes but the dependency audit blocks it (a refactor upgrades no dependency):{% else %}The build is still failing:{% endif %}
@@ -785,6 +788,7 @@ steps:
   # a human gate in every mode: in Remote / Fork + PR its Approve pushes and opens the pull request
   - id: review_blocked
     type: human_approval
+    recommend: "reject: {% filter translated('engine.refactor_review_blocked_recommend') %}the reviewer finds no simpler structure after 3 rounds.{% endfilter %}"
     message: |
       The reviewer still does not find the same behaviour with a simpler structure after 3 rounds:
       same behaviour: {{ steps.review.output.same_behaviour }}, simpler structure: {{ steps.review.output.simpler_structure }}.
@@ -856,6 +860,7 @@ steps:
 
   - id: merge_blocked
     type: human_approval
+    recommend: "approve: {% filter translated('engine.refactor_merge_blocked_recommend') %}fix what blocks the merge, then retry it.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came
     message: |

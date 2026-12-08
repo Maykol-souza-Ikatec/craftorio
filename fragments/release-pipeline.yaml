@@ -53,6 +53,7 @@ steps:
 
   approve:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.release_pipeline_approve_recommend') %}the release notes are ready; read them first.{% endfilter %}"
     display: Approve the release
     message: |
       Release {{ steps.prepare.output.version }} (since {{ steps.prepare.output.previous_tag }}): {{ steps.prepare.output.summary }}
@@ -90,6 +91,7 @@ steps:
 
   soak:
     type: human_approval
+    recommend: "approve: {% filter translated('engine.release_pipeline_soak_recommend') %}approve once the release candidate has been tried.{% endfilter %}"
     display: Promote to stable
     message: |
       Release candidate {{ steps.tag_rc.output.tag }} is out. Once it has been tried, approve to tag
@@ -127,6 +129,7 @@ steps:
 
   release_ci_failed:
     type: human_approval
+    recommend: "reject: {% filter translated('engine.release_pipeline_release_ci_failed_recommend') %}the release CI is red.{% endfilter %}"
     kind: escalation   # the supervisor on call tries first
     display: Release CI failed
     message: |

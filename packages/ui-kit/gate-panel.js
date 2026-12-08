@@ -335,15 +335,15 @@ window.gateStatusClass = gateStatusClass;
 // pre-selected), its answer button (run-gate-choice: a click still answers at once) with its label and its
 // consequence under it, and the recommendation's reason under the recommended one. rows: the screen's answers
 // in order, [{ c, key, label }] (c: the choice, { id, intent, title, feedback_required }, or { id: true / false });
-// attrsOf(c): its data-* hooks; `answered`: the gate is closed.
-function gateOptionsHtml(g, rows, attrsOf, { answered = false } = {}) {
+// attrsOf(c): its data-* hooks; `answered`: the gate is closed; chosenOf(c): the answer given (the run chat).
+function gateOptionsHtml(g, rows, attrsOf, { answered = false, chosenOf = () => false } = {}) {
   const shape = gateShapeOf(g);
   const rec = answered ? null : shape.recommend;
   const name = `gate-pick-${String(g.approval_id || g.approvalId || '').replace(/\W/g, '')}-${++gateChoiceSeq}`;
   const row = (c, key, label, help) => {
     const on = !!rec && rec.key === key && !c.intent;
     return `<div class="gate-option${on ? ' recommended' : ''}" data-testid="gate-option"${on ? ' data-recommended="true"' : ''}><input type="radio" class="gate-option-radio" name="${name}" aria-label="${esc(label)}"${on ? ' checked' : ''}${answered ? ' disabled' : ''}>`
-      + gateChoiceButtonHtml({ label, help, primary: on, attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` }).replace('<span class="gate-choice-help"', '<span data-testid="gate-option-consequence" class="gate-choice-help"')
+      + gateChoiceButtonHtml({ label, help, primary: on, chosen: chosenOf(c), attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` }).replace('<span class="gate-choice-help"', '<span data-testid="gate-option-consequence" class="gate-choice-help"')
       + `${on && rec.reason ? `<p class="gate-option-why small">${esc(rec.reason)}</p>` : ''}</div>`;
   };
   const list = rows.map(({ c, key, label }) => row(c, key, label, c.intent ? '' : shape.options.find((x) => x.key === key)?.consequence || ''));
