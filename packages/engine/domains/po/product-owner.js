@@ -1387,8 +1387,7 @@ function checkBudget(budget) {
 // group gets them (recorded on the messages: lastWorkflow); no Cost step where it does not apply.
 // `timeZone` (#273): the owner's zone (settings.timeZone): the turn's prompt names it and the local time.
 // `workflowKinds` (#791): the project's workflow and inputs of a Feature and a Fix (already resolved):
-// the prompt names them, and the answer's groups get their kind's (normalizeAnswer).
-// `contextGuardRail` (#309): settings.contextGuardRail, the size warning's limit for a workflow without context keys.
+// the prompt names them, and the answer's groups get their kind's (normalizeAnswer). `contextGuardRail`: #309.
 async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, runsDir, question, data, activeRuns, runs, workflows, folder, agent, skillsDirs, resolveCommand, budget, mock, mode = 'plan', attachments = [], selection = [], scenario = null, onItem = null, signal = null, calibration = null, defaultWorkflow = null, cost = null, prices = {}, workflow = null, inputs = null, request = null, timeZone = null, language = null, runDefaults = null, workflowKinds = null, contextGuardRail = null }) {
   const q = String(question || '').trim();
   if (!q) throw new Error('Ask a question.');
