@@ -363,8 +363,10 @@ window.gateOptionsHtml = gateOptionsHtml;
 // (extraHtml) and its whole message folded once more (fullHtml, "Full message").
 function gateFooterHtml(g, extraHtml = '', { answered = false, fullHtml = '' } = {}) {
   const facts = gateShapeOf(g).details;
+  // the row stays when the gate is answered: the run chat's in-place redraw is positional (#206), so the
+  // Details the owner opened keeps its place and stays open
   const confirm = answered ? '' : `<button type="button" class="btn primary gate-confirm" data-gate-confirm data-testid="gate-confirm">${esc(t('gate_panel.confirm'))}</button>`;
-  return `${confirm}<details class="run-gate-full gate-details" data-testid="gate-details"><summary class="small">${esc(facts.length ? t('gate_panel.details_count', { count: facts.length }) : t('gate_panel.details'))}</summary>`
+  return `<div class="gate-confirm-row">${confirm}</div><details class="run-gate-full gate-details" data-testid="gate-details"><summary class="small">${esc(facts.length ? t('gate_panel.details_count', { count: facts.length }) : t('gate_panel.details'))}</summary>`
     + `${facts.length ? `<ul class="gate-details-list small">${facts.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${extraHtml}`
     + `${fullHtml ? `<details class="gate-full-message"><summary class="small muted">${esc(t('gate_panel.full_message'))}</summary>${fullHtml}</details>` : ''}</details>`;
 }

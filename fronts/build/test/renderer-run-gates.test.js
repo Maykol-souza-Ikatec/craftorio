@@ -830,16 +830,21 @@ const LONG_WORD = 'fronts/build/views/run/suite_card_overflow_guard_with_a_very_
 
 function loadGateCard() {
   const esc = /const esc = \(s\) => [^\n]+/.exec(src)[0];
-  const gateCardHtml = /function gateCardHtml\(runId, g, fullHtml\) \{[\s\S]*?\n\}/.exec(gateSrc)[0];
-  assert.ok(gateCardHtml, 'gateCardHtml not found in gate-panel.js: the source moved');
+  // #438: the card (what, recommendation, before answering) and its footer (Confirm, the Details list)
+  const fn = (name) => {
+    const m = new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`).exec(gateSrc);
+    assert.ok(m, `${name} not found in gate-panel.js: the source moved`);
+    return m[0];
+  };
+  const facts = /const gateFacts = [^\n]+/.exec(gateSrc)[0];
   const sandbox = {
     window: {},
-    gateNextTurnsHtml: () => '', gateBriefHtml: () => '', gateTriesChange: () => false, gateScenariosHtml: () => '',
-    markdownHtml: (md) => `<ul>${String(md).split('\n').map((l) => `<li>${l.replace(/^- /, '')}</li>`).join('')}</ul>`,
+    gateNextTurnsHtml: () => '', gateTriesChange: () => false, gateScenariosHtml: () => '', gateAnswers: () => [], heldSupervisorAnswerHtml: () => '',
   };
   vm.createContext(withI18n(sandbox));
-  vm.runInContext(`${esc}\n${gateCardHtml}\nthis.gateCardHtml = gateCardHtml;`, sandbox);
-  return sandbox.gateCardHtml;
+  sandbox.I18n = sandbox.I18n || { translated: (_k, d) => d };
+  vm.runInContext(`${esc}\n${facts}\n${fn('gateShapeOf')}\n${fn('gateCardHtml')}\n${fn('gateFooterHtml')}\nthis.wholeCard = (runId, g) => gateCardHtml(runId, g) + gateFooterHtml(g);`, sandbox);
+  return sandbox.wholeCard;
 }
 
 // every <li> of `root` either wraps or ends in "…" with its whole text in a title
@@ -852,7 +857,8 @@ function cutWithoutTitle(root, L) {
 test('#443 gate card: the status lines (gateCardHtml) wrap in a 260px column, none is cut at the edge', () => {
   const gateCardHtml = loadGateCard();
   const card = String(gateCardHtml('r1', { brief: { headline: 'A revisão pede uma decisão sua antes da mesclagem', body: `- #443 não concluído: ${LONG_WORD} ainda corta o texto\n- #437 concluído: as pills ficam em uma linha em todas as telas` } }, '<pre>full</pre>'));
-  assert.match(card, /gate-card-status/, 'no status block in the gate card');
+  assert.match(card, /gate-card-what/, 'no "what happened" line in the gate card');
+  assert.match(card, /gate-details-list/, 'no Details list in the gate card');
   const root = parseHtml(`<div class="run-gate" data-testid="run-gate" style="width: ${NARROW}px">${card}</div>`);
   const L = layoutOf(styleSheet(['style.css']));
   const found = L.overflows(elements(root)[0], NARROW);
