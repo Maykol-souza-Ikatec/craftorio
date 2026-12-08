@@ -23,6 +23,54 @@ test('encodingGuide (#353): an agent on Windows is told to read files as UTF-8 i
   assert.equal(caps.encodingGuide('darwin'), '', 'macOS unchanged');
 });
 
+// A read-only agent (the write-doc reviewer's capabilities) in a mock run, its guide answering for `platform`
+const READ_ONLY_WORKFLOW = [
+  'apiVersion: craftorio/v1',
+  'kind: Workflow',
+  'metadata: { name: fixture-utf8-353 }',
+  'agents:',
+  '  reviewer:',
+  '    provider: claude',
+  '    model: mock-model',
+  '    system_prompt: "You are the reviewer."',
+  '    capabilities: { tools: [read], web: false }',
+  'steps:',
+  '  - id: review',
+  '    agent: reviewer',
+  '    prompt: "Review the translation."',
+  '',
+].join('\n');
+
+async function firstPromptOn(t, platform) {
+  const { WorkflowRun } = require('../engine/workflow');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utf8-run-353-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'utf8-353.yaml');
+  fs.writeFileSync(file, READ_ONLY_WORKFLOW);
+  // the guide answers for `platform`; the run itself stays on this host (a stubbed process.platform would
+  // take the engine's own Windows paths: PATH refresh through reg.exe, taskkill)
+  const original = caps.encodingGuide;
+  caps.encodingGuide = () => original(platform);
+  try {
+    const run = new WorkflowRun({ file, inputs: {}, mock: true, runsDir: path.join(dir, 'runs') });
+    const events = [];
+    run.on('event', (ev) => events.push(ev));
+    await run.start();
+    return events.find((e) => e.type === 'session.message_sent').prompt;
+  } finally {
+    caps.encodingGuide = original;
+  }
+}
+
+test('encodingGuide (#353): a read-only agent on Windows gets it on its first turn; on Linux its prompt is unchanged', { timeout: 60000 }, async (t) => {
+  process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.05';
+  const windows = await firstPromptOn(t, 'win32');
+  assert.match(windows, /^<system>\nYou are the reviewer\.\n\n[^\n]*-Encoding UTF8/, 'the reviewer (tools: [read]) is told how to read UTF-8');
+  const linux = await firstPromptOn(t, 'linux');
+  assert.doesNotMatch(linux, /Encoding UTF8|Get-Content/, 'other hosts unchanged');
+  assert.match(linux, /^<system>\nYou are the reviewer\.\n<\/system>/);
+});
+
 test('encodingGuide (#353): the PowerShell command it names reads a UTF-8 file with accents as UTF-8', { skip: process.platform !== 'win32' && 'Windows only (Windows PowerShell 5.1)' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utf8-read-353-'));
   try {

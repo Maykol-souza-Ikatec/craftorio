@@ -297,6 +297,12 @@ read-only agents (verifier, builder, blaster, ci_pusher...) must use `git show <
 `git diff` and single `node -e` / `python -c` one-liners, never scratch files, stash or worktrees.
 `bash:git`/`bash:node` can still change the repo: read-only is a convention, not a sandbox.
 
+On a Windows host every agent, read-only too, gets `capabilities.encodingGuide()` on its first
+turn (#353): Windows PowerShell 5.1 reads a UTF-8 file without a BOM as the ANSI code page, and
+Codex reads files through its shell. No variable changes `Get-Content`'s default (the CLIs start
+PowerShell with `-NoProfile`), so the agent is told to read with `-Encoding UTF8`, its file tool or
+Git Bash, and not to call a file corrupted from plain `Get-Content`. Other hosts get nothing.
+
 The **mapper** (AI Development's Warm Up step, #301; skill `code-mapping`) is read-only too:
 `tools: [read, bash:git]` with `subagents: true`, so it can fan out exploration sub-agents, and an
 ephemeral session. It answers `{ map, files }`; the developer's first turn starts from the map.

@@ -484,7 +484,9 @@ const methods = {
     const agentEnv = { ...capabilities.agentEnv(this.scratchWorkspace(), this.workers, { scripts: this.ignoreInstallScripts === false }), ...buildEnv, ...(RUSTC_WRAPPER && !noNetwork ? { RUSTC_WRAPPER } : {}) };
     const shotsDir = hint?.visit ? evidence.roundDir(this.runDir, stepId, hint.visit) : null;
     const commands = capabilities.commandGuide(caps, this.runDir, agentEnv, shotsDir);
-    const guide = commands && [commands, this.depsGuide()].filter(Boolean).join('\n');
+    const commandsGuide = commands && [commands, this.depsGuide()].filter(Boolean).join('\n');
+    // #353: on Windows every agent, read-only too, is told to read files as UTF-8 in PowerShell
+    const guide = [commandsGuide, capabilities.encodingGuide()].filter(Boolean).join('\n');
     // node_modules linked from the shared cache (#198): Claude refuses `npm ci` and deleting it
     const depsLinked = !!this.deps?.worktree?.entry;
     // a skill both the agent and the step name goes in once, with the step prompt (#720)
