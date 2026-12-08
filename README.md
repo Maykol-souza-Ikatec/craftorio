@@ -1443,34 +1443,6 @@ noise; anything but a number ≥ 0 blocks the measure).
 The run's `summary.json` records `before`, `after` and `table`. Simulated runs never execute the
 measure command: the step passes with an empty table.
 
-## PR review (`workflows/pr-review.yaml`)
-
-Code & Build (#421). A pull request a person opened on one of your projects (not one a factory run opened, not
-a bot's, not a draft) gets the same reviewers as the runs, and the result lands on the PR itself. Turn it on per
-project with `pr_review` in `.craftorio/project.yaml` (or in Project Settings, which wins):
-
-```yaml
-pr_review:
-  enabled: true      # off unless true
-  threshold: 80      # the score (0-100) from which the review approves
-  budget_usd: 2      # the cost limit of each review
-```
-
-The app polls the open PRs of those projects and starts one review per **new head commit** (never one per poll;
-a push to the PR starts the next one). Each review is a run of this workflow:
-
-1. **Code review** (`code_review`, the code reviewer on Fable with the `code-review` skill): checks out the PR's
-   head, reviews its diff against the base, gives a score and notes pinned to files and lines, and checks the
-   PR follows the template (a linked issue, tests, screenshots when screens changed, the project's language).
-2. **UI review** (`ui_review`, the UI Reviewer, only when screens or stylesheets changed): the changed screens
-   against the linked issue's design frames (#361) and the `ui-conventions` / `design-system` skills.
-
-Then the app posts it: on GitHub a review with the score, the notes as line comments and **Approve** or
-**Request changes** per the threshold; on GitLab the notes as MR discussions on their lines, a note with the
-score, and an approval above the threshold (GitLab has no "request changes"). It never merges and never pushes.
-The PRs screen shows each review's status, score against the threshold and cost against the budget. Simulated
-runs (`CRAFTORIO_SIMULATION_ONLY`) neither read nor write the platform.
-
 ## Write doc (`workflows/write-doc.yaml`)
 
 Plan & Design. One run per stage document of a work item (`docs/work/<item>/intent.md`, `spec.md`

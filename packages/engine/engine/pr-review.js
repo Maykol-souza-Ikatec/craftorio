@@ -3,6 +3,7 @@
 // code reviewer, and the UI Reviewer against the linked issue's design frames when screens changed). Pure rules, no
 // I/O: the service's pr-review area (service/areas/pr-review.js) polls the PRs, starts workflows/pr-review.yaml and
 // posts the result through these payloads. Never a merge.
+//   PR_REVIEW_DEFAULTS, DEFAULT_THRESHOLD     a project's pr_review defaults: { threshold: 80, budget_usd: 2 }
 //   reviewStarts({ settings, pulls, memory })  → { starts: [{ number, url, head }], memory }: one review per new head
 //       commit of a person's open PR on a project with the option on, never per poll; memory is plain JSON
 //       ({ [url]: last reviewed head }), kept by the caller.
@@ -20,11 +21,16 @@
 const { STYLE_FILE, uiFiles } = require('@craftorio/shared/ui-files');
 const { issueMockups } = require('./ui-review-checks');
 const { testMatcher } = require('./test-paths');
-const { referencedIssues } = require('../domains/backlog/backlog');
+const { referencedIssues } = require('@craftorio/shared/issue-refs');
 
-// the threshold when a project names none: the manifest's default (project-manifest.js parsePrReview)
-const { PR_REVIEW_DEFAULTS } = require('../domains/project/project-manifest');
+// the defaults of a project's pr_review (project-manifest.js parsePrReview): approve at 80, at most $2 per review
+const PR_REVIEW_DEFAULTS = Object.freeze({ threshold: 80, budget_usd: 2 });
 const DEFAULT_THRESHOLD = PR_REVIEW_DEFAULTS.threshold;
+
+/** @typedef {{ file?: string, line?: number | string, severity?: string, description?: string, message?: string }} Note */
+/** @typedef {{ check: string, message: string }} Finding */
+/** @type {(v: any) => any[]} a value or a list as a list (null: empty) */
+const asList = (v) => /** @type {any[]} */ ([]).concat(v ?? []);
 
 // the lists' states (run-pr.js PR_STATES): every one but merged and closed is an open PR; a draft waits for its author
 const isOpen = (p) => !['closed', 'merged', 'draft'].includes(String(p.state || 'open').toLowerCase()) && !p.draft;
@@ -35,7 +41,7 @@ function reviewStarts({ settings, pulls, memory }) {
   const next = { ...(memory && typeof memory === 'object' ? memory : {}) };
   const starts = [];
   if (!settings?.enabled) return { starts, memory: next };
-  for (const p of [].concat(pulls ?? [])) {
+  for (const p of asList(pulls ?? [])) {
     if (!p || p.runId || p.bot || !isOpen(p) || !p.headSha) continue;
     const key = keyOf(p);
     if (next[key] === p.headSha) continue;
@@ -54,7 +60,7 @@ function reviewEvent({ score, threshold }) {
 const UI_PLACE = /(?:^|\/)views\/|^(?:packages\/ui-kit|fronts\/[^/]+|apps\/[^/]+\/renderer)\//;
 
 function uiFilesChanged(files) {
-  const list = [].concat(files ?? []).map((f) => String(f || '').replace(/\\/g, '/'));
+  const list = asList(files ?? []).map((f) => String(f || '').replace(/\\/g, '/'));
   return list.some((f) => uiFiles([f], []).length > 0 || STYLE_FILE.test(f) || (UI_PLACE.test(f) && /\.(js|ts|mjs)$/i.test(f)));
 }
 
@@ -68,7 +74,7 @@ const IMAGE = /!\[[^\]]*\]\([^)\s]+[^)]*\)|<img\b/i;
 // #421: the PR template's checks: a linked issue, a changed test, and screenshots when a screen changed
 function templateFindings({ body, files }) {
   const text = String(body || '');
-  const list = [].concat(files ?? []);
+  const list = asList(files ?? []);
   const findings = [];
   // a closing keyword ("Closes #12") or a bare "#12" anywhere in the description
   if (!referencedIssues({ title: text, body: text }).length) {
@@ -87,31 +93,34 @@ function templateFindings({ body, files }) {
 const noteText = (n) => `${n.severity ? `**${n.severity}**: ` : ''}${n.description || n.message || ''}`.trim();
 const hasLine = (n) => n && n.file && Number.isInteger(Number(n.line)) && Number(n.line) > 0;
 
-function reviewBody({ score, threshold, summary, findings = [], notes = [] }) {
+/** @param {{ score: number, threshold: number, summary?: string, findings?: Finding[], notes?: Note[] }} review */
+function reviewBody({ score, threshold, summary, findings, notes }) {
   const verdict = reviewEvent({ score, threshold }) === 'approve' ? 'approved' : 'changes requested';
   const lines = [`**Craftorio review**: score ${score} / threshold ${threshold} (${verdict})`];
   if (summary) lines.push('', String(summary));
-  const loose = [].concat(notes ?? []).filter((n) => n && !hasLine(n));
+  const loose = asList(notes ?? []).filter((n) => n && !hasLine(n));
   if (loose.length) lines.push('', ...loose.map((n) => `- ${n.file ? `\`${n.file}\`: ` : ''}${noteText(n)}`));
-  const template = [].concat(findings ?? []);
+  const template = asList(findings ?? []);
   if (template.length) lines.push('', 'PR template:', ...template.map((f) => `- ${f.message}`));
   return lines.join('\n');
 }
 
-function githubReviewPayload({ head, score, threshold, summary, notes = [], findings = [] }) {
+/** @param {{ head: string, score: number, threshold: number, summary?: string, findings?: Finding[], notes?: Note[] }} review */
+function githubReviewPayload({ head, score, threshold, summary, notes, findings }) {
   return {
     commit_id: head,
     event: reviewEvent({ score, threshold }) === 'approve' ? 'APPROVE' : 'REQUEST_CHANGES',
     body: reviewBody({ score, threshold, summary, findings, notes }),
-    comments: [].concat(notes ?? []).filter(hasLine).map((n) => ({ path: n.file, line: Number(n.line), side: 'RIGHT', body: noteText(n) })),
+    comments: asList(notes ?? []).filter(hasLine).map((n) => ({ path: n.file, line: Number(n.line), side: 'RIGHT', body: noteText(n) })),
   };
 }
 
-function gitlabReviewPayload({ head, base, start, score, threshold, summary, notes = [], findings = [] }) {
+/** @param {{ head: string, base?: string, start?: string, score: number, threshold: number, summary?: string, findings?: Finding[], notes?: Note[] }} review */
+function gitlabReviewPayload({ head, base, start, score, threshold, summary, notes, findings }) {
   return {
     approve: reviewEvent({ score, threshold }) === 'approve',
     note: reviewBody({ score, threshold, summary, findings, notes }),
-    discussions: [].concat(notes ?? []).filter(hasLine).map((n) => ({
+    discussions: asList(notes ?? []).filter(hasLine).map((n) => ({
       body: noteText(n),
       position: { position_type: 'text', new_path: n.file, new_line: Number(n.line), head_sha: head, base_sha: base, start_sha: start },
     })),
@@ -122,6 +131,7 @@ module.exports = {
   DEFAULT_THRESHOLD,
   githubReviewPayload,
   gitlabReviewPayload,
+  PR_REVIEW_DEFAULTS,
   reviewBody,
   reviewEvent,
   reviewPlan,

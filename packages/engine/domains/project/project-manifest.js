@@ -152,8 +152,8 @@ function parseAutoMerge(v) {
   };
 }
 
-// #421: the PR review's defaults: approve at a score of 80, at most $2 per review
-const PR_REVIEW_DEFAULTS = { threshold: 80, budget_usd: 2 };
+// #421: the PR review's defaults (engine/pr-review.js): approve at a score of 80, at most $2 per review
+const { PR_REVIEW_DEFAULTS } = require('../../engine/pr-review');
 /**
  * #421: a pr_review value (the manifest's or the Project Settings') → { enabled, threshold, budget_usd }: off unless
  * `enabled: true`, the threshold and the budget only when they are numbers (else the defaults). Never an error.
@@ -406,10 +406,10 @@ module.exports = {
   parseAutoMerge,
   parseManifest,
   parsePrReview,
+  PR_REVIEW_DEFAULTS,
   projectAutoMerge,
   projectDirOf,
   projectPrReview,
-  PR_REVIEW_DEFAULTS,
   readManifest,
   requiresProblem,
   satisfies,

@@ -1,3 +1,4 @@
+// @ts-check
 // Service area: Craftorio reviews the pull requests people open (#421; the rules: engine/pr-review.js). A project with
 // `pr_review.enabled` (project-manifest.js projectPrReview: Project Settings, else .craftorio/project.yaml) has its
 // open PRs read every POLL_MS (run-pr.js listPulls: the run that opened each one, its author's bot flag, its head
@@ -28,6 +29,7 @@ const { withProjectDefaults } = require('../seed-runs');
 
 const TICK_MS = 60 * 1000;
 const POLL_MS = 5 * 60 * 1000;
+const CACHE_MS = 10 * 1000;
 const FILE = 'pr-review.yaml';
 
 module.exports = (ctx) => {
@@ -47,6 +49,7 @@ module.exports = (ctx) => {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
     fs.renameSync(tmp, file);
+    index = null; // prReviewOf reads it again
   }
 
   // the issue the PR links (its first "Closes #n" or "#n"), as a URL of the project's repository; '' when none
@@ -177,14 +180,24 @@ module.exports = (ctx) => {
     nextAt.clear();
   }
 
+  // every project's reviews by PR url, read from the state files at most once per CACHE_MS (the PRs screen asks per PR)
+  let index = null;
+  let indexAt = 0;
+  function reviewIndex() {
+    if (index && Date.now() - indexAt < CACHE_MS) return index;
+    index = new Map();
+    indexAt = Date.now();
+    let names = [];
+    try { names = fs.readdirSync(stateDir()).filter((f) => f.endsWith('.json')); } catch { return index; }
+    for (const name of names) {
+      for (const [url, r] of Object.entries(readState(name.slice(0, -5)).reviews)) index.set(url, r);
+    }
+    return index;
+  }
+
   // the PRs screen's record of a PR's review ({ status, score, threshold, costUsd, budgetUsd }), null when none
   function prReviewOf(url) {
-    if (!url) return null;
-    let project = null;
-    try {
-      project = projects.listProjects(ctx.ws.projects).find((p) => !p.error && fs.existsSync(stateFile(p.id)) && readState(p.id).reviews[url]);
-    } catch { return null; }
-    const r = project ? readState(project.id).reviews[url] : null;
+    const r = url ? reviewIndex().get(url) : null;
     return r ? { status: r.status, score: r.score, threshold: r.threshold, costUsd: r.costUsd, budgetUsd: r.budgetUsd, runId: r.runId || null } : null;
   }
 
