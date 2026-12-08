@@ -20,11 +20,20 @@
 //   - waiting: the live runs that only wait and are not queued, each
 //     { runId, title, issue, waits: 'merge' | 'gate', pr (number|null, for merge), gate (approval_id|null, for gate), since }.
 //   - only the runs of `projectId` when it is given.
+// Review round 1 (the reviewer's findings on this file):
+// - a run going back from a gate (not in its PR monitor) carries no `pr`; a run in its PR monitor with an open gate
+//   waits for the gate's answer (waits 'gate', its approval_id);
+// - a new child run waiting for a slot links to its parent run (`parentRunId`: it has no run of its own yet);
+// - a started roadmap's items no free slot lets start are queued after the runs, as advance would start them: the
+//   stage run on its own (`scope`) when there is one, none while a release before the current stage is pending; each
+//   { runId: null, itemId, projectId (the link to its item, also for another project's), stage (the stage number
+//   "Stage N", release entries not counted), reason 'slot', returning: false }.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
+const roadmaps = require('../../domains/roadmap/roadmap');
 const { ISSUE_WORKFLOW, makeService, roadmapProject } = require('./helpers');
 
 const TS = '2026-12-07T10:00:00.000Z';
@@ -35,7 +44,7 @@ async function setup(t, { max = 1, perProject = null } = {}) {
   const ws = service.workspace();
   api['settings:set']({ concurrentRuns: { enabled: true, max, perProject, countSimulations: true } });
   fs.writeFileSync(path.join(ws.workflows, 'fixture-issue.yaml'), ISSUE_WORKFLOW);
-  const p = await roadmapProject(api, ws, t, [1, 2], 'run-queue-424');
+  const p = await roadmapProject(api, ws, t, [1, 2, 3], 'run-queue-424');
   const ctx = {
     ws,
     events: new EventEmitter(),
@@ -55,10 +64,30 @@ async function setup(t, { max = 1, perProject = null } = {}) {
     wf: { metadata: { name: 'fixture-issue' }, steps: [] }, file: 'fixture-issue.yaml', ctx: { steps: {} }, inputs: {}, childRuns: [],
     agentNames: () => [], displayNames: () => ({ steps: {} }), pauseState: () => null, stop: () => {},
   });
-  return { ctx, ws, projectId: p.id, live };
+  return { api, ctx, ws, projectId: p.id, live };
 }
 
 const isIso = (s) => typeof s === 'string' && !Number.isNaN(Date.parse(s));
+
+// a started roadmap of `projectId`: `entries` are stages ({ name, items: [issue numbers] }) or releases
+// ({ release: name, shipped }), in order; `scope`: the name of the stage run on its own. planRoadmap saves it and
+// gives the function that starts it (writes it running).
+async function runningRoadmap(s, projectId, entries, opts = {}) {
+  (await planRoadmap(s, projectId, entries, opts))();
+}
+async function planRoadmap(s, projectId, entries, { scope = null } = {}) {
+  const stages = entries.filter((e) => !e.release).map((e) => ({ name: e.name, items: e.items.map((number) => ({ workflow: 'fixture-issue.yaml', number, mock: true })) }));
+  const saved = (await s.api['roadmap:save']({ projectId, stages })).roadmap.stages;
+  const byName = new Map(saved.map((x) => [x.name, x]));
+  const list = entries.map((e, i) => (e.release
+    ? { kind: 'release', id: `rel-424-${i}`, name: e.release, items: [], ...(e.shipped ? { status: 'shipped', runId: `rel-run-424-${i}` } : {}) }
+    : byName.get(e.name)));
+  return () => {
+    const r = roadmaps.readRoadmap(s.ws.backlog, projectId);
+    roadmaps.writeRoadmap(s.ws.backlog, projectId, { ...r, state: 'running', scope: scope ? { stage: byName.get(scope).id } : null, stages: list });
+  };
+}
+const itemLine = (x) => `${x.position}:${x.issue}:stage ${x.stage}:${x.reason}:${x.returning}:${x.runId}:${!!x.itemId}`;
 
 test('#424 nothing waits: the queue and the waiting list are both empty', async (t) => {
   const s = await setup(t, { max: 3 });
@@ -132,4 +161,83 @@ test('#424 the runs:queue channel is registered, served by runQueue with an opti
   const params = Array.isArray(entry?.params) ? entry.params.join(',') : null;
   const result = entry?.fn?.({ projectId: s.projectId });
   assert.deepEqual([entry?.method, params, asked === s.projectId, result?.queued?.length], ['runQueue', 'projectId', true, 0]);
+});
+
+test('#424 a run going back to work after a gate\'s answer (not in its PR monitor) is queued without a PR', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  s.live('r1', { slotQueued: true, pr: 42, issue: 1 }); // it opened a PR earlier, but goes back from a gate
+  const first = s.ctx.runQueue?.()?.queued?.[0];
+  assert.deepEqual([first?.runId, first?.reason, first?.returning, first?.pr ?? null], ['r1', 'returning', true, null]);
+});
+
+test('#424 a run in its PR monitor with an open gate waits for the gate\'s answer: waits gate, with the gate\'s id', async (t) => {
+  const s = await setup(t, { max: 3 });
+  s.live('m1', { prMonitor: 'pr_monitor', gate: GATE, pr: 42, issue: 1 });
+  const w = (s.ctx.runQueue?.()?.waiting || []).find((x) => x.runId === 'm1');
+  assert.deepEqual([w?.waits ?? null, w?.gate ?? null], ['gate', 'review:1']);
+});
+
+test('#424 a new child run waiting for a slot links to its parent run', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  const abort = new AbortController();
+  const started = s.ctx.startWorkflowRun({
+    file: 'fixture-issue.yaml', inputs: {}, mock: true, projectId: s.projectId, allowKeptWork: true,
+    parent: { run_id: 'parent-424', step_id: 'children' }, signal: abort.signal, onSlotWait: () => {},
+  }).catch(() => null);
+  await new Promise((resolve) => setImmediate(resolve));
+  const q = s.ctx.runQueue?.();
+  abort.abort();
+  await started;
+  const child = (q?.queued || []).find((e) => e.reason === 'slot');
+  assert.deepEqual([child?.runId ?? null, child?.parentRunId ?? null], [null, 'parent-424']);
+});
+
+test('#424 a started roadmap\'s current stage items no free slot lets start are queued after the runs, with their stage', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  s.live('r1', { slotQueued: true });
+  await runningRoadmap(s, s.projectId, [{ name: 'One', items: [1, 2] }, { name: 'Two', items: [3] }]);
+  const q = s.ctx.runQueue?.(s.projectId);
+  const items = (q?.queued || []).filter((x) => x.itemId).map(itemLine).join(' ');
+  const projects = (q?.queued || []).filter((x) => x.itemId).every((x) => x.projectId === s.projectId);
+  assert.deepEqual([q?.queued?.[0]?.runId ?? null, items, projects], ['r1', '2:1:stage 1:slot:false:null:true 3:2:stage 1:slot:false:null:true', true]);
+});
+
+test('#424 a roadmap running one stage on its own queues that stage\'s items, not the first unfinished stage\'s', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  await runningRoadmap(s, s.projectId, [{ name: 'One', items: [1, 2] }, { name: 'Two', items: [3] }], { scope: 'Two' });
+  const items = (s.ctx.runQueue?.(s.projectId)?.queued || []).map(itemLine).join(' ');
+  assert.equal(items, '1:3:stage 2:slot:false:null:true');
+});
+
+test('#424 a release pending before the current stage: its items wait for the release, not for a slot (none queued)', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  await runningRoadmap(s, s.projectId, [{ release: '0.9.0' }, { name: 'One', items: [1, 2] }]);
+  const q = s.ctx.runQueue?.(s.projectId);
+  assert.deepEqual([Array.isArray(q?.queued), (q?.queued || []).length], [true, 0]);
+});
+
+test('#424 a shipped release entry before the stage: an item\'s stage is the stage number, release entries not counted', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  await runningRoadmap(s, s.projectId, [{ release: '0.9.0', shipped: true }, { name: 'One', items: [1] }, { name: 'Two', items: [3] }]);
+  const items = (s.ctx.runQueue?.(s.projectId)?.queued || []).map(itemLine).join(' ');
+  assert.equal(items, '1:1:stage 1:slot:false:null:true');
+});
+
+test('#424 the queue of every project names each roadmap item\'s project: the link to an item of another project', async (t) => {
+  const s = await setup(t, { max: 1 });
+  s.live('w1'); // holds the only slot
+  const other = await roadmapProject(s.api, s.ws, t, [7], 'run-queue-424-other');
+  // both saved before either runs: a save lets the service's own roadmap automation start the other's items
+  const mine = await planRoadmap(s, s.projectId, [{ name: 'One', items: [1] }]);
+  const theirs = await planRoadmap(s, other.id, [{ name: 'Elsewhere', items: [7] }]);
+  mine();
+  theirs();
+  const links = (s.ctx.runQueue?.()?.queued || []).filter((x) => x.itemId).map((x) => `${x.issue}@${x.projectId === s.projectId ? 'mine' : x.projectId === other.id ? 'other' : x.projectId}`).sort();
+  assert.deepEqual(links, ['1@mine', '7@other']);
 });
