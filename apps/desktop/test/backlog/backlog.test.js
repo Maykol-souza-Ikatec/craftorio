@@ -52,6 +52,8 @@ test('GitHub issues come from gh and are normalized', async () => {
     tasks: { done: 2, total: 4 }, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-02T00:00:00Z',
     // #90: gh gave no association: unknown is outside (fail closed)
     authorAssociation: null, outside: true,
+    // #381: the issue's dependency links (none in this body)
+    links: { dependsOn: [], blocks: [] },
   });
 });
 
@@ -624,6 +626,7 @@ test('freshIssues: the platform read wins over a stale, closed cache (the platfo
   assert.deepEqual(issues, [{
     number: 1, url: 'https://github.com/o/r/issues/1', title: 'Fresh title', body: 'Fresh body', labels: [],
     updatedAt: '2026-10-01T12:00:00Z', knownPullRequests: ['https://github.com/o/r/pull/9'], state: 'open',
+    links: { dependsOn: [], blocks: [] }, // #381
   }]);
 });
 
