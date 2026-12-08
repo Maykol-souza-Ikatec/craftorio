@@ -672,17 +672,13 @@ agents:
       section comment; write shared name lists (module.exports, destructured requires) one item
       per line, sorted; document a file in its header comment or a topic doc, not in an index.
       Never edit, delete, skip or weaken the acceptance tests the test writer wrote (before you,
-      or after your first commit in test order "code first", #29). Keep your context small
-      (context-economy skill).
+      or after your first commit in test order "code first", #29).
       Work on your own branch and commit your changes there. This run has its own git
       worktree (the current folder), which starts detached at the LOCAL {{ inputs.base_branch }}:
       this workflow works locally, and the local {{ inputs.base_branch }} holds earlier local
       merges that were never pushed. Work on the run's branch: the test writer creates it with the
       acceptance tests (if the worktree is still detached, create it: `git switch -c <branch>`). Never fetch, pull or branch from origin, and never push: the
       orchestrator merges your branch into the local {{ inputs.base_branch }} after approval.
-      The engine gives the worktree its dependencies (linked from a shared cache, installed
-      once per lockfile): never run `npm ci` and never delete `node_modules`. Adding a package
-      with the package manager is fine: the engine installs the new lockfile after your turn.
       {% if inputs.issue or (inputs.issues | length) %}End every commit message with one line per issue this run implements,
       `Closes #<number>` (the numbers from: {{ inputs.issue }}{% for u in inputs.issues %} {{ u }}{% endfor %}):
       GitHub closes them when the local {{ inputs.base_branch }} is pushed.
@@ -1452,8 +1448,7 @@ steps:
       modified, before the owner tries the change. An empty list when the change has no UI; a
       change to files under the UI folders always lists its screens (nothing visible changed, e.g. a
       test id: `screenshots: []` and a one-sentence `no_screens_reason`).
-      Never run `npm run screenshot` yourself: make the demo data cover the change (that is code)
-      and list the states; the engine captures them and the evidence step judges them.
+      Never run `npm run screenshot` yourself (ui-conventions).
       {% endif %}
       Never run a dev server or watcher in the foreground (long-commands).
       In `left_out`, list each requirement of the task (its acceptance criteria, each task of the
