@@ -161,8 +161,9 @@ span.po-applied { cursor: default; }
 .bl-row, .bl-list-head {
   /* the title keeps 160px and wraps (#404: the full title, once); the state is a dot and its word; the
      run column holds the run's state chip and badges, wrapping; the last column holds the actions menu
-     (⋯) or Restore. Fixed widths, so the columns line up across rows and under the header (#404) */
-  display: grid; grid-template-columns: 16px 84px 48px minmax(160px, 1fr) 180px 110px 130px 72px;
+     (⋯) or Restore. Fixed widths, so the columns line up across rows and under the header (#404); the run
+     column gives way (up to 180px) so the row fits the list at the window's minimum width (1100px) */
+  display: grid; grid-template-columns: 16px 84px 48px minmax(160px, 1fr) minmax(0, 180px) 110px 130px 72px;
   align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer;
 }
 /* #404: the list's one header row ("Updated" there, not on every row) */
@@ -249,11 +250,10 @@ button.bl-label { font-family: inherit; cursor: pointer; }
 .bl-check { margin: 0; cursor: pointer; }
 .bl-card-head .bl-check { align-self: flex-start; margin-top: 2px; }
 .bl-issue.selected, .bl-card.selected { border-color: var(--accent); }
-.bl-status { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; justify-self: end; }
+.bl-status { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; justify-self: end; min-width: 0; max-width: 100%; }
 .bl-card-run { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-/* narrow columns (five with "Merged locally"): the workflow name ellipsizes instead of overflowing the card */
+/* narrow columns (five with "Merged locally"): the run chip stays inside the card */
 .bl-card-run .bl-run { max-width: 100%; min-width: 0; }
-.bl-card-run .bl-run > span:not(.pill):not(.badge) { overflow: hidden; text-overflow: ellipsis; }
 .bl-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
 .bl-queue .error { margin: 0; }
 /* Assign (#116): the issues lead (a list, one line each), the middle scrolls, the cost note and the buttons stay at the bottom */

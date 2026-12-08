@@ -57,6 +57,7 @@
   const { DEFAULT_PLATFORM, platformOrDefault: platformOf, requestRef } = window.Platforms;
   const PLATFORMS = { ...Object.fromEntries(window.Platforms.PLATFORMS.map((p) => [p.id, { label: p.label }])), bitbucket: { label: 'Bitbucket', soon: true } };
   window.BACKLOG_PLATFORMS = PLATFORMS;
+  const hostLabel = () => PLATFORMS[bl.data?.platform]?.label || t('releases_screen.platform'); // #404: the project's platform by name, else a translated word (never the English "the platform")
   const MODE_KEY = 'craftorio.backlogMode';
   // #217: the Board tab's last view (list or kanban) and the Roadmap's Show all (#268: its Planned |
   // All switch, All when set) with its date range
@@ -867,7 +868,7 @@
   // #404: the full title once (wrapping), the state as a word beside its dot, the date under the list's "Updated" header
   function issueRow(i) {
     const key = RoadmapModel.issueKey(i), open = bl.expanded.has(key);
-    const host = PLATFORMS[bl.data?.platform]?.label || t('releases_screen.platform');
+    const host = hostLabel();
     const st = issueState(i);
     return `
       <div class="pr-run bl-issue${open ? ' open' : ''}${bl.selected.has(key) ? ' selected' : ''}" data-n="${i.number}" data-key="${key}" data-testid="backlog-issue">
@@ -897,7 +898,7 @@
 
   const card = (i) => `
     <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
-      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener"${i.url ? ` title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || t('releases_screen.platform')) })}"` : ''}>${esc(i.title)}</a>${issueMenu(i)}</div>
+      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener"${i.url ? ` title="${t('backlog.open_on_value', { value: esc(hostLabel()) })}"` : ''}>${esc(i.title)}</a>${issueMenu(i)}</div>
       <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
@@ -906,7 +907,7 @@
   function renderList(issues) {
     const shown = sortIssues(issues.filter(isShown), bl.sort);
     // #404: one header row names the columns once (its "Updated" replaces the label each row repeated)
-    const head = `<div class="bl-list-head muted small" role="row" data-testid="backlog-list-header"><span></span><span role="columnheader">${t('backlog.header_state')}</span><span></span><span role="columnheader">${t('backlog.header_issue')}</span><span role="columnheader">${t('backlog.header_run')}</span><span></span><span role="columnheader">${t('backlog.updated')}</span><span></span></div>`;
+    const head = `<div class="bl-list-head muted small" data-testid="backlog-list-header"><span></span><span>${t('backlog.header_state')}</span><span></span><span>${t('backlog.header_issue')}</span><span>${t('backlog.header_run')}</span><span></span><span>${t('backlog.updated')}</span><span></span></div>`;
     return shown.length ? head + shown.map(issueRow).join('') : filtering() ? noMatch() : `<p class="muted">${t('backlog.no_issues_match')}</p>`;
   }
 
@@ -945,7 +946,7 @@
 
   // Restore (#238): reopens an archived issue and removes its label, after a confirm.
   async function restore(number) {
-    const host = PLATFORMS[bl.data?.platform]?.label || 'the platform';
+    const host = hostLabel();
     if (!await confirmDialog(t('backlog.restore_issue'), t('backlog.reopen_number_on_host_and_remove', { number, host }), t('backlog.restore'))) return;
     try {
       const out = await api.restoreIssues(bl.projectId, [number]);
