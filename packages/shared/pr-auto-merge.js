@@ -8,8 +8,10 @@
 // - BLOCKER_WORDS[code](card): each code in the engine's English words, with its details (failed jobs, reviewers);
 // - autoMergeDecision(card, { enabled, require_review_score, reviewScore, nativeAutoMerge, pending }) → { action,
 //   reason? }: 'off' (disabled), 'resolve' (a conflict with the base: #402 / resolve), 'cancel' (CI failed while a
-//   native auto-merge is pending), 'wait' (any other blocker, or the review score below the bar / not there yet),
-//   'merge'. Never a bypass: a branch rule or a missing approval waits like a running CI.
+//   native auto-merge is pending: cancel it, then the CI fix path), 'fix' (CI failed otherwise: the CI fix path),
+//   'wait' (any other blocker, or the review score below the bar / not there yet), 'merge'. Never a bypass: a
+//   branch rule or a missing approval waits like a running CI. The review score is the run's
+//   `ctx.vars.review_score`, written by Craftorio's own PR review (#421; until it runs, a minimum keeps waiting).
 
 (function (root) {
   'use strict';
@@ -46,14 +48,14 @@
    * @param {any} card
    * @param {{ enabled?: boolean, require_review_score?: number | null, reviewScore?: number | null,
    *   nativeAutoMerge?: boolean, pending?: boolean }} [opts]
-   * @returns {{ action: 'off' | 'resolve' | 'cancel' | 'wait' | 'merge', reason?: string }}
+   * @returns {{ action: 'off' | 'resolve' | 'cancel' | 'fix' | 'wait' | 'merge', reason?: string }}
    */
   function autoMergeDecision(card, { enabled, require_review_score: bar, reviewScore, nativeAutoMerge = false, pending = false } = {}) {
     if (!enabled) return { action: 'off' };
     const words = { ci: {}, review: {}, conflicts: {}, ...card };
     const codes = mergeBlockers(card);
     if (codes.includes('conflict')) return { action: 'resolve', reason: BLOCKER_WORDS.conflict(words) };
-    if (codes.includes('ci_failed') && nativeAutoMerge && pending) return { action: 'cancel', reason: BLOCKER_WORDS.ci_failed(words) };
+    if (codes.includes('ci_failed')) return { action: nativeAutoMerge && pending ? 'cancel' : 'fix', reason: BLOCKER_WORDS.ci_failed(words) };
     if (codes.length) return { action: 'wait', reason: codes.map((c) => BLOCKER_WORDS[c](words)).join(', ') };
     if (typeof bar === 'number' && Number.isFinite(bar)) {
       if (typeof reviewScore !== 'number') return { action: 'wait', reason: `waiting for Craftorio's review score (at least ${bar})` };

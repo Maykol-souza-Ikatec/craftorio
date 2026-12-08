@@ -102,10 +102,13 @@
         ${row('ps-auto-merge-score', t('projects.auto_merge_score'), `<input type="number" min="0" step="1" id="ps-auto-merge-score" data-testid="project-auto-merge-score" value="${esc(score)}" />`, { optional: true, hint: t('projects.auto_merge_score_hint') })}
       </div>`;
   }
-  // the form's auto-merge (save's patch)
-  function autoMergePatch(val) {
+  // the form's auto-merge (save's patch): only when it differs from what the form opened with, so an untouched
+  // control never pins the manifest's value (later edits of .craftorio/project.yaml `auto_merge` still apply)
+  const autoMergeKey = (am) => JSON.stringify([am?.enabled === true, am?.method || 'squash', Number.isFinite(am?.require_review_score) ? am.require_review_score : null]);
+  function autoMergePatch(p, val) {
     const score = val('#ps-auto-merge-score');
-    return { enabled: !!$('#ps-auto-merge')?.checked, method: val('#ps-auto-merge-method') || 'squash', ...(score !== '' && Number.isFinite(Number(score)) ? { require_review_score: Number(score) } : {}) };
+    const next = { enabled: !!$('#ps-auto-merge')?.checked, method: val('#ps-auto-merge-method') || 'squash', ...(score !== '' && Number.isFinite(Number(score)) ? { require_review_score: Number(score) } : {}) };
+    return autoMergeKey(next) === autoMergeKey(autoMergeOf(p)) ? {} : { autoMerge: next };
   }
 
   // #259 where the project's SDLC documents live: this repository (docs/work) or another project's repository
@@ -662,7 +665,7 @@
       ignoreInstallScripts: !!$('#ps-ignore-scripts')?.checked,
       preferRepositoryWorkflows: !!$('#ps-prefer-repo-workflows')?.checked,
       deleteBranchAfterMerge: !!$('#ps-delete-branch')?.checked,
-      autoMerge: autoMergePatch(val),
+      ...autoMergePatch(p, val),
       docs: docsOf(val),
       runDefaults: { ...(p.runDefaults || {}), base_branch: base || null, base_behind: val('#ps-base-behind') || null, check_command: checkCommandOf(val) },
       // #267: this project's workflow parameters of every kind (the engine keeps the workflow's project: true ones)

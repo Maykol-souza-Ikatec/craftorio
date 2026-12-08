@@ -91,6 +91,7 @@ module.exports = (ctx) => {
     const answer = await runPr.listPulls(list, {
       reader: reader(), runs: runs.listRuns(ctx.ws.runs), hasCli: hasCli(),
       state: state || 'open', filters: filters || {}, cursor: cursor || null, withCounts: !!state,
+      liveAutoMerge: (runId) => waitingRun({ runId })?.prMonitorCard?.auto_merge || null, // #422
     });
     return { projects: answer.map((p, i) => ({ ...p, name: list[i]?.name || p.projectId })) };
   }

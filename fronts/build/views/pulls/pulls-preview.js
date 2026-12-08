@@ -173,8 +173,8 @@
   }
 
   // #422: what a run's PR waits for before the run merges it (run-pr.js listPulls `autoMerge`, only with the
-  // project's auto-merge on); the platform's reason on hover
-  const AUTO_MERGE_TONE = { waiting_checks: 'wait', conflict: 'bad', merging: 'run' };
+  // project's auto-merge on; the live run's own state when it waits in its monitor); the platform's reason on hover
+  const AUTO_MERGE_TONE = { cancelled: 'warn', conflict: 'bad', merged: 'ok', merging: 'run', refused: 'warn', requested: 'run', waiting_checks: 'wait' };
   function autoMergeHtml(p) {
     const a = p.autoMerge;
     if (!a?.state) return '';
