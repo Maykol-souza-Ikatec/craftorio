@@ -91,7 +91,7 @@ module.exports = (ctx) => {
     const answer = await runPr.listPulls(list, {
       reader: reader(), runs: runs.listRuns(ctx.ws.runs), hasCli: hasCli(),
       state: state || 'open', filters: filters || {}, cursor: cursor || null, withCounts: !!state,
-      liveAutoMerge: (runId) => waitingRun({ runId })?.prMonitorCard?.auto_merge || null, // #422
+      liveAutoMerge, // #422, #439
       reviewOf: (url) => ctx.prReviewOf?.(url) || null, // #421: Craftorio's review of a person's PR
     });
     return { projects: answer.map((p, i) => ({ ...p, name: list[i]?.name || p.projectId })) };
@@ -139,6 +139,13 @@ module.exports = (ctx) => {
   const waitingRun = (entry) => {
     const run = entry.runId ? ctx.liveRun?.(entry.runId) : null;
     return run?.prMonitorTarget?.() ? run : null;
+  };
+  // #422, #439: the run's own auto-merge for the PRs screen (run-pr.js pullAutoMerge): its card's state, else its
+  // setting (ctx.auto_merge, null when it started without it); null when no live run waits in that PR's monitor
+  const liveAutoMerge = (runId) => {
+    const run = waitingRun({ runId });
+    if (!run) return null;
+    return run.prMonitorCard?.auto_merge || { enabled: !!run.ctx?.auto_merge?.enabled };
   };
 
   async function mergePullRequest({ projectId, url, admin = false } = {}) {

@@ -267,6 +267,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     Object.assign(this, turnWatchLimits({ idleWarnMs, serverForegroundMs }));
     this.stepTiming = {};           // step id -> { turns, duration_ms, active_ms, waiting_ms, stalled_ms } (summary.timing)
     this.inputs = this.resolveInputs(chosen.inputs);
+    this.runSettings = this.resolveRunSettings(chosen.inputs); // #439: auto_merge, whatever inputs the workflow declares
     this.then = startThen(this, then); // #631, #702
     this.testsPlan = testsPlan(this.wf.inputs, inputs, this.inputs); // summary.tests_plan, ctx.tests_plan (#203)
     this.suiteRuns = { engine: 0, agents: 0 }; // whole-suite runs: suite steps vs agents' own commands (#177, summary.suite_runs)
@@ -314,6 +315,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       // how to run the worktree locally ({ install, command, url }) or null; gates' messages show it
       local_preview: null,
       run_branch: '', breaking: breakingRun({ inputs: this.inputs, issues: this.issues }), // #188 the PR steps' branch; #288 a breaking run (input or issue)
+      auto_merge: this.runSettings.auto_merge || null, // #439: the project's auto-merge (run/pr-auto-merge.js), null when off
       // folder of a skill (workspace first, then bundled), e.g. to run its script in an action
       skill_dir: (name) => resolveSkill(this.skillsDirs, name).path,
       // #279: the run's commits' `type(scope)` (#288 with `!` when breaking), from its issues' type:*/area:* labels, else the workflow's (or `kind`)
@@ -414,6 +416,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       workflow: this.wf.metadata?.name, version: this.wf.metadata?.version, project_id: this.projectId,
       issues: this.issues || undefined, breaking: this.ctx.breaking || undefined, // #288 the run screens' badge (app.js runInfo)
       file: path.basename(this.file), inputs: this.inputs, mock: this.mock, run_dir: this.runDir,
+      run_settings: Object.keys(this.runSettings).length ? this.runSettings : undefined, // #439: resumeSpec gives them back
       // #233: each turn's cost_usd is its own (runs without it recorded Claude's cumulative totals)
       cost_accounting: 'per_turn',
       // the unit / E2E test inputs and where each value came from (#203)

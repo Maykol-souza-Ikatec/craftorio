@@ -6694,6 +6694,8 @@
   "pulls_preview.auto_merge.conflict": "Auto-merge on · waiting for the conflict to be resolved",
   "pulls_preview.auto_merge.merged": "Auto-merge on · merged",
   "pulls_preview.auto_merge.merging": "Auto-merge on · merging",
+  "pulls_preview.auto_merge.no_run": "Auto-merge on · no run is merging it",
+  "pulls_preview.auto_merge.off": "Auto-merge off for this run",
   "pulls_preview.auto_merge.refused": "Auto-merge refused by the platform",
   "pulls_preview.auto_merge.requested": "Auto-merge requested on the platform",
   "pulls_preview.auto_merge.waiting_checks": "Auto-merge on · waiting for checks",

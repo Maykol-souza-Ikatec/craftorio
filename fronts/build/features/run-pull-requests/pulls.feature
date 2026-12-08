@@ -55,7 +55,7 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
     Then the PRs screen lists the pull requests #101 and #102 under "Need you"
     And the PRs screen lists the pull request #103 under "Waiting"
     And the pull request #103 shows the auto-merge state "Auto-merge on · waiting for checks"
-    And the pull request #101 shows the auto-merge state "Auto-merge on · merging"
+    And the pull request #101 shows the auto-merge state "Auto-merge on · no run is merging it"
     And the PRs screen lists the pull request #104 under "Others"
     And the pull request #101 offers Merge and Close
     And the pull request #104 offers no "Ask for a fix"

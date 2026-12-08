@@ -1,6 +1,6 @@
 // @ts-check
 // Run setup (#250, from packages/engine/engine/workflow.js): the inputs with their defaults and types
-// (`resolveInputs`, #148 the light path said at the start and given up in `decideAfterStep`, an input's `was:` old name #631, `resolveRunInput` for `type: run`), the images attached to inputs (#129:
+// (`resolveInputs`, #148 the light path said at the start and given up in `decideAfterStep`, an input's `was:` old name #631, `resolveRunInput` for `type: run`), the project-level run settings whatever the workflow declares (`resolveRunSettings`, #439: auto_merge), the images attached to inputs (#129:
 // `checkInputAttachments`, `copyAttachments`, `stepAttachments`), the per-run agent overrides
 // (`applyAgentOverrides`, #262), disabled agents (`dropDisabledAgents`), `persona: random`
 // (`pickPersonas`) and the agents' names for the screens (`agentNames`, `displayNames` #245).
@@ -62,6 +62,20 @@ const methods = {
       this.lightStart = atStart.light;
       this.lightNotice = { level: 'info', message: atStart.reason };
       this.notices.push(this.lightNotice);
+    }
+    return out;
+  },
+
+  // #439: the project-level settings the start gives with the inputs (`auto_merge`, service/seed-runs.js
+  // overlayParams), whatever inputs the workflow declares: resolveInputs keeps only the declared ones, so they
+  // are the run's own (`ctx.auto_merge`, read by run/pr-auto-merge.js), recorded in workflow.started `run_settings`
+  // (supervisor.js resumeSpec gives them back to a resume or a recovery) → { auto_merge? }
+  resolveRunSettings(raw) {
+    const out = {};
+    const am = raw?.auto_merge;
+    if (am && typeof am === 'object' && am.enabled === true) {
+      const score = am.require_review_score;
+      out.auto_merge = { enabled: true, method: typeof am.method === 'string' && am.method ? am.method : 'squash', ...(typeof score === 'number' && Number.isFinite(score) ? { require_review_score: score } : {}) };
     }
     return out;
   },

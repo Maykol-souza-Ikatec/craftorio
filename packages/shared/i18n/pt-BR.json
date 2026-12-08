@@ -6694,6 +6694,8 @@
   "pulls_preview.auto_merge.conflict": "Merge automático ligado · aguardando a resolução do conflito",
   "pulls_preview.auto_merge.merged": "Merge automático ligado · mesclado",
   "pulls_preview.auto_merge.merging": "Merge automático ligado · fazendo o merge",
+  "pulls_preview.auto_merge.no_run": "Merge automático ligado · nenhuma run fazendo o merge",
+  "pulls_preview.auto_merge.off": "Merge automático desligado nesta run",
   "pulls_preview.auto_merge.refused": "Merge automático recusado pela plataforma",
   "pulls_preview.auto_merge.requested": "Merge automático pedido na plataforma",
   "pulls_preview.auto_merge.waiting_checks": "Merge automático ligado · aguardando checks",

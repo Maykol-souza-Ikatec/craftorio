@@ -1,6 +1,7 @@
 // @ts-check
 // The run's auto-merge from the PR monitor (#422, split from transitions.js like pr-fix.js): with the project's
-// option on (`ctx.inputs.auto_merge` = { enabled, method, require_review_score? }, service/seed-runs.js), each read
+// option on (`ctx.auto_merge` = { enabled, method, require_review_score? }: service/seed-runs.js gives it with the
+// start's inputs, run/setup.js resolveRunSettings keeps it whatever inputs the workflow declares, #439), each read
 // of pollPrMonitor asks `autoMergeStep` what to do with the card (shared/pr-auto-merge.js autoMergeDecision):
 // - never in Fork + PR (#738: the run never merges the upstream's PR) nor when the account may not merge
 //   (the card's merge_options.merge false, the probe's rights): the run waits as today;
@@ -29,7 +30,7 @@ const {
 const prAutoMergeMethods = {
   // #422: one read's auto-merge → the step to go to (the PR merged: endPrMonitor's), else null (wait as today)
   async autoMergeStep(step, st, r, card, base, target, t0) {
-    const opt = this.ctx.inputs?.auto_merge;
+    const opt = this.ctx.auto_merge; // #439: the run's own setting, never a workflow input (run/setup.js resolveRunSettings)
     if (!opt?.enabled || r.state === 'merged' || r.state === 'closed') return null;
     // the probe's rights (run-pr.js mergeOptions): merge is false with blockers too (CI running…), close is false
     // only when the account may not write (or a fork): either a merge false with no blocker or a close false

@@ -5,7 +5,8 @@
 // two machine-adapter seams (the same runner the card's Merge uses, service/areas/runs.js prActions).
 //
 // The interface these tests assume (the developer implements it as named):
-// - The project's option reaches the run as `ctx.inputs.auto_merge` = { enabled, method, require_review_score? }
+// - The project's option reaches the run as `ctx.auto_merge` (#439: a run setting, not a workflow input; the start
+//   path is covered by auto-merge-run-inputs-439.test.js) = { enabled, method, require_review_score? }
 //   (project-manifest.js parseManifest's normalised value). Absent / enabled false: the monitor never merges (#809).
 // - The probe's answer (fetchPrMonitor's card) may carry `native_auto_merge: true` when the repository has the
 //   platform's own auto-merge turned on: the monitor then requests it (`gh pr merge <n> --auto --<method>`)
@@ -54,12 +55,12 @@ function fakeRun({ pr = GH, reads = [], commands = [], autoMerge = ON, extra = {
   const step = monitorStep();
   const seen = { probes: [], events: [], commands: [], agents: 0, gates: 0, actions: [] };
   const output = { pr_url: pr.url, pr_number: pr.number, conflict: false, ci_status: 'success' };
-  const inputs = { mode: 'remote', base_branch: 'main', ...(autoMerge ? { auto_merge: autoMerge } : {}), ...extra };
+  const inputs = { mode: 'remote', base_branch: 'main', ...extra };
   const run = {
     ...transitions().methods,
     runId: 'run-422',
     wf: { steps: [step] },
-    ctx: { inputs, steps: { ci: { output }, pr_open: { output } }, vars: { ...vars }, worktree_dir: '' },
+    ctx: { inputs, auto_merge: autoMerge || null, steps: { ci: { output }, pr_open: { output } }, vars: { ...vars }, worktree_dir: '' },
     inputs: {},
     probeStats: {},
     abort: new AbortController(),

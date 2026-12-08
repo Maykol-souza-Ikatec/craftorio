@@ -27,7 +27,7 @@ function fakeRun(reads) {
     ...methods,
     runId: 'run-423',
     wf: { steps: [step], agents: { developer: {} } },
-    ctx: { inputs: { mode: 'remote', base_branch: 'main', auto_merge: { enabled: true, method: 'squash' } }, steps: { develop: { output: { branch: 'feat/423' } }, ci: { output }, pr_open: { output } }, vars: {}, worktree_dir: '' },
+    ctx: { inputs: { mode: 'remote', base_branch: 'main' }, auto_merge: { enabled: true, method: 'squash' }, steps: { develop: { output: { branch: 'feat/423' } }, ci: { output }, pr_open: { output } }, vars: {}, worktree_dir: '' },
     worktree: null,
     inputs: {},
     probeStats: {},
