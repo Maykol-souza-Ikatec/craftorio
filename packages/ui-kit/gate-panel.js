@@ -192,30 +192,25 @@ function supervisorAnswerHtml(s) {
 }
 window.supervisorAnswerHtml = supervisorAnswerHtml;
 
-// The summary every human gate shows first (#213), in the run chat and on the Run screen: what
-// happened, the status per issue (Markdown), the recommendation (the supervisor's or the
-// workflow's), the supervisor's options and an action only the person can take; a gate that tries
-// the change keeps its E2E scenarios; the long message (with the supervisor's full note) is
-// collapsed in Details. A gate of a run from before #213 (no `brief`) gets gateBriefHtml or ''.
-// g: the gate record, its event or a run chat gate (brief); fullHtml: the message as the screen shows it.
-function gateCardHtml(runId, g, fullHtml) {
-  const b = g.brief;
+// The top of every human gate's card (#213, #438's fixed shape), in the run chat and on the Run screen: what
+// happened as its title, the recommendation in its own block (the supervisor's or the workflow's: the
+// option's label and why; or "No recommendation: <what is missing>"), the answer the supervisor held back,
+// "Before answering: …" (an action only the person can take), Continue's next turns and, at a gate that tries
+// the change, its E2E scenarios. The options, Confirm and the collapsed Details follow (gateOptionsHtml,
+// gateFooterHtml). No ✖ / ✔ in the text: the card's border colour says the status (gateStatusClass).
+// g: the gate record, its event or a run chat gate (shape, brief).
+function gateCardHtml(runId, g) {
+  const s = gateShapeOf(g);
   const turns = gateNextTurnsHtml(runId, g);
-  if (!b?.headline) {
-    const brief = gateBriefHtml(runId, g, fullHtml);
-    return brief || turns ? `${brief || fullHtml}${turns}` : '';
-  }
-  const md = (t) => (typeof markdownHtml === 'function' ? markdownHtml(t) : `<pre>${esc(t)}</pre>`);
-  const rec = b.recommendation;
-  const bySup = rec?.source === 'supervisor';
-  const recHtml = rec && (rec.label || rec.reason) ? `<p class="gate-card-rec"${bySup ? ' data-testid="gate-supervisor-recommendation"' : ''}><b>${bySup ? t('gate_panel.recommended_by_supervisor') : t('gate_panel.recommended')}</b>
-    ${rec.label ? `<b>${esc(rec.label)}</b>${rec.reason ? '. ' : ''}` : ''}${esc(rec.reason || '')}</p>` : '';
-  const supHtml = bySup || !g.supervisor ? '' : heldSupervisorAnswerHtml(g);
-  const options = b.options?.length ? `<ol class="gate-card-options small">${b.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ol>` : '';
-  const action = b.user_action ? `<p class="gate-card-action small"><b>${t('gate_panel.only_you_can_do_this')}</b> ${esc(b.user_action)}</p>` : '';
+  const bySup = !g.shape && g.brief?.recommendation?.source === 'supervisor' || (!!g.supervisor && g.supervisor.answered !== false && !!g.supervisor.recommend);
+  const label = s.recommend ? s.options.find((o) => o.key === s.recommend.key)?.label || s.recommend.key : '';
+  const recHtml = s.recommend
+    ? `<div class="gate-card-rec gate-recommendation" data-testid="gate-recommendation"><span${bySup ? ' data-testid="gate-supervisor-recommendation"' : ''}><b>${bySup ? t('gate_panel.recommended_by_supervisor') : t('gate_panel.recommended')}</b> <b>${esc(label)}</b>${s.recommend.reason ? `. ${esc(s.recommend.reason)}` : ''}</span></div>`
+    : s.noRecommendation ? `<div class="gate-card-rec gate-recommendation muted" data-testid="gate-recommendation"><b>${t('gate_panel.no_recommendation')}</b> ${esc(s.noRecommendation)}</div>` : '';
+  const supHtml = g.supervisor ? heldSupervisorAnswerHtml(g) : '';
+  const before = s.before ? `<p class="gate-card-action small" data-testid="gate-before-answering"><b>${t('gate_panel.before_answering')}</b> ${esc(s.before)}</p>` : '';
   const scenarios = gateTriesChange(g) ? gateScenariosHtml(runId, g) : '';
-  return `<div class="gate-card"><p class="gate-card-what">${esc(b.headline)}</p>${b.body ? `<div class="gate-card-status md">${md(b.body)}</div>` : ''}${recHtml}${supHtml}${options}${action}${turns}${scenarios}
-    <details class="run-gate-full"><summary class="small">${t('gate_panel.details')}</summary>${fullHtml}</details></div>`;
+  return `<div class="gate-card"><p class="gate-card-what" data-testid="gate-what" title="${esc(s.what)}">${esc(s.what)}</p>${recHtml}${supHtml}${before}${turns}${scenarios}</div>`;
 }
 window.gateCardHtml = gateCardHtml;
 
@@ -295,6 +290,93 @@ function gateChoiceButtonHtml({ label, help = '', primary = false, chosen = fals
   return `<button type="button" class="btn gate-choice${primary ? ' primary' : ''}${chosen ? ' chosen' : ''}" aria-label="${esc(label)}"${helpId ? ` aria-describedby="${helpId}"` : ''} ${attrs}><span class="gate-choice-label">${esc(label)}</span>${help ? `<span class="gate-choice-help" id="${helpId}">${esc(help)}</span>` : ''}</button>`;
 }
 window.gateChoiceButtonHtml = gateChoiceButtonHtml;
+
+// ---- #438: the gate's fixed shape (what happened, recommendation, options, details) ---------------------
+// The gate's shape as the engine recorded it (packages/engine/engine/run/gate-shape.js), or one built from an
+// older record (its brief: headline, recommendation, user_action; its message's lines as details). Its options
+// carry `key` (approve / reject or the choice id) and the label and consequence in the interface language.
+const gateFacts = (text) => String(text || '').split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*+]\s+|\d+\.\s+|>\s*|#{1,6}\s+)/, '').replace(/[✖✔✓✗]\s*/g, '').trim()).filter((l) => l && !/^(```|---+)$/.test(l));
+function gateShapeOf(g) {
+  const s = g?.shape && typeof g.shape === 'object' ? g.shape : null;
+  const b = g?.brief || {};
+  const step = g?.step_id || g?.stepId || '';
+  const yesNo = g?.approve || g?.reject || !g?.choices;
+  const keyOf = (id) => (id === true || id === 'true' ? 'approve' : id === false || id === 'false' ? 'reject' : String(id));
+  const own = (key) => (s?.options || []).find((o) => keyOf(o.id) === key);
+  const options = gateAnswers(g || {}).map((a) => ({
+    key: a.key, id: a.id, label: a.label,
+    consequence: own(a.key)?.consequence || a.help || I18n.translated(`engine.${step}_${a.key}_help`, '') || '',
+  }));
+  const recKey = s ? (s.recommend ? keyOf(s.recommend.option) : null) : b.recommendation?.answer || null;
+  const recommend = recKey && options.some((o) => o.key === recKey) ? { key: recKey, reason: (s ? s.recommend?.reason : b.recommendation?.reason) || '' } : null;
+  const facts = s ? (s.details || []) : [...gateFacts(b.body), ...gateFacts(g?.message)];
+  const what = String((s ? s.what : b.headline) || gateFacts(g?.message)[0] || '').replace(/[✖✔]\s*/g, '');
+  return {
+    what, recommend, options, yesNo: !!yesNo,
+    noRecommendation: recommend ? '' : (s ? s.no_recommendation : b.recommendation?.reason) || '',
+    before: (s ? s.before : b.user_action) || '',
+    details: facts.filter((d, i, all) => d && d !== what && all.indexOf(d) === i),
+  };
+}
+window.gateShapeOf = gateShapeOf;
+
+// The card's border colour (#438): failed (a failure, an escalation), attention (a decision only the owner
+// takes), ready (a change to approve), waiting (anything else). One class, gate-status-<status>.
+function gateStatusClass(g) {
+  const step = String(g?.step_id || g?.stepId || '');
+  if (g?.kind === 'escalation' || /fail|blocked|error|conflict|stuck|limit|closed/.test(step)) return 'gate-status-failed';
+  if (g?.by === 'agent' || g?.dependencies || /secret|major|unproven|rotation|history|left_out|not_done|breaking/.test(step)) return 'gate-status-attention';
+  if (/check|review|approv|validate|ship|accept|soak|sync|merge|release|fixes|scope/.test(step)) return 'gate-status-ready';
+  return 'gate-status-waiting';
+}
+window.gateStatusClass = gateStatusClass;
+
+// The options as a choice list, in the gate's order (#438): each a row with its radio (the recommended one
+// pre-selected), its answer button (run-gate-choice: a click still answers at once) with its label and its
+// consequence under it, and the recommendation's reason under the recommended one. rows: the screen's answers
+// in order, [{ c, key, label }] (c: the choice, { id, intent, title, feedback_required }, or { id: true / false });
+// attrsOf(c): its data-* hooks; `answered`: the gate is closed.
+function gateOptionsHtml(g, rows, attrsOf, { answered = false } = {}) {
+  const shape = gateShapeOf(g);
+  const rec = answered ? null : shape.recommend;
+  const name = `gate-pick-${String(g.approval_id || g.approvalId || '').replace(/\W/g, '')}-${++gateChoiceSeq}`;
+  const row = (c, key, label, help) => {
+    const on = !!rec && rec.key === key && !c.intent;
+    return `<div class="gate-option${on ? ' recommended' : ''}" data-testid="gate-option"${on ? ' data-recommended="true"' : ''}><input type="radio" class="gate-option-radio" name="${name}" aria-label="${esc(label)}"${on ? ' checked' : ''}${answered ? ' disabled' : ''}>`
+      + gateChoiceButtonHtml({ label, help, primary: on, attrs: `${attrsOf(c)} aria-checked="${on}"${on ? ' data-recommended="true"' : ''}` }).replace('<span class="gate-choice-help"', '<span data-testid="gate-option-consequence" class="gate-choice-help"')
+      + `${on && rec.reason ? `<p class="gate-option-why small">${esc(rec.reason)}</p>` : ''}</div>`;
+  };
+  const list = rows.map(({ c, key, label }) => row(c, key, label, c.intent ? '' : shape.options.find((x) => x.key === key)?.consequence || ''));
+  return `<div class="gate-option-list" role="radiogroup" aria-label="${esc(shape.what)}">${list.join('')}</div>`;
+}
+window.gateOptionsHtml = gateOptionsHtml;
+
+// One Confirm (answers the selected option, the recommended one unless another was picked) and the
+// collapsed Details, one fact per item, then the gate's report and release notes (#290, #224) when it has them
+// (extraHtml) and its whole message folded once more (fullHtml, "Full message").
+function gateFooterHtml(g, extraHtml = '', { answered = false, fullHtml = '' } = {}) {
+  const facts = gateShapeOf(g).details;
+  const confirm = answered ? '' : `<button type="button" class="btn primary gate-confirm" data-gate-confirm data-testid="gate-confirm">${esc(t('gate_panel.confirm'))}</button>`;
+  return `${confirm}<details class="run-gate-full gate-details" data-testid="gate-details"><summary class="small">${esc(t('gate_panel.details'))}</summary>`
+    + `${facts.length ? `<ul class="gate-details-list small">${facts.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${extraHtml}`
+    + `${fullHtml ? `<details class="gate-full-message"><summary class="small muted">${esc(t('gate_panel.full_message'))}</summary>${fullHtml}</details>` : ''}</details>`;
+}
+window.gateFooterHtml = gateFooterHtml;
+
+// A click on an option's radio selects it (aria-checked follows on its answer button); → true when it was one
+function gatePickOption(card, target) {
+  const radio = target?.closest?.('.gate-option-radio');
+  if (!radio || !card) return false;
+  card.querySelectorAll('.gate-option').forEach((o) => {
+    const btn = o.querySelector('.gate-choice');
+    if (btn) btn.setAttribute('aria-checked', String(o.contains(radio)));
+  });
+  return true;
+}
+window.gatePickOption = gatePickOption;
+// The answer button of the selected option (Confirm); null when none is selected
+const gatePickedButton = (card) => card?.querySelector('.gate-option-radio:checked')?.closest('.gate-option')?.querySelector('button[data-answer], button[data-choice]') || null;
+window.gatePickedButton = gatePickedButton;
 // The gate's text field (`feedback`), its label and placeholder in the interface language (label_key,
 // placeholder_key; the YAML texts are the English fallback).
 const gateFeedbackLabel = (fb, fallback) => (fb?.label_key ? t(fb.label_key) : fb?.label) || fallback;
@@ -347,18 +429,20 @@ window.gateCloseFeedback = gateCloseFeedback;
 // answer: true / false (Approve / Reject) or a choice id. gateAgainstRecommendation says, without
 // waiting, whether it asks: the screens send any other answer at once, as before.
 const answerKey = (answer) => (answer === true || answer === 'true' ? 'approve' : answer === false || answer === 'false' ? 'reject' : String(answer));
+// #438: the recommendation is the gate's shape's (gateShapeOf), the brief's on an older record
 function gateAgainstRecommendation(g, answer) {
-  const rec = g?.brief?.recommendation;
-  return !!rec?.answer && answerKey(answer) !== rec.answer;
+  const rec = g ? gateShapeOf(g).recommend : null;
+  return !!rec?.key && answerKey(answer) !== rec.key;
 }
 window.gateAgainstRecommendation = gateAgainstRecommendation;
 async function confirmGateAnswer(g, answer) {
   if (!gateAgainstRecommendation(g, answer)) return true;
-  const rec = g.brief.recommendation;
+  const shape = gateShapeOf(g);
   const key = answerKey(answer);
   const clicked = gateAnswers(g).find((a) => a.key === key)?.label || key;
-  const params = { answer: rec.label || rec.answer, reason: rec.reason, clicked };
-  const sup = rec.source === 'supervisor';
+  const params = { answer: shape.options.find((o) => o.key === shape.recommend.key)?.label || shape.recommend.key, reason: shape.recommend.reason, clicked };
+  const rec = { reason: shape.recommend.reason };
+  const sup = g.brief?.recommendation?.source === 'supervisor';
   const text = rec.reason ? t(sup ? 'gate_panel.supervisor_recommends_reason' : 'gate_panel.workflow_recommends_reason', params) : t(sup ? 'gate_panel.supervisor_recommends' : 'gate_panel.workflow_recommends', params);
   return confirmDialog(`${clicked}?`, text, clicked);
 }

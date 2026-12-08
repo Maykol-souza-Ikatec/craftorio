@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const I18n = require('@craftorio/shared/i18n');
 const { engineGitEnv, withSafeGit } = require('../engine-git');
 const { sleep } = require('../providers');
 const { parseTarget } = require('../probes');
@@ -471,7 +472,17 @@ const methods = {
       const { answer } = await this.requestApproval({
         id: `${step.id}:parent_closed`, raw: true,
         message: `The parent PR/MR ${parent} was closed without merging: this stacked run does not go on on its branch (${parentBranch}).\n\nRebase onto ${base} (its PR/MR then targets ${base}), or stop the run (its branch keeps the work).`,
-        choices: [{ id: 'rebase_onto_base', label: `Rebase onto ${base}` }, { id: 'stop', label: 'Stop the run' }],
+        choices: [{ id: 'rebase_onto_base', label: I18n.t('engine.parent_closed_rebase', { base }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
+        // #438: the gate's fixed shape (run/gate-shape.js)
+        shape: {
+          what: I18n.t('engine.parent_closed_what', { parent }),
+          recommend: { option: 'rebase_onto_base', reason: I18n.t('engine.parent_closed_recommend', { base }) },
+          options: [
+            { id: 'rebase_onto_base', consequence: I18n.t('engine.parent_closed_rebase_help', { base }) },
+            { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
+          ],
+          details: [`${parentBranch} → ${base}`],
+        },
       });
       if (answer === 'rebase_onto_base') return onBase(`the parent PR/MR ${parent} was closed and you chose to rebase onto ${base}`);
       return this.stopStacked('the parent PR/MR was closed');
@@ -486,7 +497,17 @@ const methods = {
       const { answer } = await this.requestApproval({
         id: `${step.id}:restack_conflict`, raw: true,
         message: `This stacked run could not rebase its branch onto the new commits of ${parentBranch} (${parent}): ${why}\n\nContinue to let the agent rebase it by hand, or stop the run (its branch keeps the work).`,
-        choices: [{ id: 'continue', label: 'Continue (the agent rebases)' }, { id: 'stop', label: 'Stop the run' }],
+        choices: [{ id: 'continue', label: I18n.t('engine.restack_conflict_continue') }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
+        // #438: git's error is its own text: Details
+        shape: {
+          what: I18n.t('engine.restack_conflict_what', { branch: parentBranch }),
+          recommend: { option: 'continue', reason: I18n.t('engine.restack_conflict_recommend') },
+          options: [
+            { id: 'continue', consequence: I18n.t('engine.restack_conflict_continue_help') },
+            { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
+          ],
+          details: [parent, why].filter(Boolean),
+        },
       });
       if (answer !== 'continue') return this.stopStacked('its branch could not be rebased onto its parent');
       stats.agent_calls++;

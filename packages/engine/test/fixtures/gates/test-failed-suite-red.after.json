@@ -1,0 +1,27 @@
+{
+  "language": "pt-BR",
+  "gate": {
+    "what": "A suíte ainda falha depois de 2 rodadas: 1 teste desta execução.",
+    "recommend": {
+      "option": "stop",
+      "reason": "a mudança não está testada no verde."
+    },
+    "options": [
+      {
+        "id": "continue",
+        "label": "Seguir para o build mesmo assim",
+        "consequence": "o build roda; a mudança fica marcada como não testada no verde."
+      },
+      {
+        "id": "stop",
+        "label": "Parar a execução",
+        "consequence": "a execução termina; o branch guarda o trabalho para retomar."
+      }
+    ],
+    "details": [
+      "test/health.test.js: em parte da mudança (toca src/router.js)",
+      "Rodadas: 2 de 2",
+      "The engine did not confirm the failure on the base."
+    ]
+  }
+}

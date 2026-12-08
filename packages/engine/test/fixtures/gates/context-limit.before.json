@@ -1,0 +1,19 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "Paused: this run's agents have read 60.4M tokens of context, past its limit of 60.0M (its allowance, orchestrator.limits). Continue to allow another 60.0M, or stop the run (its branch keeps the work, so it can be resumed).",
+    "recommend": null,
+    "options": [
+      {
+        "id": "continue",
+        "label": "Continue (another 60.0M)",
+        "consequence": ""
+      },
+      {
+        "id": "stop",
+        "label": "Stop the run",
+        "consequence": "the run ends; its branch keeps the work to resume it."
+      }
+    ]
+  }
+}

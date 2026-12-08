@@ -1,0 +1,22 @@
+{
+  "language": "en",
+  "gate": {
+    "what": "Developer asks: Which store should the cache use?",
+    "recommend": {
+      "option": "sqlite",
+      "reason": "I hope this helps: SQLite is the default."
+    },
+    "options": [
+      {
+        "id": "redis",
+        "label": "Redis",
+        "consequence": "the agent goes on with Redis."
+      },
+      {
+        "id": "sqlite",
+        "label": "SQLite",
+        "consequence": "the agent goes on with SQLite."
+      }
+    ]
+  }
+}

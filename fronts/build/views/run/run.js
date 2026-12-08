@@ -31,28 +31,24 @@ function renderRunGates() {
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.innerHTML = gates.map((g) => {
-    // the choices as cards, each saying what it does (redesign 2026-11-28: gateChoiceButtonHtml, the help that
-    // gateButtonsHelpHtml listed under them), then "Interact with Oracle" at the end of the row (#183)
-    const buttons = (g.choices
-      ? gateChoices(g).map((c, i) => gateChoiceButtonHtml({ label: c.label, help: c.intent ? '' : gateHelpOf(g, c.id), primary: i === 0, attrs: `data-choice="${esc(c.id)}"${c.intent ? ` data-intent="${esc(c.intent)}" title="${esc(c.title)}"` : ''}${c.feedback_required ? ' data-needs-text="1"' : ''} data-testid="run-gate-choice"` })).join('')
-      : gateChoiceButtonHtml({ label: g.reject?.label || t('run.reject'), help: gateHelpOf(g, false), attrs: 'data-testid="run-gate-choice" data-answer="false"' })
-        + gateChoiceButtonHtml({ label: g.approve?.label || t('common.approve'), help: gateHelpOf(g, true), primary: true, attrs: 'data-testid="run-gate-choice" data-answer="true"' }))
-      + (window.GateOracle?.gateOracleButtonHtml(g) || '');
+    // #438: the options as a choice list in the gate's order (Approve first, Stop / Reject last), the recommended one
+    // pre-selected and highlighted, each with its consequence (gateOptionsHtml), then "Interact with Oracle" (#183)
+    const rows = g.choices ? gateChoices(g).map((c) => ({ c, key: String(c.id), label: c.label })) : [{ c: { id: true }, key: 'approve', label: g.approve?.label || t('common.approve') }, { c: { id: false }, key: 'reject', label: g.reject?.label || t('run.reject') }];
+    const buttons = gateOptionsHtml(g, rows, (c) => (typeof c.id === 'boolean' ? `data-testid="run-gate-choice" data-answer="${c.id}"`
+      : `data-choice="${esc(c.id)}"${c.intent ? ` data-intent="${esc(c.intent)}" title="${esc(c.title)}"` : ''}${c.feedback_required ? ' data-needs-text="1"' : ''} data-testid="run-gate-choice"`)) + (window.GateOracle?.gateOracleButtonHtml(g) || '');
     // the text field: open when optional; closed until "Ask for changes" (an answer that needs it) is clicked
     const field = gateFeedbackHtml(g, { textareaClass: 'run-gate-feedback', rows: 3, fallback: t('run.instructions_optional') });
     // a report (#290: the release summary), then the release notes (#224: a release's Ship gate) lead, as Markdown, above the rest of the message
     const parts = typeof gateReportParts === 'function' ? gateReportParts(g) : { reportHtml: '', message: g.message || '' };
-    const notes = window.gateNotesParts?.(g.run_id || g.runId, parts.message) || { notesHtml: '', message: parts.message }, message = `${parts.reportHtml}${notes.notesHtml}<pre class="run-gate-message" data-testid="run-gate-message">${esc(notes.message)}</pre>`;
+    const notes = window.gateNotesParts?.(g.run_id || g.runId, parts.message) || { notesHtml: '', message: parts.message }, message = `<pre class="run-gate-message" data-testid="run-gate-message">${esc(notes.message.replace(/[✖✔]\s?/g, ''))}</pre>`;
     // #30: a check_environment gate says its cause in one line, in the interface language, instead of its card
     const envText = typeof gateEnvironmentText === 'function' ? gateEnvironmentText(g) : '';
-    // #166: the "New dependency" gate's packages lead its card
-    const deps = typeof gateDependenciesHtml === 'function' ? gateDependenciesHtml(g) : '';
-    const card = envText ? `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>` : deps + (gateCardHtml(g.run_id, g, message) || message);
+    // #166: the "New dependency" gate's packages lead its card; #438: the card in its fixed shape, Details last
+    const card = envText ? `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>` : (typeof gateDependenciesHtml === 'function' ? gateDependenciesHtml(g) : '') + gateCardHtml(g.run_id, g);
     const main = `<div class="run-gate-head"><b>${t('run.approval_required')}</b><span class="muted small mono">${esc(`${v.run ? `${runLabel(v.run)} · ` : ''}step: ${g.step_id}`)}</span></div>
-      ${card}${gateToolsHtml(g)}<div class="row gate-choices run-gate-actions">${buttons}</div>${field}`;
-    const side = gateSideHtml(g);
-    const rec = g.brief?.recommendation?.answer;
-    return `<div class="run-gate${side ? ' run-gate-wide' : ''}" data-testid="run-gate" data-approval="${esc(g.approval_id)}" data-run="${esc(g.run_id)}"${rec ? ` data-recommend="${esc(rec)}"` : ''}>${side ? `<div class="run-gate-main">${main}</div>${side}` : main}</div>`;
+      ${card}${gateToolsHtml(g)}<div class="row gate-choices run-gate-actions">${buttons}</div>${field}${gateFooterHtml(g, parts.reportHtml + notes.notesHtml, { fullHtml: message })}`;
+    const side = gateSideHtml(g), rec = gateShapeOf(g).recommend?.key;
+    return `<div class="run-gate ${gateStatusClass(g)}${side ? ' run-gate-wide' : ''}" data-testid="run-gate" data-approval="${esc(g.approval_id)}" data-run="${esc(g.run_id)}"${rec ? ` data-recommend="${esc(rec)}"` : ''}>${side ? `<div class="run-gate-main">${main}</div>${side}` : main}</div>`;
   }).join('') + answered.map(({ gate: g, note }) => `<div class="run-gate run-gate-answered" data-testid="run-gate" data-approval="${esc(g.approval_id)}" data-run="${esc(g.run_id)}"><div class="run-gate-head"><b>${esc(note)}</b><span class="muted small mono">${esc(`step: ${g.step_id}`)}</span></div></div>`).join('');
   mountGateSides(box);
   paintGateApps();
@@ -67,7 +63,9 @@ function onRunGateClick(e) {
   const tool = e.target.closest('[data-gate-tool]');
   if (tool) { onGateTool(e, tool.closest('.run-gate')?.dataset.run); return; }
   if (e.target.closest('[data-gate-feedback-cancel]')) { gateCloseFeedback(e.target.closest('.run-gate')); return; }
-  const b = e.target.closest('button[data-answer], button[data-choice]');
+  // #438: a radio picks an option; Confirm answers the picked one (the recommended one unless another was picked)
+  if (typeof gatePickOption === 'function' && gatePickOption(e.target.closest('.run-gate'), e.target)) return;
+  const b = e.target.closest('[data-gate-confirm]') ? gatePickedButton(e.target.closest('.run-gate')) : e.target.closest('button[data-answer], button[data-choice]');
   const card = b?.closest('.run-gate');
   if (!card) return;
   // redesign (2026-11-28): "Ask for changes" first opens the request field; its Send answers the gate

@@ -10,6 +10,7 @@
 
 'use strict';
 
+const I18n = require('@craftorio/shared/i18n');
 const supervisor = require('../../domains/supervisor/supervisor');
 const {
   evalExpr,
@@ -48,13 +49,19 @@ const median = (xs) => {
 // The supervisor's diagnosis kept for an escalation gate (#213). #117: a recommendation of an answer the
 // gate does not offer is dropped with its reason (it advised "Approve" with a capability the app lacks
 // at a retry/stop gate).
+// #438: in the gate's fixed shape: what, recommend ({ option, reason }), options ([{ id, consequence }]), details.
 function gateDiagnosis(d, answers) {
-  const offered = offeredAnswer(d.recommend, answers || []);
+  const ids = answers || [];
+  const offered = offeredAnswer(d.recommend?.option, ids);
+  const text = (s) => (typeof s === 'string' && s.trim() ? s.trim() : null);
   return {
     explanation: d.explanation,
-    recommend: offered,
-    recommendation: ((offered || !d.recommend) && d.recommendation) || null,
-    options: Array.isArray(d.options) ? d.options.filter((o) => typeof o === 'string' && o.trim()).slice(0, 3) : null,
+    what: text(d.what),
+    recommend: offered ? { option: offered, reason: text(d.recommend?.reason) || '' } : null,
+    options: Array.isArray(d.options)
+      ? d.options.filter((o) => o && typeof o === 'object' && offeredAnswer(o.id, ids) && text(o.consequence)).map((o) => ({ id: offeredAnswer(o.id, ids), consequence: text(o.consequence) }))
+      : null,
+    details: Array.isArray(d.details) ? d.details.map(text).filter(Boolean) : null,
     user_action: d.user_action || null,
   };
 }
@@ -192,7 +199,7 @@ const methods = {
     }
     this.onCallDecided(step, 'stall', d, d.action === 'user_action' ? 'user_action' : 'wait', { evidence });
     if (d.action === 'user_action') {
-      this.emitEvent('log', { level: 'warn', kind: 'user_action', step_id: step.id, message: `The supervisor on call needs you while ${step.id} keeps running: ${d.user_action || d.recommendation || d.explanation}` });
+      this.emitEvent('log', { level: 'warn', kind: 'user_action', step_id: step.id, message: `The supervisor on call needs you while ${step.id} keeps running: ${d.user_action || d.explanation}` });
     }
     return true;
   },
@@ -248,7 +255,7 @@ const methods = {
   onCallDecided(step, kind, d, action, { goto = null, route = null, note = null, evidence = '', extra = {} } = {}) {
     this.emitEvent('supervisor.decision', {
       step_id: step.id, kind, action, goto, cause_class: d.cause_class || null, explanation: d.explanation, instruction: d.instruction || null,
-      ...(route != null ? { route } : {}), ...(d.recommendation ? { recommendation: d.recommendation } : {}),
+      ...(route != null ? { route } : {}), ...(d.recommend?.reason ? { recommendation: d.recommend.reason } : {}),
       ...(d.user_action ? { user_action: d.user_action } : {}), ...(note ? { note } : {}), ...extra,
     });
     const asked = action === 'escalate' || action === 'user_action';
@@ -376,11 +383,23 @@ const methods = {
       return null;
     }
     this.onCallDecided(step, 'stall', d, 'user_action', { evidence });
+    // #438: the fixed shape: Continue (forward) first, Done: run again next, Stop last; the person's action is "before"
     const { answer, feedback } = await this.requestApproval({
       id: step.id, raw: true,
-      message: `The step "${step.id}" seems stuck and the supervisor on call needs an action only you can take.\n\n${d.explanation}\n\nWhat to do:\n${d.user_action || d.recommendation || '(no action given)'}`,
-      choices: [{ id: 'retry', label: 'Done: run the step again' }, { id: 'continue', label: `Continue to ${next}` }, { id: 'stop', label: 'Stop the run' }],
+      message: `The step "${step.id}" seems stuck and the supervisor on call needs an action only you can take.\n\n${d.explanation}\n\nWhat to do:\n${d.user_action || '(no action given)'}`,
+      choices: [{ id: 'continue', label: I18n.t('engine.step_stuck_continue', { step: next }) }, { id: 'retry', label: I18n.t('engine.step_stuck_retry') }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
       feedback: { label: 'Your instruction for the new attempt (optional)' },
+      shape: {
+        what: I18n.t('engine.step_stuck_what', { step: step.id }),
+        recommend: { option: 'retry', reason: I18n.t('engine.step_stuck_recommend') },
+        options: [
+          { id: 'continue', consequence: I18n.t('engine.step_stuck_continue_help', { step: next }) },
+          { id: 'retry', consequence: I18n.t('engine.step_stuck_retry_help', { step: step.id }) },
+          { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
+        ],
+        ...(d.user_action ? { before: d.user_action } : {}),
+        details: [d.explanation, ...signals.map((s) => `${s.step || step.id}: ${s.kind}: ${s.detail}`)].filter(Boolean),
+      },
     });
     if (answer === 'stop') throw new Error(`Stopped at ${step.id} by the user, at the supervisor's request.`);
     if (answer !== 'retry') return null;
@@ -596,9 +615,23 @@ const methods = {
       id: step.id, raw: true,
       message: `The step "${step.id}" failed and the supervisor needs you.\n\n${decision.explanation}${decision.instruction ? `\n\nSuggested instruction for a new attempt:\n${decision.instruction}` : ''}`,
       choices: forward
-        ? [{ id: 'resume', label: `Resume from "${forward}"` }, { id: 'stop', label: 'Stop here' }]
-        : [{ id: 'retry', label: 'Retry the step with the suggestion' }, { id: 'stop', label: 'Stop here' }],
+        ? [{ id: 'resume', label: I18n.t('engine.step_failed_resume', { step: forward }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }]
+        : [{ id: 'retry', label: I18n.t('engine.step_failed_retry') }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
       ...(forward ? {} : { feedback: { label: 'Your instruction for the new attempt (optional, replaces the suggestion)' } }),
+      // #438: the supervisor's explanation and instruction are its own text: Details, never line 1
+      shape: {
+        what: I18n.t('engine.step_failed_what', { step: step.id }),
+        recommend: forward
+          ? { option: 'resume', reason: I18n.t('engine.step_failed_recommend_resume') }
+          : { option: 'retry', reason: I18n.t('engine.step_failed_recommend_retry') },
+        options: [
+          forward
+            ? { id: 'resume', consequence: I18n.t('engine.step_failed_resume_help', { step: forward }) }
+            : { id: 'retry', consequence: I18n.t('engine.step_failed_retry_help', { step: step.id }) },
+          { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
+        ],
+        details: [decision.explanation, decision.instruction].filter(Boolean),
+      },
     });
     if (forward && answer === 'resume') return { goto: forward, decision };
     return answer === 'retry' ? retry(feedback) : null;

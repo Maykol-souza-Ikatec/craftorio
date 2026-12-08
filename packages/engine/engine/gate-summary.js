@@ -4,7 +4,8 @@
 // the status per issue), its `recommend:` template ("<answer>: <reason>") and the supervisor on call's
 // diagnosis, whose recommend / recommendation / options win over the workflow's. A gate without
 // `summary:` gets the first two sentences of its message. issueLines and suiteLines are the template
-// filters `issue_lines` and `suite_lines` the summaries use (one ✔ / ✖ line per issue or failing test).
+// filters `issue_lines` and `suite_lines` the summaries use (one line per issue or failing test; #438: no
+// ✔ / ✖ symbols, the card's colour says the status).
 // Pure functions: the engine's requestApproval stores the brief on the gate record (and its event),
 // the renderer (gate-panel.js gateCardHtml) and every place that mentions a gate read it.
 
@@ -46,7 +47,9 @@ function issueLines(issues, { only = null, max = ISSUE_LINES } = {}) {
   const lines = list.slice(0, max).map((i) => {
     const why = firstSentences(i.summary || i.evidence || i.reason || '', 1);
     const verdict = i.verdict !== undefined && !ok(i) ? ` (${String(i.verdict).replace(/_/g, ' ')})` : '';
-    return `- ${ok(i) ? '✔' : '✖'} **${issueRef(i.issue ?? i.number)}**${verdict}${why ? `: ${clip(why, 110)}` : ''}`;
+    // #438: no ✔ / ✖ in a gate's text (the card's colour says the status): "(not done)" says it in words
+    const state = i.verdict !== undefined ? verdict : ok(i) ? '' : ' (not done)';
+    return `- **${issueRef(i.issue ?? i.number)}**${state}${why ? `: ${clip(why, 110)}` : ''}`;
   });
   if (list.length > max) lines.push(`- … and ${list.length - max} more (see Details)`);
   return lines.join('\n');
@@ -58,7 +61,7 @@ function issueLines(issues, { only = null, max = ISSUE_LINES } = {}) {
 function suiteLines(output, { max = 4 } = {}) {
   if (output?.kind !== 'suite') return '';
   const fails = output.failures || [];
-  const lines = fails.slice(0, max).map((f) => `- ✖ \`${clip(f.test, 80)}\`${f.file ? ` (${clip(f.file, 60)})` : ''}${f.class ? `: ${f.class} (${clip(f.class_reason, 70)})` : ''}`);
+  const lines = fails.slice(0, max).map((f) => `- \`${clip(f.test, 80)}\`${f.file ? ` (${clip(f.file, 60)})` : ''}${f.class ? `: ${f.class} (${clip(f.class_reason, 70)})` : ''}`);
   if (fails.length > max) lines.push(`- … and ${fails.length - max} more (see Details)`);
   const pre = output.preexisting?.length || 0;
   if (pre) lines.push(`- ${pre} pre-existing failure${pre === 1 ? '' : 's'} not counted (they fail on the base too)`);
@@ -98,16 +101,21 @@ function gateBrief({ message = '', summary = '', recommend = '', diagnosis = nul
   let recommendation = null;
   // #124: an answer the supervisor held back for the owner (answered: false) keeps the workflow's
   // recommendation on the card; the screens show the held answer under it
-  if (diagnosis && diagnosis.answered !== false && (diagnosis.recommend || diagnosis.recommendation)) {
-    const id = offeredAnswer(diagnosis.recommend, ids);
+  // #438: the supervisor's recommend is { option, reason }
+  if (diagnosis && diagnosis.answered !== false && diagnosis.recommend?.option) {
+    const id = offeredAnswer(diagnosis.recommend.option, ids);
     // #117: a supervisor advising an answer the gate does not offer: no recommendation on the card
-    if (!(diagnosis.recommend && ids.length && !id)) recommendation = { answer: id, reason: clip(plain(diagnosis.recommendation || ''), REASON_MAX), source: 'supervisor' };
+    if (!(ids.length && !id)) recommendation = { answer: id, reason: clip(plain(diagnosis.recommend.reason || ''), REASON_MAX), source: 'supervisor' };
   } else {
     const p = parseRecommend(recommend, ids);
     if (p) recommendation = { ...p, source: 'workflow' };
   }
   if (recommendation) recommendation.label = answers.find((a) => String(a.id) === recommendation.answer)?.label || null;
-  const options = (Array.isArray(diagnosis?.options) ? diagnosis.options : []).map((o) => clip(plain(o), 160)).filter(Boolean).slice(0, 3);
+  // #438: each option of the diagnosis is { id, consequence }: "<label>: <consequence>"
+  const labelOf = (id) => answers.find((a) => String(a.id) === String(id))?.label || id;
+  const options = (Array.isArray(diagnosis?.options) ? diagnosis.options : [])
+    .map((o) => (o && typeof o === 'object' ? (o.consequence ? `${labelOf(o.id)}: ${o.consequence}` : '') : o))
+    .map((o) => clip(plain(o), 160)).filter(Boolean).slice(0, 3);
   return {
     headline,
     body,

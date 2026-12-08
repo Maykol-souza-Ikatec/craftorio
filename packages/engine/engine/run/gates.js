@@ -17,6 +17,11 @@ const I18n = require('@craftorio/shared/i18n');
 const dependencyGuard = require('../../domains/security/dependency-guard');
 const { checkAttachments } = require('../providers');
 const gateSummary = require('../gate-summary');
+const {
+  buildShape,
+  checkGateShape,
+  repairShape,
+} = require('./gate-shape');
 const mergeQueue = require('../merge-queue');
 const { render } = require('./templates');
 const { parseDuration } = require('./load');
@@ -50,13 +55,22 @@ function firstAskedAt(run, stepId) {
   return new Date(reasked ? reasked.requestedAt : Date.now()).toISOString();
 }
 
-// What the supervisor on call found, under a gate's message ('' without a diagnosis)
+// What the supervisor on call found, under a gate's message ('' without a diagnosis): the record's text for the
+// timeline and the phone. #438: the card shows the gate's shape instead (the explanation only in its Details).
 function diagnosisText(diagnosis) {
   if (!diagnosis) return '';
   return `\n\n---\nSupervisor on call${diagnosis.note ? ` (${diagnosis.note})` : ''}: ${diagnosis.explanation}`
-    + `${diagnosis.recommendation ? `\nRecommendation${diagnosis.recommend ? ` (${diagnosis.recommend})` : ''}: ${diagnosis.recommendation}` : ''}`
-    + `${diagnosis.options?.length ? `\nOptions:\n${diagnosis.options.map((o, i) => `${i + 1}. ${o}`).join('\n')}` : ''}`
+    + `${diagnosis.recommend?.reason ? `\nRecommendation (${diagnosis.recommend.option}): ${diagnosis.recommend.reason}` : ''}`
     + `${diagnosis.user_action ? `\nAction only you can take: ${diagnosis.user_action}` : ''}`;
+}
+
+// #438: what an answer leads to when the gate does not say (its help): the step its transition goes to, or the end
+function transitionConsequence(step, id) {
+  const when = id === 'approve' ? 'approved' : id === 'reject' ? 'rejected' : `choice == '${id}'`;
+  const t = (step.transitions || []).find((x) => String(x.when ?? '').trim() === when) || (step.transitions || []).find((x) => String(x.when ?? '').trim().startsWith(when));
+  if (!t?.goto) return '';
+  if (t.goto === 'end' || t.goto === 'fail') return I18n.t(t.goto === 'fail' || (t.status && t.status !== 'success') ? 'engine.gate_option_ends_failed' : 'engine.gate_option_ends');
+  return I18n.t('engine.gate_option_goes_to', { step: t.goto });
 }
 
 // The gate's text field (`feedback: true | { label, placeholder, label_key?, placeholder_key? }` on the step), as
@@ -146,13 +160,15 @@ const methods = {
   // packages/engine/domains/local/local-preview.js); it never answers the gate. `diff_base: <ref>` offers Show the diff (the
   // worktree's changes since that ref, in an embedded terminal).
   // diagnosis: the supervisor on call could not solve the problem of an escalation gate
-  // ({ explanation, recommendation, user_action, note }): it goes under the message and in `supervisor`.
-  /** @param {{ explanation?: string, recommend?: string | null, recommendation?: string | null, options?: string[] | null, user_action?: string | null, note?: string } | null} [diagnosis] */
+  // ({ explanation, what, recommend: { option, reason }, options: [{ id, consequence }], details, user_action, note }):
+  // it goes in `supervisor` and in the gate's shape (#438), the explanation under the message for the timeline.
+  /** @param {{ explanation?: string, what?: string, recommend?: { option: string, reason: string } | null, options?: { id: string, consequence: string }[] | null, details?: string[] | null, user_action?: string | null, note?: string } | null} [diagnosis] */
   requestApproval(step, diagnosis = null) {
     // #368: a run pausing after its current turn asks nothing more (a gate is never answered by a pause)
     if (this.pausing) return Promise.reject(pausedError());
     const id = `a${++this.nApproval}`;
-    let message = this.gateMessage(step) + diagnosisText(diagnosis);
+    const own = this.gateMessage(step);
+    let message = own + diagnosisText(diagnosis);
     // `report:` (#290): a Markdown document (e.g. the release summary) that leads the message; the
     // screens render it apart (the event's `report`), '' leaves the message as it is
     const report = this.gateText(step, step.report);
@@ -190,6 +206,9 @@ const methods = {
       // a gate with choices has no yes/no buttons
       answers: yesNo ? [{ id: 'approve', label: yesNo.approve.label }, { id: 'reject', label: yesNo.reject.label }] : /** @type {object[]} */ (choices),
     });
+    const shape = this.gateShape(step, own, diagnosis, yesNo
+      ? [{ id: 'approve', ...yesNo.approve }, { id: 'reject', ...yesNo.reject }]
+      : /** @type {any[]} */ (choices));
     const feedback = gateFeedback(step, this.ctx);
     const requestedAt = firstAskedAt(this, step.id);
     const timeout = parseDuration(step.timeout, null);
@@ -203,6 +222,7 @@ const methods = {
       ...(dependencies ? { dependencies } : {}),
       ...(environment ? { environment } : {}),
       brief,
+      shape,
       ...yesNo,
       ...(report ? { report } : {}),
       ...(workDir ? { work_dir: workDir } : {}),
@@ -276,12 +296,22 @@ const methods = {
     const options = (Array.isArray(q.options) ? q.options : [])
       .filter((o) => o && String(o.id ?? '').trim())
       .map((o) => ({ id: String(o.id), label: String(o.label || o.id) }));
-    const choices = options.length ? options : [{ id: 'answer', label: 'Send my answer' }];
+    const choices = options.length ? options : [{ id: 'answer', label: I18n.t('engine.needs_human_send') }];
     const def = q.default != null ? String(q.default) : null;
     const defLabel = def && options.find((o) => o.id === def)?.label;
     const agent = this.displayNames().agents[step.agent] || step.agent;
+    const offered = choices.some((c) => c.id === def) ? def : null;
+    // #438: the question is the agent's text (its language): Details; its default is the recommendation
+    const shape = {
+      what: I18n.t('engine.needs_human_what', { agent }),
+      ...(offered
+        ? { recommend: { option: offered, reason: I18n.t('engine.needs_human_recommend') } }
+        : { recommend: null, no_recommendation: I18n.t('engine.needs_human_no_recommendation') }),
+      options: choices.map((c) => ({ id: c.id, consequence: options.length ? I18n.t('engine.needs_human_option', { label: c.label }) : I18n.t('engine.needs_human_answer') })),
+      details: [String(q.question).trim()],
+    };
     const { answer, feedback } = await this.requestApproval({
-      id: step.id, raw: true, by: 'agent', agent: step.agent, default: choices.some((c) => c.id === def) ? def : null,
+      id: step.id, raw: true, by: 'agent', agent: step.agent, default: offered, shape,
       message: `${agent} asks: ${String(q.question).trim()}${def ? `\n\nIts default: ${defLabel ? `${defLabel} (${def})` : def}` : ''}`,
       choices, feedback: { label: options.length ? 'Your answer or more context (optional)' : 'Your answer' },
     });
@@ -310,6 +340,32 @@ const methods = {
       this.emitEvent('log', { level: 'warn', message: `Gate ${step.id}: its summary could not be rendered (${e.message}); the gate shows its message.` });
       return '';
     }
+  },
+
+  // #438: the gate's fixed shape (run/gate-shape.js), in the interface language: an engine gate's own (`shape:`
+  // on its raw step), else from the step's summary / recommend / message templates and the supervisor's
+  // diagnosis. answers: the buttons in order ({ id, label, help }). Checked before the gate opens: agent text
+  // that fails is rewritten once (repairShape); what still fails is logged (a template that fails breaks a test).
+  gateShape(step, message, diagnosis, answers) {
+    const ids = answers.map((a) => String(a.id));
+    const language = I18n.getLanguage();
+    const fallback = {
+      what: I18n.t('engine.gate_what_fallback', { step: String(step.id).split(':')[0] }),
+      reason: I18n.t('engine.gate_reason_fallback'),
+      consequence: I18n.t('engine.gate_option_fallback'),
+    };
+    let shape = buildShape({
+      answers, own: step.shape || null, diagnosis, message,
+      summary: this.gateText(step, step.summary),
+      recommend: gateSummary.parseRecommend(this.gateText(step, step.recommend), ids),
+      consequenceOf: (id) => transitionConsequence(step, id) || fallback.consequence,
+      noRecommendation: I18n.t('engine.gate_no_recommendation'),
+    });
+    if (checkGateShape(shape, { language }).ok) return shape;
+    shape = repairShape(shape, { language, fallback });
+    const { ok, problems } = checkGateShape(shape, { language });
+    if (!ok) this.emitEvent('log', { level: 'warn', step_id: step.id, message: `Gate ${step.id}: its text is not in the gate's fixed shape (#438): ${problems.map((p) => p.message).join(' ')}` });
+    return shape;
   },
 
   // #165: a gate's message in the interface language. Its `message`, rendered (raw for the engine's own gates);

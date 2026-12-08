@@ -19,6 +19,7 @@ const {
   unknownUsd,
 } = require('@craftorio/shared/session-cost');
 const { complexityOfIssues } = require('@craftorio/shared/issue-complexity');
+const I18n = require('@craftorio/shared/i18n');
 const {
   priceOf,
   providerId,
@@ -175,7 +176,17 @@ const methods = {
     const { answer } = await this.requestApproval({
       id: `${stepId}:context_limit`, raw: true,
       message: `Paused: this run's agents have read ${m(used)} tokens of context, past its limit of ${m(this.contextAllowance)} (its allowance, orchestrator.limits).\n\nContinue to allow another ${m(lim)}, or stop the run (its branch keeps the work, so it can be resumed).`,
-      choices: [{ id: 'continue', label: `Continue (another ${m(lim)})` }, { id: 'stop', label: 'Stop the run' }],
+      choices: [{ id: 'continue', label: I18n.t('engine.context_limit_continue', { size: m(lim) }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
+      // #438: the gate's fixed shape (run/gate-shape.js)
+      shape: {
+        what: I18n.t('engine.context_limit_what', { used: m(used), limit: m(this.contextAllowance) }),
+        recommend: { option: 'continue', reason: I18n.t('engine.context_limit_recommend') },
+        options: [
+          { id: 'continue', consequence: I18n.t('engine.context_limit_continue_help', { size: m(lim) }) },
+          { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
+        ],
+        details: [I18n.t('engine.context_limit_detail', { step: stepId })],
+      },
     });
     if (answer !== 'continue') {
       this.emitEvent('log', { level: 'info', message: `context limit: stopped by ${answer === false || answer === 'stop' ? 'the user' : 'timeout'}` });

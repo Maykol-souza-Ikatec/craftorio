@@ -12,6 +12,7 @@ const fs = require('fs');
 // #811: the fix rounds a run takes from its pull request before each next one asks the owner: the card's
 // (packages/shared/pr-card.js FIX_ROUNDS, one value for the UI and the engine; domains/run/run-pr.js re-exports it)
 const { FIX_ROUNDS: MAX_FIX_ROUNDS } = require('@craftorio/shared/pr-card');
+const I18n = require('@craftorio/shared/i18n');
 // #130: the developer step's output (develop, else refactor), as the fragments read it
 const { developerOutput } = require('./templates');
 
@@ -47,7 +48,17 @@ const prFixMethods = {
     Promise.resolve(this.requestApproval({
       id: `${target.stepId}:fix_limit`, raw: true,
       message: `This run already took ${MAX_FIX_ROUNDS} fix rounds from its pull request (the limit is ${MAX_FIX_ROUNDS}).\n\nSend fix round ${round} to the developer anyway, or keep waiting for the merge without more fixes?`,
-      choices: [{ id: 'allow', label: `Send fix round ${round}` }, { id: 'stop', label: 'No more fixes' }],
+      choices: [{ id: 'allow', label: I18n.t('engine.fix_limit_allow', { round }) }, { id: 'stop', label: I18n.t('engine.fix_limit_stop') }],
+      // #438: the gate's fixed shape (run/gate-shape.js)
+      shape: {
+        what: I18n.t('engine.fix_limit_what', { count: MAX_FIX_ROUNDS }),
+        recommend: { option: 'stop', reason: I18n.t('engine.fix_limit_recommend', { count: MAX_FIX_ROUNDS }) },
+        options: [
+          { id: 'allow', consequence: I18n.t('engine.fix_limit_allow_help', { round }) },
+          { id: 'stop', consequence: I18n.t('engine.fix_limit_stop_help') },
+        ],
+        details: [String(prompt).trim()].filter(Boolean),
+      },
     })).then(done, () => { this.prFixAsking = false; });
     return { queued: false, limit: true, round, error: `the limit of ${MAX_FIX_ROUNDS} fix rounds is reached: the run asks you first` };
   },
@@ -141,7 +152,14 @@ const prFixMethods = {
     await this.requestApproval({
       id: `${step.id}:fix_failed`, raw: true,
       message: `Fix round ${fix.round} did not push a new commit to ${base.url}.\n\nThe developer said: ${fix.report || '(nothing)'}\n\nThe run goes back to waiting for the merge; ask for another fix from the card, or fix it by hand.`,
-      choices: [{ id: 'monitor', label: 'Back to the PR monitor' }],
+      choices: [{ id: 'monitor', label: I18n.t('engine.fix_failed_monitor') }],
+      // #438: the developer's report is its own text: Details
+      shape: {
+        what: I18n.t('engine.fix_failed_what', { round: fix.round }),
+        recommend: { option: 'monitor', reason: I18n.t('engine.fix_failed_recommend') },
+        options: [{ id: 'monitor', consequence: I18n.t('engine.fix_failed_monitor_help') }],
+        details: [base.url, fix.report].map((s) => String(s || '').trim()).filter(Boolean),
+      },
     });
   },
 };
