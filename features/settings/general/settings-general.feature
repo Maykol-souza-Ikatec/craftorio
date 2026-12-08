@@ -48,11 +48,19 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
   # (data-testid="settings-search-empty"). Settings opens on General, so "Developer mode" (Advanced) is in
   # another section. Assumed: Enter opens the best match's section (a search that opens as you type takes
   # the Enter too). One scenario for both cases: one app launch.
+  # The first two searches start from a fresh visit (General open): About's release check and Notifications'
+  # phone page are drawn only when their section opens, and the search still finds them (#412 review).
   @issue-412
   Scenario: Searching Settings by a setting's name opens its section with the setting in view; a name no setting has shows an empty state
     Given the app is open
     When I open "Settings" in the sidebar
-    And I search Settings for "Developer mode"
+    And I search Settings for "Check for new releases"
+    Then the "About" settings section is open and says changes are saved automatically
+    And the "Check for new releases" setting is in view
+    When I search Settings for "Serve the gates page"
+    Then the "Notifications" settings section is open and says changes are saved automatically
+    And the "Serve the gates page" setting is in view
+    When I search Settings for "Developer mode"
     Then the "Advanced" settings section is open and says changes are saved automatically
     And the "Developer mode" setting is in view
     When I search Settings for "no such setting xyz"

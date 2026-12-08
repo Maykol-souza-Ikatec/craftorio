@@ -50,7 +50,7 @@ Then('the {string} settings section is open and says changes are saved automatic
   const page = e2e.window;
   await expect(section(page, name)).toHaveAttribute('aria-current', 'page', { timeout: LOAD_TIMEOUT });
   await expect(page.getByRole('heading', { name, exact: true }).filter({ visible: true })).toBeVisible();
-  await expect(page.getByText(/saved automatically/i).filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId('settings-saved-note').filter({ visible: true })).toHaveText(/saved automatically/i);
 });
 
 // a setting's control, named by the setting (its aria-label), whole in the window
