@@ -29,6 +29,20 @@ test("#424 waitsText: a merge or a person's answer", () => {
   assert.match(waitsText({ waits: 'gate' }), /person's answer/);
 });
 
+test('#424 the texts in pt-BR: "2 na fila", a returning run goes back to fix its PR', () => {
+  const i18n = require('@craftorio/shared/i18n');
+  const { indicatorText, reasonText } = load();
+  i18n.setLanguage('pt-BR');
+  try {
+    assert.deepEqual(
+      [indicatorText(q(2, 0)), reasonText({ reason: 'returning', pr: 12 })],
+      ['2 na fila', 'volta para corrigir o PR #12, aguardando vaga livre'],
+    );
+  } finally {
+    i18n.setLanguage('en');
+  }
+});
+
 // Review round 2: RunQueue.openEntry (the panel's and the Runs screen's link) on a roadmap item of another project,
 // with the Backlog of the app's project already read: the Roadmap shows the item's project and scrolls to its stage
 // there. Seam: the real page (renderer-app-harness.js, its fake DOM); the scroll is caught on the stage's element,
@@ -75,4 +89,47 @@ test('#424 openEntry of another project\'s roadmap item: the Roadmap shows that 
     [app.run('window.CurrentProject.get()'), scrolledWith.length > 0, shown.includes('Queued item of Project Two'), shown.includes('Only item of Project One')],
     ['p2', true, true, false],
   );
+});
+
+// Review round 3: the sidebar indicator on the real page. It reads runs:queue with no argument (the channel takes a
+// positional projectId: an options object failed the contract and left the indicator hidden), shows the counts, and
+// its panel lists the queue in order; a click on an entry closes the panel and opens the entry's run.
+const QUEUE = {
+  queued: [
+    { position: 1, runId: 'r1', title: 'Returning run', issue: 12, reason: 'returning', returning: true, pr: 12, since: '2026-12-08T10:00:00Z' },
+    { position: 2, runId: null, itemId: 'i2', projectId: 'p1', stage: 1, title: 'New roadmap item', issue: 22, reason: 'slot', returning: false, since: '2026-12-08T10:05:00Z' },
+  ],
+  waiting: [{ runId: 'r3', title: 'Run waiting for merge', issue: 33, waits: 'merge', pr: 7, prUrl: 'https://github.com/o/r/pull/7', since: '2026-12-08T09:00:00Z' }],
+};
+
+test('#424 the sidebar indicator reads the queue with no argument, shows "2 queued · 1 waiting" and its panel opens the entry\'s run', async () => {
+  const app = loadApp({ api: { runQueue: async () => QUEUE } });
+  app.el('#run-queue-panel').classList.add('hidden');
+  await app.boot();
+  await app.settle(10);
+  const btn = app.el('#nav-run-queue');
+  const reads = app.callsTo('runQueue');
+  assert.deepEqual(
+    [reads.length > 0, reads[0]?.length, btn.classList.contains('hidden'), String(app.el('.nrq-text').textContent)],
+    [true, 0, false, '2 queued · 1 waiting'],
+  );
+  // a click inside the button is not a click outside the panel
+  btn.contains = () => true;
+  await app.click('#nav-run-queue');
+  const panel = app.el('#run-queue-panel');
+  const html = String(panel.innerHTML || '');
+  assert.deepEqual(
+    [panel.classList.contains('hidden'), html.indexOf('Returning run') >= 0, html.indexOf('Returning run') < html.indexOf('New roadmap item'), html.includes('Run waiting for merge'), html.includes('PR #12')],
+    [false, true, true, true, true],
+  );
+  app.run('window.__shown = []; window.showRun = (id) => { window.__shown.push(id); }');
+  await app.click('#rq-entry-q0', { dataset: { rq: 'q0' }, within: ['#run-queue-panel'] });
+  assert.deepEqual([Array.from(app.run('window.__shown')), panel.classList.contains('hidden')], [['r1'], true]);
+});
+
+test('#424 the sidebar indicator stays hidden when nothing is queued nor waiting', async () => {
+  const app = loadApp({ api: { runQueue: async () => ({ queued: [], waiting: [] }) } });
+  await app.boot();
+  await app.settle(10);
+  assert.equal(app.el('#nav-run-queue').classList.contains('hidden'), true);
 });
