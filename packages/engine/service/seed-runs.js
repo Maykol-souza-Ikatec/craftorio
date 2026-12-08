@@ -8,7 +8,8 @@
 // #140: runSeed's `onItem` also gets each item of the turn (the onboarding's analysis log follows it).
 // estimateSeed (#74): what a seed's run may cost, one rule for seeds:estimate and the interview's estimate.
 // runDefaultsOf (#735): a project's run defaults over its last ways-of-working profile, for the run
-// dialog's hints, the Backlog's queue and the Roadmap; withProjectDefaults, a run's inputs over them
+// dialog's hints, the Backlog's queue and the Roadmap; runProjectId (#440): a run's project, named or found by its
+// folder input; withProjectDefaults, a run's inputs over them
 // (#267: and over the project's own workflow parameters of the file's kind, logged); withProjectParams (#267):
 // that layer alone, for the starts whose inputs already hold the run defaults (roadmap, release, Monitor, PR fix,
 // platform trigger); projectKindWorkflows
@@ -26,6 +27,7 @@ const oracleSeeds = require('../domains/oracle/oracle-seeds');
 const projects = require('../domains/project/projects');
 const { projectAutoMerge } = require('../domains/project/project-manifest');
 const runDefaults = require('../domains/project/project-run-defaults');
+const { samePath } = require('../domains/machine/platform-paths');
 const simulation = require('../engine/simulation');
 const { loadWorkflow } = require('../engine/workflow');
 const { clientError, requireId } = require('./common');
@@ -202,6 +204,22 @@ function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
 }
 
 /**
+ * #440: the project of a run: `projectId` when the start names one, else the project whose folder is the run's
+ * repo_path or project_path (a start that named none still gets the project's settings), else null.
+ * @param {any} ctx
+ * @param {string | null | undefined} projectId
+ * @param {Record<string, any> | null | undefined} inputs
+ */
+function runProjectId(ctx, projectId, inputs) {
+  if (projectId) return projectId;
+  const dirs = [inputs?.repo_path, inputs?.project_path].filter((d) => typeof d === 'string' && d.trim());
+  if (!dirs.length) return null;
+  try {
+    return projects.listProjects(ctx.ws.projects).find((p) => p.folder && dirs.some((d) => samePath(d, p.folder)))?.id || null;
+  } catch { return null; }
+}
+
+/**
  * #267: the `project: true` layer alone, for a start whose inputs already hold the run defaults (the roadmap's
  * backlog.runInputs, a release's, the Monitor's and a PR fix's own inputs): `run` is what the item or the start
  * itself set (those win), never the run defaults merged in; `notices` gets the log line naming the project values.
@@ -319,6 +337,7 @@ module.exports = {
   projectParams,
   runDefaultsNow,
   runDefaultsOf,
+  runProjectId,
   runSeed,
   runState,
   seedsRoot,

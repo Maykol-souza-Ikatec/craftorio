@@ -446,7 +446,8 @@ async function sendStart({ wf, inputs, mock, project, baseChoice }) {
   // #262: this run's provider / model / effort per agent (only what differs from the workflow)
   const agentOverrides = window.AgentOverrides?.read($('#wf-agents')) || {};
   if (state.pipeline) return api.runPipeline(state.pipeline.file, inputs, mock, project?.id || null, ...(baseChoice ? [baseChoice] : []));
-  return api.startRun({ file: wf.file, workspace: true, inputs, mock, then: drawerChain().value(), ...(attachments ? { attachments } : {}), ...(Object.keys(agentOverrides).length ? { agentOverrides } : {}), ...(baseChoice ? { baseChoice } : {}) });
+  // #440: the chosen project, so the run gets its settings (auto-merge, run defaults, parameters)
+  return api.startRun({ file: wf.file, workspace: true, inputs, mock, ...(project?.id ? { projectId: project.id } : {}), then: drawerChain().value(), ...(attachments ? { attachments } : {}), ...(Object.keys(agentOverrides).length ? { agentOverrides } : {}), ...(baseChoice ? { baseChoice } : {}) });
 }
 
 // `keepOpen` (Start and create another): the drawer stays open on the same workflow, project and
