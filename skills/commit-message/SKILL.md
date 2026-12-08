@@ -12,6 +12,6 @@ used_by: "developer, test_writer, healer, security fixers"
 `type(scope)!: subject (#n)`, a body (why), footers: `BREAKING CHANGE: …`, `Closes #n`, `Co-Authored-By`.
 - Your prompt's prefix, else type from `type:*` or the workflow (`feat`, `fix`, `refactor`, `docs`, `test`,
   `chore`), scope from `area:*`. `!` when it breaks. Subject imperative, lowercase, no period.
-- Never a secret or a local path. The body follows `human-writing` (#432): the why first, no filler.
+- Never a secret or a local path. Body per `human-writing`: why first.
 - A project's own convention (commitlint, `CONTRIBUTING.md`) needs `commit_convention: free` in
   `.craftorio/project.yaml`.
