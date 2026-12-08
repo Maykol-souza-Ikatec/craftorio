@@ -140,7 +140,8 @@ test('fan-out: agents in parallel, step/agent skills and save_as', { timeout: 30
   assert.ok(promptOf('compete').some((p) => /i am a/.test(p)) && promptOf('compete').some((p) => /i am b/.test(p)));
   // the agent skill goes in the system prompt, together with system_prompt
   const [judge] = promptOf('judge');
-  assert.match(judge, /<system>\nYou are the judge\.\n\n<skill name="demo"/);
+  // #353: on a Windows host the UTF-8 reading guide (capabilities.encodingGuide) follows the system prompt
+  assert.match(judge, /<system>\nYou are the judge\.(?:\n\n- Files are UTF-8[^\n]*)?\n\n<skill name="demo"/);
   assert.match(judge, /P1=model-a;P2=model-b;/);
 
   assert.ok(fs.existsSync(path.join(run.runDir, 'out', 'a.md')));

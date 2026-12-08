@@ -29,7 +29,8 @@ test('#720 a skill named by both the agent and the step is loaded once; an agent
 
   const first = (step) => (events.find((e) => e.type === 'session.message_sent' && e.step_id === step) || {}).prompt || '';
   assert.equal(count(first('write'), 'demo'), 1, 'agent and step both name demo: once');
-  assert.match(first('write'), /<system>\nYou are the writer\.\n<\/system>/, 'the system part keeps the system prompt');
+  // #353: on a Windows host the UTF-8 reading guide (capabilities.encodingGuide) follows the system prompt
+  assert.match(first('write'), /<system>\nYou are the writer\.(?:\n\n- Files are UTF-8[^\n]*)?\n<\/system>/, 'the system part keeps the system prompt');
   assert.equal(count(first('other'), 'demo'), 1, 'agent-only skill: once');
-  assert.match(first('other'), /<system>\nYou are the other\.\n\n<skill name="demo"/);
+  assert.match(first('other'), /<system>\nYou are the other\.(?:\n\n- Files are UTF-8[^\n]*)?\n\n<skill name="demo"/);
 });
