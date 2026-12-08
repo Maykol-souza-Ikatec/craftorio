@@ -136,6 +136,48 @@ test('#413 rendering with a signed-out saved orchestrator saves nothing and keep
   assert.equal('checked' in radioOf(html, 'codex').attrs, false, 'Codex is not checked');
 });
 
+// clicks a parsed element as renderer-settings-clis-740.test.js does: a fake element carrying its attributes, the
+// click going up through the elements whose markup holds it (here #set-orchestrator), then the open screen
+const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+let clicks = 0;
+async function clickRendered(app, el) {
+  const sel = `[data-test-click-413-${(clicks += 1)}]`;
+  const target = app.el(sel);
+  for (const [k, v] of Object.entries(el.attrs)) {
+    if (k.startsWith('data-')) target.dataset[camel(k.slice(5))] = v;
+    else if (k === 'class') target.className = v;
+    else if (k !== 'id') target.attrs[k] = v;
+  }
+  target.tagName = el.name.toUpperCase();
+  target.textContent = H.visibleText(el.inner);
+  const holders = [];
+  for (const [key, fake] of app.elements) {
+    if (key === sel) continue;
+    if (String(fake.innerHTML || '').includes(el.outer)) holders.push(key);
+  }
+  const def = app.defs.get(app.state().view);
+  await app.click(sel, { within: [...holders, `#view-${def?.section || app.state().view}`] });
+  await app.settle(10);
+}
+
+test('#413 clicking the warning\'s Sign in action starts Claude Code\'s sign-in on the engine', async () => {
+  const app = await openClis([SIGNED_OUT('claude', 'Claude Code'), READY('codex', 'Codex CLI'), GIT], { orchestratorProvider: 'claude' });
+  const found = warnings(orchestratorBox(app));
+  assert.equal(found.length, 1, 'one warning');
+  const btn = actionOf(found[0]);
+  assert.equal(btn === null, false, 'an action button in the warning');
+  await clickRendered(app, btn);
+  assert.deepEqual(app.callsTo('cliSetupStart').map(([arg]) => clone(arg ?? null)), [{ id: 'claude', action: 'login' }]);
+});
+
+test('#413 clicking the warning\'s Install action starts Codex\'s install on the engine', async () => {
+  const app = await openClis([READY('claude', 'Claude Code'), MISSING('codex', 'Codex CLI'), GIT], { orchestratorProvider: 'codex' });
+  const found = warnings(orchestratorBox(app));
+  assert.equal(found.length, 1, 'one warning');
+  await clickRendered(app, actionOf(found[0]));
+  assert.deepEqual(app.callsTo('cliSetupStart').map(([arg]) => clone(arg ?? null)), [{ id: 'codex', action: 'install' }]);
+});
+
 test('#413 pt-BR: the warning is translated (non-empty, not the English text)', async () => {
   const tools = [SIGNED_OUT('claude', 'Claude Code'), READY('codex', 'Codex CLI'), GIT];
   const en = warnings(orchestratorBox(await openClis(tools, { orchestratorProvider: 'claude' })));
