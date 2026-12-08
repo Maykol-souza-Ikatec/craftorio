@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const backlog = require('../backlog/backlog');
 const I18n = require('@craftorio/shared/i18n'); // #41: a preview reads in the interface language
+const { withIssueLinks } = require('@craftorio/shared/issue-links');
 
 /** #150: the issue a hot spot of an answer's `decongest` becomes: { title, body }. */
 function decongestIssue(d) {
@@ -69,8 +70,10 @@ async function fileSpec(conv, { backlogDir, projectId, runsDir, at, preview, pla
   const commands = [];
   for (const [n, issue] of spec.issues.entries()) {
     const file = path.join(dir, `issue-${n + 1}.md`);
-    fs.writeFileSync(file, issue.body);
-    const cmd = backlog.issueCreateCommand({ platform, repo, title: issue.title, labels: [], file, text: issue.body });
+    // #381: the issues it depends on, as the body's `## Depends on` section the sync reads back
+    const body = withIssueLinks(issue.body, { dependsOn: (issue.dependsOn || []).filter(Number.isInteger), blocks: [] });
+    fs.writeFileSync(file, body);
+    const cmd = backlog.issueCreateCommand({ platform, repo, title: issue.title, labels: [], file, text: body });
     commands.push(cmd.display);
     if (preview) continue;
     const url = String(await exec(cmd.cli, cmd.args) || '').trim();

@@ -49,6 +49,7 @@
 // pausing the roadmap). A later stage's runs start without the parked change. A stage put before the
 // running one waits for it (#697, `waitsFor`): nothing of it starts until that stage is finished.
 // Stack (#807, roadmap-stack.js): the next stage starts from the branch of an item that waits for its PR's merge.
+// Issue links (#381, roadmap-schedule.js): an item waits for a running one its issue depends on or shares a file with.
 // Main stays green (#405, packages/engine/domains/project/base-health.js): a red test on the base puts a fix item in a new stage before the current one (`insertFrontStage`).
 // The waiting refactor stage (#435): a disabled stage marked `waiting` (saved before #132, when the analyser's
 // refactor channel planned Send to Refactor there) stays last: `propose` adds its stages before it, and so does
@@ -92,12 +93,12 @@ const {
 } = require('@craftorio/shared/roadmap-model');
 const { writeJsonSafe } = require('../workspace/state-file');
 const {
-  assertEarlierDependencies,
+  checkedDependencies,
   dependencyBase,
   dependsOnField,
   forgetGoneParents,
-  parentWaits,
 } = require('./roadmap-dependency');
+const { sharedFilesField, startable } = require('./roadmap-schedule');
 const { workflowFallbackField } = require('./roadmap-fallback');
 const { findingsField } = require('./roadmap-findings');
 const { reorganized } = require('./roadmap-reorganize');
@@ -193,8 +194,8 @@ function persisted(roadmap) {
     // a stage's `pause` (#368: its pause line) is the screen's too
     stages: normalizeStages(roadmap.stages || [], true).map(({ pause: _p, ...s }) => ({
       ...s,
-      // `waiting`, `pr` (#797: the PR it waits for) and `run` (#194: its progress for the card) are the screen's, never stored
-      items: (s.items || []).map(({ waiting: _w, pr: _p, run: _r, ...x }) => (isFinished(x) ? x : { ...x, status: 'planned', error: x.runId ? null : x.error || null })),
+      // `waiting`, `pr` (#797: the PR it waits for), `run` (#194: its progress for the card), `waitReason` (#381) are the screen's
+      items: (s.items || []).map(({ waiting: _w, pr: _p, run: _r, waitReason: _wr, ...x }) => (isFinished(x) ? x : { ...x, status: 'planned', error: x.runId ? null : x.error || null })),
     })),
   };
 }
@@ -290,7 +291,7 @@ function cleanItem(raw, known, previous) {
   return {
     id: old ? old.id : newId('item'), workflow, workflowName: raw.workflowName || old?.workflowName || workflow,
     inputs: Object.fromEntries(Object.entries(raw.inputs && typeof raw.inputs === 'object' ? raw.inputs : {}).filter(([, v]) => typeof v !== 'string' || v.trim())), mock: !!raw.mock, // #785: never a blank input
-    ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(source ? { source } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}),
+    ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(source ? { source } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}), ...sharedFilesField(raw, old),
     // #738: the item it builds on (roadmap-dependency.js), #807: stacks on, #159: Security findings (#161: prioritizedAt), #278: workflow fallback
     ...(agentOverrides ? { agentOverrides } : {}), ...dependsOnField(raw, old), ...stacksOnField(raw, old), ...findingsField(raw, old), ...workflowFallbackField(raw, old, workflow),
     ...issues[0], issues,
@@ -399,10 +400,8 @@ function cleanStages(stages, { issues = [], previous = null, alive = null } = {}
   const w = prevLast?.waiting ? out.findIndex((s) => s.id === prevLast.id && s.waiting) : -1;
   if (w >= 0 && w < out.length - 1 && out.slice(w + 1).every((s) => !prevIds.has(s.id))) out.push(...out.splice(w, 1));
   assertUnique(out);
-  // #738: a removed parent leaves its children without a dependency, not an unsavable roadmap
-  const kept = forgetGoneParents(out, prevItems.keys());
-  assertEarlierDependencies(kept);
-  return kept;
+  // #738: a removed parent leaves its children without a dependency, not an unsavable roadmap; #381: a new item's filled from its issues
+  return checkedDependencies(out, prevItems);
 }
 
 /**
@@ -817,7 +816,7 @@ function stageStep(r, at, { closed, canStart, now }) {
   if (!stage.items.some((x) => ['planned', 'running'].includes(x.status)) && stage.items.some((x) => x.status === 'paused')) {
     return { roadmap: { ...pauseRoadmap(r, `${stageName(r, at)}: its runs are paused. Resume continues them where they stopped.`), pausedStage: stage.id, pausedAt: r.pausedAt || now().toISOString() }, start: [] };
   }
-  return { roadmap: r, start: stage.items.filter((x) => x.status === 'planned' && !parentWaits(r, x) && canStart(x)) }; // #423
+  return { roadmap: r, start: startable(r, stage, { canStart }) }; // #423, #381: parents, links and shared files (roadmap-schedule.js)
 }
 
 /**

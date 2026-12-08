@@ -261,6 +261,9 @@
     groupEpicCreateCommand: (api, groupId, title, body) => cmd(['api', ...api.hostArgs, '--method', 'POST', `groups/${groupId}/epics`, '-f', `title=${title}`, '-f', `description=${body}`]),
     projectIssueCommand: (api, n) => cmd(['api', ...api.hostArgs, `projects/${encodeURIComponent(api.path)}/issues/${n}`]),
     groupEpicAddIssueCommand: (api, groupId, iid, id) => cmd(['api', ...api.hostArgs, '--method', 'POST', `groups/${groupId}/epics/${iid}/issues/${id}`]),
+    // #381: issue `n` is blocked by issue `iid` of the same project (an issue link; `is_blocked_by` needs a paid tier)
+    issueBlockedByCommand: (api, n, iid) => cmd(['api', ...api.hostArgs, '--method', 'POST', `projects/${encodeURIComponent(api.path)}/issues/${n}/links`,
+      '-f', `target_project_id=${api.path}`, '-F', `target_issue_iid=${iid}`, '-f', 'link_type=is_blocked_by']),
 
     // ---- the Oracle's read tools (packages/engine/domains/oracle/oracle-platform.js)
     searchCommand: ({ target, query, state, limit }) => cmd(['issue', 'list', '--repo', target, ...(query ? ['--search', query] : []), ...(state === 'open' ? [] : [`--${state}`]), '--per-page', String(limit), '--output', 'json']),

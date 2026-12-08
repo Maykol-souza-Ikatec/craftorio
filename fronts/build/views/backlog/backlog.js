@@ -873,6 +873,11 @@
   // the card on the Discovery board, read-only.
   const discoveryBadge = (i) => (i.discoveryCard
     ? `<button class="badge bl-discovery" type="button" data-testid="issue-discovery-card" data-discovery-card="${esc(i.discoveryCard.id)}" title="${esc(t('backlog.filed_from_the_discovery_card_title', { title: i.discoveryCard.title }))}">${t('backlog.card')} ${esc(i.discoveryCard.title)}</button>` : ''), typeChip = (i) => window.BacklogIssueType?.typeChip(i) || ''; // #277
+  // #381: the issue's dependency links in one muted line ("depends on #328 · blocks #364"); nothing without links
+  const issueLinks = (i) => {
+    const text = window.IssueLinks?.issueLinksLabel(i.links || window.IssueLinks.parseIssueLinks(i.body), { dependsOn: t('backlog.depends_on'), blocks: t('backlog.blocks') }) || '';
+    return text ? `<span class="small muted bl-links" data-testid="backlog-issue-links">${esc(text)}</span>` : '';
+  };
 
   // #404: the full title once (wrapping), the state as a word beside its dot, the date under the list's "Updated" header
   function issueRow(i) {
@@ -887,7 +892,7 @@
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
             <div class="bl-title">${esc(i.title)}</div>
-            <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+            <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>${issueLinks(i)}
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
@@ -906,9 +911,9 @@
   }
 
   const card = (i) => `
-    <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
+    <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}" data-testid="backlog-issue">
       <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener"${i.url ? ` title="${t('backlog.open_on_value', { value: esc(hostLabel()) })}"` : ''}>${esc(i.title)}</a>${issueMenu(i)}</div>
-      <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+      <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>${issueLinks(i)}
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
     </div>`;

@@ -253,7 +253,7 @@ const ANSWER_SCHEMA = {
     spec: {
       type: 'object',
       properties: {
-        issues: { type: 'array', items: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string' }, body: { type: 'string' } } } },
+        issues: { type: 'array', items: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string' }, body: { type: 'string' }, dependsOn: { type: 'array', items: { type: 'integer' } } } } }, // #381: filed as `## Depends on`
       },
     },
     reviews: poOutside.REVIEWS_SCHEMA, // #90: one per outside issue (well written, injection suspected, reasons, lines)
@@ -262,7 +262,7 @@ const ANSWER_SCHEMA = {
 
 const RULES = [
   'You are the Product Owner of this project\'s backlog, inside the orchestrator\'s Backlog screen. The owner asks you a question; answer it from the backlog report below and, when you need to, from the project\'s code (your working directory, read-only: docs/agents/code-map.md, grep).',
-  'Propose groups of issues to implement in one run (same files, same feature, one reuses the other), pairs or sets that must not run in parallel (overlapping files, a repo-wide refactor or reformat), the order to run the groups in (`stage`: 1 first; groups of one stage may run in parallel), and the issues too vague to implement that should be enriched first.',
+  'Propose groups of issues to implement in one run (same files, same feature, one reuses the other), pairs or sets that must not run in parallel (overlapping files, a repo-wide refactor or reformat), the order to run the groups in (`stage`: 1 first; groups of one stage may run in parallel), and the issues too vague to implement that should be enriched first. The report\'s Dependencies section (the issues\' `## Depends on` links) is the order: an issue goes to a later stage than what it depends on, or into its group; a spec issue that needs another one names its number in `dependsOn`.',
   'Use only issue numbers and workflow files listed in the report. Leave a list empty when the question is not about it.',
   'Classify each issue (`issue_kinds`: one of the kinds the section "The project\'s workflow of each kind of issue" lists, with a one-line reason; a `type:<t>` label names the kind, a `bug` label suggests fix and a `refactor` label suggests refactor, the content decides when a label is missing or wrong) and never put two kinds in one group: a Fix and a Feature never share a run. A group gets its kind\'s workflow and inputs (the section "The project\'s workflow of each kind of issue"), else the default workflow (marked "(default)" in the report\'s Workflows), unless an issue needs another one; then say why in the group\'s `reason`.',
   'A group\'s `inputs` hold only what it needs different from the project\'s run defaults and the workflow\'s defaults: never repeat a default, never an empty string. Give each decision that matters a one-line reason in `input_reasons` ({ input: reason }), also for a default worth saying. When the workflow has a `validation` input, set `validated` for a change the owner can try in the app (a screen, a dialog, a visible behaviour) and say why in `mode_reason`; the engine, refactors, docs and tests stay at `auto`, its default.',
@@ -660,6 +660,7 @@ function backlogReport({ data, activeRuns = [], history = [], workflows = [], qu
   const local = data?.local;
   const queue = data?.queue?.items || [];
   const stages = data?.roadmap?.stages || [];
+  const dependencies = backlog.dependencyNote([...attached, ...issues]); // #381: '' without links
   const sections = [
     `# Backlog of ${data?.projectId || 'the project'} (${issues.length} open issues, ${issues.filter(plannable).length} to do)`,
     `## Workflows\n${workflows.map((w) => `- ${w.file}${mark(w.file)}: ${w.name}${w.inputs ? ` (inputs: ${poChosen.inputsLine(w.inputs)})` : ''}`).join('\n') || '(none)'}`,
@@ -670,8 +671,8 @@ function backlogReport({ data, activeRuns = [], history = [], workflows = [], qu
     // #555: a release entry is a line of its own; the stages keep their numbers (the issues' `roadmap stage`, roadmap.move)
     `## Roadmap\n${stages.map((s, n) => (RoadmapModel.isRelease(s) ? `- release ${s.name}${s.status ? ` (${s.status})` : ''}` : `- stage ${RoadmapModel.stageNumber(data.roadmap, n)}${s.name ? ` ${s.name}` : ''}: ${s.items.map((x) => `${(x.issues || []).map(refLabel).join(' + ')} ${x.status}`).join('; ')}`)).join('\n') || '(empty)'}`,
     `## Finished runs (newest first; agent time without gate waits)\n${history.map((h) => `- ${h.runId} ${h.workflow || ''} ${h.status} · issues ${h.issues.map((n) => RoadmapModel.keyLabel(n)).join(', ') || '-'} · complexity ${h.complexity ?? '?'} · ${h.agentMinutes} min · $${h.costUsd.toFixed(2)} · ${Math.round(h.tokens / 1e3)}k tokens${h.conflicts.count ? ` · ${h.conflicts.count} merge conflict(s)${h.conflicts.files.length ? ` in ${h.conflicts.files.join(', ')}` : ''}` : ''}`).join('\n') || '(none)'}`,
-    // the conflict map (#150): parallel runs that edit the same file conflict when they merge
-    ...[conflictMapSection(conflictMap)].filter(Boolean),
+    // the conflict map (#150): parallel runs that edit the same file conflict when they merge; #381: the issues' links
+    ...[conflictMapSection(conflictMap), dependencies && `## Dependencies (the issues' "Depends on" links)\n${dependencies}`].filter(Boolean),
   ];
   const whole = attached.length ? `## Attached issues (the owner's selection, in full)\n\n${attached.map((i) => issueText(i, true)).join('\n\n')}` : '';
   const head = [...sections, ...(whole ? [whole] : [])].join('\n\n');

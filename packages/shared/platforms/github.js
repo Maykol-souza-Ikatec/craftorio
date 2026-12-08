@@ -317,6 +317,8 @@
     },
     issueIdCommand: (api, n) => cmd(['api', ...api.hostArgs, `repos/${api.path}/issues/${n}`, '--jq', '.id']),
     addSubIssueCommand: (api, epic, id) => cmd(['api', ...api.hostArgs, '--method', 'POST', `repos/${api.path}/issues/${epic}/sub_issues`, '-F', `sub_issue_id=${id}`, '-F', 'replace_parent=true']),
+    // #381: issue `n` is blocked by the issue with id `id` (GitHub's issue dependencies; the id from issueIdCommand)
+    issueBlockedByCommand: (api, n, id) => cmd(['api', ...api.hostArgs, '--method', 'POST', `repos/${api.path}/issues/${n}/dependencies/blocked_by`, '-F', `issue_id=${id}`]),
 
     // ---- the Oracle's read tools (packages/engine/domains/oracle/oracle-platform.js)
     searchCommand: ({ target, query, state, limit }) => cmd(['issue', 'list', '--repo', target, ...(query ? ['--search', query] : []), '--state', state, '--limit', String(limit), '--json', 'number,title,state,labels,url,updatedAt']),

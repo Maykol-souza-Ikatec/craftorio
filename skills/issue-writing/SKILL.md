@@ -55,6 +55,14 @@ prefixes, no trailing period.
 - [ ] **Docs**: <README/docs sections that change>, when user-facing or architectural.
       With a product-wide decision line: "record the decision in `docs/agents/decisions.md`".
 
+## Depends on   ← only when it must wait for another issue
+
+- #<n>
+
+## Blocks   ← only when another issue waits for this one
+
+- #<n>
+
 Related: #<n> (<why>), #<n>.
 ```
 
@@ -116,6 +124,12 @@ form with proper controls and Save/Cancel).
   repository-relative path per line in backticks, a file to create marked `(new)`; files read as
   evidence or context stay in the context. It is an estimate: the project city's impact preview
   reads it first and measures it against the run's diff (#429). Omit it when no file can be named.
+- `## Depends on` / `## Blocks` (#381) are the issue's dependency links, read by the Backlog, the
+  roadmap's schedule and the agents: one `- #n` line per issue, nothing else in the section. Write
+  `## Depends on` when the issue cannot start before another one (an order of work's "after step n",
+  the same files changed in an order that matters); infer it from the order or the expected files,
+  and record the assumption. Independent issues get neither section; a "Related:" line links
+  without ordering. When you add a `## Depends on #n`, add `## Blocks` with this issue to #n.
 - No secrets, tokens, personal data or internal URLs that are not already in the repository.
 - Don't blame people or agents; describe what happened and why.
 - Unattended agents record assumptions instead of asking; say which ones in the context.

@@ -32,7 +32,8 @@
 # 6. approval: kept for the runs started before #366 (their edit gate went to the review, then here).
 # 7. file_issues (#651, spec R16, a plan only): once the accepted plan is merged, the issue filer
 #              files one issue per step of its Order of work (gh / glab, input git_platform); the
-#              Build workflows take those issues, the `issues` output hands them to a chain. #331 the
+#              Build workflows take those issues, the `issues` output hands them to a chain. #381 each
+#              issue carries `## Depends on` / `## Blocks` from the order of work's "after step n". #331 the
 #              plan's sign-off chose their language (the accept's feedback, #366 the edit gate's), their epic and roadmap
 #              stage: the service places them (packages/engine/fronts/plan/channels/plan-signoff.js).
 # The writer keeps one persistent session across the whole run (the requests build on each other)
@@ -633,7 +634,12 @@ steps:
       finds the step's Progress row by either name), a body
       with the step's text, the files the plan lists for it, the part of the Proof that shows it
       and a link to the plan ({{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md{% if inputs.docs_repo %}, in the project's documents repository{% endif %}); add the plan's issue (its
-      front matter's `issue`) as the parent or in a "Part of" line when it has one. Skip a step
+      front matter's `issue`) as the parent or in a "Part of" line when it has one.
+      Dependency links (#381): when a step says it comes after other steps ("after step 2", "after
+      steps 1 and 2", "depends on step 1"), end its issue's body with a `## Depends on` section, one
+      `- #<n>` line per issue of those steps; steps "in parallel" or without such words get none.
+      Then edit each issue another one depends on to add a `## Blocks` section with the same `- #<n>`
+      lines in reverse (keep the rest of its body). Skip a step
       the plan's Progress already marks done or that already names its issue, and list it in your
       `summary`. Label each issue `enhancement`, the label the sign-off showed the owner
       (fronts/plan/views/docs/docs-signoff.js); create no label: without it in the repository, file the issue unlabelled.

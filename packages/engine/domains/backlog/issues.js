@@ -1,7 +1,8 @@
 // Issues as the git platform gives them (#345: moved down from packages/engine/domains/backlog/backlog.js so packages/engine/domains/backlog/epics.js and
 // packages/engine/domains/roadmap/roadmap.js no longer require the backlog, which requires them; packages/engine/domains/backlog/backlog.js re-exports all).
 // - PLATFORMS, parseRepoUrl, platformOfHost, cliTarget (cliTargetOrName: an owner/name too): a repository URL read for gh (GitHub) / glab (GitLab);
-// - execCli: runs a platform CLI; fetchIssues / fetchIssue: the issues, normalized (taskProgress); a repository
+// - execCli: runs a platform CLI; fetchIssues / fetchIssue: the issues, normalized (taskProgress, #381 the `links` of
+//   the body's `## Depends on` / `## Blocks`, packages/shared/issue-links.js); a repository
 //   with Issues turned off rejects with `issuesDisabled: true` on the error (#845, the adapter's issuesDisabled);
 // - issueCreateCommand, repoLabels, ensureLabel (a missing label created first): filing or labelling an issue;
 //   #90: each synced issue carries its author's association and `outside` (issue-author.js withAuthors);
@@ -16,6 +17,7 @@ const { resolveCommand } = require('../../engine/providers');
 const { execShim } = require('../machine/shell');
 const Platforms = require('@craftorio/shared/platforms');
 const { isLocalRef } = require('@craftorio/shared/roadmap-model');
+const { parseIssueLinks } = require('@craftorio/shared/issue-links');
 const { trustFields, withAuthors } = require('./issue-author');
 const { LABEL: SECURITY_LABEL } = require('../security/security-issue');
 
@@ -48,11 +50,11 @@ const sameLabel = (l, name) => String(l?.name ?? l).toLowerCase() === name;
 // neutral (backlog.js securityNotice)
 const isPrivateSecurityIssue = (i) => !!i && !i.url && (i.labels || []).some((l) => sameLabel(l, SECURITY_LABEL));
 
-// The platform's issues (the adapter's parseIssue) with their task progress.
+// The platform's issues (the adapter's parseIssue) with their task progress and (#381) dependency links.
 function normalize(adapter, raw) {
   return raw.map((i) => {
     const issue = adapter.parseIssue(i);
-    return { ...issue, tasks: taskProgress(issue.body) };
+    return { ...issue, tasks: taskProgress(issue.body), links: parseIssueLinks(issue.body) };
   });
 }
 
@@ -239,6 +241,8 @@ const issueFields = (i) => ({
   ...trustFields(i),
   // #277: the platform's native issue type, read as the issue's type when it has no `type:*` label
   ...(i.issueType ? { issueType: i.issueType } : {}),
+  // #381: the issue's dependency links, as the sync read them
+  ...(i.links ? { links: i.links } : {}),
 });
 /** The issues of a queue item: its `issues` (a group), or the item itself. */
 const itemIssues = (item) => (Array.isArray(item.issues) && item.issues.length ? item.issues : [issueFields(item)]);
@@ -249,7 +253,7 @@ const itemIssues = (item) => (Array.isArray(item.issues) && item.issues.length ?
  */
 function withSyncedText(copy, synced) {
   if (!synced || isLocalRef(copy) !== isLocalRef(synced)) return copy;
-  return { ...copy, url: synced.url || copy.url, title: synced.title, body: synced.body || '', labels: synced.labels || [], updatedAt: synced.updatedAt || null, ...trustFields(synced) };
+  return { ...copy, url: synced.url || copy.url, title: synced.title, body: synced.body || '', labels: synced.labels || [], updatedAt: synced.updatedAt || null, ...trustFields(synced), ...(synced.links ? { links: synced.links } : {}) };
 }
 
 module.exports = {
