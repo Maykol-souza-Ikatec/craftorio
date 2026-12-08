@@ -45,6 +45,7 @@ const pullGitlab = require('../../domains/run/pull-gitlab');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const machineActions = require('../../engine/machine-actions');
+const prReview = require('../../engine/pr-review');
 const { parseTarget } = require('../../engine/probes');
 const simulation = require('../../engine/simulation');
 const { clientError } = require('../common');
@@ -92,6 +93,7 @@ module.exports = (ctx) => {
       reader: reader(), runs: runs.listRuns(ctx.ws.runs), hasCli: hasCli(),
       state: state || 'open', filters: filters || {}, cursor: cursor || null, withCounts: !!state,
       liveAutoMerge: (runId) => waitingRun({ runId })?.prMonitorCard?.auto_merge || null, // #422
+      reviewOf: (url) => ctx.prReviewOf?.(url) || null, // #421: Craftorio's review of a person's PR
     });
     return { projects: answer.map((p, i) => ({ ...p, name: list[i]?.name || p.projectId })) };
   }
@@ -350,6 +352,28 @@ module.exports = (ctx) => {
     };
   }
 
+  // #421: Craftorio's own review of a person's PR (the pr-review area, at the end of a pr-review run): on GitHub one
+  // review (engine/pr-review.js githubReviewPayload: the score, the notes as line comments, APPROVE / REQUEST_CHANGES
+  // by the threshold); on GitLab the notes as diff discussions, an approval at or above the threshold and the note
+  // (gitlabReviewPayload; no "request changes" there). → { ok, error? }. Never a merge.
+  async function postPrReview({ projectId, url, review } = {}) {
+    const { t, p } = requestTarget(projectId, url);
+    if (onGitlab(p)) {
+      const refs = await mrDiffRefs(t);
+      const gl = prReview.gitlabReviewPayload({ ...review, head: review.head || refs.head, base: refs.base, start: refs.start });
+      let r = { ok: true };
+      for (const d of gl.discussions) {
+        r = await withJsonFile(d, (file) => write(p, 'comment on this line', gitlab.diffDiscussionCommand(t, file).args));
+        if (!r.ok) return r;
+      }
+      if (gl.approve) r = await write(p, 'approve', gitlab.requestApproveCommand(t).args);
+      if (r.ok) r = await write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text: gl.note }).args);
+      return r;
+    }
+    const gh = prReview.githubReviewPayload(review);
+    return withJsonFile(gh, (file) => write(p, 'submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]));
+  }
+
   // the MR's diff_refs (glab mr view), its head sha when GitLab gives none
   async function mrDiffRefs(t) {
     const c = gitlab.requestViewCommand(t);
@@ -401,6 +425,7 @@ module.exports = (ctx) => {
     commentPullRequest,
     listPullRequests,
     mergePullRequest,
+    postPrReview,
     pullRequestDetail,
     pullRequestDraft,
     pullRequestFiles,

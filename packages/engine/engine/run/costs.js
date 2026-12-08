@@ -77,9 +77,11 @@ const methods = {
 
   // The day cost limit: orchestrator.limits.max_total_cost_usd, lifted to the largest
   // max_total_cost_usd of the models its agents run on now (#262: e.g. a developer on Fable 5.2).
-  // A workflow without a cost limit stays without one.
+  // A workflow without a cost limit stays without one. #421: a template (pr-review's "{{ inputs.budget_usd }}") is
+  // rendered first.
   dayTotalCost() {
-    const base = Number(this.wf.orchestrator?.limits?.max_total_cost_usd) || 0;
+    const raw = this.wf.orchestrator?.limits?.max_total_cost_usd;
+    const base = Number(typeof raw === 'string' ? render(raw, this.ctx).trim() : raw) || 0;
     if (!base) return 0;
     return Math.max(base, ...Object.values(this.wf.agents).map((a) => Number(this.modelLimits(a.model).max_total_cost_usd) || 0));
   },

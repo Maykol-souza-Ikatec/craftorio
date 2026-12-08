@@ -93,6 +93,7 @@ const WF_GROUPS = {
 };
 // #289: the bundled workflows not tied to an issue type
 const WF_SHIP = [
+  'pr-review.yaml',
   'release.yaml',
   'security.yaml',
   'sync-fork.yaml',

@@ -644,9 +644,12 @@ async function withCommits(p, at, page, reader) {
 // read one page (readPullPage); `counts` { open, merged, closed } are the project's, whatever the state and filters,
 // read next to the page (withCounts false: not read, null; the default tab, the Home and Merge / Close need none).
 // `groups` only hold the open state's PRs. #422 `liveAutoMerge(runId)`: the auto-merge state ({ state, reason? })
-// of the live run waiting in that PR's monitor, null otherwise (pullAutoMerge).
-async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli) => !!resolveCommand(cli), state = 'open', filters = {}, cursor = null, limit = null, withCounts = true, liveAutoMerge = (/** @type {any} */ _runId) => null } = {}) {
+// of the live run waiting in that PR's monitor, null otherwise (pullAutoMerge). #421 `reviewOf(url)`: Craftorio's
+// review of a person's PR (the pr-review area's record: { status, score, threshold, costUsd, budgetUsd }), as the PR's
+// `craftorioReview`; null keeps what the platform's read gave.
+async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli) => !!resolveCommand(cli), state = 'open', filters = {}, cursor = null, limit = null, withCounts = true, liveAutoMerge = (/** @type {any} */ _runId) => null, reviewOf = (/** @type {any} */ _url) => null } = {}) {
   const runOf = runsByPull(runs);
+  const withReview = (x) => { const r = reviewOf(x.url); return r ? { ...x, craftorioReview: r } : x; };
   const which = PULL_STATES.includes(state) ? state : 'open';
   const f = filters && typeof filters === 'object' ? filters : {};
   const size = Number(limit) > 0 ? Math.floor(Number(limit)) : which === 'open' ? PULL_LIMIT : PAGE_LIMIT;
@@ -669,7 +672,7 @@ async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli
       const withAuto = which === 'open' && projectAutoMerge(project).enabled ? (x) => pullAutoMerge(x, x.runId ? liveAutoMerge(x.runId) : null) : (x) => x; // #422
       const read = async (want) => {
         const c = p.pullListCommand(target, want, { state: which, search });
-        return p.parsePulls(await reader(c.cli, c.args)).map(withRun).map(withAuto);
+        return p.parsePulls(await reader(c.cli, c.args)).map(withRun).map(withAuto).map(withReview);
       };
       const [counts, listed] = await Promise.all([
         withCounts ? readPullCounts(p, at, target, reader) : null,
