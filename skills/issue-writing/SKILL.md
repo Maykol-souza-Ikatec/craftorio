@@ -3,6 +3,7 @@ name: issue-writing
 description: Writes a GitHub/GitLab issue that someone else (a person or an agent) can pick up and finish without asking - a concrete context with evidence, the decisions already taken, and a checklist of verifiable acceptance criteria. Use when filing a bug, an enhancement or a follow-up.
 summary: "Issue structure: concrete context with evidence, decisions taken, a checklist of verifiable acceptance criteria, related issues"
 used_by: "via `uses`; Write & Review (`document_skill`); issue (issue_writer); the Product Owner (Register an issue)"
+uses: [human-writing]
 ---
 
 # Issue writing
@@ -119,7 +120,7 @@ form with proper controls and Save/Cancel).
 - Write in the issues language the Language line names (Settings › Language; the interface language when unset).
   An addition to an existing issue is in that language too; never rewrite existing text only to
   translate it. `- [ ]`, `#n`, closing keywords (`Closes #n`) and label names never change.
-- Concrete over general: names, numbers, paths, ids. No filler, no marketing tone.
+- Style: the `human-writing` skill (#432): concrete names, numbers, paths, ids; no filler.
 - `## Expected files` lists only the files the change is expected to modify or create, one
   repository-relative path per line in backticks, a file to create marked `(new)`; files read as
   evidence or context stay in the context. It is an estimate: the project city's impact preview

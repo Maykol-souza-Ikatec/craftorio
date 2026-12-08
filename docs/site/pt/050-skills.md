@@ -4,7 +4,7 @@ group: Skills
 description: Know-how reutilizável num SKILL.md, injetado nos prompts dos agentes; o YAML guarda o contrato, a skill guarda o método.
 ---
 
-O workflow diz **quem**, **quando** e **o que deve ser respondido**. A skill diz **como**. Sessenta e seis vêm com o app; as suas ficam no workspace e ganham delas.
+O workflow diz **quem**, **quando** e **o que deve ser respondido**. A skill diz **como**. Sessenta e sete vêm com o app; as suas ficam no workspace e ganham delas.
 
 ## De onde vem uma skill
 
@@ -28,7 +28,7 @@ Como escrever os testes ...
 
 | Tipo | Skills |
 | --- | --- |
-| Escrever documentos | `prd-writing`, `rfc-writing`, `design-doc-writing`, `issue-writing`, `adr-writing`, `test-plan-writing` |
+| Escrever documentos | `human-writing`, `prd-writing`, `rfc-writing`, `design-doc-writing`, `issue-writing`, `adr-writing`, `test-plan-writing` |
 | Código | `code-review` (regras por linguagem), `bug-diagnosis`, `merge-conflict-resolver`, `implementation-evidence`, `pr-description` |
 | Testes | `unit-test-writer-*`, `e2e-test-writer-*`, `testing-principles`, `e2e-scenarios` |
 | Plataforma | `ci-pipeline-*`, `deploy-*`, `issue-creator-*`, `pr-babysitter-*`, `backlog-refresh-*`, `pr-screenshots-*` |
@@ -41,4 +41,5 @@ Como escrever os testes ...
 
 - **Agentes rodam sem supervisão.** Onde uma skill perguntaria a você, ela registra uma suposição ou um padrão.
 - **Inglês no arquivo**, a sua língua na saída: Settings › Language é uma linha em todo turno.
+- **Sem AI slop no que você lê.** Todo texto que um agente escreve para uma pessoa (corpo de PR, respostas de review, issues, resumos, achados, documentos, commits) segue `human-writing`: o ponto primeiro, palavras simples, listas para três itens ou mais, sem enchimento, bajulação, rodeios ou emoji, números e caminhos mantidos; as mesmas regras em inglês e pt-BR. Uma checagem determinística marca os padrões proibidos e devolve o texto ao autor uma vez antes de salvá-lo.
 - **Edite no workspace.** Uma cópia editada nunca é sobrescrita por uma atualização do app; uma intocada é.

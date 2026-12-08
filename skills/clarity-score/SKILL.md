@@ -88,6 +88,21 @@ and only when they ask for it. Then you interview them:
 You never edit an issue on the git platform without the person's click: you propose the text, they
 file it.
 
+## 6. Slop check: text a person reads (#432)
+
+Reviewers of a run's human-facing text (the PR body, a document, an issue, a review reply) score
+its readability against the `human-writing` skill, besides the clarity score above:
+
+- **Patterns** (English and pt-BR alike): filler openers ("Great question", "Certainly!", "Ótima
+  pergunta", "Certamente!"), "I hope this helps" / "Espero ter ajudado", "It's worth noting" /
+  "Vale ressaltar que" / "É importante destacar", "delve", "robust", "seamless", "de forma
+  robusta/eficiente/abrangente", three stacked adjectives, emoji, a paragraph over 5 lines, a
+  closing "In summary," / "Em resumo," that repeats the body.
+- **Score**: 100 minus 15 per hit, at least 0 (`checkSlop` in
+  `packages/engine/domains/writing/slop-check.js` computes the same list and score).
+- **Notes pinned to the passage**: each hit quotes the sentence and gives its rewrite; cut padding,
+  never a number, path, decision or risk.
+
 ## Done when
 
 The item has its percentage and its gaps; below the bar it says "needs grilling" and every gap is
