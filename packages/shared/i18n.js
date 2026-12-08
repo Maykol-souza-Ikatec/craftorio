@@ -12,8 +12,7 @@
 // - setLanguage(lang) / getLanguage(); languages(): the codes with a catalog;
 // - resolveLanguage(chosen, systemLocale): the language to show ('pt' or 'pt-PT' find 'pt-BR');
 // - formatNumber(n, lang?, options?), formatPercent(ratio, lang?), formatCost(usd, lang?, digits = 2):
-//   the language's separators; costs in US$ ('US$ 6,48' in Portuguese, '$6.48' in English) unless
-//   setCurrency({ code: 'BRL', rate }) chose R$ with a rate (#387, Settings › Budget); getCurrency();
+//   the language's separators; costs stay in US$ ('US$ 6,48' in Portuguese, '$6.48' in English);
 // - formatTokens(n, lang?): a token count, compact (950, 950k, 1.2M / 1,2M in Portuguese, #143);
 //   formatTokenCost(n, lang?, approx?): "1.2M tokens"; costsInTokens(settings): Settings › Show costs in;
 // - onChange(fn) / notify(): open screens redraw when the language changes (interface-language.js).
@@ -105,18 +104,7 @@
   };
   const formatNumber = (n, lang, options) => numberFormat(lang, options).format(Number(n) || 0);
   const formatPercent = (ratio, lang, options) => numberFormat(lang, { style: 'percent', maximumFractionDigits: 1, ...options }).format(Number(ratio) || 0);
-  // #387: the display currency of Settings › Budget (settings.costCurrency): US$ by default; R$ only with
-  // a rate > 0 (the engine records US$, the amount is multiplied by the rate the person typed)
-  const CURRENCIES = ['BRL', 'USD'];
-  let currency = { code: 'USD', rate: null };
-  function setCurrency(value) {
-    const code = CURRENCIES.includes(value?.code) ? value.code : 'USD';
-    const rate = Number(value?.rate);
-    currency = code !== 'USD' && Number.isFinite(rate) && rate > 0 ? { code, rate } : { code: 'USD', rate: null };
-  }
-  const getCurrency = () => ({ ...currency });
-  const formatCost = (usd, lang, digits = 2) => numberFormat(lang, { style: 'currency', currency: currency.code, minimumFractionDigits: digits, maximumFractionDigits: digits })
-    .format((Number(usd) || 0) * (currency.rate || 1));
+  const formatCost = (usd, lang, digits = 2) => numberFormat(lang, { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number(usd) || 0);
   // #143: a token count, compact with one decimal at most: 950, 9.2k, 950k, 1.2M (pt-BR 1,2M)
   function formatTokens(n, lang) {
     const v = Math.max(0, Math.round(Number(n) || 0));
@@ -144,13 +132,11 @@
     formatPercent,
     formatTokenCost,
     formatTokens,
-    getCurrency,
     getLanguage,
     languages,
     notify,
     onChange,
     resolveLanguage,
-    setCurrency,
     setLanguage,
     t,
     translated,

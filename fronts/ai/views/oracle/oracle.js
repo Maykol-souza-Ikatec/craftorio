@@ -62,7 +62,7 @@
   const onDashboard = () => state.view === 'dashboard';
   const inView = () => or.drawer || onDashboard() || !!or.window;
   const view = () => M.chatView({ messages: or.messages, service: or.service, pending: or.pending, error: or.error, drafts: or.drafts, open: inView() });
-  const money = (n) => I18n.formatCost(n); // #387: the interface language and display currency
+  const money = (n) => I18n.formatCost(n); // #387: the interface language, in US$
   // #143: today's spending and cap ('' with no cap), in tokens (status today.spentTokens / limitTokens) or in US$
   const budgetFigures = (d, tokens) => (tokens
     ? { spent: I18n.formatTokenCost(d.spentTokens), limit: d.limitTokens ? I18n.formatTokenCost(d.limitTokens) : '' }

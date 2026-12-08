@@ -87,9 +87,6 @@ const DEFAULT_SETTINGS = {
   // #143: or in tokens (dailyTokens / nightlyTokens: input + output, the cache left out; null = no cap)
   budget: { dailyUsd: null, nightlyUsd: null, dailyTokens: null, nightlyTokens: null, raised: null },
   // #143: how the screens show what work costs: 'tokens' (input + output, the default) or 'dollars'
-  // #387: the display currency of every amount (I18n.formatCost): 'USD', or 'BRL' with the rate the owner typed
-  // (US$ × rate; no rate: US$). The engine records US$ only.
-  costCurrency: { code: 'USD', rate: null },
   costUnit: 'tokens',
   // #161: where a finding's Create issue and prioritize goes: 'productOwner' (queued, the Product Owner groups and
   // places the queue, packages/engine/fronts/analyser/channels/refactor.js) or 'quick' (the fixed rule, refactor-cadence.js placeRefactor)

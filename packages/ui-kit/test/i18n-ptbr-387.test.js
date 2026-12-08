@@ -2,7 +2,7 @@
 // Portuguese: the PR badge's tooltip (run-badges.js prTooltip: the state and "checked HH:MM"), a chat
 // message's meta line (agent-chat.js messageHtml: date, cost, "N tokens"), the Keep awake status
 // (keep-awake.js renderKeepAwake: "Not available in the browser client", "On", "Off") and the header
-// widget's amounts (usage-widget.js fmtUsd, through I18n.formatCost and the display currency).
+// widget's amounts (usage-widget.js fmtUsd, through I18n.formatCost, always US$).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -15,7 +15,6 @@ const plain = (s) => String(s).replace(/\s/g, ' '); // Intl puts a no-break spac
 
 test.afterEach(() => {
   I18n.setLanguage('en');
-  I18n.setCurrency(null);
 });
 
 test('#387 PR badge tooltip in pt-BR: the state and the time it was checked read in Portuguese', () => {
@@ -42,14 +41,6 @@ test('#387 chat message in pt-BR: the date, the cost and the token count follow 
   assert.match(plain(html), /US\$ 1,50/);
   assert.match(html, /12\.345 tokens/);
   assert.doesNotMatch(html, /\$1\.50|12,345/);
-});
-
-test('#387 chat message cost uses the display currency (R$ with the typed rate)', () => {
-  I18n.setLanguage('pt-BR');
-  I18n.setCurrency({ code: 'BRL', rate: 5 });
-  const { messageHtml } = require('../agent-chat');
-  const html = messageHtml({ role: 'assistant', text: 'ok', costUsd: 1.5 }, 'Supervisor');
-  assert.match(plain(html), /R\$ 7,50/);
 });
 
 function keepAwakeStatus({ lang, browser, on }) {
@@ -97,9 +88,8 @@ test('#387 header widget money in pt-BR is drawn by formatCost: "US$ 1.234,50", 
   assert.equal(plain(fmtUsd(0)), 'US$ 0,00');
 });
 
-test('#387 header widget money follows the display currency and keeps the "≈" of an approximate amount', () => {
+test('#387 header widget money stays in US$ in pt-BR and keeps the "≈" of an approximate amount', () => {
   I18n.setLanguage('pt-BR');
-  I18n.setCurrency({ code: 'BRL', rate: 5 });
   const fmtUsd = widgetFmtUsd();
-  assert.equal(plain(fmtUsd(2, true)), '≈ R$ 10,00');
+  assert.equal(plain(fmtUsd(2, true)), '≈ US$ 2,00');
 });

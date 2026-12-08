@@ -8,7 +8,7 @@
 (function (root) {
   const i18n = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n);
   const t = (...a) => i18n()?.t(...a) ?? a[0];
-  // #387: the default cost of a meta line, in the interface language and display currency
+  // #387: the default cost of a meta line, in the interface language, in US$
   const defaultCost = (n) => i18n().formatCost(n, undefined, 4);
   // packages/engine/domains/oracle/oracle.js ATTACHMENT_LIMITS (the service checks them again)
   const LIMITS = Object.freeze({ maxBytes: 5 * 1048576, maxCount: 4 });

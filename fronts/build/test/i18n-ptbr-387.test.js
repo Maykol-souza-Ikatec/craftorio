@@ -18,7 +18,6 @@ const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(pat
 
 test.afterEach(() => {
   I18n.setLanguage('en');
-  I18n.setCurrency(null);
 });
 
 // ---- run chat -------------------------------------------------------------------------------------

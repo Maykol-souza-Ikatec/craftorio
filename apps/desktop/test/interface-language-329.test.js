@@ -106,33 +106,6 @@ test('#329 nothing chosen and a computer language without a catalog: English, th
   assert.equal(env.hooks.text.textContent, 'Cancel');
 });
 
-test('#387 choosing only R$ with a rate in Settings › Budget redraws the shell and the listeners, not the menu', () => {
-  const env = setup();
-  env.apply({ language: { interface: 'pt-BR' } });
-  env.apply({ language: { interface: 'pt-BR' }, costCurrency: { code: 'BRL', rate: 5.43 } });
-  assert.deepEqual(counts(env.calls), { relabelNav: 1, redrawMarkup: 1, render: 2, notify: 2 });
-  assert.equal(env.I18n.formatCost(1).replace(/\s/g, ' '), 'R$ 5,43');
-});
-
-test('#387 the same currency again redraws nothing; back to US$ redraws once more', () => {
-  const env = setup();
-  const brl = { language: { interface: 'pt-BR' }, costCurrency: { code: 'BRL', rate: 5 } };
-  env.apply(brl);
-  env.apply(brl);
-  assert.deepEqual(counts(env.calls), { relabelNav: 1, redrawMarkup: 1, render: 1, notify: 1 });
-  env.apply({ language: { interface: 'pt-BR' }, costCurrency: { code: 'USD', rate: null } });
-  assert.equal(env.calls.render, 2);
-  assert.equal(env.I18n.formatCost(2).replace(/\s/g, ' '), 'US$ 2,00');
-});
-
-test('#387 R$ without a rate stays US$ and redraws nothing', () => {
-  const env = setup();
-  env.apply({ language: { interface: 'pt-BR' } });
-  env.apply({ language: { interface: 'pt-BR' }, costCurrency: { code: 'BRL', rate: null } });
-  assert.equal(env.calls.render, 1);
-  assert.deepEqual({ ...env.I18n.getCurrency() }, { code: 'USD', rate: null });
-});
-
 test('#329 a pushed settings:changed applies the new language and keeps the settings', () => {
   const env = setup();
   const settings = { language: { interface: 'pt-BR', agents: 'interface' } };

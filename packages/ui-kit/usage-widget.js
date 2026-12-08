@@ -16,7 +16,7 @@ function fmtTok(n) {
   return String(Math.round(n));
 }
 // approx (#72): the amount includes a cost the app does not know; #387: drawn by I18n.formatCost (the
-// interface language and the display currency of Settings › Budget)
+// interface language, always in US$)
 const fmtUsd = (n, approx = false) => `${approx ? '≈ ' : ''}${I18n.formatCost(n)}`;
 // #143 Show costs in (settings.costUnit, I18n.costsInTokens): tokens unless the user chose dollars, read
 // on each draw so the setting applies at once; fmtTokCost: a cost in tokens (I18n.formatTokenCost)

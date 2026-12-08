@@ -1,5 +1,5 @@
 // #387 acceptance (code first): with the interface in pt-BR the AI front reads in Portuguese, and its money
-// and dates follow the interface language and the display currency (I18n.formatCost):
+// and dates follow the interface language, amounts always in US$ (I18n.formatCost):
 // - Usage (views/usage/usage.js): shortDate, the plan's credits and "resets …", the monthly budget meters;
 // - Night watch (views/nightwatch/nightwatch.js): times, days, amounts and token counts;
 // - Oracle (views/oracle/oracle.js startNightWatch): "Pick an end time in the future."
@@ -21,7 +21,6 @@ const tz = () => ({ ...TimeZone, current: () => ZONE });
 
 test.afterEach(() => {
   I18n.setLanguage('en');
-  I18n.setCurrency(null);
 });
 
 // ---- Usage -----------------------------------------------------------------------------------------
@@ -103,13 +102,11 @@ test('#387 Night watch in pt-BR: times are 24-hour and days read in Portuguese',
   assert.match(f.day('2026-12-07T15:05:00Z'), /^7 de dez/);
 });
 
-test('#387 Night watch in pt-BR: amounts and counts follow the interface language and the display currency', () => {
+test('#387 Night watch in pt-BR: amounts and counts follow the interface language, in US$', () => {
   const f = nightFormatters('pt-BR');
   assert.equal(plain(f.usd(1234.5)), 'US$ 1.234,50');
   assert.equal(f.num(12345), '12.345');
   assert.equal(plain(f.dollars(3)), 'US$ 3');
-  I18n.setCurrency({ code: 'BRL', rate: 5 });
-  assert.equal(plain(f.usd(2)), 'R$ 10,00');
 });
 
 test('#387 Night watch in English keeps "$" amounts and English days', () => {
@@ -118,7 +115,7 @@ test('#387 Night watch in English keeps "$" amounts and English days', () => {
   assert.equal(f.day('2026-12-07T15:05:00Z'), 'Dec 7');
 });
 
-// Limits tonight (#337) with R$ and a rate that is not whole: the line and the Customize rows
+// Limits tonight (#337) in pt-BR: the line and the Customize rows read US$ (no conversion, #387)
 function nightLimits(lang) {
   I18n.setLanguage(lang);
   const src = fs.readFileSync(pageFileOf('views/nightwatch/nightwatch.js'), 'utf8');
@@ -132,27 +129,22 @@ function nightLimits(lang) {
 }
 const DAY_LIMITS = { context: 40e6, cost: 240, duration: 8 * 3600e3, budget: 12.5 };
 
-test('#387 Night watch in pt-BR with R$ 5,43: the limits line converts the amounts and reads no "US$" nor "$"', () => {
+test('#387 Night watch in pt-BR: the limits line reads the amounts in US$ with Portuguese separators', () => {
   const f = nightLimits('pt-BR');
-  I18n.setCurrency({ code: 'BRL', rate: 5.43 });
   const line = plain(f.limitsSummary(DAY_LIMITS, { multiplier: 2 }));
-  // cost 480 US$ × 5,43 = 2.606,4 (a whole US$ amount is shown without cents); budget 25 US$ × 5,43 = 135,75
-  assert.match(line, /R\$ 2\.606\b/);
-  assert.match(line, /R\$ 135,75|R\$ 136\b/);
-  assert.doesNotMatch(line, /US\$|(^|[^R])\$/);
+  assert.match(line, /US\$ 480\b/);
+  assert.match(line, /US\$ 25(,00)?\b/);
+  assert.doesNotMatch(line, /R\$|(^|[^S])\$\d/);
 });
 
-test('#387 Night watch in pt-BR with R$ 5,43: the Customize rows show the day amounts in R$, the inputs stay in US$', () => {
+test('#387 Night watch in pt-BR: the Customize rows show the day amounts in US$, the inputs unchanged', () => {
   const f = nightLimits('pt-BR');
-  I18n.setCurrency({ code: 'BRL', rate: 5.43 });
   const html = plain(f.limitRowsHtml(DAY_LIMITS, {}, false));
   const row = (id) => new RegExp(`data-testid="nw-limits-row-${id}"[\\s\\S]*?</div>`).exec(html)?.[0] || '';
-  // day cost 240 US$ × 5,43 = 1.303,2; day budget 12,5 US$ × 5,43 = 67,875 → 67,88
-  assert.match(row('cost'), /R\$ 1\.303\b/);
-  assert.match(row('budget'), /R\$ 67,88/);
-  // the input is what the engine records: US$, value unchanged by the rate
+  assert.match(row('cost'), /US\$ 240\b/);
+  assert.match(row('budget'), /US\$ 12,50/);
   assert.match(row('cost'), /value="240"/);
-  assert.match(row('cost'), />US\$</);
+  assert.doesNotMatch(row('cost'), /R\$/);
 });
 
 test('#387 Night watch in English without a rate keeps "$240" and "$12.50"', () => {

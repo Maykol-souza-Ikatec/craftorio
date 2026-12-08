@@ -60,7 +60,7 @@
       </button>`;
     }).join('');
   }
-  const money = (n) => I18n.formatCost(n); // #387: the interface language and display currency
+  const money = (n) => I18n.formatCost(n); // #387: the interface language, in US$
   function headerHtml(d) {
     if (!d) return `<span class="muted">${t('agents_window.no_agent')}</span>`;
     const h = (typeof d.header === 'function' ? d.header() : null) || {};
