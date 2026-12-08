@@ -17,7 +17,7 @@
 
 const path = require('path');
 const { render } = require('./templates');
-const { runClosingIssues, runOrigin } = require('./closing-issues');
+const { mergeClosingIssues } = require('./closing-issues');
 
 /** @param {any} step @param {any} ctx */
 const keepsMergeLocal = (step, ctx) => step.push !== undefined && /^(no|false|off)$/i.test(render(String(step.push), ctx).trim());
@@ -67,7 +67,7 @@ async function pushRejected(run, wt, output) {
  */
 async function closeLeftOpenIssues(run, step, wt, r, output) {
   if (!r?.pushed || !run.machine.closeLeftOpen || !run.runDir) return output;
-  const issues = runClosingIssues({ issues: run.issues, inputs: run.inputs, vars: run.ctx?.vars }, { repo: await runOrigin(run) });
+  const issues = await mergeClosingIssues(run);
   if (!issues.length) return output;
   const asked = { repo: wt.repo, base: wt.base, issues, commits: r.commits || [], platform: run.inputs?.git_platform || null, dir: path.join(run.runDir, 'issues') };
   /** @type {{ closed: { number: number, commit: string }[], failed: { number: number, error: string }[] }} */

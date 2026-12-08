@@ -9,6 +9,7 @@
 //       `repo`, or when the run keeps its issue open (vars.issue_stays_open, revert.yaml: the reverted issue was
 //       reopened) or `staysOpen` (the same variable set by the transition being taken, applied after its merge)
 //   runOrigin(run)  → origin's URL of the run's repository (the machine adapter's git), '' when there is none
+//   mergeClosingIssues(run, staysOpen?)  → runClosingIssues for origin's repository (the local merge, the push)
 // Read by the local merge (transitions.js mergeWorktreeLocally → worktree.js mergeLocally's `issues`), the safety
 // net after the push (push-base-output.js closeLeftOpenIssues) and the PR/MR description (history-guard.js
 // ensureRunPrCloses → pr-closing.js).
@@ -61,8 +62,12 @@ async function runOrigin(run) {
   return Promise.resolve(run.machine.git(['remote', 'get-url', 'origin'], repo)).then((s) => String(s || '').trim(), () => '');
 }
 
+/** @param {any} run @param {any} [staysOpen] @returns {Promise<number[]>} */
+const mergeClosingIssues = async (run, staysOpen = null) => runClosingIssues({ issues: run.issues, inputs: run.inputs, vars: run.ctx?.vars }, { repo: await runOrigin(run), staysOpen });
+
 module.exports = {
   inputIssueRefs,
+  mergeClosingIssues,
   runClosingIssues,
   runOrigin,
 };
