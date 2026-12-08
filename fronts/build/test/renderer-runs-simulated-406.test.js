@@ -180,6 +180,34 @@ test('Artifacts, Simulation mode on: the run groups include simulated runs by de
   assert.equal(app.el('#art-show-sim').checked, true, 'the "Show simulated" box is ticked');
 });
 
+test('Artifacts open while Simulation mode turns on (another window, interface-language.js): the box and the next read follow it', async () => {
+  const app = loadApp({ api: api(simOff) });
+  await openArtifacts(app);
+  assert.equal(!!artCalls(app).at(-1).showSim, false, 'off at first');
+  const before = artCalls(app).length;
+  await setSimulationMode(app, true);
+  await app.settle(20);
+  assert.equal(app.run('state.art.showSim'), true, 'the default follows the mode');
+  assert.equal(app.el('#art-show-sim').checked, true, 'the box shows what the screen lists');
+  assert.ok(artCalls(app).length > before, 'the open screen reads its runs again');
+  assert.equal(artCalls(app).at(-1).showSim, true, 'the new read lists simulated runs');
+});
+
+test('Artifacts, Simulation mode on: a box unticked by hand stays unticked after the Start drawer opens', async () => {
+  const app = loadApp({ api: api() });
+  await openArtifacts(app);
+  await app.el('#art-show-sim').onchange({ target: { checked: false } });
+  await app.settle(20);
+  assert.equal(!!artCalls(app).at(-1).showSim, false, 'unticked: simulated runs left out');
+  app.run('openDrawer()');
+  await app.settle(20);
+  app.run("showView('artifacts')");
+  await app.settle(20);
+  assert.equal(app.run('state.art.showSim'), false, 'the owner\'s choice is kept');
+  assert.equal(app.el('#art-show-sim').checked, false);
+  assert.equal(!!artCalls(app).at(-1).showSim, false, 'still no simulated runs');
+});
+
 test('Artifacts, Simulation mode off: simulated runs stay out', async () => {
   const app = loadApp({ api: api(simOff) });
   await openArtifacts(app);
