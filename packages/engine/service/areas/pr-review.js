@@ -63,10 +63,12 @@ module.exports = (ctx) => {
     index = null; // prReviewOf reads it again
   }
 
-  // the issue the PR links (its first "Closes #n" or "#n") → { url (the platform's issue URL in the project's
-  // repository), body (the synced backlog's text: its design frames) }; empty when none
-  function linkedIssue(project, body) {
-    const n = backlog.referencedIssues({ title: '', body: String(body || '') })[0];
+  // the issue the PR links (its first "Closes #n" or bare "#n", in its title or its description, as templateFindings
+  // reads it) → { url (the platform's issue URL in the project's repository), body (the synced backlog's text: its
+  // design frames) }; empty when none
+  function linkedIssue(project, title, body) {
+    const text = `${String(title || '')}\n${String(body || '')}`;
+    const n = backlog.referencedIssues({ title: text, body: text })[0];
     if (n == null || !project.repo) return { url: '', body: '' };
     const base = String(project.repo).replace(/\.git$/i, '').replace(/\/+$/, '');
     let issueBody = '';
@@ -108,7 +110,7 @@ module.exports = (ctx) => {
       return null;
     }
     const body = facts.body || '';
-    const issue = linkedIssue(project, body);
+    const issue = linkedIssue(project, pull?.title, body);
     const notices = [{ level: 'info', message: `Started by the PR review (#421): ${start.url} at ${String(start.head).slice(0, 12)}.` }];
     // the project's parameters first (its ui_folders), the review's own inputs win (its threshold and budget are the
     // project's pr_review)
