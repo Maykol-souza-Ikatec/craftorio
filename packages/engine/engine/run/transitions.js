@@ -477,10 +477,7 @@ const methods = {
         shape: {
           what: I18n.t('engine.parent_closed_what', { parent }),
           recommend: { option: 'rebase_onto_base', reason: I18n.t('engine.parent_closed_recommend', { base }) },
-          options: [
-            { id: 'rebase_onto_base', consequence: I18n.t('engine.parent_closed_rebase_help', { base }) },
-            { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
-          ],
+          options: [{ id: 'rebase_onto_base', consequence: I18n.t('engine.parent_closed_rebase_help', { base }) }, { id: 'stop', consequence: I18n.t('engine.gate_stop_help') }],
           details: [`${parentBranch} → ${base}`],
         },
       });
@@ -502,10 +499,7 @@ const methods = {
         shape: {
           what: I18n.t('engine.restack_conflict_what', { branch: parentBranch }),
           recommend: { option: 'continue', reason: I18n.t('engine.restack_conflict_recommend') },
-          options: [
-            { id: 'continue', consequence: I18n.t('engine.restack_conflict_continue_help') },
-            { id: 'stop', consequence: I18n.t('engine.gate_stop_help') },
-          ],
+          options: [{ id: 'continue', consequence: I18n.t('engine.restack_conflict_continue_help') }, { id: 'stop', consequence: I18n.t('engine.gate_stop_help') }],
           details: [parent, why].filter(Boolean),
         },
       });

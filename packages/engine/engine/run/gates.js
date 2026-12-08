@@ -32,7 +32,6 @@ const { parseDuration } = require('./load');
 const { extractJson, validateSchema } = require('./outputs');
 const { pausedError } = require('./resume');
 const { gateScope } = require('./supervision');
-const { evalExpr } = require('./templates');
 
 // #423: an answer that only ends the run needs no slot: the Stop of the engine's own gates (their `stop`
 // choice: context limit, stuck step, restack), or a workflow gate's answer whose transition goes to `end` with no
