@@ -14,6 +14,9 @@
 // oracle (repairs, wake-ups, session), data (folders, index, caches), advanced (simulation and developer
 // modes, the control channel, findings) and about. A long description shows its first sentence, the rest
 // behind "more" (shorten).
+// #412: the menu's items are one line each (settings.css hides their summary there; it stays in the markup,
+// settings-summary-<id>), a search field under the title (settings-search, its answer settings-search-msg) and
+// a "Saved automatically" note beside each section's title (settings-saved-note).
 (() => {
   // names, not words: the same in every language
   const INDEX_FILE = 'index.db';
@@ -42,12 +45,15 @@
   const FIRST = NAV[0][1][0];
   const svg = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   // a menu item: named by its label alone (the summary is not part of its name)
-  const tab = (id) => `<button type="button" class="settings-tab sec-nav-item${id === FIRST ? ' active' : ''}" data-stab="${id}" aria-label="${t(`settings.tabs.${id}`)}"${id === FIRST ? ' aria-current="page"' : ''}>
+  const tab = (id) => `<button type="button" class="settings-tab sec-nav-item${id === FIRST ? ' active' : ''}" data-stab="${id}" aria-label="${t(`settings.tabs.${id}`)}" title="${t(`settings.summary.${id}`)}"${id === FIRST ? ' aria-current="page"' : ''}>
               <span class="sec-nav-icon">${svg(ICON[id])}</span><b>${t(`settings.tabs.${id}`)}</b>
               <span class="sec-nav-summary muted small" data-testid="settings-summary-${id}">${t(`settings.summary.${id}`)}</span></button>`;
   const menu = () => NAV.map(([group, ids]) => `<h2 class="settings-nav-group">${t(`settings.nav.${group}`)}</h2>${ids.map(tab).join('')}`).join('');
-  // a section's title and what it is for
-  const head = (id) => `<div class="sec-head"><h2 class="settings-title">${t(`settings.tabs.${id}`)}</h2><p class="muted small">${t(`settings.lead.${id}`)}</p></div>`;
+  // a section's title and what it is for; #412: changes save by themselves (a group with its own Save waits for it)
+  const head = (id) => `<div class="sec-head"><div class="row settings-title-row"><h2 class="settings-title">${t(`settings.tabs.${id}`)}</h2><span class="badge settings-saved-note" data-testid="settings-saved-note" title="${t('settings.saved_automatically_help')}">${t('settings.saved_automatically')}</span></div><p class="muted small">${t(`settings.lead.${id}`)}</p></div>`;
+  // #412: the search over every section's settings (settings.js searchSettings), its answer below it
+  const search = () => `<div class="settings-search"><input type="search" id="settings-search" data-testid="settings-search" placeholder="${t('settings.search')}" aria-label="${t('settings.search')}" autocomplete="off" />
+            <p id="settings-search-msg" class="muted small" data-testid="settings-search-msg" role="status"></p></div>`;
 
   // a long description (a plain <span> of a row's label): its first sentence, the rest behind "more"
   const FIRST_SENTENCE = /^(.{20,160}?(?<!\b(?:e\.g|i\.e|ex|vs))[.!?])\s+(.+)$/s;
@@ -62,6 +68,7 @@
         <div class="settings">
           <aside class="settings-nav" data-testid="settings-tabs" aria-label="${t('settings.nav.label')}">
             <h1>${t('settings.title')}</h1>
+            ${search()}
             ${menu()}
           </aside>
           <div class="settings-body">

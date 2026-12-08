@@ -290,7 +290,7 @@ When('I expand all limits to {string}', async ({ e2e }, factor) => {
 });
 
 When('I confirm turning the Night watch on', async ({ e2e }) => {
-  await e2e.window.locator('#nw-form').getByRole('button', { name: 'Turn on', exact: true }).click();
+  await e2e.window.locator('#nw-form').getByRole('button', { name: 'Turn the night watch on', exact: true }).click();
   await expect(watchSwitch(e2e.window)).toBeChecked();
   await expect(e2e.window.getByText(/On until \d/)).toBeVisible();
 });

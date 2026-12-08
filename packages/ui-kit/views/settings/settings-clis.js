@@ -17,6 +17,10 @@
 //   (the next run uses it; a running one keeps its own), then the workflows read again (Start's requirements).
 //   #111: the Codex row shows the Setup's models warning (settings-codex-models-warning, SetupRows.modelsWarning);
 //   with no usable model its radio is off.
+//   #413: the saved orchestrator not signed in or not installed shows a warning on its row (role="alert",
+//   settings-orchestrator-warning: real runs will not start) with ▶ Sign in / ▶ Install
+//   (settings-orchestrator-fix); another CLI not ready writes why its radio is off
+//   (settings-orchestrator-reason-<id>).
 // - window.Settings.open(section, { highlight, onClose }): the deep link (the project wizard's Open Setup,
 //   fronts/build/views/projects/project-wizard.js): the Settings screen on that tab, the `highlight` CLI's row
 //   marked and scrolled to; the close button goes back to the screen it was opened from, then calls onClose.
@@ -96,12 +100,25 @@
     const row = (id) => {
       const tool = tools.find((x) => x.id === id) || { id, checking: true };
       const name = tool.name || window.SetupModel.toolName(id);
-      return `<div class="s-row"><div class="s-label"><b>${esc(name)}</b><span>${esc(window.SetupModel.statusBadge(tool).label)}</span>${window.SetupRows.modelsWarning(tool, 'settings-codex-models-warning')}</div>
+      const status = window.SetupModel.statusBadge(tool).state;
+      return `<div class="s-row"><div class="s-label"><b>${esc(name)}</b><span>${esc(window.SetupModel.statusBadge(tool).label)}</span>${window.SetupRows.modelsWarning(tool, 'settings-codex-models-warning')}${
+        id === saved ? orchestratorWarning(id, name, status) : status === 'missing' || status === 'signed-out' ? `<span class="muted small settings-orchestrator-reason" data-testid="settings-orchestrator-reason-${esc(id)}">${esc(t('setup.orchestrator_not_ready', { name }))}</span>` : ''}</div>
         <div class="s-ctrl">${window.SetupRows.orchestratorRadio(tool, saved, { testid: `settings-orchestrator-${id}` })}</div></div>`;
     };
     box.innerHTML = `<form class="settings-orchestrator-form" data-orchestrator-form><div class="s-row"><div class="s-label"><b>${esc(t('settings.agents.orchestrator'))}</b><span>${esc(t('settings.agents.orchestrator_help'))}</span></div></div>
       ${window.OrchestratorModels.ORCHESTRATORS.map(row).join('')}</form>`;
     box.querySelector('form').onsubmit = (e) => e.preventDefault();
+  }
+
+  // #413: the saved orchestrator that is not signed in (or not installed): real runs will not start; the row says
+  // so with its ▶ Sign in / ▶ Install (data-cli-action, run by onRowsClick); nothing while the CLI is checked
+  function orchestratorWarning(id, name, status) {
+    if (status !== 'signed-out' && status !== 'missing') return '';
+    const login = status === 'signed-out';
+    return `<div class="setup-models-warn settings-orchestrator-warning" role="alert" data-testid="settings-orchestrator-warning">
+        <p>${esc(t(login ? 'settings.agents.orchestrator_signed_out' : 'settings.agents.orchestrator_missing', { name }))}</p>
+        <button type="button" class="btn sm" data-cli-id="${esc(id)}" data-cli-action="${login ? 'login' : 'install'}" data-testid="settings-orchestrator-fix">${esc(t(login ? 'settings.agents.sign_in_to' : 'settings.agents.install_name', { name }))}</button>
+      </div>`;
   }
 
   // a new orchestrator: saved at once, for the next run (a running one keeps its own); the Start panel's
@@ -263,7 +280,10 @@
     const box = $('#set-tools');
     if (box) box.onclick = onRowsClick;
     const orchestrator = $('#set-orchestrator');
-    if (orchestrator) orchestrator.onchange = onOrchestratorChange;
+    if (orchestrator) {
+      orchestrator.onchange = onOrchestratorChange;
+      orchestrator.onclick = onRowsClick; // #413: the warning's ▶ Sign in / ▶ Install
+    }
     const closeBtn = $('#btn-settings-clis-close');
     if (closeBtn) closeBtn.onclick = close;
     watch();

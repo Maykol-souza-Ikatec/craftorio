@@ -14,11 +14,31 @@
 /* a group's caption, quiet (as the project's Settings' groups) */
 .settings-page .s-subtitle { margin: 22px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .settings-page .help-more p { margin: 0; }
+/* #412: one line per menu item, so the 11 sections fit at 1400×900 (the summary is the item's tooltip here;
+   the project's Settings keep theirs, style.css); the search under the title; the row it found; the saved note */
+.settings-nav .sec-nav-item { padding: 6px 10px; }
+.settings-nav .sec-nav-icon { grid-row: auto; }
+.settings-nav .sec-nav-summary { display: none; }
+.settings-nav-group { margin: 10px 0 2px; }
+.settings-search { display: grid; gap: 4px; padding: 4px 0 2px; }
+.settings-search input { width: 100%; }
+#settings-search-msg:empty { display: none; }
+#settings-search-msg { margin: 0; padding-left: 10px; }
+.settings-page .s-row.s-row-match { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--radius); }
+.settings-title-row { align-items: center; gap: 8px; flex-wrap: wrap; }
+.settings-title-row .settings-title { margin-bottom: 0; }
+.settings-saved-note { font-weight: 500; }
+/* #413: the saved orchestrator's warning (setup.css .setup-models-warn) with its ▶ Sign in, and why a radio is off */
+.settings-orchestrator-warning { display: grid; gap: 6px; justify-items: start; }
+.settings-orchestrator-warning p { margin: 0; }
+.settings-orchestrator-reason { display: block; margin-top: 2px; }
 @media (max-width: 1180px) {
   .settings { flex-direction: column; }
   .settings-nav { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; overflow: visible; padding: 16px 20px 12px; border-right: none; border-bottom: 1px solid var(--border); }
   .settings-nav h1 { width: 100%; margin: 0 0 4px; padding-left: 0; }
   .settings-nav-group { display: none; }
+  .settings-search { width: 100%; }
+  .settings-nav .sec-nav-item { padding: 4px 12px; }
   .settings-body { padding: 20px 24px; }
 }
 /* Settings › Execution › Oracle: the wake-up kinds, two columns of checkboxes (#123) */

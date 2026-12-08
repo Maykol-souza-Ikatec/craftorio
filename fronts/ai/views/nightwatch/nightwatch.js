@@ -12,6 +12,9 @@
 // the limits in force while the watch is on (nightwatch:limits), and the morning's runs past a day limit.
 // #110: every text in the interface language: the engine's English permission table through the catalog
 // (nightwatch.perm_<id>_label|does|undo, nightwatch.never_<id>, I18n.translated), the limits line, the kinds.
+// #411: while the watch is off its turn-on form shows at once (the "On until" field, nightwatch-until, an "In 8 h"
+// shortcut and "Turn the night watch on" as the primary action): the end time is seen before turning it on; the
+// switch opens it for editing. The permissions' "what it does" and Undo lines wrap, never cut.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, fmtDur, dateOf, confirmDialog, showView).
 
@@ -28,6 +31,9 @@
   const dur = (msv) => (msv == null ? '—' : fmtDur(Math.round(msv)));
   const localValue = (d) => TimeZone.inputValue(d, TimeZone.current());
   const defaultEnd = () => localValue(TimeZone.nextAt(7, 30, TimeZone.current()));
+  // #411: the turn-on form with its defaults; `open` once the owner touched it (the switch, the time, the limits):
+  // the background refresh then leaves the screen alone, and Cancel shows
+  const newForm = () => ({ until: defaultEnd(), error: null, saving: false, open: false, limits: { expand: false, multiplier: 2, custom: false, values: {} } });
   const stat = (label, value, title = '', cls = '') => `<div class="u-stat${cls ? ` ${cls}` : ''}"${title ? ` title="${esc(title)}"` : ''}><label>${esc(label)}</label><b>${value}</b></div>`;
   // #110: an engine id as a catalog key's tail (fresh-start → fresh_start)
   const snake = (id) => String(id).replace(/-/g, '_');
@@ -140,16 +146,18 @@
   function wireLimits() {
     const l = nw.form?.limits;
     if (l) {
-      if ($('#nw-limits-expand')) $('#nw-limits-expand').onchange = (e) => { l.expand = !!e.target.checked; render(); };
-      if ($('#nw-limits-multiplier')) $('#nw-limits-multiplier').onchange = (e) => { l.multiplier = Number(e.target.value) || 2; render(); };
+      const touched = () => { nw.form.open = true; }; // #411
+      if ($('#nw-limits-expand')) $('#nw-limits-expand').onchange = (e) => { touched(); l.expand = !!e.target.checked; render(); };
+      if ($('#nw-limits-multiplier')) $('#nw-limits-multiplier').onchange = (e) => { touched(); l.multiplier = Number(e.target.value) || 2; render(); };
       if ($('#nw-limits-customize')) {
         $('#nw-limits-customize').onclick = () => {
+          touched();
           if (!l.custom) l.values = { ...tonightValues(nw.state.limits.day, { multiplier: l.multiplier }) };
           l.custom = !l.custom;
           render();
         };
       }
-      document.querySelectorAll('[data-nw-lim]').forEach((input) => { input.onchange = () => { l.values = readLimitRows(l.values); render(); }; });
+      document.querySelectorAll('[data-nw-lim]').forEach((input) => { input.onchange = () => { touched(); l.values = readLimitRows(l.values); render(); }; });
       return;
     }
     if (!$('[data-testid="nw-active-limits"]')) return;
@@ -191,7 +199,7 @@
   async function refreshBadge() {
     try { nw.state = await api.nightWatchState(); } catch { return; }
     renderBadge();
-    if (state.view === 'nightwatch' && !nw.form && !nw.perms && !nw.limits) render();
+    if (state.view === 'nightwatch' && !nw.form?.open && !nw.perms && !nw.limits) render();
   }
 
   // ---- (1) the switch and the permissions ----------------------------------------------------
@@ -204,7 +212,7 @@
     const switchTitle = t(standing ? 'nightwatch.self_healing_keeps_the_watch_on' : w.active ? 'nightwatch.turn_the_night_watch_off' : 'nightwatch.turn_the_night_watch_on_end_time');
     const headline = standing ? `<b data-testid="nightwatch-self-healing">${t('nightwatch.self_healing_is_on')}</b>` : `<b>${w.active ? t('nightwatch.on_until_until', { until: esc(hm(w.until)) }) : t('nightwatch.off')}</b>`;
     const head = `<div class="row nw-switch-row">
-        <label class="switch" title="${switchTitle}"><input type="checkbox" id="nw-switch" data-testid="nightwatch-switch" aria-label="${t('nightwatch.night_watch')}"${w.active || f ? ' checked' : ''}${nw.busy || standing ? ' disabled' : ''} /><span></span></label>
+        <label class="switch" title="${switchTitle}"><input type="checkbox" id="nw-switch" data-testid="nightwatch-switch" aria-label="${t('nightwatch.night_watch')}"${w.active || f?.open ? ' checked' : ''}${nw.busy || standing ? ' disabled' : ''} /><span></span></label>
         <div class="nw-switch-state">
           <div class="row nw-headline">${headline}${w.active ? `<span class="badge live">${t('nightwatch.watching')}</span>` : ''}</div>
           <div class="muted small">${standing
@@ -214,15 +222,17 @@
               : w.startedAt ? t(w.by ? 'nightwatch.last_on_by' : 'nightwatch.last_on', { date: esc(dateOf(w.startedAt)), by: esc(w.by) }) : t('nightwatch.never_turned_on_in_this_workspace')}</div>
         </div>
       </div>${w.active && !standing && s.limits ? activeLimitsHtml(s.limits) : ''}`;
-    const form = f ? `<form class="nw-form" id="nw-form">
+    // #411: while the watch is off its end time shows (with the "In 8 h" shortcut and the primary Turn on), before
+    // the switch is touched; Cancel only once something was changed (it puts the defaults back)
+    const form = f ? `<form class="nw-form" id="nw-form" data-testid="nightwatch-form">
         <div class="field">
-          <label for="nw-until">${t('nightwatch.until')}</label>
-          <div class="row"><input type="datetime-local" id="nw-until" value="${esc(f.until)}"${f.saving ? ' disabled' : ''} /><button class="btn ghost sm" type="button" id="nw-preset">${t('nightwatch.until_preset_hours_h_from_now', { PRESET_HOURS })}</button></div>
+          <label for="nw-until">${t('nightwatch.on_until_label')}</label>
+          <div class="row"><input type="datetime-local" id="nw-until" data-testid="nightwatch-until" value="${esc(f.until)}"${f.saving ? ' disabled' : ''} /><button class="btn ghost sm" type="button" id="nw-preset" data-testid="nightwatch-preset" title="${t('nightwatch.until_preset_hours_h_from_now', { PRESET_HOURS })}">${t('nightwatch.in_hours', { hours: PRESET_HOURS })}</button></div>
           <div class="hint">${t('nightwatch.an_end_time_is_required_at')}</div>
           ${f.error ? `<p class="error small">${esc(f.error)}</p>` : ''}
         </div>
         ${s.limits && f.limits ? limitsFormHtml(s.limits.day, f.limits, f.saving) : ''}
-        <div class="row"><button class="btn primary sm" type="submit"${f.saving ? ' disabled' : ''}>${t('nightwatch.turn_on')}</button><button class="btn ghost sm" type="button" id="nw-form-cancel">${t('common.cancel')}</button></div>
+        <div class="row"><button class="btn primary sm" type="submit" data-testid="nightwatch-turn-on"${f.saving ? ' disabled' : ''}>${t('nightwatch.turn_the_night_watch_on_btn')}</button>${f.open ? `<button class="btn ghost sm" type="button" id="nw-form-cancel">${t('common.cancel')}</button>` : ''}</div>
       </form>` : '';
     return `<div class="card nw-card">${head}${form}</div>`;
   }
@@ -232,7 +242,7 @@
     const edit = nw.perms;
     const allowed = new Set(edit ? edit.allowed : p.allowed);
     const rows = p.catalog.map((x) => ({ ...x, label: permText(x, 'label'), does: permText(x, 'does'), undo: permText(x, 'undo') })).map((x) => `<label class="s-row nw-perm" data-testid="nw-perm">
-        <div class="nw-perm-text"><b>${esc(x.label)}</b><div class="muted small nw-cut" data-testid="nw-perm-help" title="${esc(`${x.does} ${x.undo}`)}">${esc(x.does)}</div><div class="muted small nw-cut nw-undo" title="${esc(x.undo)}">↶ ${esc(x.undo)}</div></div>
+        <div class="nw-perm-text"><b>${esc(x.label)}</b><div class="muted small nw-perm-line" data-testid="nw-perm-help">${esc(x.does)}</div><div class="muted small nw-perm-line nw-undo">↶ ${esc(x.undo)}</div></div>
         <input type="checkbox" class="nw-perm-check" data-perm="${esc(x.id)}"${allowed.has(x.id) ? ' checked' : ''}${edit?.saving ? ' disabled' : ''} />
       </label>`).join('');
     const never = p.never.map((x) => `<span class="badge nw-never" title="${t('nightwatch.never_allowed_under_the_night_watch')}">🔒 ${esc(neverText(x))}</span>`).join('');
@@ -359,6 +369,10 @@
     if (nw.error && !nw.state) { box.innerHTML = `<div class="empty-state"><b>${t('nightwatch.the_night_watch_could_not_load')}</b><p class="error small">${esc(nw.error)}</p><button class="btn ghost" id="nw-retry">${t('nightwatch.try_again')}</button></div>`; $('#nw-retry').onclick = load; return; }
     if (!nw.state) { box.innerHTML = `<p class="muted">${t('nightwatch.loading')}</p>`; return; }
     if (!nw.state.oracle) { box.innerHTML = `<div class="empty-state"><b>${t('nightwatch.night_watch_needs_the_oracle_122')}</b><p class="muted">${t('nightwatch.the_oracle_watches_the_runs_and')}</p></div>`; return; }
+    // #411: off (and not under Self-healing), the turn-on form shows with its defaults; on, there is none
+    const w = nw.state.watch || {};
+    if (w.active || healing(w)) nw.form = null;
+    else if (!nw.form) nw.form = newForm();
     const r = nw.report || { nights: [] };
     const m = r.nights[nw.night] || r.nights[0];
     box.innerHTML = `
@@ -381,15 +395,17 @@
         await load();
         return;
       }
-      nw.form = sw.checked ? { until: defaultEnd(), error: null, saving: false, limits: { expand: false, multiplier: 2, custom: false, values: {} } } : null;
+      // #411: the form already shows; the switch opens it for editing (its end time focused), off puts the defaults back
+      nw.form = sw.checked ? { ...(nw.form || newForm()), open: true } : newForm();
       render();
+      if (sw.checked) $('#nw-until')?.focus?.({ preventScroll: true });
     };
     wireLimits();
     if ($('#nw-open-settings')) $('#nw-open-settings').onclick = openExecutionSettings;
-    if (nw.form) {
-      $('#nw-preset').onclick = () => { nw.form = { ...nw.form, until: localValue(new Date(Date.now() + PRESET_HOURS * 3600e3)), error: null }; render(); };
-      $('#nw-form-cancel').onclick = () => { nw.form = null; render(); };
-      $('#nw-until').onchange = (e) => { nw.form.until = e.target.value; };
+    if (nw.form && $('#nw-form')) {
+      $('#nw-preset').onclick = () => { nw.form = { ...nw.form, until: localValue(new Date(Date.now() + PRESET_HOURS * 3600e3)), error: null, open: true }; render(); };
+      if ($('#nw-form-cancel')) $('#nw-form-cancel').onclick = () => { nw.form = newForm(); render(); };
+      $('#nw-until').onchange = (e) => { nw.form.until = e.target.value; nw.form.open = true; };
       $('#nw-form').onsubmit = async (e) => {
         e.preventDefault();
         const until = nw.form.until ? new Date(TimeZone.parseInput(nw.form.until, TimeZone.current())) : null;

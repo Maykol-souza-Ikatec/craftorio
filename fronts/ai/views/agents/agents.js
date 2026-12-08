@@ -106,8 +106,33 @@
   // A workflow agent's model line: provider · model · effort, "picked at start" when the user picks
   // them when starting a run (the value shown is then the workflow's default).
   function modelLine(a) {
-    const parts = [a.provider, a.model, a.effort && `effort ${a.effort}`].filter(Boolean).join(' · ') || 'no model set';
-    return a.pickedAtStart?.length ? `${parts} (picked at start)` : parts;
+    const parts = [a.provider, a.model, a.effort && t('agents.effort_value', { effort: a.effort })].filter(Boolean).join(' · ') || t('agents.no_model_set');
+    return a.pickedAtStart?.length ? t('agents.picked_at_start_value', { value: parts }) : parts;
+  }
+  // #409: the engine's capabilities line ("tools: … · web: off · mcp: none", capabilities.describe) and the session
+  // kind in the interface language; a part it does not know stays as written
+  const CAP_VALUES = { on: 'agents.cap_on', off: 'agents.cap_off', none: 'agents.cap_none' };
+  const capabilitiesText = (s) => String(s || '').split(' · ').map((part) => {
+    const m = /^(tools|web|mcp): (.*)$/.exec(part);
+    return m ? `${t(`agents.cap_${m[1]}`)}: ${CAP_VALUES[m[2]] ? t(CAP_VALUES[m[2]]) : m[2]}` : part;
+  }).join(' · ');
+  const sessionText = (s) => I18n.translated(`agents.session_${s}`, s || '');
+
+  // #409: the list's search and origin filter (all | system | mine | workflows), and the card whose ⋯ menu is open
+  const list = { query: '', origin: 'all', menu: null };
+  const ORIGINS = ['all', 'system', 'mine', 'workflows'];
+  const originOf = (a) => (a.system ? 'system' : a.workflow ? 'workflows' : 'mine');
+  const matches = (a) => {
+    if (list.origin !== 'all' && originOf(a) !== list.origin) return false;
+    const q = list.query.trim().toLowerCase();
+    return !q || [a.name, a.description, a.key, a.workflow?.name, ...(a.skills || [])].some((x) => String(x || '').toLowerCase().includes(q));
+  };
+  // the ⋯ button of a card and, when open, its menu (menu.js): the card's secondary actions
+  function cardMenu(a, items) {
+    const open = list.menu === a.id;
+    const label = t('agents.more_actions_for_name', { name: a.name });
+    return `<span class="agent-menu-wrap"><button class="btn sm ghost" type="button" data-act="menu" data-testid="agent-card-menu" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(label)}" title="${esc(t('agents.more_actions'))}">⋯</button>${
+      open ? Menu.menuHtml(items, { className: 'agent-menu', label }) : ''}</span>`;
   }
 
   // One agent card: avatar, name, description and skills. Shared with the builder's agent picker
@@ -125,8 +150,8 @@
               <b class="card-title">${esc(a.name)}</b>
               ${a.system ? `<span class="badge">${t('agents.system')}</span>` : ''}${a.workflow ? `<span class="badge" title="${t('agents.defined_in_the_name_workflow_read', { name: esc(a.workflow.name) })}">${t('agents.workflow')}</span>` : ''}${selected ? `<span class="badge">${t('agents.selected')}</span>` : ''}
             </div>
-            ${a.workflow ? `<p class="muted agent-facts mono">${esc(modelLine(a))} · ${esc(a.session)}</p>
-            <p class="muted agent-facts" title="${t('agents.capabilities')}">${esc(a.capabilities || '')}</p>`
+            ${a.workflow ? `<p class="muted agent-facts mono">${esc(modelLine(a))} · ${esc(sessionText(a.session))}</p>
+            <p class="muted agent-facts" title="${t('agents.capabilities')}">${esc(capabilitiesText(a.capabilities))}</p>`
               : `<p class="muted small clamp">${esc(a.error ? t('agents.error_error', { error: a.error }) : a.description || (a.prompt ? a.prompt.slice(0, 160) : t('agents.no_description')))}</p>`}
             <div class="agent-skills">${(a.skills || []).slice(0, 4).map((s) =>
               `<span class="agent-skill mono${fixed || skillIds.has(s) ? '' : ' missing'}" title="${fixed || skillIds.has(s) ? t('agents.skill') : t('agents.this_skill_is_not_in_the')}">${esc(s)}</span>`).join('')}${
@@ -136,15 +161,17 @@
         ${actions && a.workflow ? `<div class="card-actions">
           <span class="muted small">${esc(a.workflow.name)}</span>
           <span class="spacer"></span>
-          <button class="btn sm ghost" data-act="edit">${t('agents.customize_look')}</button>
-          ${openWorkflowButton()}
-          <button class="btn sm ghost" data-act="duplicate">${t('agents.duplicate')}</button>
+          <button class="btn sm" type="button" data-act="duplicate" data-testid="agent-duplicate">${t('agents.duplicate_as_mine')}</button>
+          ${cardMenu(a, [
+    { id: 'edit', label: t('agents.customize_look'), testid: 'agent-menu-customize' },
+    canOpenWorkflow(a.workflow) && { id: 'open-workflow', label: t('agents.open_in_workflow'), testid: 'agent-menu-open-workflow' },
+  ])}
         </div>` : actions ? `<div class="card-actions">
-          <span class="muted small">${a.system ? (a.calibration ? t('agents.look_model_and_planning_model', { model: esc(a.model) }) : a.model ? t('agents.look_and_model_model', { model: esc(a.model) }) : t('agents.look_only')) : a.updatedAt ? `updated ${esc(dateOf(a.updatedAt))}` : ''}</span>
+          <span class="muted small">${a.system ? (a.calibration ? t('agents.look_model_and_planning_model', { model: esc(a.model) }) : a.model ? t('agents.look_and_model_model', { model: esc(a.model) }) : t('agents.look_only')) : a.updatedAt ? t('agents.updated_date', { date: esc(dateOf(a.updatedAt)) }) : ''}</span>
           ${a.calibration ? `<span class="badge" title="${esc(PoCalibration.tooltip(a.calibration))}">${esc(PoCalibration.nameOf(a.calibration))}</span> <span class="badge" title="${esc(PoCalibration.cost.tooltip(a.cost))}">${esc(PoCalibration.cost.nameOf(a.cost))}</span>` : ''}
           <span class="spacer"></span>
-          <button class="btn sm ghost" data-act="edit">${a.system ? t('agents.customize') : t('agents.edit')}</button>
-          ${a.system ? '' : `<button class="btn sm ghost danger" data-act="remove">${t('common.remove')}</button>`}
+          <button class="btn sm" type="button" data-act="edit" data-testid="agent-edit">${a.system ? t('agents.customize') : t('agents.edit')}</button>
+          ${a.system ? '' : cardMenu(a, [{ id: 'remove', label: t('agents.move_to_trash'), danger: true, testid: 'agent-menu-remove' }])}
         </div>` : ''}
       </div>`;
   }

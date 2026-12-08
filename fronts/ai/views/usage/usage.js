@@ -24,6 +24,7 @@ function renderUsage() {
   $('#usage-month').textContent = monthLabel(u.month);
   $('#usage-cards').innerHTML = (u.providers || []).map((p) => providerCard(p, u)).join('') + actionsCard();
   $('#usage-cards').querySelectorAll('[data-budget]').forEach((b) => (b.onclick = () => openBudgetModal(b.dataset.budget)));
+  $('#usage-cards').querySelectorAll('[data-gh-settings]').forEach((b) => (b.onclick = () => window.Settings?.open('agents', { highlight: 'gh' })));
   // Don't wipe prices the user is typing.
   if (!$('#usage-prices').contains(document.activeElement)) renderPrices();
   renderUsageRuns();
@@ -76,11 +77,12 @@ function providerCard(p, u) {
         <thead><tr><th>${I18n.t('usage.model')}</th><th class="num">${I18n.t('usage.tokens')}</th><th class="num">${I18n.t('usage.cost')}</th></tr></thead>
         <tbody>${models.map((x) => `<tr><td class="mono">${esc(x.model)}</td><td class="num mono">${tokensMode ? I18n.formatTokens(ioTok(x.month?.tokens)) : fmtTok(x.month?.tokens?.total)}</td><td class="num mono"${approxTip(x.month)}>${x.month?.costApprox && !x.month.costUsd ? I18n.t('run_list.cost_unknown') : fmtUsd(x.month?.costUsd, x.month?.costApprox)}</td></tr>`).join('')}</tbody>
       </table>`);
-  // the month's tokens, the month's cost and today's cost
+  // the month's tokens, the month's cost and today's cost; #410: in Tokens mode the two figures are tokens
+  // (input + output), so their labels say tokens, never cost
   const statsHtml = () => `<div class="u-stats">
         <div class="u-stat"><label>${I18n.t('usage.month_tokens')}</label><b>${fmtTok(t.total)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${fmtCostOf(ioTok(t), m.costUsd, m.costApprox)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${fmtCostOf(ioTok(p.today?.tokens), p.today?.costUsd, p.today?.costApprox)}</b></div>
+        <div class="u-stat"><label>${I18n.t(tokensMode ? 'usage.month_tokens_io' : 'usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${fmtCostOf(ioTok(t), m.costUsd, m.costApprox)}</b></div>
+        <div class="u-stat"><label>${I18n.t(tokensMode ? 'usage.tokens_today_io' : 'usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${fmtCostOf(ioTok(p.today?.tokens), p.today?.costUsd, p.today?.costApprox)}</b></div>
       </div>`;
   if (b.monthlyUsd != null) meters.push(meterHtml('Monthly USD budget', p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd)));
   if (b.monthlyTokens != null) meters.push(meterHtml('Monthly token budget', p.usedPctTokens, fmtTok(t.total), fmtTok(b.monthlyTokens)));
@@ -131,6 +133,8 @@ function loadActionsUsage(force = false) {
 }
 
 const ACTIONS_STATUS_TEXT = { ok: 'Within quota', warn: 'Near quota', over: 'Quota exhausted' };
+// #410: gh's "not signed in" answers (`gh api user` / `gh auth status`: "To get started with GitHub CLI, please run: gh auth login")
+const GH_SIGNED_OUT = /gh auth login|not logged in|to get started with github cli/i;
 function actionsCard() {
   const a = state.actionsUsage;
   const fmtMin = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -142,8 +146,11 @@ function actionsCard() {
     </div>`;
   if (!a) return `<div class="card usage-card" data-provider="actions">${head()}<p class="muted small">${t('usage.loading')}</p></div>`;
   if (a.error) {
+    // #410: gh not signed in reads as such, with the way to Settings › Agents & CLIs (gh's row); other errors as they come
+    const signedOut = GH_SIGNED_OUT.test(a.error);
     return `<div class="card usage-card" data-provider="actions">${head()}
-      <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(a.error) })}</p>
+      <p class="muted small u-note" data-testid="usage-actions-error"${signedOut ? ` title="${esc(a.error)}"` : ''}>${signedOut ? t('usage.unavailable_gh_signed_out') : t('usage.actions_minutes_unavailable_error', { error: esc(a.error) })}</p>
+      ${signedOut ? `<div><button type="button" class="btn sm" data-testid="usage-actions-sign-in" data-gh-settings>${t('usage.sign_in_to_github_cli')}</button></div>` : ''}
       ${a.hint ? `<div class="u-install"><span class="muted small">${t('usage.allow_gh_to_read_billing_usage')}</span>${commandHint(a.hint)}</div>` : ''}
     </div>`;
   }
@@ -203,20 +210,31 @@ async function saveBudget(e) {
   }
 }
 
-const PRICE_KEYS = [['input', 'Input'], ['output', 'Output'], ['cache_read', 'Cache read']];
+// #410: each column's label from the catalog (usage.price_<key>); every input has its own <label> (the model and
+// the column, read by a screen reader; hidden on screen, the column's header shows it)
+const PRICE_KEYS = [['input', 'usage.price_input'], ['output', 'usage.price_output'], ['cache_read', 'usage.price_cache_read']];
+let priceFieldSeq = 0;
 function renderPrices() {
   const u = state.usage;
   const prices = u.prices || {};
   const models = new Set(Object.keys(prices));
   (u.providers || []).filter((p) => p.costReported === false).forEach((p) => (p.models || []).forEach((m) => models.add(m.model)));
-  const row = (model) => `
+  const labelled = (id, text, input) => `<label class="sr-only" for="${id}">${esc(text)}</label>${input}`;
+  const row = (model) => {
+    const ids = { model: `price-f${++priceFieldSeq}` };
+    const of = model == null ? t('usage.new_model') : model;
+    return `
     <tr data-model="${esc(model)}">
-      <td class="mono">${model == null ? `<input type="text" class="price-model" placeholder="${t('usage.model_name')}" />` : `${esc(model)}${prices[model] ? '' : ` <span class="badge warn">${t('usage.no_price')}</span>`}`}</td>
-      ${PRICE_KEYS.map(([k]) => `<td class="num"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(prices[model]?.[k] ?? '')}" placeholder="0.00" /></td>`).join('')}
+      <td class="mono">${model == null ? labelled(ids.model, t('usage.model_name'), `<input type="text" id="${ids.model}" class="price-model" placeholder="${t('usage.model_name')}" />`) : `${esc(model)}${prices[model] ? '' : ` <span class="badge warn">${t('usage.no_price')}</span>`}`}</td>
+      ${PRICE_KEYS.map(([k, key]) => {
+    const id = `price-f${++priceFieldSeq}`;
+    return `<td class="num">${labelled(id, t('usage.price_field_label', { column: t(key), model: of }), `<input type="text" id="${id}" inputmode="decimal" data-k="${k}" value="${esc(prices[model]?.[k] ?? '')}" placeholder="0.00" />`)}</td>`;
+  }).join('')}
       <td class="num"><span class="price-msg small"></span><button class="btn sm ${model == null ? '' : 'ghost'}" data-save-price>${model == null ? t('usage.add') : t('common.save')}</button></td>
     </tr>`;
+  };
   $('#usage-prices').innerHTML = `<table class="u-table prices">
-    <thead><tr><th>${t('usage.model')}</th>${PRICE_KEYS.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th></th></tr></thead>
+    <thead><tr><th>${t('usage.model')}</th>${PRICE_KEYS.map(([, key]) => `<th class="num">${t(key)}</th>`).join('')}<th class="num">${t('usage.price_actions')}</th></tr></thead>
     <tbody>${[...models].sort().map(row).join('')}${row(null)}</tbody>
   </table>`;
   $('#usage-prices').querySelectorAll('[data-save-price]').forEach((b) => (b.onclick = () => savePrice(b.closest('tr'))));

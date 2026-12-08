@@ -14,6 +14,7 @@
 // applyDeveloperMode, renderHeader, renderWorkspacePaths), commandHint (command-hint.js: the install
 // commands of missing CLIs) and window.BACKLOG_PLATFORMS (backlog.js). #329: its markup is
 // settings-markup.js, every text from the catalog through t (packages/shared/i18n.js, settings.* keys).
+// #412: searchSettings, the menu's "Search settings" field.
 
 // Opens a section of the page (settings-markup.js: general, interface, notifications, agents, execution,
 // backlog, budget, oracle, data, advanced, about); 'phone', the old Phone gates tab, is in notifications.
@@ -31,6 +32,30 @@ function showSettingsTab(name) {
   if (tab === 'agents') renderTools();
   if (tab === 'about') renderAbout();
   if (tab === 'notifications') window.PhoneGatesSettings.render();
+}
+
+// #412: "Search settings": the first row whose name (else its whole label) holds the words, its section
+// opened and the row marked and scrolled to; else a section whose name holds them; else "No setting matches".
+// An empty query clears the mark.
+function searchSettings(query) {
+  const q = String(query || '').trim().toLowerCase();
+  const msg = $('#settings-search-msg');
+  document.querySelectorAll('.settings-page .s-row.s-row-match').forEach((r) => r.classList.remove('s-row-match'));
+  if (msg) msg.textContent = '';
+  if (!q) return null;
+  const rows = [...document.querySelectorAll('.settings-page .s-row')];
+  const text = (el) => (el?.textContent || '').toLowerCase();
+  const row = rows.find((r) => text(r.querySelector('.s-label b')).includes(q)) || rows.find((r) => text(r.querySelector('.s-label')).includes(q));
+  if (row) {
+    showSettingsTab(row.closest('.settings-page').dataset.spage);
+    row.classList.add('s-row-match');
+    row.scrollIntoView?.({ block: 'center' });
+    return row;
+  }
+  const tab = [...document.querySelectorAll('.settings-tab')].find((b) => text(b).includes(q));
+  if (tab) { showSettingsTab(tab.dataset.stab); return tab; }
+  if (msg) msg.textContent = t('settings.search_no_match', { query: String(query).trim() });
+  return null;
 }
 
 // Settings › General › Time zone (#273, time-zone.js): the IANA list, the saved zone (else the
@@ -748,6 +773,7 @@ registerView({
   markup: () => window.SettingsMarkup(),
   mount() {
     document.querySelectorAll('.settings-tab').forEach((b) => (b.onclick = () => showSettingsTab(b.dataset.stab)));
+    $('#settings-search').oninput = (e) => searchSettings(e.target.value); // #412
     $('#btn-ws-open').onclick = () => api.openWorkspace();
     $('#btn-ws-change').onclick = changeWorkspace;
     $('#btn-tools-refresh').onclick = renderTools;
