@@ -250,6 +250,9 @@ async function init() {
   const appInfo = await api.appInfo();
   state.simulationOnly = !!appInfo.simulationOnly;
   $('#sim-only-badge').classList.toggle('hidden', !state.simulationOnly);
+  // #406: in Simulation mode Artifacts lists simulated runs by default (set once here, not in
+  // applySimulationMode, which runs again and would undo the owner's choice)
+  state.art.showSim = simulationMode();
   applySimulationMode();
   applyDeveloperMode();
   [state.workflows, state.projects, state.skills] = await Promise.all([api.listWorkflows(), api.listProjects(), api.listSkills()]);

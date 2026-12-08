@@ -7,6 +7,8 @@
 // and filters, the runs in progress in one lane per workflow with the Roadmap's stations as columns,
 // the finished runs by the owner's day (a parent's child runs under it; older days as totals until
 // Show) and the selected run's stations (who worked there, time, cost, why it failed).
+// #406: in Simulation mode simulated runs are listed by default (decided the first time it shows);
+// when they are hidden, a visible line under the toolbar gives their count and a Show action.
 // Each run is a `run-list-row` (data-run: its id) whose header (.pr-row) selects it and opens, under it,
 // the run lists' card (run-list.js projectRunBody: the run id, Resume from step…, Send to supervisor,
 // Open run, the task, the agents' sessions with their terminals, the Artifacts and Repository columns),
@@ -16,14 +18,14 @@
 // (a deep link: every period, the run's day open, its card open, scrolled to) and setQuery (Home's
 // "running" stage). Reads again every 10 s while it shows. The Artifacts tab (views/artifacts/) is a
 // button of its toolbar. Uses app.js globals ($, esc, state, showView, showRun, openGateOf, openDrawer,
-// showToast, errMsg, noteRunMeta, runTitleHtml, dateOf), run-list.js (projectRunBody, wireRunCards,
+// showToast, errMsg, noteRunMeta, runTitleHtml, dateOf, simulationMode), run-list.js (projectRunBody, wireRunCards,
 // ensureRunArtifacts, ensureRunRepo, runCostText), StatusPill, RunProgress, Select, I18n and TimeZone.
 (() => {
   const D = () => window.RunsBoardData;
   const REFRESH_MS = 10000;
   const DEFAULT_QUERY = { status: 'all', workflow: 'all', origin: 'all', period: 'all', q: '', showSim: false, days: [], open: null };
-  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean }} */
-  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false };
+  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean, simDecided: boolean }} */
+  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false, simDecided: false };
   const wr = () => {
     const s = /** @type {Record<string, any>} */ (state.wr);
     if (!s.expanded) s.expanded = new Set();
@@ -163,10 +165,11 @@
         <button type="button" class="btn primary sm" data-rb-act="new_run" data-testid="runsboard-new-run">${t('runsboard.new_run')}</button>
       </div>
       <div class="rnb-toolbar-row">${wf}${origin}${period}
-        <label class="check small rnb-nowrap"${!q.showSim && d.hiddenSim ? ` title="${esc(t('run_list.simulated_runs_hidden', { count: d.hiddenSim }))}"` : ''}><input type="checkbox" id="rnb-sim" data-testid="runsboard-simulated"${q.showSim ? ' checked' : ''} /><span>${t('workflows.show_simulated')}</span></label>
+        <label class="check small rnb-nowrap"><input type="checkbox" id="rnb-sim" data-testid="runsboard-simulated"${q.showSim ? ' checked' : ''} /><span>${t('workflows.show_simulated')}</span></label>
         <span class="spacer"></span>
         <input type="text" id="rnb-search" class="rnb-search" data-testid="runsboard-search" value="${esc(q.q)}" placeholder="${t('runsboard.search')}" aria-label="${t('workflows.search_runs')}" spellcheck="false" />
       </div>
+      ${!q.showSim && d.hiddenSim ? `<p class="rnb-sim-hidden muted small" data-testid="runsboard-sim-hidden">${t('runsboard.sim_hidden', { count: d.hiddenSim })}${SEP}<button type="button" class="link-btn" data-rb-act="show_sim">${t('runsboard.show')}</button></p>` : ''}
     </div>`;
   }
 
@@ -364,6 +367,7 @@
       if (action === 'new_run') return openDrawer();
       if (action === 'open_folder') return await api.openPath(state.ws.workflows);
       if (action === 'artifacts') return showView('artifacts');
+      if (action === 'show_sim') { rb.query.showSim = true; return await load(); }
     } catch (e) { showToast(t('runsboard.action_failed'), errMsg(e)); }
     return null;
   }
@@ -426,9 +430,16 @@
     if (rb.soon || !visible()) return;
     rb.soon = setTimeout(() => { rb.soon = undefined; if (visible()) load(); }, Math.max(0, REFRESH_MS - (Date.now() - rb.lastLoad)));
   }
-  function show() { wire(); render(); load(); startRefresh(); }
+  // #406: the first time it shows (after boot read the settings), Simulation mode lists simulated runs
+  function decideSim() {
+    if (rb.simDecided) return;
+    rb.simDecided = true;
+    rb.query.showSim = simulationMode();
+  }
+  function show() { wire(); decideSim(); render(); load(); startRefresh(); }
   // a deep link (app.js openPastRun, Home): every period, the run's day listed, its card open, scrolled to
   function showRun(runId) {
+    rb.simDecided = true;
     rb.query = { ...DEFAULT_QUERY, period: 'all', showSim: true, open: runId };
     rb.selected = runId;
     rb.scrollTo = runId;
@@ -436,7 +447,10 @@
     state.workflowsTab = 'runs';
     showView('workflows');
   }
-  function setQuery(patch) { rb.query = { ...rb.query, ...patch, days: [] }; }
+  function setQuery(patch) {
+    if ('showSim' in patch) rb.simDecided = true;
+    rb.query = { ...rb.query, ...patch, days: [] };
+  }
 
   window.RunsBoard = { load, query: () => ({ ...rb.query }), refreshSoon, render: () => { if (visible()) render(); }, setQuery, show, showRun };
 })();
