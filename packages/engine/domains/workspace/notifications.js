@@ -15,6 +15,8 @@
 // Nothing is shown while the window is focused on the notice's run, session or Product Owner drawer.
 // Titles and bodies are in the interface language (#329, packages/shared/i18n.js, set by
 // packages/engine/service/areas/interface-language.js); what they quote (titles, messages, commands) is not translated.
+// #417: the notification center keeps one item per run (isRunLifecycle marks the notices that update it), and a
+// finished roadmap's notice (roadmapFinishedNotice) is translated too and opens the Roadmap.
 
 const { t } = require('@craftorio/shared/i18n');
 
@@ -26,6 +28,14 @@ const clip = (s, n = 180) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
+
+// #417: the notices of a run's lifecycle (its start, a gate's wait, its end), which the notification center
+// keeps as ONE item per run, updated in place (packages/engine/service/areas/notifications.js). Marked here,
+// not by their event name: a chain's paused notice is a `failed` run notice too, but an item of its own.
+const lifecycleNotices = new WeakSet();
+const RUN_LIFECYCLE_TYPES = ['run.cancelled', 'run.failed', 'run.interrupted', 'run.started', 'run.succeeded', 'run.waiting'];
+const lifecycle = (n) => { lifecycleNotices.add(n); return n; };
+const isRunLifecycle = (n) => !!n && typeof n === 'object' && lifecycleNotices.has(n);
 
 // The notice for a run event, or null. `run`: { workflow, project (name or null), mock, title? }:
 // the run's display title (#84) is shown with its workflow, "Title (workflow)".
@@ -41,18 +51,18 @@ function runNotice(ev, run = {}, { gateLink } = {}) {
   });
   switch (ev.type) {
     case 'workflow.started':
-      return notice('started', t('notify.run_started', { name: name() }), ev.resumed_from ? t('notify.resumed_from', { run: ev.resumed_from.run_id, step: ev.resumed_from.step }) : '');
+      return lifecycle(notice('started', t('notify.run_started', { name: name() }), ev.resumed_from ? t('notify.resumed_from', { run: ev.resumed_from.run_id, step: ev.resumed_from.step }) : ''));
     case 'approval.requested': {
       // the gate's "What happened" line (#213), else its message
       const n = notice('waiting', t('notify.waiting', { name: name() }), ev.shape?.what || ev.brief?.headline || ev.message || t('notify.approval_needed', { step: ev.step_id }));
       if (gateLink && ev.approval_id) n.url = gateLink(ev.run_id, ev.approval_id);
-      return n;
+      return lifecycle(n);
     }
     case 'workflow.finished': {
       const label = STATUS_LABEL[ev.status] || ev.status;
       const ok = ev.status === 'success' ? (ev.summary?.local_merge ? t('notify.merged_locally', { base: ev.summary.local_merge.base }) : '') : ev.error;
       const status = STATUS_LABEL[ev.status] ? t(`notify.status.${label}`) : label;
-      return notice(ev.status === 'success' ? 'succeeded' : label, t('notify.run_finished', { status, name: name() }), ok);
+      return lifecycle(notice(ev.status === 'success' ? 'succeeded' : label, t('notify.run_finished', { status, name: name() }), ok));
     }
     // #276: the memory guard stopped the same command a second time in a step (the engine sets notify once)
     case 'process.killed':
@@ -194,6 +204,18 @@ function liveRoadmapNotice({ project = {}, refill = {} } = {}) {
     kind: 'run', event: refill.status === 'added' ? 'refilled' : refill.status || 'refilled',
     title: `${title}: ${clip(project.name || project.id || 'project', 60)}`,
     body: clip(refill.message) || t('notify.live_body'),
+    target: { view: 'roadmap', projectId: project.id || null },
+  };
+}
+
+// The notice of a finished roadmap (#417, in the interface language): `project` { id, name }, `off` the
+// disabled stages with work left (#284, left out, not done); opens the project's Roadmap.
+function roadmapFinishedNotice({ project = {}, off = 0 } = {}) {
+  const name = clip(project.name || project.id || 'project', 60);
+  return {
+    kind: 'run', event: 'succeeded',
+    title: t('notify.roadmap_finished', { project: name }),
+    body: off ? t('notify.roadmap_finished_left_out', { project: name, count: off }) : t('notify.roadmap_finished_body', { project: name }),
     target: { view: 'roadmap', projectId: project.id || null },
   };
 }
@@ -341,6 +363,7 @@ module.exports = {
   chainNotice,
   findingsWaitingNotice,
   interruptedNotice,
+  isRunLifecycle,
   liveRoadmapNotice,
   nightWatchNotice,
   normalizeContext,
@@ -348,6 +371,8 @@ module.exports = {
   productOwnerNotice,
   promptLine,
   pushConflictNotice,
+  roadmapFinishedNotice,
+  RUN_LIFECYCLE_TYPES,
   runNotice,
   sessionNotice,
   shouldNotify,

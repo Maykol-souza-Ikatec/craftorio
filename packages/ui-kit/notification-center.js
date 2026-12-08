@@ -6,6 +6,8 @@
 // follows 'notifications:changed', pushed by the service, and a desktop notification's click marks
 // its row read too. openNotificationTarget, where a notification leads, lives here (app.js's desktop click
 // calls it too). Uses app.js globals ($, esc, showRun, showView).
+// #417: one item per run (the engine updates it with the run's final state); each item shows its issue's key as
+// the Backlog does (L-1, notification-issue-key) and where a click leads (notification-destination).
 
 const notificationCenter = { open: false, unread: 0 };
 
@@ -31,7 +33,7 @@ async function renderNotificationPanel() {
         <span class="nc-text">
           <b>${esc(n.title)}</b>
           ${n.body ? `<span class="nc-body">${esc(n.body)}</span>` : ''}
-          <span class="nc-meta muted small">${esc(ncAgo(n.createdAt))}${n.issue ? ` · ${esc(n.issue)}` : ''}</span>
+          <span class="nc-meta muted small">${n.issue ? `<span class="nc-key" data-testid="notification-issue-key">${esc(n.issue)}</span> · ` : ''}${esc(ncAgo(n.createdAt))}${notificationDestination(n.target) ? ` · <span class="nc-dest" data-testid="notification-destination">${esc(notificationDestination(n.target))}</span>` : ''}</span>
         </span>
       </button>`).join('') : `<p class="muted small nc-empty">${t('notification_center.no_notifications_yet')}</p>`;
     const byId = new Map(items.map((n) => [String(n.id), n]));
@@ -57,6 +59,19 @@ function openNotificationTarget(t) {
     return;
   }
   if (t.runId) showRun(t.runId, { workflow: t.workflow });
+}
+
+// #417: where a notification leads, in words ("Open run", "Open Roadmap"), shown on its item: the same
+// rules, in the same order, as openNotificationTarget; '' when it leads nowhere
+function notificationDestination(target) {
+  const tg = target || {};
+  if (tg.terminalId) return t('notification_center.open_session');
+  if (tg.openOracle) return t('notification_center.open_oracle');
+  if (tg.view === 'nightwatch') return t('notification_center.open_night_watch');
+  if (tg.view === 'roadmap') return t('notification_center.open_roadmap');
+  if (tg.view === 'backlog') return t(tg.openPO ? 'notification_center.open_product_owner' : 'notification_center.open_backlog');
+  if (tg.runId) return t('notification_center.open_run');
+  return '';
 }
 
 async function openNotification(n) {

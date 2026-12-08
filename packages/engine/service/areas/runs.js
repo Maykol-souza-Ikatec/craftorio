@@ -13,6 +13,7 @@ const {
 } = require('@craftorio/shared/default-workflow');
 const { projectPlatform } = require('@craftorio/shared/platforms');
 const { fits } = require('@craftorio/shared/run-inputs');
+const { issueLabel } = require('@craftorio/shared/roadmap-model');
 const {
   loadWorkflow,
   WorkflowRun,
@@ -691,7 +692,9 @@ module.exports = (ctx) => {
         try { onFinished(ev); } catch (e) { console.error('run finished:', e.message); }
       }
       // a gate's notice carries its phone page link while Phone gates is on (#226)
-      ctx.notify(notifier.runNotice(ev, runInfo, { gateLink: ctx.phoneGateLink() }), { projectId: run.projectId, issue: run.issues?.map((i) => `#${i.number}`).join(', ') || null });
+      // #417: its issues keyed as the Backlog shows them (L-1 for a local issue; an older run's marked first, #207)
+      const issues = ctx.withLocalRunIssues && Array.isArray(run.issues) ? ctx.withLocalRunIssues({ issues: run.issues }, run.projectId).issues : run.issues;
+      ctx.notify(notifier.runNotice(ev, runInfo, { gateLink: ctx.phoneGateLink() }), { projectId: run.projectId, issue: issues?.map(issueLabel).join(', ') || null });
       if (ev.type === 'workflow.finished') afterRunFinished(run, ev);
       // #423: a run that starts only waiting (its PR monitor, a human gate) gives its slot back: the roadmaps' next
       // items may start in its place, as after a run's end

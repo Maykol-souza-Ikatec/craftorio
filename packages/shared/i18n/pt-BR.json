@@ -4791,6 +4791,13 @@
 
   "notification_center.no_notifications_yet": "Nenhuma notificação ainda.",
   "notification_center.notifications": "Notificações",
+  "notification_center.open_backlog": "Abrir Backlog",
+  "notification_center.open_night_watch": "Abrir Vigília noturna",
+  "notification_center.open_oracle": "Abrir Oracle",
+  "notification_center.open_product_owner": "Abrir Product Owner",
+  "notification_center.open_roadmap": "Abrir Roadmap",
+  "notification_center.open_run": "Abrir execução",
+  "notification_center.open_session": "Abrir sessão",
   "notification_center.unread_notifications": { "one": "{count} notificação não lida", "other": "{count} notificações não lidas" },
 
   "notify.a_step": "Uma etapa",
@@ -4832,6 +4839,9 @@
   "notify.po_failed": "O Product Owner não conseguiu responder: {project}",
   "notify.project": "Projeto: {name}",
   "notify.resumed_from": "Retomada de {run} em {step}",
+  "notify.roadmap_finished": "Roadmap concluído: {project}",
+  "notify.roadmap_finished_body": "Todas as etapas de {project} foram concluídas.",
+  "notify.roadmap_finished_left_out": { "one": "As etapas ativas de {project} foram concluídas; {count} etapa desativada ficou de fora.", "other": "As etapas ativas de {project} foram concluídas; {count} etapas desativadas ficaram de fora." },
   "notify.run_finished": "Execução {status}: {name}",
   "notify.run_started": "Execução iniciada: {name}",
   "notify.session_body": "A CLI parou e está esperando sua resposta.",

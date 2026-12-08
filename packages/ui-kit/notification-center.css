@@ -18,4 +18,7 @@
 .nc-item.unread .nc-dot { background: var(--accent); }
 .nc-item:not(.unread) b { font-weight: 500; color: var(--muted); }
 .nc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* #417: the issue's key (as the Backlog shows it) and where a click leads */
+.nc-key { font-family: var(--mono); color: var(--text); }
+.nc-dest { color: var(--accent); }
 .nc-body { color: var(--muted); font-size: 12px; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }

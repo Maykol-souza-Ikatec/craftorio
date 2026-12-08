@@ -4791,6 +4791,13 @@
 
   "notification_center.no_notifications_yet": "No notifications yet.",
   "notification_center.notifications": "Notifications",
+  "notification_center.open_backlog": "Open Backlog",
+  "notification_center.open_night_watch": "Open Night watch",
+  "notification_center.open_oracle": "Open Oracle",
+  "notification_center.open_product_owner": "Open Product Owner",
+  "notification_center.open_roadmap": "Open Roadmap",
+  "notification_center.open_run": "Open run",
+  "notification_center.open_session": "Open session",
   "notification_center.unread_notifications": { "one": "{count} unread notification", "other": "{count} unread notifications" },
 
   "notify.a_step": "A step",
@@ -4832,6 +4839,9 @@
   "notify.po_failed": "The Product Owner could not answer: {project}",
   "notify.project": "Project: {name}",
   "notify.resumed_from": "Resumed from {run} at {step}",
+  "notify.roadmap_finished": "Roadmap finished: {project}",
+  "notify.roadmap_finished_body": "Every stage of {project} is done.",
+  "notify.roadmap_finished_left_out": { "one": "Every enabled stage of {project} is done; {count} disabled stage was left out.", "other": "Every enabled stage of {project} is done; {count} disabled stages were left out." },
   "notify.run_finished": "Run {status}: {name}",
   "notify.run_started": "Run started: {name}",
   "notify.session_body": "The CLI stopped and is waiting for your answer.",

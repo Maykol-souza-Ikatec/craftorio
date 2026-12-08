@@ -330,6 +330,29 @@ function openStore(ws) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(String(type), kind, runId, projectId, issue == null ? null : String(issue), String(title || ''), String(body || ''), json(target), createdAt);
       return { id: Number(r.lastInsertRowid), type: String(type), kind, runId, projectId, issue: issue == null ? null : String(issue), title: String(title || ''), body: String(body || ''), target, createdAt, readAt: null };
     },
+    /**
+     * #417: one item per run. Updates in place (same id, so the same place in the list, unread again) the
+     * latest row of `n.runId` whose type is one of `types` (the run's lifecycle notices), or adds the row
+     * when the run has none. A notice without a runId is always a new row.
+     */
+    putRunNotification(n, types = []) {
+      if (!n.runId || !types.length) return store.addNotification(n);
+      return transaction(() => {
+        const found = db.prepare(`SELECT id FROM notifications WHERE run_id = ? AND type IN (${types.map(() => '?').join(', ')}) ORDER BY id DESC LIMIT 1`)
+          .get(String(n.runId), ...types.map(String));
+        if (!found) return store.addNotification(n);
+        const createdAt = now();
+        const issue = n.issue == null ? null : String(n.issue);
+        db.prepare(`UPDATE notifications SET type = ?, kind = ?, project_id = COALESCE(?, project_id), issue = COALESCE(?, issue), title = ?, body = ?,
+            target = ?, created_at = ?, read_at = NULL WHERE id = ?`).run(
+          String(n.type), n.kind ?? null, n.projectId ?? null, issue, String(n.title || ''), String(n.body || ''), json(n.target ?? null), createdAt, found.id);
+        const r = db.prepare('SELECT * FROM notifications WHERE id = ?').get(found.id);
+        return {
+          id: r.id, type: r.type, kind: r.kind, runId: r.run_id, projectId: r.project_id, issue: r.issue, title: r.title,
+          body: r.body, target: parse(r.target), createdAt: r.created_at, readAt: r.read_at,
+        };
+      });
+    },
     notifications({ limit = 100, unread = false } = {}) {
       const rows = db.prepare(`SELECT * FROM notifications ${unread ? 'WHERE read_at IS NULL' : ''} ORDER BY id DESC LIMIT ?`).all(Math.max(1, Math.floor(+limit) || 100));
       return rows.map((r) => ({
