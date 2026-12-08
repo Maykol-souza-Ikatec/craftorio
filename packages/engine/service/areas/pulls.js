@@ -41,7 +41,6 @@ const projects = require('../../domains/project/projects');
 const pullDetail = require('../../domains/run/pull-detail');
 const pullDrafts = require('../../domains/run/pull-drafts');
 const pullFiles = require('../../domains/run/pull-files');
-const pullGitlab = require('../../domains/run/pull-gitlab');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const machineActions = require('../../engine/machine-actions');
@@ -463,6 +462,7 @@ module.exports = (ctx) => {
     listPullRequests,
     mergePullRequest,
     postPrReview,
+    prReviewFacts,
     pullRequestDetail,
     pullRequestDraft,
     pullRequestFiles,

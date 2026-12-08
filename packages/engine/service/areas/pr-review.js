@@ -5,14 +5,18 @@
 // commit), driven by one unref'd timer (TICK_MS), like the platform triggers (areas/triggers.js). Each new head commit
 // of a person's open PR (reviewStarts: never a factory run's, a bot's, a draft or a closed one; never once per poll)
 // starts workflows/pr-review.yaml through the normal start (ctx.startWorkflowRun: budgets, occupancy slots, the memory
-// guard), with the project's threshold and budget (the run's cost limit) and the issue the PR links (its design frames
-// are the UI Reviewer's reference). A claim per PR and head (triggers.js claimEvent) keeps two apps from starting it
-// twice. When the run ends, the code review's score and notes (and the UI review's notes) are posted on the PR (areas/
-// pulls.js postPrReview: a GitHub review, or GitLab discussions + approval) with the PR template's gaps
-// (templateFindings), once. It never merges, never pushes and never answers a gate.
+// guard), with the project's threshold and budget (the run's cost limit, checked between steps), the PR's title,
+// description and changed files (pulls.js prReviewFacts), and the issue the PR links: its URL, its synced text and
+// reviewPlan's `ui` (UI files changed: the UI review runs) with its design frames, the linked ones downloaded into the
+// run's evidence/mockups/ for the UI Reviewer. A claim per PR and head (triggers.js claimEvent), with the state read
+// again once claimed, keeps two apps from starting it twice. When the run ends, the code review's score and notes (and
+// the UI review's notes) are posted on the PR (areas/pulls.js postPrReview: a GitHub review, or GitLab discussions +
+// approval) with the PR template's gaps (templateFindings); the status follows only once it is posted, a failed post
+// is tried again on the next ticks, `failed` after POST_ATTEMPTS. It never merges, never pushes, never answers a gate.
 // The state, per project, is <workspace>/backlog/pr-review/<id>.json: { memory: { <url>: head reviewed },
 // reviews: { <url>: { status: running | approved | changes_requested | failed, score, threshold, costUsd, budgetUsd,
-// runId, head, posted } } }; prReviewOf(url) gives the PRs screen its record (run-pr.js listPulls reviewOf).
+// runId, head, body, files, folders, posted, attempts, error? } } }; prReviewOf(url) gives the PRs screen its record
+// (run-pr.js listPulls reviewOf).
 // Under CRAFTORIO_SIMULATION_ONLY=1 the platform is never read nor written: nothing polls.
 
 const fs = require('fs');
@@ -26,11 +30,15 @@ const triggers = require('../../domains/triggers/triggers');
 const prReview = require('../../engine/pr-review');
 const simulation = require('../../engine/simulation');
 const { withProjectDefaults } = require('../seed-runs');
+const { platformOrDefault } = require('@craftorio/shared/platforms');
 
 const TICK_MS = 60 * 1000;
 const POLL_MS = 5 * 60 * 1000;
 const CACHE_MS = 10 * 1000;
 const FILE = 'pr-review.yaml';
+const POST_ATTEMPTS = 3;
+const FRAME_TIMEOUT_MS = 20 * 1000;
+const FRAME_MAX_BYTES = 10 * 1024 * 1024;
 
 module.exports = (ctx) => {
   const stateDir = () => path.join(ctx.ws.backlog, 'pr-review');
@@ -52,28 +60,68 @@ module.exports = (ctx) => {
     index = null; // prReviewOf reads it again
   }
 
-  // the issue the PR links (its first "Closes #n" or "#n"), as a URL of the project's repository; '' when none
+  // the issue the PR links (its first "Closes #n" or "#n") → { url (the platform's issue URL in the project's
+  // repository), body (the synced backlog's text: its design frames) }; empty when none
   function linkedIssue(project, body) {
     const n = backlog.referencedIssues({ title: '', body: String(body || '') })[0];
-    return n != null && project.repo ? `${String(project.repo).replace(/\.git$/, '').replace(/\/$/, '')}/issues/${n}` : '';
+    if (n == null || !project.repo) return { url: '', body: '' };
+    const base = String(project.repo).replace(/\.git$/i, '').replace(/\/+$/, '');
+    let issueBody = '';
+    try {
+      const issue = (backlog.readBacklog(ctx.ws.backlog, project.id)?.issues || []).find((i) => !i.local && Number(i.number) === Number(n));
+      issueBody = String(issue?.body || '');
+    } catch { /* no synced backlog: the frames stay unknown */ }
+    return { url: platformOrDefault(backlog.platformOf(project)).issueUrl(base, n), body: issueBody };
   }
 
-  async function startReview(project, settings, start) {
+  // the issue's frames given by a link, downloaded into the run's evidence/mockups/ (the UI Reviewer reads files, it
+  // has no web); a repository path is read in the worktree; a frame that cannot be downloaded keeps its link
+  async function downloadFrames(runDir, mockups) {
+    if (!runDir || typeof fetch !== 'function') return;
+    const dir = path.join(runDir, 'evidence', 'mockups');
+    for (const m of mockups) {
+      if (!/^https?:\/\//i.test(m.ref)) continue;
+      try {
+        const res = await fetch(m.ref, { signal: AbortSignal.timeout(FRAME_TIMEOUT_MS) });
+        const data = res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+        if (!data || data.length > FRAME_MAX_BYTES) continue;
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, path.basename(m.file)), data);
+      } catch (e) {
+        console.error(`[pr-review] the frame ${m.ref} could not be downloaded: ${e.message}`);
+      }
+    }
+  }
+
+  async function startReview(project, settings, start, title) {
     if (ctx.budgetBlock({}, 0)) return null;
     if (ctx.slotProblem({ mock: false, projectId: project.id })) return null;
-    const detail = await ctx.pullRequestDetail({ projectId: project.id, url: start.url }).catch(() => null);
-    const body = detail?.body || '';
+    const [detail, facts] = await Promise.all([
+      ctx.pullRequestDetail({ projectId: project.id, url: start.url }).catch(() => null),
+      ctx.prReviewFacts({ projectId: project.id, url: start.url }).catch(() => ({ files: [], body: '' })),
+    ]);
+    const body = facts.body || detail?.body || '';
+    const issue = linkedIssue(project, body);
+    const notices = [{ level: 'info', message: `Started by the PR review (#421): ${start.url} at ${String(start.head).slice(0, 12)}.` }];
+    // the project's parameters first (its ui_folders), the review's own inputs win (its threshold and budget are the
+    // project's pr_review)
+    const defaults = withProjectDefaults(ctx, { file: FILE, inputs: {}, projectId: project.id, notices });
+    const folders = Array.isArray(defaults.ui_folders) ? defaults.ui_folders : [];
+    const plan = prReview.reviewPlan({ files: facts.files, issueBody: issue.body, folders });
     const typed = {
-      repo_path: project.folder, pr_url: start.url, head_sha: start.head, issue: linkedIssue(project, body),
+      repo_path: project.folder, pr_url: start.url, head_sha: start.head, issue: issue.url, issue_body: issue.body,
+      pr_title: String(title || detail?.title || ''), pr_body: body, changed_files: facts.files.join('\n'), ui: plan.ui,
       threshold: settings.threshold, budget_usd: settings.budget_usd, git_platform: backlog.platformOf(project) === 'gitlab' ? 'gl' : 'gh',
       ...(detail?.base ? { base_branch: detail.base } : {}),
     };
-    const notices = [{ level: 'info', message: `Started by the PR review (#421): ${start.url} at ${String(start.head).slice(0, 12)}.` }];
-    // the project's parameters first, the review's own inputs win (its threshold and budget are the project's pr_review)
-    const inputs = { ...withProjectDefaults(ctx, { file: FILE, inputs: {}, projectId: project.id, notices }), ...typed };
-    const started = await ctx.startWorkflowRun({ file: FILE, inputs, mock: false, projectId: project.id, notices });
-    if (started?.runDir) runPr.writeTrigger(started.runDir, { kind: 'pr_review', id: `${start.number}@${start.head}`, url: start.url });
-    return started ? { runId: String(started.runId), body } : null;
+    const started = await ctx.startWorkflowRun({ file: FILE, inputs: { ...defaults, ...typed }, mock: false, projectId: project.id, notices });
+    if (!started) return null;
+    if (started.runDir) {
+      runPr.writeTrigger(started.runDir, { kind: 'pr_review', id: `${start.number}@${start.head}`, url: start.url });
+      // the code review runs first (minutes): the frames are in place before the UI review starts
+      if (plan.ui) await downloadFrames(started.runDir, plan.mockups);
+    }
+    return { runId: String(started.runId), body, files: facts.files, folders };
   }
 
   async function pollProject(project) {
@@ -87,12 +135,18 @@ module.exports = (ctx) => {
       const release = triggers.claimEvent(stateDir(), plain(project.id), `${s.number}-${s.head}`);
       if (!release) continue;
       try {
-        const started = await startReview(project, settings, s);
+        // another app may have started (and released) this head since the state was read
+        if (readState(project.id).memory[s.url] === s.head) continue;
+        const title = listed.pulls.find((p) => p.url === s.url)?.title;
+        const started = await startReview(project, settings, s, title);
         // a start held (budget, a busy slot) stays unreviewed: the next poll tries again
         if (!started) continue;
         const now = readState(project.id);
         now.memory[s.url] = s.head;
-        now.reviews[s.url] = { status: 'running', score: null, threshold: settings.threshold, costUsd: 0, budgetUsd: settings.budget_usd, runId: started.runId, head: s.head, body: started.body, posted: false };
+        now.reviews[s.url] = {
+          status: 'running', score: null, threshold: settings.threshold, costUsd: 0, budgetUsd: settings.budget_usd, runId: started.runId,
+          head: s.head, body: started.body, files: started.files, folders: started.folders, posted: false, attempts: 0,
+        };
         writeState(project.id, now);
       } catch (e) {
         console.error(`[pr-review] ${project.id}: the review of ${s.url} could not start: ${e.message}`);
@@ -114,7 +168,8 @@ module.exports = (ctx) => {
     return { status: end.status || 'finished', code: output('code_review'), ui: output('ui_review'), costUsd };
   }
 
-  // posts the reviews of the runs that ended since the last tick, once each (a failed post is logged, not repeated)
+  // posts the reviews of the runs that ended, once each: the status (approved / changes_requested) is written only
+  // once the PR shows the review; a failed post is tried again on the next ticks, `failed` after POST_ATTEMPTS
   async function postEnded(project) {
     const state = readState(project.id);
     let changed = false;
@@ -125,20 +180,28 @@ module.exports = (ctx) => {
       changed = true;
       r.costUsd = end.costUsd;
       if (!end.code || typeof end.code.score !== 'number') { r.status = 'failed'; continue; }
-      const files = [].concat(end.code.files || []);
       const notes = [...[].concat(end.code.notes || []), ...[].concat(end.ui?.notes || [])];
       const score = end.code.score;
       r.score = score;
-      r.status = prReview.reviewEvent({ score, threshold: r.threshold }) === 'approve' ? 'approved' : 'changes_requested';
-      const findings = prReview.templateFindings({ body: r.body, files });
+      // the PR's files as the platform lists them (the model's own list only for an older record)
+      const files = Array.isArray(r.files) ? r.files : [].concat(end.code.files || []);
+      const findings = prReview.templateFindings({ body: r.body, files, folders: r.folders || [] });
       const summary = [end.code.summary, end.ui?.summary ? `UI review: ${end.ui.summary}` : null].filter(Boolean).join('\n\n');
+      let error = '';
       try {
         const res = await ctx.postPrReview({ projectId: project.id, url, review: { head: r.head, score, threshold: r.threshold, summary, notes, findings } });
         r.posted = !!res?.ok;
-        if (!res?.ok) console.error(`[pr-review] ${project.id}: posting the review on ${url} failed: ${res?.error}`);
+        if (!res?.ok) error = String(res?.error || 'unknown error');
       } catch (e) {
-        console.error(`[pr-review] ${project.id}: posting the review on ${url} failed: ${e.message}`);
+        error = String(e?.message || e);
       }
+      if (r.posted) {
+        r.status = prReview.reviewEvent({ score, threshold: r.threshold }) === 'approve' ? 'approved' : 'changes_requested';
+        continue;
+      }
+      r.attempts = (Number(r.attempts) || 0) + 1;
+      console.error(`[pr-review] ${project.id}: posting the review on ${url} failed (attempt ${r.attempts}): ${error}`);
+      if (r.attempts >= POST_ATTEMPTS) { r.status = 'failed'; r.error = error; }
     }
     if (changed) writeState(project.id, state);
   }

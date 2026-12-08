@@ -40,7 +40,8 @@
 // default; normalised by parseAutoMerge (also the Project Settings' value), never an error.
 // #421: an optional `pr_review: { enabled, threshold, budget_usd }`: Craftorio reviews the PRs people open
 // (service/areas/pr-review.js) and approves at or above the threshold. Off by default; normalised by parsePrReview
-// (also the Project Settings' value, which wins: projectPrReview), never an error.
+// (also a project's own `prReview`, which wins: projectPrReview; no Project Settings control sets it yet, only the
+// project patch), never an error.
 
 const fs = require('fs');
 const path = require('path');
