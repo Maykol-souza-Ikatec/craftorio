@@ -238,6 +238,7 @@ const CHECKED = [
   'packages/engine/service/channels/roadmap.js',
   'packages/engine/service/project-onboarding-log.js',
   'packages/engine/service/project-onboarding-push.js',
+  'packages/engine/service/run-queue.js',
   'packages/engine/service/upstream-facts.js',
   'packages/shared/issue-complexity.js',
   'packages/shared/issue-links.js',

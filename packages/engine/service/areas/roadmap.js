@@ -39,6 +39,7 @@ const localIssues = require('../../domains/backlog/local-backlog');
 const budget = require('../../domains/usage/budget');
 const costEstimate = require('../../domains/usage/cost-estimate');
 const roadmaps = require('../../domains/roadmap/roadmap');
+const { parentWaits } = require('../../domains/roadmap/roadmap-dependency');
 const { markWaits } = require('../../domains/roadmap/roadmap-schedule');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
@@ -799,7 +800,7 @@ module.exports = (ctx) => {
       const stage = at >= 0 ? r.stages[at] : null;
       if (!stage || stage.disabled) continue;
       for (const x of stage.items) {
-        if (x.status !== 'planned' || x.runId || roadmaps.parentWaits(r, x)) continue;
+        if (x.status !== 'planned' || x.runId || parentWaits(r, x)) continue;
         if (!ctx.slotProblem({ mock: !!x.mock || !!r.simulated, projectId: id })) continue;
         const key = `${id}:${x.id}`;
         if (!queuedSince.has(key)) queuedSince.set(key, Date.now());

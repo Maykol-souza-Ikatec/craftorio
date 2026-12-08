@@ -1,0 +1,87 @@
+// @ts-check
+// #424: the run queue (channel runs:queue, the Runs screen's Queue and Waiting sections, the sidebar's queue
+// indicator), built by areas/runs.js from its own state. `queued`: who waits for a free run slot, in the order they
+// get it: the runs going back to work (slotAgain, #423: `slotQueued`) first, then the new child runs waiting in
+// waitForSlot (`slotWaiters`, filled through childEntry), then the roadmaps' items no slot lets start
+// (areas/roadmap.js queuedRoadmapItems). `waiting`: the live runs that only wait (onlyWaits) and are not queued: for
+// a person's merge (PR monitor) or a gate's answer. No "since" is recorded for a run going back or waiting for a
+// merge: the first time the queue saw it is kept in memory (`seen`).
+
+/**
+ * @typedef {{ file: string, title: string, issue: number | null }} QueueEntry
+ * @param {{ active: Map<string, any>, onlyWaits: (r: any) => boolean, runLabel: (r: any) => string, ctx: any }} deps
+ */
+function createRunQueue({ active, onlyWaits, runLabel, ctx }) {
+  /** @type {Map<any, QueueEntry & { since: number }>} slot → the child run waiting for it */
+  const slotWaiters = new Map();
+  /** @type {Map<string, number>} "<returning|merge>:<runId>" → when the queue first saw it */
+  const seen = new Map();
+  const seenAt = (/** @type {string} */ key) => {
+    if (!seen.has(key)) seen.set(key, Date.now());
+    return seen.get(key);
+  };
+  // a key stays while its run still goes back (slotQueued) or still waits for a merge (prMonitor)
+  const stillSeen = (/** @type {string} */ key) => {
+    const [kind, runId] = key.split(/:(.*)/s);
+    const r = active.get(runId);
+    return kind === 'returning' ? !!r?.slotQueued : !!r?.prMonitor;
+  };
+  const iso = (/** @type {number | null | undefined} */ ms) => new Date(ms || Date.now()).toISOString();
+  const issueOf = (/** @type {any} */ r) => r.issues?.[0]?.number ?? null;
+  const titleOf = (/** @type {any} */ r) => {
+    try { return String(ctx.liveTitle?.(r)?.title || runLabel(r)); } catch { return runLabel(r); }
+  };
+
+  // The queue entry of a new child run (null for a run with no parent: it never waits for a slot), named like a
+  // run in a refusal (runLabel)
+  /** @returns {QueueEntry | null} */
+  function childEntry(/** @type {any} */ parent, /** @type {string} */ file, /** @type {any} */ inputs, /** @type {any} */ issues) {
+    if (!parent) return null;
+    return { file, title: runLabel({ file, inputs }), issue: issues?.[0]?.number ?? null };
+  }
+
+  // A child run waits for `slot` (waitForSlot): listed once, from the first poll, until its wait ends
+  function addWaiter(/** @type {any} */ slot, /** @type {QueueEntry | null | undefined} */ entry) {
+    if (entry && !slotWaiters.has(slot)) slotWaiters.set(slot, { since: Date.now(), ...entry });
+  }
+
+  // Its wait for a slot ended (started, aborted or failed)
+  const dropWaiter = (/** @type {any} */ slot) => slotWaiters.delete(slot);
+
+  function waitingOf(/** @type {any} */ r) {
+    const gate = r.prMonitor ? null : r.pendingGates?.()?.[0] || null;
+    return {
+      runId: r.runId, title: titleOf(r), issue: issueOf(r), waits: r.prMonitor ? 'merge' : 'gate',
+      pr: r.prMonitor ? r.pr?.number ?? null : null, prUrl: r.prMonitor ? r.pr?.url || null : null, gate: gate?.approval_id || null,
+      since: gate?.requested_at || iso(r.prMonitor ? seenAt(`merge:${r.runId}`) : r.startedAt),
+    };
+  }
+
+  function runQueue(/** @type {string | null} */ projectId = null) {
+    const mine = (/** @type {any} */ r) => !projectId || r.projectId === projectId;
+    const live = [...active.values()].filter(mine);
+    const returning = live.filter((r) => r.slotQueued).map((r) => ({
+      runId: r.runId, title: titleOf(r), issue: issueOf(r), reason: 'returning', since: iso(seenAt(`returning:${r.runId}`)), returning: true,
+      ...(r.pr?.number ? { pr: r.pr.number } : {}),
+    }));
+    const children = [...slotWaiters].filter(([slot]) => mine(slot)).map(([, w]) => ({
+      runId: null, title: w.title, issue: w.issue, reason: 'slot', since: iso(w.since), returning: false,
+    }));
+    let items = [];
+    try { items = ctx.queuedRoadmapItems?.(projectId) || []; } catch (e) { console.error('run queue: roadmap items:', /** @type {Error} */ (e).message); }
+    const queued = [...returning, ...children, ...items].map((x, i) => ({ position: i + 1, ...x }));
+    const waiting = live.filter((r) => onlyWaits(r) && !r.slotQueued).map(waitingOf);
+    for (const k of [...seen.keys()]) if (!stillSeen(k)) seen.delete(k);
+    return { queued, waiting };
+  }
+
+  return {
+    addWaiter,
+    childEntry,
+    dropWaiter,
+    runQueue,
+    slotWaiters,
+  };
+}
+
+module.exports = { createRunQueue };
