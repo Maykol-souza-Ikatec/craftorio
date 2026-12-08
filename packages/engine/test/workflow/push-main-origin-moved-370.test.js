@@ -19,14 +19,66 @@ function routeOf(wf, output) {
   return (step.transitions || []).find((t) => evalExpr(t.when, scope));
 }
 
-const MOVED = { kind: 'push_base', pushed: false, rejected: true, summary: 'origin/main moved: the push was rejected.', reason: 'origin/main moved: the push was rejected.' };
-const AUTH = { kind: 'push_base', pushed: false, rejected: false, summary: 'Could not push main: fatal: Authentication failed. The run is merged locally; push it from the Backlog.' };
+// what runPushBaseStep answers (test/run/push-base-step-861.test.js): origin moved and the local main is back on it;
+// a push that failed for another reason
+const MOVED = { kind: 'push_base', pushed: false, rejected: true, cause: 'moved', moved: true, onto: 'b'.repeat(40), summary: 'origin/main moved during the run: the push was rejected.' };
+const AUTH = { kind: 'push_base', pushed: false, rejected: false, cause: 'error', failed: true, summary: 'Could not push main: fatal: Authentication failed. The run is merged locally; push it from the Backlog.' };
+const PUSHED = { kind: 'push_base', pushed: true, summary: 'Pushed 1 commit of main.' };
+const NO_REMOTE = { kind: 'push_base', pushed: false, summary: 'Merged locally, this project has no remote.' };
+
+// every bundled workflow with a push_main: origin moving retries (resolve_merge, or the engine's merge where no
+// developer resolves merges: style), bounded; another failure never ends as a plain success
+test('#370 every bundled workflow with push_main: a moved origin retries (bounded), a failed push is never a success', () => {
+  const fs = require('fs');
+  const names = fs.readdirSync(path.join(root, 'workflows')).filter((f) => f.endsWith('.yaml'));
+  let seen = 0;
+  for (const file of names) {
+    const wf = loadWorkflow(path.join(root, 'workflows', file));
+    if (!wf.steps.some((s) => s.id === 'push_main')) continue;
+    seen++;
+    const moved = routeOf(wf, MOVED);
+    assert.ok(['resolve_merge', 'push_main'].includes(moved.goto), `${file}: origin moved → ${moved.goto}`);
+    assert.equal(moved.max_visits, 2, `${file}: bounded`);
+    assert.equal(moved.on_exhausted, 'merge_blocked', `${file}: then the owner`);
+    if (moved.goto === 'push_main') assert.equal(moved.merge, 'local', `${file}: merged again before the push`);
+    const failed = routeOf(wf, AUTH);
+    assert.deepEqual([failed.goto, failed.status], ['end', 'failed'], `${file}: a failed push`);
+  }
+  assert.ok(seen >= 8, `found ${seen} workflows with push_main`);
+});
 
 for (const name of ['feature', 'fix']) {
   test(`#370 workflows/${name}.yaml: a push rejected because origin moved goes back to resolve_merge, not to end`, () => {
     const t = routeOf(loadWorkflow(path.join(root, 'workflows', `${name}.yaml`)), MOVED);
     assert.ok(t, 'a transition matches');
     assert.equal(t.goto, 'resolve_merge', `origin moved → ${t.goto}${t.status ? ` (${t.status})` : ''}`);
+    // bounded: 2 rounds, then the owner; the commit the local main went back on reaches resolve_merge's prompt
+    assert.equal(t.max_visits, 2);
+    assert.equal(t.on_exhausted, 'merge_blocked');
+    assert.match(String(t.set?.push_rejected), /output\.onto/);
+  });
+
+  test(`#370 workflows/${name}.yaml: a pushed run, or one with no remote, still ends as a success`, () => {
+    const wf = loadWorkflow(path.join(root, 'workflows', `${name}.yaml`));
+    for (const output of [PUSHED, NO_REMOTE]) {
+      const t = routeOf(wf, output);
+      assert.equal(t.goto, 'end');
+      assert.equal(t.status === undefined || t.status === 'success', true, output.summary);
+    }
+  });
+
+  test(`#370 workflows/${name}.yaml: resolve_merge's prompt tells a rejected push apart from a failed merge`, () => {
+    const { render } = require('../../engine/run/templates');
+    const step = loadWorkflow(path.join(root, 'workflows', `${name}.yaml`)).steps.find((s) => s.id === 'resolve_merge');
+    const scope = { inputs: { base_branch: 'main' }, steps: { develop: { output: { branch: 'fix/x' } } }, run_branch: 'fix/x', action_error: null };
+    const pushed = render(step.prompt, { ...scope, vars: { push_rejected: 'b'.repeat(40) } });
+    assert.match(pushed, /origin\/main moved during the run/);
+    assert.match(pushed, /git rebase main/);
+    assert.ok(pushed.includes('b'.repeat(40)), 'names the commit the local main is back on');
+    assert.doesNotMatch(pushed, /unknown error/);
+    const merged = render(step.prompt, { ...scope, vars: {}, action_error: { message: 'local merge: fix/x conflicts with the local main in a.js.' } });
+    assert.match(merged, /conflicts with the local main in a\.js/);
+    assert.doesNotMatch(merged, /moved during the run/);
   });
 
   test(`#370 workflows/${name}.yaml: a push that failed for another reason never ends the run as a plain success`, () => {

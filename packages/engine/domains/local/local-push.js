@@ -11,7 +11,10 @@
 //   - updateAndPush: when the push is rejected (origin/<base> moved), `git pull --rebase origin
 //     <base>` where <base> is checked out (a temporary worktree when it is checked out nowhere),
 //     then the push. A conflict aborts the rebase: <base> is left exactly as it was, nothing is lost;
-//     that update is packages/engine/engine/base-update.js updateBase (#358, sdlc-record's push_docs uses it too).
+//     that update is packages/engine/engine/base-update.js updateBase (#358, sdlc-record's push_docs uses it too);
+//   - #370: pushBase tells origin moving (`rejected`, `moved`) apart from a refusal by origin itself (a protected
+//     branch, a hook: thrown, code push_refused); a run's push_main then puts the local <base> back on origin/<base>
+//     with base-update.js rewindToOrigin, so resolve_merge rebases onto it.
 
 const { defaultBase, updateBase } = require('../../engine/base-update');
 const {
@@ -80,7 +83,13 @@ async function localStatus({ repo, base = null, fetch = true }) {
   return { ...out, ahead, behind };
 }
 
-const REJECTED = /\[rejected\]|\[remote rejected\]|non-fast-forward|fetch first|stale info/i;
+// #370: why git refused the push. MOVED: origin/<base> has commits the local <base> has not (a non-fast-forward:
+// `! [rejected] main -> main (fetch first)`), which a rebase onto it fixes. REFUSED: origin itself declined it
+// (`! [remote rejected] … (protected branch hook declined)`, another `[rejected]` reason), which no rebase fixes.
+const MOVED = /\[rejected\][^\n]*\((?:fetch first|non-fast-forward|stale info)\)|Updates were rejected because the (?:remote contains work|tip of your current branch is behind)/i;
+const REFUSED = /\[remote rejected\]|\[rejected\]/i;
+const refusalLine = (message) => String(message).split('\n').map((l) => l.trim()).find((l) => REFUSED.test(l))
+  || String(message).split('\n')[0];
 
 // #861: the commands a person runs in their own repository to bring the clone's <base> over by hand.
 const syncCommands = (origin, clone, base, ffOnly = true) => [
@@ -122,9 +131,10 @@ async function fastForwardLocalOrigin(before, origin) {
  * Pushes the local <base> to origin/<base> (fetched first, to report what goes). #861: when origin is the
  * person's own repository on this machine with <base> checked out, fastForwardLocalOrigin moves it instead.
  * #73: with no origin there is nowhere to push: `noRemote`, with the reason, never an error.
- * @returns {Promise<{ pushed: boolean, rejected?: boolean, noRemote?: boolean, error?: string, how?: 'push'|'fast-forward',
+ * @returns {Promise<{ pushed: boolean, rejected?: boolean, moved?: boolean, noRemote?: boolean, error?: string, how?: 'push'|'fast-forward',
  *   target?: string, reason?: string, commands?: string[], commits, issues, status }>}
- *   rejected: origin/<base> has commits the local <base> has not (see updateAndPush); target: origin's folder or URL;
+ *   rejected (and moved, #370): origin/<base> has commits the local <base> has not (see updateAndPush; a refusal
+ *   by origin itself, e.g. a protected branch, throws with code push_refused); target: origin's folder or URL;
  *   commands: what to run by hand when nothing moved (local origin, dirty or diverged).
  */
 async function pushBase({ repo, base = null }) {
@@ -139,8 +149,13 @@ async function pushBase({ repo, base = null }) {
   try {
     await git(['push', 'origin', `refs/heads/${before.base}:refs/heads/${before.base}`], before.repo, { timeout: PUSH_TIMEOUT_MS, auth: true });
   } catch (e) {
-    if (!REJECTED.test(e.message)) throw e;
-    return { pushed: false, rejected: true, how: 'push', target, error: e.message, reason: `origin/${before.base} moved: the push was rejected.`, commits, issues, status: await localStatus({ repo, base: before.base, fetch: false }) };
+    // #370: only origin moving is `rejected` (Update and push, a rebase, fixes it); a refusal by origin
+    // (a protected branch, a hook) throws with its reason, as an auth or network failure does
+    if (!MOVED.test(e.message)) {
+      if (REFUSED.test(e.message)) throw Object.assign(new Error(`origin refused the push of ${before.base}: ${refusalLine(e.message)}`), { code: 'push_refused' });
+      throw e;
+    }
+    return { pushed: false, rejected: true, moved: true, how: 'push', target, error: e.message, reason: `origin/${before.base} moved: the push was rejected.`, commits, issues, status: await localStatus({ repo, base: before.base, fetch: false }) };
   }
   return { pushed: true, how: 'push', target, commits, issues, status: await localStatus({ repo, base: before.base, fetch: false }) };
 }

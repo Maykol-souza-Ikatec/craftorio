@@ -24,7 +24,8 @@ function assertEngineStep(wf, label) {
   assert.equal(step.agent === undefined || step.agent === null, true, `${label}: push_main has no agent (${step.agent})`);
   assert.equal(step.agents === undefined, true, `${label}: push_main has no agents`);
   assert.equal(typeof step.prompt === 'string' && step.prompt.length > 0, false, `${label}: push_main sends no prompt`);
-  assert.deepEqual((step.transitions || []).map((t) => t.goto), ['end'], `${label}: push_main still ends the run`);
+  // #370: a push rejected because origin moved goes back to resolve_merge; every other way ends the run
+  assert.deepEqual((step.transitions || []).map((t) => t.goto), ['resolve_merge', 'end', 'end'], `${label}: push_main ends the run (or retries after origin moved)`);
 }
 
 for (const name of ['feature', 'fix']) {

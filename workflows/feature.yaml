@@ -3173,10 +3173,17 @@ steps:
     # #418: loaded here, on each visit, instead of in the developer's first-turn system part
     skills: [merge-conflict-resolver]
     prompt: |
-      Merging branch `{{ steps.develop.output.branch }}` into the local `{{ inputs.base_branch }}` failed:
+      {% if vars.push_rejected %}Branch `{{ steps.develop.output.branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it was
+      rejected: origin/{{ inputs.base_branch }} moved during the run (#370). The engine fetched it and put the local
+      {{ inputs.base_branch }} back on origin/{{ inputs.base_branch }} (`{{ vars.push_rejected }}`); your branch still has every commit of
+      the run. Bring the change onto it as for a conflict below (`git rebase {{ inputs.base_branch }}`): the resolution is then
+      reviewed, tested and verified, merged and pushed again by the engine.
+      {% if action_error %}The last merge error: {{ action_error.message }}
+      {% endif %}{% else %}Merging branch `{{ steps.develop.output.branch }}` into the local `{{ inputs.base_branch }}` failed:
       {{ action_error.message if action_error else 'unknown error' }}
+      {% endif %}
 
-      If it is a conflict with the local {{ inputs.base_branch }} (another run merged into it meanwhile):
+      If it is a conflict with the local {{ inputs.base_branch }} (another run merged into it meanwhile, or origin's new commits):
       first note the branch's current commit (`git rev-parse HEAD`{% if action_error and action_error.head %}, should be `{{ action_error.head }}`{% endif %}):
       it is the one that was reviewed, tested and verified; answer it as `previous_head`. Then on your
       branch run `git rebase {{ inputs.base_branch }}`, resolve every conflict following the
@@ -3279,7 +3286,8 @@ steps:
     message: |
       {% filter translated('engine.merge_blocked_message', { branch: steps.develop.output.branch, base: inputs.base_branch }) %}Branch `{{ steps.develop.output.branch }}` could not be merged into the local `{{ inputs.base_branch }}`:{% endfilter %}
       {{ action_error.message if action_error else '' }}
-      {% if steps.resolve_merge.output %}{{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary }}{% endif %}
+      {% if steps.push_main and steps.push_main.output and steps.push_main.output.moved %}{{ steps.push_main.output.summary }}
+      {% endif %}{% if steps.resolve_merge.output %}{{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary }}{% endif %}
       {% filter translated('engine.merge_blocked_fix', { base: inputs.base_branch }) %}Fix what is in the way (e.g. commit or stash the changes where {{ inputs.base_branch }} is checked out), then retry.{% endfilter %}
     choices:
       - { id: retry, label: "Retry the merge", label_key: engine.merge_blocked_retry, help: "Tries the merge into the local base branch again; a conflict goes back to the developer.", help_key: engine.merge_blocked_retry_help }

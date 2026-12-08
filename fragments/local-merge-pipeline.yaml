@@ -2,7 +2,8 @@
 # software-development-local-hero: the change lands with `merge: local` (#425: from clean_history, which
 # verify_change or the owner's approval goes to); a merge that fails goes to
 # resolve_merge (the developer rebases and resolves on the run's branch), and merge_blocked asks the
-# owner when that cannot go on. Once merged, push_main pushes the local base (#630; the engine, #861). A step `{ id, fragment: local-merge-pipeline }`
+# owner when that cannot go on. Once merged, push_main pushes the local base (#630; the engine, #861); a push
+# rejected because origin moved goes back to resolve_merge (#370). A step `{ id, fragment: local-merge-pipeline }`
 # gets the body under its id; the step's own keys win (packages/engine/engine/run/load.js, expandFragments).
 # The branch named (#284): run_branch (the worktree's branch, set before resolve_merge, checkout.js ensureRunBranch),
 # else the developer step's (templates.js developer_output), so a workflow with no develop step (deps, security) names it.
@@ -64,9 +65,18 @@ steps:
     # a rebase replays the tests' commits: resolving their conflicts is part of the job
     edits_tests: true
     prompt: |
-      Merging branch `{{ run_branch or (steps | developer_output).branch }}` into the local `{{ inputs.base_branch }}` failed:
+      {% if vars.push_rejected %}Branch `{{ run_branch or (steps | developer_output).branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it
+      was rejected: origin/{{ inputs.base_branch }} moved during the run. The engine fetched it and put the local
+      {{ inputs.base_branch }} back on origin/{{ inputs.base_branch }} (`{{ vars.push_rejected }}`); your branch still has every commit of the run.
+      Bring the change onto it: on your branch run `git rebase {{ inputs.base_branch }}`, resolve every conflict keeping the
+      intent of both sides (a conflicted test file combines both sides: never drop a test either side added),
+      `git rebase --continue`, run the focused tests of the files you resolved and of the files origin's new commits
+      changed that the change touches, and make sure everything is committed. Never fetch, pull or push: the engine
+      merges and pushes again.
+      {% if action_error %}The last merge error: {{ action_error.message }}
+      {% endif %}{% else %}Merging branch `{{ run_branch or (steps | developer_output).branch }}` into the local `{{ inputs.base_branch }}` failed:
       {{ action_error.message if action_error else 'unknown error' }}
-      If it is a conflict with the local {{ inputs.base_branch }}: on your branch run
+      {% endif %}If it is a conflict with the local {{ inputs.base_branch }}: on your branch run
       `git rebase {{ inputs.base_branch }}`, resolve every conflict keeping the intent of both sides,
       `git rebase --continue`, run the focused tests of the files you resolved and make sure everything
       is committed. Never fetch, pull or push.
@@ -99,7 +109,8 @@ steps:
     message: |
       {% filter translated('engine.merge_blocked_message', { branch: run_branch or (steps | developer_output).branch, base: inputs.base_branch }) %}Branch `{{ run_branch or (steps | developer_output).branch }}` could not be merged into the local `{{ inputs.base_branch }}`:{% endfilter %}
       {{ action_error.message if action_error else '' }}
-      {% if steps.resolve_merge.output %}{{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary }}{% endif %}
+      {% if steps.push_main and steps.push_main.output and steps.push_main.output.moved %}{{ steps.push_main.output.summary }}
+      {% endif %}{% if steps.resolve_merge.output %}{{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary }}{% endif %}
       {% filter translated('engine.merge_blocked_fix_approve', { base: inputs.base_branch }) %}Fix what is in the way (e.g. commit or stash the changes where {{ inputs.base_branch }} is
       checked out), then approve to retry the merge; reject to stop the run as failed (its branch
       keeps the work).{% endfilter %}
@@ -116,11 +127,24 @@ steps:
   # the workflow, not by the project's auto-push any more. #861: the engine pushes, no agent, no model
   # call (packages/engine/engine/run/machine-steps.js runPushBaseStep → domains/local/local-push.js pushBase);
   # an origin that is the person's own folder with the base checked out is fast-forwarded there instead.
-  # A repository without a remote, or a push that cannot go, ends the run all the same (merged locally);
-  # the output (pushed, summary, reason, commands) and the run's chat say what to do.
+  # A repository without a remote ends the run all the same (merged locally); the output (pushed, summary,
+  # reason, commands) and the run's chat say what to do.
+  # #370: a push rejected because origin/<base> moved (`moved`: the engine put the local base back on the fetched
+  # origin/<base>) goes back to resolve_merge, which rebases the run's branch onto it; its merge then comes back
+  # here (2 rounds, then the owner). A push that did not land for another reason (auth, network, a protected
+  # branch: `failed`) ends the run as failed with the reason, never as a plain success.
   push_main:
     type: push_base
     display: Push main
     transitions:
+      - when: "output.moved"
+        set: { push_rejected: "{{ output.onto }}" }
+        goto: resolve_merge
+        max_visits: 2
+        on_exhausted: merge_blocked
+      - when: "output.failed"
+        goto: end
+        status: failed
+        message: "{{ output.summary }}"
       - when: "true"
         goto: end

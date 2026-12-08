@@ -52,6 +52,34 @@ function keptLocal(run, step, output) {
   run.emitEvent('log', { level: 'info', kind: 'push_base', step_id: step.id, message: output.summary });
   return output;
 }
+// The push_base output of pushBase's result `r` (out: the step's output maker); rebasedOnto (#370): the commit an
+// earlier rejected push put the local base back on, said once the push lands
+function pushOutput(r, base, rebasedOnto, out) {
+  const n = (r.commits || []).length;
+  const where = r.target ? ` to ${r.target}` : '';
+  const pushedSaid = `${r.how === 'fast-forward' ? 'Fast-forwarded' : 'Pushed'} ${n} commit${n === 1 ? '' : 's'} of ${base}${where}.`;
+  const landed = rebasedOnto ? `${base} had moved: rebased onto ${rebasedOnto.slice(0, 8)} and pushed. ${pushedSaid}` : pushedSaid;
+  const said = r.noRemote ? 'Merged locally, this project has no remote.' : r.pushed ? landed
+    : r.reason || (n ? `Nothing pushed${where}.` : `Nothing to push: origin/${base} already has the local ${base}.`);
+  const commands = r.commands || [];
+  // the run's summary carries the commands once; the reason stays short (the chat shows each log line apart)
+  const summary = commands.length ? `${said}\nTo bring the commits over:\n${commands.join('\n')}` : said;
+  const reason = r.noRemote ? said : r.reason || said;
+  return out(!!r.pushed, summary, { target: r.target || null, how: r.how || null, reason, commands, rejected: !!r.rejected, issues: r.issues || [], ...(r.pushed && rebasedOnto ? { rebased_onto: rebasedOnto } : {}) });
+}
+// #370: the push was rejected because origin/<base> moved while the run worked. The local base goes back on the
+// fetched origin/<base> (base-update.js rewindToOrigin, only when the run's branch holds every local commit): then
+// `moved` (and `onto`, that commit) sends the run to resolve_merge, which rebases its branch onto it, and the merge
+// and push_main run again. A base that cannot go back is `failed`: the run never ends as a plain success.
+async function pushRejected(run, wt, output) {
+  const rw = await run.machine.rewindBase({ repo: wt.repo, base: wt.base, branch: run.ctx.local_merge.branch });
+  if (rw.ok) {
+    const summary = `origin/${wt.base} moved during the run: the push was rejected. The local ${wt.base} is back on origin/${wt.base} (${rw.onto.slice(0, 8)}): the run's branch is rebased onto it, merged and pushed again.`;
+    return { ...output, summary, reason: summary, cause: 'moved', moved: true, onto: rw.onto };
+  }
+  const summary = `origin/${wt.base} moved during the run: the push was rejected, and the local ${wt.base} could not be put back on it: ${rw.reason} Push it from the Backlog (Update and push).`;
+  return { ...output, summary, reason: summary, cause: 'moved', moved: false, failed: true };
+}
 const { parseDuration, renderFileList } = require('./load');
 const { pausedError } = require('./resume');
 const {
@@ -525,10 +553,13 @@ const methods = {
   // `type: push_base` (#861, a Local run's push_main): the engine pushes the local base the run merged
   // (`merge: local`, ctx.local_merge) through the machine adapter (packages/engine/domains/local/local-push.js
   // pushBase: a normal push, or a fast-forward of the person's own repository when origin is a local folder
-  // with the base checked out); no model call. Never fails the run: a push that cannot go (origin moved,
+  // with the base checked out); no model call. The step itself never fails: a push that cannot go (origin moved,
   // uncommitted changes or a diverged base there, an error) leaves it merged locally, with the reason and the
   // commands in the output and the run's chat (a warn log; #73 a repository with no origin: an info one). → { kind, pushed, summary, target, how, reason,
-  // commands }: pushed and summary as the agent's output had them.
+  // commands }: pushed and summary as the agent's output had them. #370: `cause` moved | error; `moved` (with `onto`)
+  // when origin moved and the local base went back on it (pushRejected: the workflow sends it to resolve_merge),
+  // `failed` when the push did not land and no retry can fix it (the workflow ends the run as failed); once
+  // pushed after such a rebase, `rebased_onto` and a summary that starts "<base> had moved: rebased onto <sha> and pushed".
   async runPushBaseStep(step) {
     const wt = this.worktree;
     const out = (pushed, summary, extra = {}) => ({ kind: 'push_base', pushed, summary, target: null, how: null, reason: summary, commands: [], ...extra });
@@ -540,22 +571,20 @@ const methods = {
     if (keepsMergeLocal(step, this.ctx)) return keptLocal(this, step, out(false, `Merged into the local ${wt.base}, not pushed (push after the merge: no): push it when you want.`));
     let output;
     let noRemote = false;
+    // #370: the origin/<base> commit an earlier visit's rejected push rebased the run onto (resolve_merge)
+    const rebasedOnto = this.ctx.local_push?.moved_onto || null;
     try {
       const r = await this.machine.pushBase({ repo: wt.repo, base: wt.base });
-      const n = (r.commits || []).length;
-      const where = r.target ? ` to ${r.target}` : '';
-      const said = r.noRemote ? 'Merged locally, this project has no remote.' : r.pushed
-        ? `${r.how === 'fast-forward' ? 'Fast-forwarded' : 'Pushed'} ${n} commit${n === 1 ? '' : 's'} of ${wt.base}${where}.`
-        : r.reason || (n ? `Nothing pushed${where}.` : `Nothing to push: origin/${wt.base} already has the local ${wt.base}.`);
-      const commands = r.commands || [];
-      // the run's summary carries the commands once; the reason stays short (the chat shows each log line apart)
-      const summary = commands.length ? `${said}\nTo bring the commits over:\n${commands.join('\n')}` : said;
-      output = out(!!r.pushed, summary, { target: r.target || null, how: r.how || null, reason: r.noRemote ? said : r.reason || said, commands, rejected: !!r.rejected, issues: r.issues || [] });
+      output = pushOutput(r, wt.base, rebasedOnto, out);
       noRemote = !!r.noRemote;
+      if (r.rejected) output = await pushRejected(this, wt, output);
     } catch (e) {
-      output = out(false, `Could not push ${wt.base}: ${e.message.split('\n')[0].replace(/\.+$/, '')}. The run is merged locally; push it from the Backlog.`);
+      // #370: auth, network, a protected branch: no rebase fixes it; `failed` ends the run as failed, never success
+      output = out(false, `Could not push ${wt.base}: ${e.message.split('\n')[0].replace(/\.+$/, '')}. The run is merged locally; push it from the Backlog.`, { cause: 'error', failed: true });
     }
-    this.ctx.local_push = { pushed: output.pushed, target: output.target, how: output.how, reason: output.reason };
+    // #370 moved_onto: kept until a push lands, so the push after resolve_merge says it needed a rebase
+    const movedOnto = output.moved ? output.onto : output.pushed ? null : rebasedOnto;
+    this.ctx.local_push = { pushed: output.pushed, target: output.target, how: output.how, reason: output.reason, ...(movedOnto ? { moved_onto: movedOnto } : {}) };
     // the reason, then each command in a log line of its own: the run's chat clips a warning at 400 characters,
     // and a long macOS path must not cut a command
     // (#73: no remote is no warning, there is nothing to push to)

@@ -9,10 +9,18 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   no agent, no model call. After `merge: local` the engine pushes the local base
   (`packages/engine/engine/run/machine-steps.js` `runPushBaseStep` → the machine adapter's `pushBase`,
   `packages/engine/engine/machine-actions.js` → `packages/engine/domains/local/local-push.js` `pushBase`; an origin that is the person's own folder is synced as in [worktrees.md](../worktrees.md), Local
-  workflows). Never fails the run. Output `{ kind: 'push_base', pushed, summary, target, how: push | fast-forward,
+  workflows). The step itself never fails. Output `{ kind: 'push_base', pushed, summary, target, how: push | fast-forward,
   reason, commands }` (`steps.push_main.output.pushed` / `summary` as the agent's output had), `ctx.local_push`,
   and a log line (warn when nothing moved, with the commands, shown in the run's chat). A simulated run merges
   nothing locally, so it pushes nothing (`pushed: false`).
+  #370: `pushBase` returns `rejected` / `moved` only when origin/<base> moved (a non-fast-forward); a refusal by
+  origin itself (a hook, a protected branch) throws `push_refused`, like an auth or network error. On `moved` the
+  step puts the local base back on the fetched origin/<base> (`rewindToOrigin`, only when the run's branch holds
+  every local commit and the base's checkout is clean) and answers `moved` + `onto`: push_main goes to
+  resolve_merge (`vars.push_rejected`, the developer rebases onto it), whose merge comes back to push_main
+  (`max_visits: 2`, then merge_blocked). Not pushed and no retry possible (`cause: error`, or a base that cannot
+  go back): `failed`, and push_main ends the run as failed with the summary. Pushed after such a rebase: `rebased_onto`
+  and "<base> had moved: rebased onto <sha> and pushed", also on result.md's Push line.
 - **`type: push_docs`** (#290, `push_docs` of `sdlc-record`, after its `merge: local`): no agent, no model call. Only for documents in another project's repository (`inputs.docs_repo`; the product repository is never pushed). `runPushDocsStep` → the machine adapter's `pushDocs` → `packages/engine/engine/docs-push.js`: with `push: "{{ inputs.docs_push }}"` = `yes` (Project Settings › Documents › "Commit and push automatically", `docs.push`, off by default) it first checks every file the push would publish (the `record` step's files and those changed by every commit of the base origin lacks, read from the base's commit: no home-folder path, no Windows user path, nothing shaped like a token from `redact-baseline.js`), then `git push origin <base>` (never forced). Output `{ kind: 'push_docs', status: waiting | blocked | rejected | failed | pushed | skipped, pushed, findings, reason, message }` and a log line (`waiting`: the commit waits for the owner's push). Never fails the run: the commit stays in the local base whatever happens. A simulated run pushes nothing.
 - **`type: release_notes`** (#224, after `release_version`): the product's changelog section, from the version step's output ([release.md](../../features/release.md) › Release notes).
 - **`type: release_version`** (#325, release.yaml's first step): no agent; the rendered `version`

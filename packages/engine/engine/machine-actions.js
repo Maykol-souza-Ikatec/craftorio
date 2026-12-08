@@ -51,6 +51,7 @@ const {
   writeReleaseNotes,
   writeReleaseVersion,
 } = require('../domains/releases/releases');
+const { rewindToOrigin } = require('./base-update'); // #370
 const {
   confirmedFailures,
   readStore,
@@ -198,6 +199,8 @@ function real() {
     ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
     // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)
     pushBase: ({ repo, base }) => pushBase({ repo, base }),
+    // #370: the push was rejected because origin moved: the local base goes back on origin/<base> (base-update.js)
+    rewindBase: ({ repo, base, branch }) => rewindToOrigin({ repo, base, branch }),
     // #290: sdlc-record's push_docs pushes a separate documents repository's base (docs-push.js, never forced);
     // #358 `update`: in Remote mode the product's local base, first updated on origin/<base>
     pushDocs: ({ repo, base, files, push, update }) => pushDocs(repo, { base, files, push, update }),
@@ -309,6 +312,7 @@ function simulated({ sequences = null } = {}) {
     wipCommits: () => Promise.resolve([]),
     ship: () => Promise.resolve({ skipped: true, output: '[mock] release not pushed, not tagged' }),
     pushBase: () => Promise.resolve({ skipped: true, pushed: false, commits: [], output: '[mock] local base not pushed' }),
+    rewindBase: () => Promise.resolve({ ok: false, reason: '[mock] local base not moved' }),
     pushDocs: ({ base }) => Promise.resolve({ kind: 'push_docs', status: 'waiting', pushed: false, findings: [], reason: '[mock] documents not pushed', message: `[mock] the documents' ${base} not pushed` }),
     // a simulated gate is never the owner's own answer, and nothing ships: no guard
     guardShip: () => {},
