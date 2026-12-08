@@ -5,7 +5,7 @@
 // (the answer's `complexity_estimates`), DEFAULT_COMPLEXITY only when there is none; the group lists the
 // estimated issues (`estimated`, written as labels on the owner's Apply: service/channels/roadmap.js) and
 // `guessed` says some issue fell back to DEFAULT_COMPLEXITY. The context warning follows the group's workflow
-// `max_total_context` (CALIBRATED_AT tokens when it has none): a group of complexity 7 hit 40M (30 Sep 2026),
+// `max_total_context` (#309: the 200M context guard rail when it has none): a group of complexity 7 hit 40M (30 Sep 2026),
 // so the threshold scales with the limit (7 at 40M, 11 at 60M). #147: a workflow with a scaled allowance
 // (`context_per_point`, floor, ceiling) is read at the group's complexity. A warning never blocks the group.
 
@@ -19,6 +19,7 @@ const { parseTokens } = require('../../engine/run/field-rules');
 const {
   allowanceFor,
   contextLimits,
+  DEFAULT_GUARD_RAIL,
 } = require('../../engine/run/context-allowance');
 const {
   issueKey,
@@ -29,7 +30,8 @@ const {
 // Past evidence (30 Sep 2026): a group of complexity 7 hit the context limit of 40M, grouped runs hit the test time budget.
 const CONTEXT_WARN_AT = 7;
 const CONTEXT_WARN_LIMIT = 40e6;
-const DEFAULT_CONTEXT = '60M';
+// #309: a workflow without a context limit (every bundled one) is read at the run's context guard rail
+const DEFAULT_CONTEXT = `${DEFAULT_GUARD_RAIL / 1e6}M`;
 const TEST_TIME_WARN_AT = 5;
 
 /**

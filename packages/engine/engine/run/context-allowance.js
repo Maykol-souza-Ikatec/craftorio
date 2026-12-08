@@ -6,7 +6,10 @@
 // `allowanceFor(limits, complexity)`: a fixed `max_total_context` wins, else `context_per_point` ×
 // the complexity, never below `context_floor` nor above `context_ceiling` (null when neither is set);
 // `largestAllowance(limits)`: the most a run of that workflow can get (the fixed one, else the ceiling,
-// else the allowance at the default complexity). Pure.
+// else the allowance at the default complexity). #309: a workflow without context keys (every bundled
+// one) gets the context guard rail instead, a pause only against an agent going wild or looping:
+// `guardRailOf(value)` is Settings › Execution's `contextGuardRail` (tokens), DEFAULT_GUARD_RAIL (200M)
+// when unset, 0 or invalid. Pure.
 
 'use strict';
 
@@ -40,6 +43,15 @@ function allowanceFor(limits, complexity) {
   return Math.min(limits.ceiling || Infinity, Math.max(limits.floor || 0, limits.perPoint * complexity));
 }
 
+// #309: the context guard rail (tokens of context read) when Settings set none
+const DEFAULT_GUARD_RAIL = 200e6;
+
+/** @param {any} value Settings' contextGuardRail (tokens) @returns {number} */
+function guardRailOf(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_GUARD_RAIL;
+}
+
 /** @param {ContextLimits} limits @returns {number | null} */
 function largestAllowance(limits) {
   if (limits.fixed) return limits.fixed;
@@ -50,5 +62,7 @@ function largestAllowance(limits) {
 module.exports = {
   allowanceFor,
   contextLimits,
+  DEFAULT_GUARD_RAIL,
+  guardRailOf,
   largestAllowance,
 };

@@ -88,9 +88,9 @@
 #     concurrent runs go one at a time. At most 3 rounds; only what the developer can't fix (e.g.
 #     uncommitted changes in the checkout where <base> is checked out: the user's) or running out
 #     of rounds stops at merge_blocked.
-#   - orchestrator.limits.context_per_point (#147): the run's context allowance is 8M per complexity
-#     point of its issues (3 without a label), between 60M and 120M; past it the run pauses before
-#     its next agent turn; Continue allows another block of the same size, Stop ends it (branch kept).
+#   - the context guard rail (#309, Settings › Execution, 200M by default): past that much context read
+#     the run pauses before its next agent turn; Continue allows another block of the same size, Stop
+#     ends it (branch kept).
 #   - Commits end with "Closes #<n>" for the run's issues: GitHub closes them when you push <base>.
 # Push whenever you want: `git push origin <base>` from the repository.
 #
@@ -617,13 +617,10 @@ orchestrator:
     # owner 2026-10-04: 120 (was 60) so a run whose developer is on Fable 5.1 (2.5x per token) fits
     max_total_cost_usd: 120
     # context the agents read (input + cache), summed over every turn: past it the run pauses
-    # before the next agent turn until you choose Continue (another block) or Stop. #147: the
-    # allowance is complexity × 8M, between 100M and 200M (max_total_context sets a fixed one)
-    context_per_point: 8M
-    # owner 2026-12-02: floor 60M (was 20M); 24M for complexity 3 stopped most day runs at a gate
-    # owner 2026-12-06: floor 100M, ceiling 200M (#319 paused at 61M in a healthy review round; #324 replaces this with a health check)
-    context_floor: 100M
-    context_ceiling: 200M
+    # before the next agent turn until you choose Continue (another block) or Stop. #309 (owner
+    # 2026-12-05): no context keys here, so the run gets the context guard rail of Settings ›
+    # Execution (200M by default), a pause only against an agent going wild or looping
+    # (max_total_context or context_per_point/floor/ceiling would set the workflow's own allowance)
 
 # -----------------------------------------------------------------------------
 # Agents. `capabilities` is what each agent may use; the engine turns it into each CLI's flags

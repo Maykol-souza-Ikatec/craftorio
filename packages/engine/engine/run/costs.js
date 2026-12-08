@@ -5,7 +5,8 @@
 // model (`modelLimits`, #262), the monthly budget per provider over this run and its peers
 // (`checkBudget`), the context pause gate (`contextGate`; the allowance, #147: a fixed
 // `max_total_context`, else `context_per_point` × the run's complexity between `context_floor` and
-// `context_ceiling`, `contextAllowanceOf`, said at the run's start; #212: one gate per run, every turn
+// `context_ceiling`, `contextAllowanceOf`, said at the run's start; #309: without context keys, the
+// context guard rail of Settings › Execution, 200M by default; #212: one gate per run, every turn
 // that starts while it waits shares its answer, `releaseContextGates` for older duplicates), the supervisor's and the
 // children's spend, the price of a turn on a model Claude Code does not know (`priceUnrecognizedTurn`,
 // #369), and the step timing and context metrics of the summary (`timingSummary`,
@@ -32,6 +33,7 @@ const nightLimits = require('../../domains/night/night-limits');
 const {
   allowanceFor,
   contextLimits,
+  guardRailOf,
 } = require('./context-allowance');
 const sessionCache = require('../../domains/session/session-cache');
 const { render } = require('./templates');
@@ -113,17 +115,22 @@ const methods = {
   // A fixed orchestrator.limits.max_total_context wins; else context_per_point × the run's complexity
   // (its issues' complexity:n labels, 3 for an issue without one or a run without issues, as the
   // roadmap's estimates count), never below context_floor nor above context_ceiling.
+  // #309: a workflow without context keys (every bundled one) gets the context guard rail (the run's
+  // contextGuardRail option, Settings › Execution; 200M by default), `guardRail: true`.
   contextAllowanceOf() {
-    const limits = contextLimits(this.wf.orchestrator?.limits, (raw) => render(String(raw), this.ctx));
+    const limits = contextLimits(this.wf?.orchestrator?.limits, (raw) => render(String(raw), this.ctx));
     const complexity = complexityOfIssues(this.issues);
-    return { context: allowanceFor(limits, complexity), complexity, fixed: !!limits.fixed };
+    const own = allowanceFor(limits, complexity);
+    if (own) return { context: own, complexity, fixed: !!limits.fixed, guardRail: false };
+    return { context: guardRailOf(this.contextGuardRail), complexity, fixed: false, guardRail: true };
   },
 
   // The line the run's start says (#147): its allowance and why ("complexity 8 → 64M"), null without one
   contextAllowanceText() {
-    const { context, complexity, fixed } = this.contextAllowanceOf();
+    const { context, complexity, fixed, guardRail } = this.contextAllowanceOf();
     if (!context) return null;
     const m = `${+(context / 1e6).toFixed(1)}M`;
+    if (guardRail) return `Context allowance: ${m} (the context guard rail, Settings › Execution)`;
     return fixed ? `Context allowance: ${m} (fixed by the workflow)` : `Context allowance: complexity ${complexity} → ${m}`;
   },
 
@@ -177,9 +184,13 @@ const methods = {
   async askContextLimit(stepId, used, lim) {
     const m = (n) => `${(n / 1e6).toFixed(1)}M`;
     this.emitEvent('limit.exceeded', { limit: 'max_total_context', value: this.contextAllowance, current: used, paused: true });
+    // #309: past the guard rail, say why it pauses (an agent may be looping or reading without progress)
+    const why = this.contextAllowanceOf().guardRail
+      ? 'the context guard rail, Settings › Execution: a run reading this much may have an agent looping or reading without progress'
+      : 'its allowance, orchestrator.limits';
     const { answer } = await this.requestApproval({
       id: `${stepId}:context_limit`, raw: true,
-      message: `Paused: this run's agents have read ${m(used)} tokens of context, past its limit of ${m(this.contextAllowance)} (its allowance, orchestrator.limits).\n\nContinue to allow another ${m(lim)}, or stop the run (its branch keeps the work, so it can be resumed).`,
+      message: `Paused: this run's agents have read ${m(used)} tokens of context, past its limit of ${m(this.contextAllowance)} (${why}).\n\nContinue to allow another ${m(lim)}, or stop the run (its branch keeps the work, so it can be resumed).`,
       choices: [{ id: 'continue', label: I18n.t('engine.context_limit_continue', { size: m(lim) }) }, { id: 'stop', label: I18n.t('engine.gate_stop_label') }],
       // #438: the gate's fixed shape (run/gate-shape.js)
       shape: {

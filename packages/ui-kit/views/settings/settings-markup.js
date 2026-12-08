@@ -280,6 +280,14 @@
                   <div class="s-ctrl"><input type="number" id="set-mg-floor" data-testid="memory-guard-floor" min="0" max="50" step="1" class="s-num" aria-label="${t('settings.memory.floor_label')}" /></div>
                 </div>
               </div>
+              <!-- #309: the context guard rail (settings.contextGuardRail, tokens; shown in millions) -->
+              <h3 class="s-subtitle">${t('settings.context.title')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.context.guard_rail')}</b><span>${t('settings.context.guard_rail_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-context-guard-rail" data-testid="setting-context-guard-rail" min="10" max="10000" step="10" class="s-num" aria-label="${t('settings.context.guard_rail_label')}" /></div>
+                </div>
+              </div>
               <h3 class="s-subtitle">${t('settings.base.title')}</h3>
               <div class="s-group">
                 <div class="s-row">

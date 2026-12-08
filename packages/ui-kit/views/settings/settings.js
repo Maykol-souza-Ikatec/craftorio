@@ -167,6 +167,7 @@ async function renderSettings() {
   renderConcurrency();
   renderFallbackSettings();
   renderMemoryGuard();
+  renderContextGuardRail();
   $('#set-base-check-on-red').value = { onRed: 'off', ...(state.settings.baseCheck || {}) }.onRed;
   renderOracleSettings();
   renderSelfHealing();
@@ -383,6 +384,28 @@ async function saveMemoryGuard() {
   if (limitPercent == null || floorPercent == null) return;
   state.settings = await api.setSettings({ memoryGuard: { enabled: $('#set-mg-enabled').checked, limitPercent, floorPercent } });
   await renderMemoryGuard();
+}
+
+// Settings › Execution › Context guard rail (#309, settings.contextGuardRail in tokens, shown in millions; 200 when
+// unset): the context a run's agents may read before it pauses at the context-limit gate.
+const GUARD_RAIL_M = { min: 10, max: 10000, fallback: 200 };
+function renderContextGuardRail() {
+  const el = $('#set-context-guard-rail');
+  const tokens = Number(state.settings.contextGuardRail);
+  el.value = tokens > 0 ? Math.round(tokens / 1e6) : GUARD_RAIL_M.fallback;
+  el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); el.title = '';
+}
+
+// Saved on change; a value out of range shows the field's error state and nothing is saved.
+async function saveContextGuardRail() {
+  const el = $('#set-context-guard-rail');
+  const raw = String(el.value ?? '').trim();
+  const n = Number(raw);
+  const ok = raw !== '' && Number.isFinite(n) && n >= GUARD_RAIL_M.min && n <= GUARD_RAIL_M.max;
+  el.classList.toggle('invalid', !ok);
+  if (!ok) { el.setAttribute('aria-invalid', 'true'); el.title = t('settings.memory.out_of_range', GUARD_RAIL_M); return; }
+  state.settings = await api.setSettings({ contextGuardRail: Math.round(n * 1e6) });
+  renderContextGuardRail();
 }
 
 // Settings › General › Live roadmap (settings.liveRoadmap, read by packages/engine/domains/roadmap/live-roadmap.js, #164): every
@@ -887,6 +910,7 @@ registerView({
     $('#set-mp-auto').onclick = machineProfileToAuto;
     $('#set-mp-apply').onclick = applyMachineSuggestion;
     for (const sel of ['#set-mg-enabled', '#set-mg-limit', '#set-mg-floor']) $(sel).onchange = saveMemoryGuard;
+    $('#set-context-guard-rail').onchange = saveContextGuardRail;
     $('#set-base-check-on-red').onchange = async (e) => { state.settings = await api.setSettings({ baseCheck: { onRed: e.target.value } }); };
     for (const sel of ['#set-oracle-budget', '#set-oracle-compact', '#set-oracle-park', '#set-oracle-self-healing']) $(sel).onchange = saveOracleSettings;
     $('#set-oracle-self-healing-perms').onclick = () => showView('nightwatch');
