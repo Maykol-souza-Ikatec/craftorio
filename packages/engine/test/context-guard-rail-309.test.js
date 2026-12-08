@@ -204,3 +204,83 @@ test('#309 a feature.yaml group of complexity 11 gets no context warning', () =>
   const limit = poSize.contextLimitOf(workflows, 'feature.yaml');
   assert.deepEqual(poSize.sizeGroup([1], issues(11), [], { contextLimit: limit }).warnings, []);
 });
+
+// ---- review round 2: the gate's card, Settings' guard rail for the PO, the child run ----------------
+
+const I18n = require('@craftorio/shared/i18n');
+const { checkGateShape } = require('../engine/run/gate-shape');
+
+// contextGate with the gate stubbed: → the shape of each gate it asked for
+async function contextShapes(run) {
+  const shapes = [];
+  const real = run.requestApproval;
+  run.requestApproval = async (g) => { shapes.push(g.shape || null); return { answer: 'continue' }; };
+  try { await run.contextGate('develop'); } finally { run.requestApproval = real; }
+  return shapes;
+}
+
+test('#309 the guard rail\'s card names the guard rail and recommends nothing', async (t) => {
+  const run = newRun(t, { file: bundled('feature.yaml'), issues: [issue(1, 3)] });
+  used(run, 201000000);
+  const [shape] = await contextShapes(run);
+  assert.equal(shape != null, true, 'the gate carries a shape');
+  assert.match(String(shape.what), /guard rail/i);
+  assert.equal(shape.recommend, null);
+  assert.equal(typeof shape.no_recommendation === 'string' && shape.no_recommendation.trim() !== '', true, `no_recommendation: ${shape.no_recommendation}`);
+});
+
+test('#309 a workflow with its own context keys keeps recommending Continue at its limit', async (t) => {
+  const run = newRun(t, { text: SCALED(), issues: [issue(1, 2)] });
+  used(run, 17000000);
+  const [shape] = await contextShapes(run);
+  assert.doesNotMatch(String(shape.what), /guard rail/i);
+  assert.equal(shape.recommend?.option, 'continue');
+});
+
+for (const language of ['en', 'pt-BR']) {
+  test(`#309 the guard rail's card passes checkGateShape in ${language}`, async (t) => {
+    t.after(() => I18n.setLanguage('en'));
+    I18n.setLanguage(language);
+    const run = newRun(t, { file: bundled('feature.yaml'), issues: [issue(1, 3)] });
+    used(run, 201000000);
+    const [shape] = await contextShapes(run);
+    const problems = checkGateShape(shape, { language }).problems.map((p) => `${p.rule}: ${p.message}`);
+    assert.deepEqual(problems, []);
+  });
+}
+
+test('#309 the Product Owner reads Settings\' guard rail (40M) for a workflow without a context limit', () => {
+  const limit = poSize.contextLimitOf([], 'none.yaml', 40000000);
+  assert.equal(limit, '40M');
+  // complexity 11: no warning at the 200M default, one naming 40M at 40M
+  assert.deepEqual(poSize.sizeGroup([1], issues(11), [], { contextLimit: poSize.contextLimitOf([], 'none.yaml') }).warnings, []);
+  const warnings = poSize.sizeGroup([1], issues(11), [], { contextLimit: limit }).warnings;
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /40M/);
+  assert.deepEqual(poSize.sizeGroup([1], issues(1), [], { contextLimit: limit }).warnings, []);
+});
+
+test('#309 the Product Owner reads a guard rail of 0 or an invalid value as 200M', () => {
+  assert.equal(poSize.contextLimitOf([], 'none.yaml', 0), '200M');
+  assert.equal(poSize.contextLimitOf([], 'none.yaml', 'lots'), '200M');
+});
+
+test('#309 a workflow\'s own context keys win over Settings\' guard rail in the Product Owner\'s limit', () => {
+  assert.equal(poSize.contextLimitOf([{ file: 'r.yaml', max_total_context: '60M' }], 'r.yaml', 40000000), '60M');
+});
+
+test('#309 a child run started by the engine\'s default startChildRun gets the parent\'s guard rail (300M)', async (t) => {
+  const parent = newRun(t, { text: NO_CONTEXT, contextGuardRail: 300000000 });
+  const childFile = path.join(path.dirname(parent.file), 'child.yaml');
+  fs.writeFileSync(childFile, NO_CONTEXT.replace(/name: [^ }]+/, 'name: child-309'));
+  let child = null;
+  parent.on('child', (c) => { child = c; });
+  const started = await parent.startChildRun({ file: 'child.yaml', inputs: {}, parent: { run_id: parent.runId, step_id: 'develop' } });
+  try {
+    assert.equal(child != null, true, 'the child was emitted');
+    assert.equal(child.effectiveLimits().context, 300000000);
+  } finally {
+    started.stop();
+    await Promise.race([started.finished, new Promise((r) => setTimeout(r, 5000))]);
+  }
+});
