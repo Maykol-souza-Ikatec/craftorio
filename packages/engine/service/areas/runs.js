@@ -680,6 +680,11 @@ module.exports = (ctx) => {
       events.emit('run:event', ev);
       prCardChanged(ctx, run, ev);
       replyPrFix(run, ev); // #811: a fixed round answers its threads
+      onLifecycle(ev);
+    });
+    // the run's start, end and waits: the active-run mark, the caller's onFinished, the notice and the
+    // roadmaps' dispatch
+    function onLifecycle(ev) {
       if (ev.type === 'workflow.started' || ev.type === 'run.recovered') markActiveRun(run.runId, runInfo);
       if (ev.type === 'workflow.finished') markActiveRun(run.runId, null);
       if (ev.type === 'workflow.finished' && onFinished) {
@@ -691,7 +696,7 @@ module.exports = (ctx) => {
       // #423: a run that starts only waiting (its PR monitor, a human gate) gives its slot back: the roadmaps' next
       // items may start in its place, as after a run's end
       if (ev.type === 'approval.requested' || (ev.type === 'step.started' && ev.step_type === 'pr_monitor')) dispatchSoon();
-    });
+    }
     // a failed roadmap item's run resumed from a step (#100): the new run takes its place
     if (resume?.runId && run.projectId) {
       try { roadmaps.adoptResumed(ws.backlog, run.projectId, resume.runId, run.runId); } catch (e) { console.error('roadmap resume:', e); }
