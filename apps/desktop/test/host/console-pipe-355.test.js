@@ -86,6 +86,26 @@ test('#355 closed stdout and stderr: the process keeps running', async () => {
   assert.equal(code, 0);
 });
 
+// a console that throws its write error right from console.error, as the dialog's stack shows
+const throwingConsole = (code) => {
+  const fail = () => { throw Object.assign(new Error(`${code}: write`), { code }); };
+  return { log: fail, info: fail, warn: fail, error: fail, debug: fail };
+};
+
+test('#355 a console that throws EPIPE from console.error no longer throws', () => {
+  const { ignoreBrokenPipe } = require('../../host/console-pipe');
+  const con = throwingConsole('EPIPE');
+  ignoreBrokenPipe({ streams: [], con });
+  for (const level of ['log', 'info', 'warn', 'error', 'debug']) assert.doesNotThrow(() => con[level]('x'));
+});
+
+test('#355 a console that throws another error still throws it', () => {
+  const { ignoreBrokenPipe } = require('../../host/console-pipe');
+  const con = throwingConsole('EIO');
+  ignoreBrokenPipe({ streams: [], con });
+  assert.throws(() => con.error('x'), { code: 'EIO' });
+});
+
 test('#355 other console stream errors still surface', async () => {
   const { code, stderr } = await runChild('guarded', { close: [], command: 'eio' });
   assert.equal(code, 1, 'an error other than EPIPE is still an uncaught exception');

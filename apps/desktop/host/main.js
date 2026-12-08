@@ -4,6 +4,8 @@
 // Execution › Engine, apps/desktop/host/engine-connection.js) the process runs no engine and opens no workspace:
 // its window shows the engine another computer serves (apps/desktop/host/engine-connection-window.js).
 
+// #355: a closed console (the launching terminal, a redirected output gone) never crashes the app
+require('./console-pipe').ignoreBrokenPipe();
 require('@craftorio/engine/domains/workspace/legacy-env'); // MULTIAGENT_* → CRAFTORIO_* for scripts and shells written before the rename (T2b)
 const path = require('path');
 const os = require('os');
