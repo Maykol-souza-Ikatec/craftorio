@@ -8,11 +8,16 @@
 // "Duplicate as my agent". Their saved looks are shared through window.AgentLooks. An agent whose
 // look was never customised is drawn as the run draws it (#297): its provider's robot painted in its
 // role colour (window.AgentColors, agent-colors.js).
+// #409: a search (name, description, key, workflow, skills) and an origin filter (All / System / Mine /
+// Workflows) above the list, applied to the loaded agents without a new API call; a workflow agent's card
+// has two real buttons (Customize look, "Duplicate as mine" the primary one) and Open in workflow in the
+// shared ⋯ menu (window.Menu, menu.js); a user agent's Move to trash is in its ⋯ menu; the facts line in
+// the interface language.
 // Registers itself with registerView (view-registry.js), with the agent editor dialog.
 // Storage and validation are in packages/engine/domains/agents/agents.js. Uses app.js globals ($, esc, state, openModal,
 // closeModal, confirmDialog, errMsg, dateOf, showToast, showWorkflowDefinition) and window.Robots (robots.js).
 // load: after robots.js (the agents' robots; the Product Owner's slider, packages/shared/po-calibration.js, loads first)
-/* global api, Robots, PoCalibration */
+/* global api, Menu, Robots, PoCalibration */
 (() => {
   const SUPERVISOR = 'supervisor';
   const PRODUCT_OWNER = 'product-owner';
@@ -76,7 +81,6 @@
   const cardPaint = (a) => (a.workflow && !a.appearance ? roleColor(a) : '');
   // "Open in workflow" needs the Workflows screen, which a composition may not ship (#579, actions.js)
   const canOpenWorkflow = (workflow) => !!workflow && window.Actions.has('showWorkflowDefinition');
-  const openWorkflowButton = () => (window.Actions.has('showWorkflowDefinition') ? `<button class="btn sm ghost" data-act="open-workflow">${t('agents.open_in_workflow')}</button>` : '');
   const isSystem = () => !!ed.agent?.system;
   const isWorkflow = () => !!ed.agent?.workflow;
   const isReadOnly = () => isSystem() || isWorkflow();
@@ -161,11 +165,9 @@
         ${actions && a.workflow ? `<div class="card-actions">
           <span class="muted small">${esc(a.workflow.name)}</span>
           <span class="spacer"></span>
+          <button class="btn sm ghost" type="button" data-act="edit" data-testid="agent-edit">${t('agents.customize_look')}</button>
           <button class="btn sm" type="button" data-act="duplicate" data-testid="agent-duplicate">${t('agents.duplicate_as_mine')}</button>
-          ${cardMenu(a, [
-    { id: 'edit', label: t('agents.customize_look'), testid: 'agent-menu-customize' },
-    canOpenWorkflow(a.workflow) && { id: 'open-workflow', label: t('agents.open_in_workflow'), testid: 'agent-menu-open-workflow' },
-  ])}
+          ${canOpenWorkflow(a.workflow) ? cardMenu(a, [{ id: 'open-workflow', label: t('agents.open_in_workflow'), testid: 'agent-menu-open-workflow' }]) : ''}
         </div>` : actions ? `<div class="card-actions">
           <span class="muted small">${a.system ? (a.calibration ? t('agents.look_model_and_planning_model', { model: esc(a.model) }) : a.model ? t('agents.look_and_model_model', { model: esc(a.model) }) : t('agents.look_only')) : a.updatedAt ? t('agents.updated_date', { date: esc(dateOf(a.updatedAt)) }) : ''}</span>
           ${a.calibration ? `<span class="badge" title="${esc(PoCalibration.tooltip(a.calibration))}">${esc(PoCalibration.nameOf(a.calibration))}</span> <span class="badge" title="${esc(PoCalibration.cost.tooltip(a.cost))}">${esc(PoCalibration.cost.nameOf(a.cost))}</span>` : ''}
@@ -180,10 +182,10 @@
 
   // The workflows' agents, one heading per workflow file; a file that doesn't load shows its error
   // once, in its heading.
-  function workflowSections(list, skillIds) {
-    const files = [...new Set(list.map((a) => a.workflow.file))];
+  function workflowSections(shown, skillIds) {
+    const files = [...new Set(shown.map((a) => a.workflow.file))];
     return files.map((file) => {
-      const of = list.filter((a) => a.workflow.file === file);
+      const of = shown.filter((a) => a.workflow.file === file);
       const broken = of.find((a) => a.workflowError);
       return `<div class="agents-group"><h3>${esc(of[0].workflow.name)}</h3><span class="muted small mono">${esc(file)}</span>${
         broken ? `<p class="error small">${t('agents.could_not_load_this_workflow')} ${esc(broken.error)}</p>` : ''}</div>${
@@ -200,25 +202,89 @@
       return;
     }
     applySupervisorLook();
-    const skillIds = new Set(state.skills.map((s) => s.id));
-    const own = agents.filter((a) => !a.workflow);
-    const custom = own.filter((a) => !a.system);
-    const fromWorkflows = agents.filter((a) => a.workflow);
-    box.innerHTML = own.map((a) => agentCard(a, { skillIds, actions: true })).join('') + (custom.length ? '' : `
+    list.menu = null;
+    renderAgents();
+  }
+
+  // #409: draws the loaded agents through the search and the origin filter (no new API call)
+  let menuBinding = null;
+  function renderAgents() {
+    const box = $a('#agents-list');
+    if (!box) return;
+    menuBinding?.close();
+    menuBinding = null;
+    const skillIds = new Set((state.skills || []).map((s) => s.id));
+    const shown = agents.filter(matches);
+    const own = shown.filter((a) => !a.workflow);
+    const noCustom = !agents.some((a) => !a.system && !a.workflow);
+    const filtered = list.query.trim() || list.origin !== 'all';
+    box.innerHTML = own.map((a) => agentCard(a, { skillIds, actions: true })).join('') + (!noCustom || filtered ? '' : `
       <div class="card agent-empty">
         <b>${t('agents.create_your_first_agent')}</b>
         <p class="muted small">${t('agents.give_it_a_look_a_prompt')}</p>
         <div><button class="btn primary sm" id="empty-new-agent" type="button">${t('agents.new_agent')}</button></div>
-      </div>`) + workflowSections(fromWorkflows, skillIds);
+      </div>`) + workflowSections(shown.filter((a) => a.workflow), skillIds) + (filtered && !shown.length
+      ? `<div class="empty-state" data-testid="agents-no-match"><b>${t('agents.no_agent_matches')}</b><p class="muted">${t('agents.change_the_search_or_the_filter')}</p></div>` : '');
     $a('#empty-new-agent')?.addEventListener('click', () => openAgentModal(null));
-    box.querySelectorAll('.agent-card').forEach((c) => (c.onclick = async (e) => {
+    box.querySelectorAll('.agent-card').forEach((c) => (c.onclick = (e) => {
       const a = agents.find((x) => x.id === c.dataset.id);
       const act = e.target.closest('[data-act]')?.dataset.act;
-      if (act === 'remove') return removeAgent(a);
-      if (act === 'open-workflow') return window.Actions.call('showWorkflowDefinition', a.workflow.file);
-      if (act === 'duplicate') return duplicateAgent(a);
-      openAgentModal(a);
+      if (e.target.closest('.ui-menu')) return; // the menu's own click (bindMenu's onPick)
+      if (act === 'menu') {
+        e.stopPropagation();
+        list.menu = list.menu === a.id ? null : a.id;
+        return renderAgents();
+      }
+      return runAct(a, act);
     }));
+    const menu = list.menu == null ? null : box.querySelector('.agent-menu[role="menu"]');
+    if (menu) {
+      const anchor = menu.previousElementSibling;
+      const a = agents.find((x) => x.id === list.menu);
+      Menu.place(menu, anchor);
+      menuBinding = Menu.bindMenu(menu, {
+        anchor,
+        onPick: (id) => { list.menu = null; renderAgents(); runAct(a, id); },
+        onClose: (why) => {
+          list.menu = null;
+          renderAgents();
+          if (why === 'escape') [...box.querySelectorAll('.agent-card')].find((c) => c.dataset.id === a.id)?.querySelector('[data-act="menu"]')?.focus();
+        },
+      });
+      menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+    }
+  }
+  // a card's action: its buttons and its ⋯ menu's entries; anything else opens the editor
+  function runAct(a, act) {
+    if (!a) return undefined;
+    if (act === 'remove') return removeAgent(a);
+    if (act === 'open-workflow') return window.Actions.call('showWorkflowDefinition', a.workflow.file);
+    if (act === 'duplicate') return duplicateAgent(a);
+    return openAgentModal(a);
+  }
+  // the bar above the list: the search and the origin filter (a segmented toggle)
+  function filterBarHtml() {
+    return `<div class="agents-bar" role="search">
+      <input type="search" id="agents-search" data-testid="agents-search" placeholder="${t('agents.search_agents')}" aria-label="${t('agents.search_agents')}" />
+      <div class="seg" role="group" aria-label="${t('agents.origin')}" data-testid="agents-origin-filter">${ORIGINS.map((o) =>
+    `<button type="button" data-origin="${o}" aria-pressed="${list.origin === o}" class="${list.origin === o ? 'active' : ''}">${t(`agents.origin_${o}`)}</button>`).join('')}</div>
+    </div>`;
+  }
+  function bindFilterBar() {
+    const search = $a('#agents-search');
+    search.value = list.query;
+    search.oninput = () => { list.query = search.value; list.menu = null; renderAgents(); };
+    $a('[data-testid="agents-origin-filter"]').onclick = (e) => {
+      const b = e.target.closest('[data-origin]');
+      if (!b) return;
+      list.origin = b.dataset.origin;
+      list.menu = null;
+      for (const x of b.parentElement.querySelectorAll('[data-origin]')) {
+        x.setAttribute('aria-pressed', String(x === b));
+        x.classList.toggle('active', x === b);
+      }
+      renderAgents();
+    };
   }
 
   // "Duplicate as my agent": a user agent (editable) from a workflow's agent: its name, prompt,
@@ -429,6 +495,7 @@
   function init() {
     if (!$a('#view-agents')) return;
     $a('#btn-new-agent').onclick = () => openAgentModal(null);
+    bindFilterBar();
     $a('#agent-form').onsubmit = saveAgent;
     $a('#btn-ag-cancel').onclick = () => closeModal('#agent-modal');
     $a('#btn-ag-remove').onclick = async () => {
@@ -507,6 +574,7 @@
             <button id="btn-new-agent" class="btn primary nowrap">${t('agents.new_agent')}</button>
           </div>
         </div>
+        ${filterBarHtml()}
         <div id="agents-list" class="card-grid agents-grid"></div>
       </section>`,
     modals: () => `

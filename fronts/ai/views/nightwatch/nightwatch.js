@@ -30,7 +30,8 @@
   const hours = (h) => (h == null ? '—' : `${Number(h).toFixed(1)} h`);
   const dur = (msv) => (msv == null ? '—' : fmtDur(Math.round(msv)));
   const localValue = (d) => TimeZone.inputValue(d, TimeZone.current());
-  const defaultEnd = () => localValue(TimeZone.nextAt(7, 30, TimeZone.current()));
+  // the form now exists before the switch is on (#411): empty where time-zone.js is not loaded, like zone()
+  const defaultEnd = () => (typeof TimeZone !== 'undefined' ? localValue(TimeZone.nextAt(7, 30, TimeZone.current())) : '');
   // #411: the turn-on form with its defaults; `open` once the owner touched it (the switch, the time, the limits):
   // the background refresh then leaves the screen alone, and Cancel shows
   const newForm = () => ({ until: defaultEnd(), error: null, saving: false, open: false, limits: { expand: false, multiplier: 2, custom: false, values: {} } });

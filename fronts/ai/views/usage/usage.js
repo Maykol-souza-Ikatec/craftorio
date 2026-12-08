@@ -133,8 +133,6 @@ function loadActionsUsage(force = false) {
 }
 
 const ACTIONS_STATUS_TEXT = { ok: 'Within quota', warn: 'Near quota', over: 'Quota exhausted' };
-// #410: gh's "not signed in" answers (`gh api user` / `gh auth status`: "To get started with GitHub CLI, please run: gh auth login")
-const GH_SIGNED_OUT = /gh auth login|not logged in|to get started with github cli/i;
 function actionsCard() {
   const a = state.actionsUsage;
   const fmtMin = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -147,7 +145,8 @@ function actionsCard() {
   if (!a) return `<div class="card usage-card" data-provider="actions">${head()}<p class="muted small">${t('usage.loading')}</p></div>`;
   if (a.error) {
     // #410: gh not signed in reads as such, with the way to Settings › Agents & CLIs (gh's row); other errors as they come
-    const signedOut = GH_SIGNED_OUT.test(a.error);
+    // gh's "not signed in" answers (`gh api user` / `gh auth status`: "To get started with GitHub CLI, please run: gh auth login")
+    const signedOut = /gh auth login|not logged in|to get started with github cli/i.test(a.error);
     return `<div class="card usage-card" data-provider="actions">${head()}
       <p class="muted small u-note" data-testid="usage-actions-error"${signedOut ? ` title="${esc(a.error)}"` : ''}>${signedOut ? t('usage.unavailable_gh_signed_out') : t('usage.actions_minutes_unavailable_error', { error: esc(a.error) })}</p>
       ${signedOut ? `<div><button type="button" class="btn sm" data-testid="usage-actions-sign-in" data-gh-settings>${t('usage.sign_in_to_github_cli')}</button></div>` : ''}

@@ -1,6 +1,13 @@
 /* Agents screen › the agent editor dialog (views/agents/agents.js). The agent cards (.agent-card*,
    .agents-grid) and the skill picker (.ag-skills, .ag-skill*) are shared with the Builder's dialogs,
-   in style.css. */
+   in style.css.
+   #409: the search and origin filter bar above the Agents and Skills lists (.agents-bar, also used by
+   views/skills/skills.js), the cards' ⋯ menu wrapper and the skill cards' "Used by" line. */
+.agents-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.agents-bar input[type="search"] { flex: 1 1 240px; max-width: 360px; }
+.agents-bar .seg button:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.agent-menu-wrap { position: relative; display: inline-flex; }
+.skill-used-by { margin: 6px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-card.agent-editor { width: 980px; max-width: 94vw; height: 88vh; max-height: 88vh; padding: 0; display: flex; overflow: hidden; }
 .ag-preview {
   flex: none; width: 320px; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px;
