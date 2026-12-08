@@ -337,3 +337,18 @@ test('#416 conversationStart: a question or an answer ends the start of a conver
   assert.equal(M.conversationStart([{ role: 'system', kind: 'notice' }, { role: 'user', text: 'hi' }]), false);
   assert.equal(M.conversationStart([{ role: 'oracle', text: 'hello' }]), false);
 });
+
+test('#416 noticeReason: a failed run\'s reason is the text in parentheses after its issue', () => {
+  const m = { issueKey: 'L-1', issueTitle: 'Fix the login button', text: 'Run r1 of L-1 Fix the login button finished Failed, cost $0.40 (npm test exited with code 1).' };
+  assert.equal(M.noticeReason(m), 'npm test exited with code 1');
+});
+
+test('#416 noticeReason: a run that succeeded has no reason, even with parentheses in its title', () => {
+  assert.equal(M.noticeReason({ issueKey: 'L-1', issueTitle: 'Fix (mobile) login', text: 'Run r1 of L-1 Fix (mobile) login finished Success, cost $0.40.' }), '');
+  assert.equal(M.noticeReason({}), '');
+});
+
+test('#416 noticeReason: parentheses inside the reason are kept', () => {
+  const m = { issueKey: '#12', issueTitle: 'Fix (mobile) login', text: 'Run r1 of #12 Fix (mobile) login finished Failed, cost $0.40 (step test (round 2) failed).' };
+  assert.equal(M.noticeReason(m), 'step test (round 2) failed');
+});
