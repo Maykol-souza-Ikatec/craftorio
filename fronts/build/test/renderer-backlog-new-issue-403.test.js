@@ -362,6 +362,42 @@ test('#403 Cancel and reopen while a start is pending: the pending start neither
   assert.deepEqual([still === null, String(still?.querySelector('textarea')?.value ?? '(none)')], [false, SECOND]);
 });
 
+// The Backlog header's shown filled (primary) buttons and the Sync button's state, on the tab `tab` (board / epics).
+async function headerOn(page, tab) {
+  const tabButton = page.document.querySelector(`#bl-tabs [data-bl-tab="${tab}"]`);
+  assert.equal(tabButton === null, false, `the ${tab} tab`);
+  await click(tabButton);
+  const head = page.$('#btn-bl-new-issue').closest('.page-head'); // the Backlog's own header (each view has one)
+  const primaries = head.querySelectorAll('button.primary').filter((b) => !isHidden(b)).map((b) => textOf(b));
+  const sync = page.$('#btn-bl-sync');
+  return [tab, primaries, isHidden(sync), sync.classList.contains('primary'), textOf(sync)];
+}
+
+test('#403 on a project with a repository, New issue is the header\'s only filled button on Issues and Epics; Sync stays plain', async () => {
+  const page = await backlog({ project: GITHUB_PROJECT, data: GITHUB_BACKLOG });
+  const board = await headerOn(page, 'board');
+  const epics = await headerOn(page, 'epics');
+  assert.deepEqual([board, epics], [
+    ['board', ['New issue'], false, false, 'Sync'],
+    ['epics', ['New issue'], false, false, 'Sync'],
+  ]);
+});
+
+test('#403 Create and write another then Cancel while the start is pending: the Start drawer is not left open', async () => {
+  let finish;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  const page = await backlog({ started: () => pending });
+  const dialog = await openNewIssue(page);
+  assert.equal(dialog === null, false, 'the New issue dialog');
+  page.dom.type(dialog.querySelector('textarea'), TASK);
+  await click(buttonNamed(dialog, 'Create and write another'));
+  assert.equal(page.callsTo('startRun').length, 1, 'the start is under way');
+  await click(buttonNamed(dialog, 'Cancel'));
+  finish({ runId: 'r-403' });
+  await settle(60);
+  assert.deepEqual([newIssueDialog(page) === null, page.$('#drawer').classList.contains('open')], [true, false]);
+});
+
 test('#403 in Português (Brasil) the New issue dialog is headed in pt-BR, not the English "New issue"', async (t) => {
   const page = await backlog({ lang: 'pt-BR' });
   t.after(() => { try { page.run('I18n.setLanguage("en")'); } catch { /* the page is gone */ } });
