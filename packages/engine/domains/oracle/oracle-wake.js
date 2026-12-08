@@ -18,10 +18,12 @@
 // #244: routine events (a run finished, cancelled or interrupted, a supervisor retry or resume) are
 // code-only notices (routineNotice → onWake's `notices`), with no model call; only the events that
 // need a decision are `lines` and start a model turn.
+// #416: a finished run's notice names its issue (issueKey "L-1"/"#12", issueTitle) for the feed's sentence.
 
 const fs = require('fs');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
+const { issueLabel } = require('@craftorio/shared/roadmap-model');
 
 const BATCH_MS = 30e3;
 const WAKE_KINDS = [
@@ -104,9 +106,22 @@ function wakeLine(ev, kind) {
 // #244: supervisor decisions that need nothing from the owner (the run goes on by itself)
 const ROUTINE_DECISIONS = new Set(['resume', 'retry']);
 
+/** #244: a finished run's notice; #416: with its issue (the first one of a group run), issueKey and issueTitle name it in the feed. */
+function finishedNotice(ev, of, say) {
+  const cost = Number(ev.summary?.cost_usd ?? ev.summary?.costUsd ?? ev.cost_usd) || 0;
+  const status = ev.status ? I18n.translated(`status_pill.status_${ev.status}`, ev.status) : '?';
+  const params = { status, cost: money(cost), error: ev.error ? ` (${clip(ev.error, 200)})` : '' };
+  const issue = (ev.summary?.issues || []).find((i) => i && i.number != null);
+  if (!issue) return of(ev.status || 'finished', say('run_finished', params), cost);
+  const issueKey = issueLabel(issue);
+  const issueTitle = clip(issue.title, 120);
+  return { ...of(ev.status || 'finished', say('run_finished_issue', { ...params, issue: issueKey, title: issueTitle }), cost), issueKey, issueTitle };
+}
+
 /**
  * #244: the code-only notice of a routine event (a run finished, cancelled or interrupted, a
- * supervisor retry or resume): { runId, status, costUsd, text }, posted with no model call. null: the
+ * supervisor retry or resume): { runId, status, costUsd, text } (#416: a finished run with an issue adds
+ * issueKey and issueTitle), posted with no model call. null: the
  * event needs a decision (a gate, a merge, a limit, a stall, invalid outputs) and wakes the model.
  * `nightWatch`: the Night watch is on; a failed or interrupted run then wakes the model, which may
  * repair it (a retry of a roadmap item) while nobody watches.
@@ -120,11 +135,7 @@ function routineNotice(ev, kind, { nightWatch = false } = {}) {
   const at = ev.step_id ? '_at' : '';
   if (nightWatch && kind === 'interrupted' && ev.type !== 'run.elsewhere') return null;
   if (nightWatch && kind === 'finished' && ev.status === 'failed') return null;
-  if (kind === 'finished') {
-    const cost = Number(ev.summary?.cost_usd ?? ev.summary?.costUsd ?? ev.cost_usd) || 0;
-    const status = ev.status ? I18n.translated(`status_pill.status_${ev.status}`, ev.status) : '?';
-    return of(ev.status || 'finished', say('run_finished', { status, cost: money(cost), error: ev.error ? ` (${clip(ev.error, 200)})` : '' }), cost);
-  }
+  if (kind === 'finished') return finishedNotice(ev, of, say);
   if (kind === 'interrupted') {
     if (ev.type === 'run.elsewhere') return of('elsewhere', say('run_elsewhere'));
     if (ev.type === 'log') return of('interrupted', say(`agent_interrupted${at}`, { step: ev.step_id }));

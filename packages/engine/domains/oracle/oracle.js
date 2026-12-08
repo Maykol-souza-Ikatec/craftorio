@@ -783,7 +783,7 @@ ${partial}` : ''}`, error: true });
 
     /**
      * A wake-up (#123): run events (packages/engine/domains/oracle/oracle-wake.js) → #244: each routine `notices` entry
-     * ({ runId, status, costUsd, text }) is posted as a code-only notice; the `lines` that need a
+     * ({ runId, status, costUsd, text, issueKey?, issueTitle? }) is posted as a code-only notice; the `lines` that need a
      * decision start one short model turn. → { message, notices } | { deferred: true } (answering:
      * the batch waits) | { skipped } (another process owns the Oracle: this one is read-only) |
      * { refused } (a budget: the lines join the refused wake-ups' digest).
@@ -796,8 +796,8 @@ ${partial}` : ''}`, error: true });
       if (!list.length && !news.length) return { skipped: 'no-events' };
       try { claim(); } catch { return { skipped: 'another-process' }; }
       if (busy && list.length) return { deferred: true };
-      // the run's cost is `runCostUsd`: a notice itself costs nothing
-      const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text) }));
+      // the run's cost is `runCostUsd`: a notice itself costs nothing; #416: the run's issue names it in the feed
+      const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), issueKey: n.issueKey ? String(n.issueKey) : null, issueTitle: n.issueTitle ? String(n.issueTitle) : null }));
       if (!list.length) return { message: null, notices: posted };
       const refused = refusal();
       if (refused) {
