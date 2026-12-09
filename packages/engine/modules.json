@@ -95,8 +95,13 @@
         "domains/machine/",
         "domains/platform/",
         "domains/workspace/app-root.js",
+        "domains/workspace/legacy-env.js",
         "domains/workspace/worker-client.js",
+        "engine/child-env.js",
+        "engine/engine-git.js",
+        "engine/machine-slot.js",
         "engine/push-access.js",
+        "engine/run/field-rules.js",
         "engine/simulation.js"
       ]
     },
@@ -119,7 +124,9 @@
       "layer": 3,
       "paths": [
         "domains/providers/",
+        "engine/capabilities.js",
         "engine/mock-interview.js",
+        "engine/mock-plan.js",
         "engine/providers.js"
       ]
     },
@@ -200,8 +207,12 @@
       ]
     },
     "worktree": {
-      "layer": 2,
+      "layer": 3,
       "paths": [
+        "domains/run/run-owner.js",
+        "engine/base-ref.js",
+        "engine/closing-trailer.js",
+        "engine/git-exec.js",
         "engine/pr-review.js",
         "engine/push-refusal.js",
         "engine/worktree.js"

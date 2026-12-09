@@ -358,24 +358,40 @@ const MODULE_PATHS = {
   ],
   insights: ['domains/analytics/', 'domains/usage/'],
   // #177: the leaves the base modules share (the app's folder, the simulation switches, the push URL rules,
-  // the worker thread client) sit in platform, the lowest of them, so no base module requires upward
+  // the worker thread client, the child processes' environment and git's safe environment, the machine slot)
+  // sit in platform, the lowest of them, so no base module requires upward
   platform: [
     'domains/cli/',
     'domains/machine/',
     'domains/workspace/app-root.js',
+    'domains/workspace/legacy-env.js',
     'domains/workspace/worker-client.js',
+    'engine/child-env.js',
+    'engine/engine-git.js',
+    'engine/machine-slot.js',
     'engine/push-access.js',
+    'engine/run/field-rules.js',
     'engine/simulation.js',
   ],
   project: ['domains/discovery/', 'domains/local/', 'domains/seed/'],
-  providers: ['engine/mock-interview.js', 'engine/providers.js'],
+  // #177: the agents' capabilities and the mock provider's plan are the providers' own
+  providers: ['engine/capabilities.js', 'engine/mock-interview.js', 'engine/mock-plan.js', 'engine/providers.js'],
   run: ['domains/supervisor/', 'domains/writing/', 'engine/', 'engine/run/'],
   service: ['fronts/', 'service/'],
   shared: ['../shared/'],
   transport: ['bin/', 'control/', 'server/'],
   // #177: cli-trust.js trusts the workspace's own folders (its layout): a workspace rule, not a platform one
   workspace: ['domains/account/', 'domains/cli/cli-trust.js', 'domains/session/'],
-  worktree: ['engine/pr-review.js', 'engine/push-refusal.js', 'engine/worktree.js'],
+  // #177: the git runner, the base ref, the closing trailer and the run's owner are what worktrees build on
+  worktree: [
+    'domains/run/run-owner.js',
+    'engine/base-ref.js',
+    'engine/closing-trailer.js',
+    'engine/git-exec.js',
+    'engine/pr-review.js',
+    'engine/push-refusal.js',
+    'engine/worktree.js',
+  ],
 };
 
 // the area of a map path (relative to packages/engine): a package's, a front's engine side, or its folder's
