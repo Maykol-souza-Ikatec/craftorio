@@ -9,8 +9,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { testFileCounts } = require('../engine/test-paths');
-const { sameTestFiles } = require('../engine/suite-test-files');
+const { testFileCounts } = require('../../engine/test-paths');
+const { sameTestFiles } = require('../../engine/suite-test-files');
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 const PATTERNS = ['test/**/*.test.js', 'src/**/*.test.js'];

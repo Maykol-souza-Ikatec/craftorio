@@ -18,8 +18,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const root = path.join(__dirname, '..', '..', '..');
-const loadWorkflow = (file) => require('../engine/workflow').loadWorkflow(file);
+const root = path.join(__dirname, '..', '..', '..', '..');
+const loadWorkflow = (file) => require('../../engine/workflow').loadWorkflow(file);
 const loadRefactor = () => loadWorkflow(path.join(root, 'workflows', 'refactor.yaml'));
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
 const KINDS = ['keep', 'move', 'change'];
@@ -78,7 +78,7 @@ test('#495 the contract input has its labels in English and Portuguese', () => {
 });
 
 test('#495 the kind is read from the run input, else from an issue labelled refactor:move / refactor:change, else keep', () => {
-  const { refactorContract } = require('../engine/refactor-contract');
+  const { refactorContract } = require('../../engine/refactor-contract');
   assert.deepEqual(
     [
       refactorContract({ inputs: { contract: 'move' }, issues: [] }),

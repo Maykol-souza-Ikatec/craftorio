@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const Module = require('module');
 
-const WORKTREE = require.resolve('../engine/worktree');
+const WORKTREE = require.resolve('../../engine/worktree');
 const GIT_DIR = 'C:/Users/runner/repo/.git/worktrees/run1';
 
 // worktree.js as loaded on Windows, where only `<GIT_DIR>/rebase-merge` exists, in either spelling

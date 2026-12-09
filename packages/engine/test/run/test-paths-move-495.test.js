@@ -17,7 +17,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const load = () => require('../engine/test-paths');
+const load = () => require('../../engine/test-paths');
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 const PATTERNS = ['test/**/*.test.js', 'src/**/*.test.js'];
 const BASES = ['refs/heads/main'];

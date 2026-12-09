@@ -5,6 +5,7 @@
 // Acceptance tests written before the code: the workflow is loaded inside each run.
 // Assumed: the developer's step keeps the id `refactor`; the migration is a step of agent test_writer other than
 // pin_behaviour.
+require('../../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -13,7 +14,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.02';
 
-const WORKFLOW = path.join(__dirname, '..', '..', '..', '..', 'workflows', 'refactor.yaml');
+const WORKFLOW = path.join(__dirname, '..', '..', '..', '..', '..', 'workflows', 'refactor.yaml');
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 const PINNED = '(simulated) tests_added';
 const APP_TEST = "const assert = require('node:assert/strict');\nconst app = require('../src/app');\nrequire('node:test')('app', () => assert.equal(app, 1));\n";
@@ -54,8 +55,8 @@ function undoLast(repo) {
 }
 
 async function runRefactor(t, { contract, onTurn }) {
-  const { WorkflowRun, loadWorkflow } = require('../../engine/workflow');
-  const { Recorder } = require('../../engine/recorder');
+  const { WorkflowRun, loadWorkflow } = require('../../../engine/workflow');
+  const { Recorder } = require('../../../engine/recorder');
   const repo = makeRepo(t);
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'refactor-contract-runs-'));
   t.after(() => fs.rmSync(runsDir, { recursive: true, force: true }));

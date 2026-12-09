@@ -7,8 +7,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { testFileCounts } = require('../engine/test-paths');
-const { sameTestFiles, uncollected } = require('../engine/suite-test-files');
+const { testFileCounts } = require('../../engine/test-paths');
+const { sameTestFiles, uncollected } = require('../../engine/suite-test-files');
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 const PATTERNS = ['test/**/*.test.js', 'src/**/*.test.js'];
@@ -173,7 +173,7 @@ test('#495 sameTestFiles: a pin commit that does not resolve is logged, not sile
 });
 
 test('#495 parseAgentReport: several reports keep every per-file count, or none when one lacks them', () => {
-  const { parseAgentReport } = require('../engine/agent-test-report');
+  const { parseAgentReport } = require('../../engine/agent-test-report');
   const line = (files) => JSON.stringify({ reporter: 'craftorio-agent', passed: 1, failed: 0, failures: [], ...(files ? { files } : {}) });
   const both = parseAgentReport([line({ 'a/x.test.js': { pass: 1 } }), line({ 'b/y.test.js': { pass: 1 } })].join('\n'));
   assert.deepEqual(Object.keys(both.files), ['a/x.test.js', 'b/y.test.js']);
