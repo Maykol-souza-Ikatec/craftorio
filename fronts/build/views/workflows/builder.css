@@ -41,7 +41,9 @@
 .wb-panel { position: sticky; top: 0; max-height: calc(100vh - 130px); overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
 .wb-panel h3 { margin: 0 0 10px; font-size: 15px; }
 .wb-panel textarea { min-height: 80px; }
-.wb-panel .seg { flex-wrap: wrap; }
+/* #512: the panel's segmented controls stay on one row, a long label wraps inside its own button */
+.wb-panel .seg { display: flex; }
+.wb-panel .seg button { flex: 1 1 auto; min-width: 0; white-space: normal; }
 .wb-ctx { margin-top: 6px; align-items: flex-start; }
 .wb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wb-tools { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--border); }

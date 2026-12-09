@@ -7,6 +7,14 @@
 .sup-fab { border-color: #7C5CFF; }
 #view-workflows [data-wpage] { padding-bottom: 96px; }
 #view-workflows .wb-panel { max-height: calc(100vh - 226px); }
+/* #512: the page head wraps instead of scrolling sideways (1024 px): the title keeps 320px, Keep awake
+   and Open folder go under it on the right; the folder path breaks anywhere. The toolbar wraps too. */
+#view-workflows > .page-head { flex-wrap: wrap; }
+#view-workflows > .page-head > :first-child { flex: 1 1 320px; min-width: 0; }
+#view-workflows > .page-head > .keep-awake-head { margin-left: auto; max-width: 100%; }
+#workflows-dir { overflow-wrap: anywhere; }
+.wf-toolbar { flex-wrap: wrap; row-gap: 8px; }
+.wf-toolbar #wf-sections { flex: 1 1 320px; min-width: 0; }
 .wf-toolbar .chips { margin-bottom: 0; }
 .wf-toolbar .wf-search { width: 260px; max-width: 40%; }
 /* #488: Import (workflow-import.js): the URL field and the dialog's summary */
@@ -39,9 +47,10 @@
 .wf-import-card:hover { border-color: var(--accent); }
 .wf-import-card:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .wf-import-plus { font-size: 16px; color: var(--accent); }
-/* #289: Planning & Design and Monitor & Improve side by side, their cards smaller */
+/* #289: Planning & Design and Monitor & Improve side by side; #512: their cards keep the 340px minimum
+   (one column per group at 1366 px, room for the actions row) and the pair stacks below 1200 px */
 .wf-group-pair { display: grid; gap: 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-.wf-group-pair .wf-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+@media (max-width: 1200px) { .wf-group-pair { grid-template-columns: minmax(0, 1fr); } }
 .wf-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; transition: border-color .15s, box-shadow .15s; }
 .wf-card.custom { border-left: 3px solid var(--accent); }
 /* #794: a repository workflow not accepted at HEAD: the block that leads the page and its cards */
@@ -70,7 +79,8 @@
 .wf-flow > .badge { margin-right: 4px; }
 .wf-flow-caret { margin-left: auto; color: var(--muted); font-size: 11px; }
 .wf-used { margin: 0; }
-.wf-actions { justify-content: flex-end; }
+/* #512: a narrow card wraps its actions instead of pushing them out of the card */
+.wf-actions { justify-content: flex-end; flex-wrap: wrap; row-gap: 6px; }
 /* #319: Show in Start (settings.hiddenWorkflows) */
 .wf-show-start { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
 .wf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
@@ -84,8 +94,11 @@
 .wf-step-next { color: var(--muted); margin-top: 3px; }
 .wf-pipes { display: grid; gap: 10px; }
 .wf-pipe { background: var(--panel); border: 1px dashed rgba(124,156,255,.45); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; transition: border-color .15s, box-shadow .15s; }
-.wf-pipe-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.wf-pipe-head h3 { margin: 0; font-size: 15px; white-space: nowrap; }
+/* #512: in a narrow card the head wraps: the description keeps 200px, the badges and buttons go to a second line */
+.wf-pipe-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.wf-pipe-head h3 { margin: 0; font-size: 15px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-pipe-head .wf-desc { flex: 1 1 200px; }
+.wf-pipe-head .wf-file { flex: 0 1 auto; min-width: 0; }
 .wf-pipe-stages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wf-stage { font: inherit; color: inherit; cursor: pointer; display: grid; gap: 4px; justify-items: start; padding: 8px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; min-width: 150px; }
 .wf-stage:hover { border-color: rgba(124,156,255,.45); }

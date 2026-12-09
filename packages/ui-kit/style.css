@@ -390,7 +390,7 @@ label:has(> input[type=checkbox]:disabled, > input[type=radio]:disabled) { curso
 /* Keep awake (#162, keep-awake.js): the Workflows header's switch with its state, Settings › Execution's line */
 .keep-awake-head { align-items: flex-start; gap: 14px; flex: none; }
 .keep-awake-head .btn { white-space: nowrap; }
-.keep-awake { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; width: 400px; text-align: right; }
+.keep-awake { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; width: 400px; max-width: 100%; text-align: right; }
 .keep-awake-top { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .keep-awake-status { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .keep-awake .error:empty, .keep-awake-line .error:empty { display: none; }
