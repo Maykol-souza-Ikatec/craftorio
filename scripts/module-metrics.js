@@ -127,75 +127,70 @@ function readEvents(file) {
 
 const time = (ev) => Date.parse(ev.ts);
 
+// The time the run waited at its approval gates, in ms.
+function gateWaitMs(events) {
+  const requested = new Map();
+  let total = 0;
+  for (const e of events) {
+    if (e.type === 'approval.requested') requested.set(e.approval_id, time(e));
+    if (e.type !== 'approval.resolved') continue;
+    const since = requested.get(e.approval_id);
+    const wait = Number.isFinite(e.wait_ms) ? e.wait_ms : since === undefined ? 0 : time(e) - since;
+    total += Math.max(0, wait);
+  }
+  return total;
+}
+
+// What the run's suite steps (and its E2E steps) took and found.
+function suiteTotals(events) {
+  const stepType = new Map();
+  const t = { suites: 0, suiteWallMs: 0, suiteExecMs: 0, e2eMs: 0, inChange: 0, outside: 0, selected: new Set() };
+  for (const e of events) {
+    if (e.type === 'step.started') stepType.set(`${e.step_id}#${e.visit}`, e.step_type);
+    if (e.type !== 'step.finished') continue;
+    const type = stepType.get(`${e.step_id}#${e.visit}`);
+    const o = e.output && typeof e.output === 'object' ? e.output : {};
+    if (type === 'suite') {
+      t.suites++;
+      t.suiteWallMs += e.duration_ms || 0;
+      t.suiteExecMs += o.duration_ms || 0;
+      t.e2eMs += o.e2e_ms || 0;
+      t.inChange += o.in_change || 0;
+      t.outside += o.outside_change || 0;
+      for (const f of o.selection?.files || []) if (ENGINE_PREFIXES.some((p) => f.startsWith(p))) t.selected.add(f);
+    } else if (type === 'e2e' || /e2e/i.test(e.step_id || '')) {
+      t.e2eMs += e.duration_ms || 0;
+    }
+  }
+  return t;
+}
+
+// The context tokens (input + cache read + cache write) of the develop, review and warm-up steps' turns.
+function contextTokens(events) {
+  const tokens = {};
+  for (const e of events) {
+    if (e.type !== 'session.message_received' || !e.usage || !e.step_id || !AGENT_STEP.test(e.step_id)) continue;
+    tokens[e.step_id] = (tokens[e.step_id] || 0) + (e.usage.input || 0) + (e.usage.cache_read || 0) + (e.usage.cache_write || 0);
+  }
+  return tokens;
+}
+
 // One run's numbers from its events; null when it did not finish successfully.
 function runFromEvents(events) {
   const started = events.find((e) => e.type === 'workflow.started');
   const finished = [...events].reverse().find((e) => e.type === 'workflow.finished');
   if (!started || !finished || finished.status !== 'success') return null;
   const durationMs = time(finished) - time(started);
-
-  const requested = new Map();
-  let gateMs = 0;
-  for (const e of events) {
-    if (e.type === 'approval.requested') requested.set(e.approval_id, time(e));
-    if (e.type === 'approval.resolved') {
-      const wait = Number.isFinite(e.wait_ms) ? e.wait_ms : requested.has(e.approval_id) ? time(e) - requested.get(e.approval_id) : 0;
-      gateMs += Math.max(0, wait);
-    }
-  }
-
-  const stepType = new Map();
-  const agentStep = new Map();
-  let suiteWallMs = 0;
-  let suiteExecMs = 0;
-  let e2eMs = 0;
-  let suites = 0;
-  let inChange = 0;
-  let outside = 0;
-  const selected = new Set();
-  for (const e of events) {
-    if (e.type === 'step.started') {
-      stepType.set(`${e.step_id}#${e.visit}`, e.step_type);
-      if (e.step_type === 'agent') agentStep.set(e.step_id, e.agent || '');
-    }
-    if (e.type !== 'step.finished') continue;
-    const type = stepType.get(`${e.step_id}#${e.visit}`);
-    const o = e.output && typeof e.output === 'object' ? e.output : {};
-    if (type === 'suite') {
-      suites++;
-      suiteWallMs += e.duration_ms || 0;
-      suiteExecMs += o.duration_ms || 0;
-      e2eMs += o.e2e_ms || 0;
-      inChange += o.in_change || 0;
-      outside += o.outside_change || 0;
-      for (const f of o.selection?.files || []) if (ENGINE_PREFIXES.some((p) => f.startsWith(p))) selected.add(f);
-    } else if (type === 'e2e' || /e2e/i.test(e.step_id || '')) {
-      e2eMs += e.duration_ms || 0;
-    }
-  }
-
-  const tokens = {};
-  for (const e of events) {
-    if (e.type !== 'session.message_received' || !e.usage) continue;
-    const id = e.step_id;
-    if (!id || !AGENT_STEP.test(id)) continue;
-    tokens[id] = (tokens[id] || 0) + (e.usage.input || 0) + (e.usage.cache_read || 0) + (e.usage.cache_write || 0);
-  }
-
+  const { selected, ...suite } = suiteTotals(events);
   return {
     startedAt: started.ts,
     projectId: started.project_id || null,
     durationMs,
-    workingMs: Math.max(0, durationMs - gateMs),
+    workingMs: Math.max(0, durationMs - gateWaitMs(events)),
     costUsd: Number(finished.summary?.cost_usd) || 0,
-    suites,
-    suiteWallMs,
-    suiteExecMs,
-    e2eMs,
-    inChange,
-    outside,
+    ...suite,
     engineFilesSelected: selected.size,
-    tokens,
+    tokens: contextTokens(events),
   };
 }
 
