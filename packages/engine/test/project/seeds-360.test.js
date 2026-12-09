@@ -105,6 +105,35 @@ test('#507 validateSeed reports both a missing front matter and a missing VERIFY
   assert.match(errors[1], /^no VERIFY section\b/);
 });
 
+// the body of sample() with its "tell me" list moved above the VERIFY heading
+const tellBeforeVerify = () => sample({ tell: false }).replace('## VERIFY',
+  'When you are done, tell me:\n- the number of files\n- what you assumed\n\n## VERIFY');
+
+test('#523 validateSeed reports a report-back list placed before VERIFY as one error asking to move it', () => {
+  const errors = load().validateSeed(tellBeforeVerify());
+  assert.equal(errors.length, 1, JSON.stringify(errors));
+  assert.match(errors[0], /^report-back list before VERIFY\b/);
+  assert.match(errors[0], /"## VERIFY"/);
+});
+
+test('#523 validateSeed keeps the plain report-back error when the seed has no "tell me" list at all', () => {
+  const errors = load().validateSeed(sample({ tell: false }));
+  assert.equal(errors.length, 1, JSON.stringify(errors));
+  assert.match(errors[0], /^no report-back list after VERIFY\b/);
+});
+
+test('#523 validateSeed accepts a seed with a "tell me" list both before and after VERIFY', () => {
+  const text = sample().replace('## VERIFY', 'Before you start, tell me:\n- the size of the repo\n\n## VERIFY');
+  assert.deepEqual(load().validateSeed(text), []);
+});
+
+test('#523 validateSeed keeps the plain report-back error when only the "tell me" line sits above VERIFY', () => {
+  const text = sample({ tell: false }).replace('## VERIFY', 'When you are done, tell me:\n\n## VERIFY\n\n- the number of files');
+  const errors = load().validateSeed(text);
+  assert.equal(errors.length, 1, JSON.stringify(errors));
+  assert.match(errors[0], /^no report-back list after VERIFY\b/);
+});
+
 test('#360 seedSeeds copies the bundled seeds once and keeps an edited copy', (t) => {
   const { seedSeeds } = load();
   const src = tmp(t);

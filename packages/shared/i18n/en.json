@@ -6859,7 +6859,7 @@
   "project_seeds.tool_command": "Tool command",
   "project_seeds.tool_issue_preview": "Preview only (simulation): nothing was filed. The issue would be “{title}”.",
   "project_seeds.tool_label": "Tool:",
-  "project_seeds.reports_lead": "Reports the Oracle or a tool writes about the project, read-only. Each card says whether it is up to date with the code.",
+  "project_seeds.reports_lead": "Reports the Oracle or a tool writes about the project, read-only. Each card says whether it is up to date with the code. Update the stale ones in one go.",
   "project_seeds.run_stale": "Update the stale ones ({count})",
   "project_seeds.run_all": "Run all",
   "project_seeds.running_all": "Running all…",

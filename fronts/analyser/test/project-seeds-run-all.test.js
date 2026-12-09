@@ -131,3 +131,9 @@ test('the head\'s texts are in en.json and pt-BR.json', () => {
     assert.equal(typeof pt[`project_seeds.${k}`], 'string', `pt ${k}`);
   }
 });
+
+test('#523 the Reports lead points to updating the stale reports in one go, in en and pt-BR', () => {
+  const read = (lang) => JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'shared', 'i18n', `${lang}.json`), 'utf8'));
+  assert.match(read('en')['project_seeds.reports_lead'], /Update the stale ones in one go\.$/);
+  assert.match(read('pt-BR')['project_seeds.reports_lead'], /Atualize os desatualizados de uma vez\.$/);
+});

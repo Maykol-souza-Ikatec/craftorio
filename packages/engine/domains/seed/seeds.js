@@ -48,7 +48,12 @@ function validateSeed(text) {
     : [`no front matter (a "---" block at the top of ${SEED_FILE} with ${SEED_SCHEMA.required.join(', ')})`];
   const at = body.search(VERIFY);
   if (at < 0) errors.push('no VERIFY section (a "## VERIFY" heading)');
-  else if (!REPORT_BACK.test(body.slice(at))) errors.push('no report-back list after VERIFY (a "tell me" line followed by "- " bullets)');
+  else if (!REPORT_BACK.test(body.slice(at))) {
+    // #523: a "tell me" list above the heading is one error asking to move it
+    errors.push(REPORT_BACK.test(body.slice(0, at))
+      ? 'report-back list before VERIFY (move the "tell me" list below "## VERIFY")'
+      : 'no report-back list after VERIFY (a "tell me" line followed by "- " bullets)');
+  }
   return errors;
 }
 

@@ -6859,7 +6859,7 @@
   "project_seeds.tool_command": "Comando da ferramenta",
   "project_seeds.tool_issue_preview": "Só prévia (simulação): nada foi criado. A issue seria “{title}”.",
   "project_seeds.tool_label": "Ferramenta:",
-  "project_seeds.reports_lead": "Relatórios que o Oracle ou uma ferramenta escrevem sobre o projeto, só leitura. Cada cartão diz se está em dia com o código.",
+  "project_seeds.reports_lead": "Relatórios que o Oracle ou uma ferramenta escrevem sobre o projeto, só leitura. Cada cartão diz se está em dia com o código. Atualize os desatualizados de uma vez.",
   "project_seeds.run_stale": "Atualizar os desatualizados ({count})",
   "project_seeds.run_all": "Executar todos",
   "project_seeds.running_all": "Executando todos…",
