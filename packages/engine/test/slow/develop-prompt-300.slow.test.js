@@ -121,6 +121,22 @@ test('develop prompt (#123): stays under 36K characters (10% margin under 40K) w
   assert.ok(canonical.length < 36000, `the develop prompt stays under 36K characters with a long run folder (got ${canonical.length}, raw ${develop.prompt.length})`);
 });
 
+// #497: a Windows host adds a line every agent gets (#353's encoding guide), so Windows measured the
+// canonical prompt 280 characters longer than Linux and macOS did (36253 against 35973) and only the
+// Windows build of a release went red. The prompt is measured as on Windows, on every platform.
+test('develop prompt (#497): stays under 36K characters on a Windows host too (its encoding guide line included), measured on every platform', { timeout: 120000 }, async (t) => {
+  const capabilities = require('../../engine/capabilities');
+  const encodingGuide = capabilities.encodingGuide;
+  t.mock.method(capabilities, 'encodingGuide', () => encodingGuide('win32'));
+  const { finished, turns, runsDir } = await mockRun(t, { runsPrefix: `dev-prompt-runs-${'long-folder-name-'.repeat(4)}` });
+  assert.equal(finished.status, 'success', finished.error);
+  const develop = turns.find((x) => x.step === 'develop');
+  assert.ok(develop, 'the developer had a turn');
+  assert.ok(develop.prompt.includes(encodingGuide('win32')), 'the develop prompt carries the Windows encoding guide line');
+  const canonical = canonicalPrompt(develop.prompt, runsDir);
+  assert.ok(canonical.length < 36000, `the develop prompt stays under 36K characters on a Windows host (got ${canonical.length}, raw ${develop.prompt.length})`);
+});
+
 // #756: what the engine really sends (loadSkills expanding `uses`/`reads`, not a test helper): the
 // developer gets its self-review and is pointed to the shared reuse pass; the reviewer gets the reuse
 // pass inline with its code-review skill, before the verdict
