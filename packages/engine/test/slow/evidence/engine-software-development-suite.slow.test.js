@@ -24,9 +24,9 @@ test('feature.yaml (remote): a failing suite goes back to the test writer once w
   assert.match(testPrompts[1], /The orchestrator ran the whole suite after your last step and it failed/);
   assert.match(testPrompts[1], /simulated failing test/);
   // scope: affected: the failing round and the passing one run the affected files (not the engine's whole
-  // suite); the whole suite runs once, after the affected files first pass. #630: the e2e step (e2e_tests
-  // defaults to write_and_run) is the engine's second run
-  assert.deepEqual(finished.summary.suite_runs, { engine: 2, agents: 0, affected: 2 });
+  // suite); #521: the selected files are the gate, no whole-suite round. #630: the e2e step (e2e_tests
+  // defaults to write_and_run) is the engine's only run
+  assert.deepEqual(finished.summary.suite_runs, { engine: 1, agents: 0, affected: 2 });
 });
 test('feature.yaml (remote): pre-existing suite failures never loop back to the test writer', { timeout: 120000 }, async () => {
   const { finished, transitions } = await runSoftwareDevelopment({
@@ -34,8 +34,8 @@ test('feature.yaml (remote): pre-existing suite failures never loop back to the 
   });
   assert.equal(finished.status, 'success', finished.error);
   assert.deepEqual(transitions.filter((x) => /^(test|suite)>/.test(x)), ['test>suite', 'suite>e2e']);
-  // #630: the suite once, then the e2e step
-  assert.deepEqual(finished.summary.suite_runs, { engine: 2, agents: 0, affected: 1 });
+  // #521: the selected files once (the gate), then the e2e step (#630)
+  assert.deepEqual(finished.summary.suite_runs, { engine: 1, agents: 0, affected: 1 });
 });
 test('feature.yaml (remote): a suite that cannot run (blocked) goes straight to test_failed', { timeout: 120000 }, async () => {
   const { finished, transitions } = await runSoftwareDevelopment({

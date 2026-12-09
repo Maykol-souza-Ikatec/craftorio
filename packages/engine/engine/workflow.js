@@ -254,9 +254,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.then = startThen(this, then); // #631, #702
     this.testsPlan = testsPlan(this.wf.inputs, inputs, this.inputs); // summary.tests_plan, ctx.tests_plan (#203)
     this.suiteRuns = { engine: 0, agents: 0 }; // whole-suite runs: suite steps vs agents' own commands (#177, summary.suite_runs)
-    // #212: the whole suite passed once in this run (scope: affected stops running it), and the
-    // test files that failed in a suite round (they join the next rounds' affected set)
-    this.fullSuitePassed = false;
+    // #212: the test files that failed in a suite round (they join the next rounds' affected set)
     this.suiteFailedFiles = [];
     this.wholeSuiteRun = null; // #553: { round, commit } of the run's last whole suite (scope: affected), pass or fail
     this.suiteRedRound = null; // #234: { round, commit, failed } of the last red affected round with a file list

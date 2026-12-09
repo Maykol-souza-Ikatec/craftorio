@@ -38,14 +38,16 @@ and, with Settings › Execution › Base check on, on each project's base when 
 test names the runs that merged since the last green commit). By module runs no whole suite in the
 run, so the run measures no coverage (coverage is measured only on a whole run).
 A project without that map, or a change in no module, selects as **Affected** (the tests the change
-reaches through imports, then the whole suite once before the merge). **Whole suite** runs it all in
-this run.
+reaches through imports). Either way the selected tests are the run's gate (#521): the whole suite
+runs in the run only when the selection reaches more than half of the test files or none of the
+changed code, or cannot be computed; it runs at release and every night
+(`.github/workflows/unit-nightly.yml`). **Whole suite** runs it all in this run.
 A round cut by its timeout is checked like a failure (#396): each test file still running reruns
 alone on the branch and, when it hangs there too, alone on the base (each with its own timeout, at
 least 2 min); a file that passes alone, or hangs or fails on the base too, is reported outside the
 change instead of failing "the whole suite".
 
 <!-- section:local-hero -->
-- **Tests on or off** (#203): the same `unit_tests` / `e2e_tests` inputs and the same `suite` step (the orchestrator runs the whole suite once per round, #177) in both modes. With unit tests off nothing is reported as tested: `verify_failed` and the verifier say so, and the run's Details show it.
+- **Tests on or off** (#203): the same `unit_tests` / `e2e_tests` inputs and the same `suite` step (the orchestrator runs the run's selected tests each round, #177, #521) in both modes. With unit tests off nothing is reported as tested: `verify_failed` and the verifier say so, and the run's Details show it.
 - **Suite red outside the change** (#396, input `suite_red_outside_change`): *Ask* (default) = a red suite opens `test_failed` as before; *Continue* = a suite whose failures are all outside the change goes on to the build and the merge, the run marked **Not tested green** (Run screen, chat, `summary.json` `tested`). A failure in the change still opens the gate.
 - **A project with no tests** (#71, input `no_tests`, Feature and Fix): *Continue* (default) = with no test command and no test file the suite is not run and the run goes on, marked **Not tested: the project has no tests**; *Ask* = the gate waits for you. Test files with no known command always ask for `test_command`.

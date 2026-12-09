@@ -53,13 +53,18 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   one red merge never lets the next ones through. No last green commit (a new project, a simulation),
   the current base's own commit, or a check that cannot run: the current base decides (#211, #527).
 - **Who runs what**: the suite step with `scope: affected` (software-development and the local
-  hero) runs the affected files every round, and the whole suite at most once per run, when the
-  affected files first pass (log `suite-<round>-full.log`); the files that failed in a round join
-  the next rounds' set. After that whole suite, pass or fail, the next rounds select the files
-  affected by the changes since its commit (slow ones included) plus the files that failed, never
-  the whole suite again (#553); only a round whose changes touch a shared root runs a second whole
-  suite, and its `selection.why` says so. A whole suite that timed out or failed outside a known
-  file does not count: the next round runs it again. A selection too long for the command line
+  hero) runs the affected files every round, and they are the run's gate (#521): green, the round
+  passes with no whole suite after it. The files that failed in a round join the next rounds' set.
+  The whole suite runs in a run only when the selection is `all`: a shared root changed, the
+  selection lists more than half of the project's test files (`total`, the non-slow test files;
+  `MOST_OF_SUITE` in run/affected-round.js), it lists none while a changed file is code (not docs or
+  images: the graph missed it, e.g. a file read only by a `.vue` or another language), or it cannot be
+  computed; `selection.why` says which.
+  After a whole suite, the next rounds select the files affected by the changes since its commit
+  (slow ones included) plus the files that failed (#553). A whole suite that timed out or failed
+  outside a known file does not count. Every test still runs at release (release.yaml's `unit`)
+  and every night on main (`.github/workflows/unit-nightly.yml`, which opens or updates the
+  "Nightly unit suite failed on main" issue when it fails). A selection too long for the command line
   (#400) reaches `scripts/test.js` as a list file named by `CRAFTORIO_TEST_FILES` (one path per
   line) and still runs filtered (`scope: files`, no suite slot); a runner that cannot read the list
   (its npm script is not `node <file>` naming the variable) runs the whole suite, and the message
