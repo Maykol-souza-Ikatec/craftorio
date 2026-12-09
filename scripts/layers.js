@@ -320,12 +320,12 @@ function serviceGroupPaths() {
   ].sort()]));
 }
 
-// #179: one module per front's engine side (packages/engine/fronts/<id>/), named `front-<id>`
+// #179: one module per front's engine side inside the engine package (scripts/source-tree.js frontEngineDirs:
+// packages/engine/fronts/<id>/), named `front-<id>`
 function frontEnginePaths(root = ROOT) {
-  const dir = path.join(root, ENGINE_DIR, 'fronts');
-  if (!fs.existsSync(dir)) return {};
-  return Object.fromEntries(fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
-    .map((e) => e.name).sort().map((id) => [`front-${id}`, [`fronts/${id}/`]]));
+  const inEngine = `${ENGINE_DIR}/`;
+  return Object.fromEntries(frontEngineDirs(root).filter((f) => f.engine.startsWith(inEngine))
+    .map((f) => [`front-${f.id}`, [`${f.engine.slice(inEngine.length)}/`]]));
 }
 
 // #528: the modules made of more than one domain folder or of the engine's other folders (the modular-monolith
