@@ -25,8 +25,9 @@ module.exports = (ctx) => {
     // gates still open from the last time are of runs that did not survive: interrupted, never phantom
     // gates; a run alive here or in another process (#112, ctx.runAlive) keeps its own
     try {
-      const alive = store.gates({ state: 'open', limit: 1000 }).map((g) => g.runId).filter((id) => ctx.runAlive(id));
-      for (const g of store.interruptGates([...ctx.active.keys(), ...alive])) {
+      const alive = store.gates({ state: 'open', limit: 1000 }).map((g) => g.runId).filter((id) => ctx.runAlive?.(id));
+      // (the runs group's, optional: #179 service/groups.js, the workspace group declares no other group)
+      for (const g of store.interruptGates([...(ctx.active?.keys() || []), ...alive])) {
         if (recovering.includes(g.runId)) continue;
         ctx.notify({
           kind: 'run', event: 'gate_interrupted', title: `Gate interrupted: ${g.stepId || g.approvalId}`,

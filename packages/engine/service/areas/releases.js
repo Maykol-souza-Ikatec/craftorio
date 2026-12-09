@@ -54,24 +54,19 @@ const night = require('../../domains/night/night-watch');
 const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites, projectRunDefaults } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
-const releases = require('../../domains/releases/releases');
-const importer = require('../../domains/releases/release-import');
-const { readJson } = require('../../domains/run/run-pr');
-const { parseRepoUrl, platformOfRepoUrl, projectPlatform } = require('@craftorio/shared/platforms');
-const {
-  buildOverview,
-  readCodeBetweenTags,
-  readCommitsSinceTag,
-} = require('../../domains/releases/release-overview');
+const releases = require('../../domains/releases');
 const {
   analyzeReleaseProcess,
+  buildOverview,
   flowSuggestion,
-} = require('../../domains/releases/release-analysis');
-const {
-  RELEASE_FLOWS,
   projectAfterFlowSwitch,
+  readCodeBetweenTags,
+  readCommitsSinceTag,
+  RELEASE_FLOWS,
   templateText,
-} = require('../../domains/releases/release-flow-templates');
+} = releases;
+const { readJson } = require('../../domains/run/run-pr');
+const { parseRepoUrl, platformOfRepoUrl, projectPlatform } = require('@craftorio/shared/platforms');
 const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');
@@ -173,7 +168,7 @@ module.exports = (ctx) => {
     if (!project?.folder) return null;
     const was = readImport(project.id) || {};
     const products = productsOf(project);
-    const out = { ...was, tags: await importer.readTags(project.folder, git), tagsAt: new Date().toISOString() };
+    const out = { ...was, tags: await releases.readTags(project.folder, git), tagsAt: new Date().toISOString() };
     const url = project.fork?.upstream || project.repo || '';
     const repo = parseRepoUrl(url);
     const platform = repo && (platformOfRepoUrl(url) || projectPlatform(project));
@@ -182,7 +177,7 @@ module.exports = (ctx) => {
     const due = force || !was.platformAt || !(Date.now() - Date.parse(was.platformAt) < PLATFORM_EVERY_MS) || was.platform?.repo !== repo?.path;
     if (platform && reader && due) {
       try {
-        out.platform = { repo: repo.path, label: platform.label || platform.id, releases: await withTimeout(importer.readPlatformReleases({ platform, repo, reader }), force ? REFRESH_WAIT_MS : PLATFORM_WAIT_MS) };
+        out.platform = { repo: repo.path, label: platform.label || platform.id, releases: await withTimeout(releases.readPlatformReleases({ platform, repo, reader }), force ? REFRESH_WAIT_MS : PLATFORM_WAIT_MS) };
         out.platformError = null;
       } catch (e) {
         out.platformError = `${platform.label || platform.id} (${repo.path}): ${String(e.message || e).slice(0, 300)}`;
@@ -192,7 +187,7 @@ module.exports = (ctx) => {
     // a PR found in no release yet is looked for again next time
     const known = Object.fromEntries(Object.entries(was.containing || {}).filter(([, tag]) => tag));
     const shas = mergedPrRuns(projectRuns(project)).map((r) => r.pr.mergedCommit).filter((sha) => !(sha in known));
-    out.containing = { ...known, ...(await importer.containingTags(project.folder, shas, products, git)) };
+    out.containing = { ...known, ...(await releases.containingTags(project.folder, shas, products, git)) };
     saveImport(project.id, out);
     return out;
   }
@@ -205,7 +200,7 @@ module.exports = (ctx) => {
   function mergedHistory(project, history = releases.readReleases(ctx.ws.releases, project.id), list = null) {
     const cache = readImport(project.id);
     const upstream = upstreamOf(project);
-    const merged = importer.mergeHistory({
+    const merged = releases.mergeHistory({
       releases: history.releases, tags: cache?.tags || [], platform: cache?.platform?.releases || null, products: productsOf(project),
       upstream: upstream?.repo || null, candidates: (history.candidates || []).map((c) => c.tag),
     });
@@ -362,7 +357,7 @@ module.exports = (ctx) => {
     const tagOn = simulation.simulationOnly() ? async () => {} : (o) => releases.tagRelease({ repo: project.folder, ...o });
     const tagCommit = (o) => { tagging = true; return tagOn(o); };
     // #274: the version follows the newest release of any source, and a tag that exists is refused before tagging
-    const taken = async (name) => !!(project.folder && await importer.takenTag(project.folder, name, [], git));
+    const taken = async (name) => !!(project.folder && await releases.takenTag(project.folder, name, [], git));
     const history = mergedHistory(project);
     // #280: the commits since the last stable tag up to the candidate count for its version
     const lastTag = releases.lastRelease(history)?.tag;
@@ -566,7 +561,7 @@ module.exports = (ctx) => {
     const line = waitingLine(project.id);
     const name = String(version || '').trim() || line?.name || '';
     // #274: a version already tagged is released (by Craftorio or not): the run stops before the suites, saying why
-    const taken = name && project.folder ? await importer.takenTag(project.folder, name, productsOf(project), git) : null;
+    const taken = name && project.folder ? await releases.takenTag(project.folder, name, productsOf(project), git) : null;
     if (taken) throw clientError(`The tag ${taken} already exists in ${project.name}: the release ${name} is out already (the Releases screen lists it). Choose a newer version.`);
     // #267: what the release sets itself (task, version, history, product, base, paths) wins over the project's
     // release parameters; the suites it reads from the project's files are a detected value, replaced by this

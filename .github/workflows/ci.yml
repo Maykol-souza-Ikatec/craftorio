@@ -150,7 +150,7 @@ jobs:
         run: npm run evals
 
   # scripts/screenshot.js: every view opens in simulation and the app quits by itself
-  # (packages/engine/test/screenshot.test.js). Needs the Electron binary and a display: Windows, and Linux
+  # (packages/engine/test/checks/screenshot.test.js). Needs the Electron binary and a display: Windows, and Linux
   # under xvfb-run; nothing to run on macOS (as before the split). Two parts per OS (CRAFTORIO_UI_SHARD): the
   # ~150 captures (every view, tab and mode) split in half; part 1 also opens the test's other apps.
   ui-screenshots:
@@ -193,7 +193,7 @@ jobs:
         env:
           CRAFTORIO_UI_TESTS: "1"
           CRAFTORIO_UI_SHARD: ${{ matrix.part }}/2
-        run: node node_modules/electron/install.js && ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node --test packages/engine/test/screenshot.test.js
+        run: node node_modules/electron/install.js && ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node --test packages/engine/test/checks/screenshot.test.js
 
   # The E2E smoke set and the scenarios of the screens the PR touched (owner decision of 2026-12-07): the
   # PR's files (the synthetic merge commit against its first parent, main's tip) mapped to the

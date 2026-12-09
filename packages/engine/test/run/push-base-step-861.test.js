@@ -3,6 +3,7 @@
 // git and the user's repository), as test/release-rounds-internals-324-325.test.js does for
 // release_version. Never fails the run; its output keeps pushed / summary; a push that cannot go
 // leaves a warning in the run's chat: the reason, then each command on a line of its own.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { WorkflowRun } = require('../../engine/workflow');

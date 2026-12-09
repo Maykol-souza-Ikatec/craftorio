@@ -6,10 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const {
-  aliasInputs,
-  namesOf,
-} = require('@craftorio/shared/default-workflow');
+const { aliasInputs, namesOf } = require('@craftorio/shared/default-workflow');
 const { projectPlatform } = require('@craftorio/shared/platforms');
 const { fits } = require('@craftorio/shared/run-inputs');
 const { issueLabel } = require('@craftorio/shared/roadmap-model');
@@ -52,6 +49,7 @@ const actionsUsage = require('../../domains/usage/actions-usage');
 const runs = require('../../domains/run/runs');
 const runOwner = require('../../domains/run/run-owner');
 const runPr = require('../../domains/run/run-pr');
+const { useRunComposition } = require('../../domains/run');
 const notifier = require('../../domains/workspace/notifications');
 const nightLimits = require('../../domains/night/night-limits');
 const machineProfile = require('../../domains/machine/machine-profile');
@@ -60,10 +58,7 @@ const {
   commitIdentity,
   identityNotice,
 } = require('../../domains/machine/git-identity');
-const {
-  clientError,
-  num,
-} = require('../common');
+const { clientError, num } = require('../common');
 
 // how often a child run waiting for a slot of Settings › Execution checks again (#175)
 const SLOT_POLL_MS = 1000;
@@ -71,6 +66,8 @@ const SLOT_POLL_MS = 1000;
 const MEMORY_RETRY_MS = 30e3;
 
 module.exports = (ctx) => {
+  // #499: the service hands the run its composition (steps, operations, services, template filters) before any run
+  useRunComposition();
   const { events } = ctx;
   const active = new Map();
   // Starts under way (between the limit check and the run entering `active`): counted like runs.
@@ -112,7 +109,7 @@ module.exports = (ctx) => {
         if (!ctx.ws || await memoryNow(applyMemorySettings())) return;
         clearInterval(memoryRetry);
         memoryRetry = null;
-        Promise.resolve().then(() => ctx.dispatchRoadmaps()).catch((e) => console.error('roadmap dispatch:', e));
+        Promise.resolve().then(() => ctx.dispatchRoadmaps?.()).catch((e) => console.error('roadmap dispatch:', e));
       }, MEMORY_RETRY_MS);
       memoryRetry.unref?.();
     }
@@ -347,12 +344,13 @@ module.exports = (ctx) => {
     // #73: a run that merged locally closes its local issues, before the chain and the roadmap read them
     try { ctx.closeMergedIssues?.(run, ev); } catch (e) { console.error('local backlog:', e.message); }
     // the epic first (the chain may sync the backlog), then what the run's chain starts (#134)
-    ctx.placeFiledInEpic(run, ev).catch((e) => console.error('issue tracker epic:', e.message))
-      .then(() => ctx.continueChain(run, ev)).catch((e) => console.error('run chain:', e.message));
+    // (the backlog group's hooks, #179: service/groups.js; optional calls, that group may not be composed)
+    (ctx.placeFiledInEpic?.(run, ev) ?? Promise.resolve()).catch((e) => console.error('issue tracker epic:', e.message))
+      .then(() => ctx.continueChain?.(run, ev)).catch((e) => console.error('run chain:', e.message));
     // a Backlog Refresh run edited or closed issues: the Backlog syncs the project (#161)
-    ctx.afterBacklogRefresh(run).catch((e) => console.error('backlog refresh sync:', e.message));
+    ctx.afterBacklogRefresh?.(run)?.catch((e) => console.error('backlog refresh sync:', e.message));
     // a release run (#260): a shipped release is recorded and its cut line lets the roadmap go on
-    ctx.afterRelease(run, ev).catch((e) => console.error('release:', e.message));
+    ctx.afterRelease?.(run, ev)?.catch((e) => console.error('release:', e.message));
     // #285: a merged ci run with a release-flow template switches the project's release flow
     ctx.afterFlowSwitch?.(run, ev)?.catch((e) => console.error('release flow:', e.message));
     // #405: a base check deferred while this release run held the base runs now
@@ -368,7 +366,7 @@ module.exports = (ctx) => {
     const dispatch = setTimeout(() => {
       dispatchTimers.delete(dispatch);
       if (!ctx.ws) return;
-      Promise.resolve().then(() => ctx.dispatchRoadmaps()).catch((e) => console.error('roadmap dispatch:', e));
+      Promise.resolve().then(() => ctx.dispatchRoadmaps?.()).catch((e) => console.error('roadmap dispatch:', e));
     }, 1000);
     dispatchTimers.add(dispatch);
   }
@@ -631,7 +629,7 @@ module.exports = (ctx) => {
         // CI waiting on a PR whose account ran out of Actions minutes reports it instead of waiting
         actionsQuota: async (owner) => actionsUsage.quotaExhausted(await actionsUsage.getActionsUsage({ owner, includedMinutes: +settings.actionsIncludedMinutes || 0, timeZone: settings.timeZone })),
         // #381: the project map's analyze step runs the Oracle's architecture analysis with the service's Oracle
-        architectureOracle: () => ({ oracle: ctx.oracleService(), agent: agents.readAgent(ws.agents, agents.ORACLE_ID) }),
+        architectureOracle: () => ({ oracle: ctx.oracleService?.(), agent: agents.readAgent(ws.agents, agents.ORACLE_ID) }),
         // #378: the Refactor proposals workflow ranks with the Refactor tab's Product Owner (channels/refactor.js)
         refactorPriorityOptions: (projectId) => ctx.refactorPriorityOptions?.(projectId) || null,
         probe: prMonitorProbe(ctx, () => run),
@@ -681,7 +679,7 @@ module.exports = (ctx) => {
         if (ev.type === 'step.finished') ctx.afterStepFinished(run, ev).catch((e) => console.error('base health:', e.message));
         if (ev.type === 'worktree.merged') ctx.afterBaseMerge(run, ev);
       } catch (e) { console.error('base health:', e.message); }
-      if (ev.type === 'workflow.started' || ev.type === 'run.then') ctx.recordChain(run, ev);
+      if (ev.type === 'workflow.started' || ev.type === 'run.then') ctx.recordChain?.(run, ev);
       events.emit('run:event', ev);
       prCardChanged(ctx, run, ev);
       replyPrFix(run, ev); // #811: a fixed round answers its threads

@@ -25,7 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const agentInbox = require('../agents/agent-inbox');
 const agentsUsage = require('../agents/agents-usage');
-const { mockSteps, partialText } = require('../chat/chat-progress');
+const { mockSteps, partialText } = require('../chat');
 const TimeZone = require('../analytics/time-zone');
 const Language = require('@craftorio/shared/language');
 

@@ -1,5 +1,5 @@
 // #837 Mockups phase 4: live components (Storybook), export to the repository by PR, Figma import, the
-// live link (its server route is pinned in packages/engine/test/mockups-live-link-837.test.js) and the docs.
+// live link (its server route is pinned in packages/engine/test/service/mockups-live-link-837.test.js) and the docs.
 // Written before the code: every new export, channel and file is loaded inside its test. All simulated
 // (CRAFTORIO_SIMULATION_ONLY=1): no model, no workflow run, no network. The contract:
 // - packages/engine/fronts/plan/domains/mockups.js, new exports:

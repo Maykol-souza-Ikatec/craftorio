@@ -122,7 +122,8 @@ steps:
   - id: suite
     type: suite
     display: Test suite
-    scope: affected
+    # #175: by module; without packages/engine/modules.json, as `scope: affected`
+    scope: module
     command: "{{ inputs.test_command }}"
     transitions:
       - when: "output.status in ['pass', 'not_run']"

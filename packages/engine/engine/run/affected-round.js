@@ -14,17 +14,19 @@ const methods = {
   // slow files the changes reach (#736); a failed listing falls back to the whole suite
   // #234 `red` ({ round, commit, failed }, newer than `whole`): the latest red round with a file list;
   // the changes count from its commit and only its failed files run again with them.
-  /** @param {any} whole @param {{ round: number, commit: string, failed: string[] } | null} [red] */
-  affectedRoundSelection(whole, red = null) {
+  // #175 `scope`: 'module' selects by module; its selection (mode 'module') is a file list as an affected one.
+  /** @param {any} whole @param {{ round: number, commit: string, failed: string[] } | null} [red] @param {string} [scope] */
+  affectedRoundSelection(whole, red = null, scope = 'affected') {
     const from = red || whole;
     let selection;
-    try { selection = this.affectedSelection(red ? { since: red.commit, failed: red.failed } : whole ? { since: whole.commit } : {}); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
-    const slow = selection.mode === 'affected' ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
+    try { selection = this.affectedSelection({ ...(red ? { since: red.commit, failed: red.failed } : whole ? { since: whole.commit } : {}), scope }); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
+    const listed = selection.mode !== 'all';
+    const slow = listed ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
     const why = slow.length ? `${selection.why.replace(/; \d+ slow file\(s\) reach it too/, '')}; ${slow.length} slow file(s) run with them` : selection.why;
     const since = red ? `round ${red.round}'s red run (${red.commit.slice(0, 7)})` : whole ? `round ${whole.round}'s whole suite (${whole.commit.slice(0, 7)})` : '';
     const reasons = { ...selection.reasons, ...Object.fromEntries(slow.map((f) => [f, 'slow, reaches the change'])) };
     // #234: the files that failed in that round, named as such (and why they are affected too, when they are)
-    const again = red && selection.mode === 'affected' ? red.failed.filter((f) => reasons[f]) : [];
+    const again = red && listed ? red.failed.filter((f) => reasons[f]) : [];
     for (const f of again) reasons[f] = reasons[f] === 'failed in an earlier round' ? `failed in round ${red?.round}` : `failed in round ${red?.round}; ${reasons[f]}`;
     // named in the reason itself: the log shows only the first file lines, alphabetical
     const named = again.length ? ` (${again.slice(0, 5).join(', ')}${again.length > 5 ? ', …' : ''})` : '';
@@ -33,7 +35,7 @@ const methods = {
       ...selection,
       files: [...selection.files, ...slow],
       reasons,
-      why: !from ? why : selection.mode === 'affected' ? `since ${since}: ${why}${redWhy}` : `${selection.why} again, after ${since}`,
+      why: !from ? why : listed ? `since ${since}: ${why}${redWhy}` : `${selection.why} again, after ${since}`,
     };
   },
 

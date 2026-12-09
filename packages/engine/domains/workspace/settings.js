@@ -167,6 +167,11 @@ function savedSettings(ws) {
 const sameAsOldGuard = (mg) => !!mg && mg.enabled === true && Number(mg.limitPercent) === 25 && Number(mg.floorPercent) === 10;
 const oldDefaultGuard = (mg) => sameAsOldGuard(mg) && !mg.chosen;
 
+/**
+ * The workspace's settings, the defaults filled in and old shapes migrated.
+ * @param {{ settings: string }} ws the workspace layout
+ * @returns {Record<string, any>}
+ */
 function readSettings(ws) {
   const saved = savedSettings(ws);
   if (!saved) return { ...DEFAULT_SETTINGS, hiddenWorkflows: [], timeZone: TimeZone.systemZone() };

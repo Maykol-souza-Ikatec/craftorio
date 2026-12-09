@@ -10,6 +10,10 @@ const os = require('os');
 const path = require('path');
 const registry = require('@craftorio/shared/providers');
 
+/**
+ * @param {string} [home] a home folder (the tests): its folders, the variables ignored
+ * @returns {{ claude: string, claudeJson: string, codex: string, grok: string }}
+ */
 function cliConfigDirs(home) {
   const env = home ? {} : process.env;
   const base = home || os.homedir();

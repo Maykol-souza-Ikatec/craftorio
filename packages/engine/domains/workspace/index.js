@@ -1,0 +1,44 @@
+// @ts-check
+// The workspace module's public entry (#178): what other modules may use of packages/engine/domains/workspace/.
+// Each export is read from its file when it is first used; its types are the implementation's (typeof
+// import), the module's contract, hashed by `npm run contract` and checked by test/workspace/contract.test.js.
+// Other modules still require its files directly: those deep imports are counted in scripts/deep-imports.json
+// and may only go down (scripts/layers.js).
+
+module.exports = {
+  /**
+   * The app's folder (the source tree, or the packaged app.asar).
+   * @returns {typeof import('./app-root').appRoot}
+   */
+  get appRoot() { return require('./app-root').appRoot; },
+  /**
+   * A folder of the bundled defaults (workflows, skills…) in the app's folder.
+   * @returns {typeof import('./app-root').bundledDir}
+   */
+  get bundledDir() { return require('./app-root').bundledDir; },
+  /**
+   * The workspace's folders and files.
+   * @returns {typeof import('./workspace').layout}
+   */
+  get layout() { return require('./workspace').layout; },
+  /**
+   * The workspace's settings, with their defaults.
+   * @returns {typeof import('./workspace').readSettings}
+   */
+  get readSettings() { return require('./workspace').readSettings; },
+  /**
+   * The workspace's SQLite index.
+   * @returns {typeof import('./store').storeFor}
+   */
+  get storeFor() { return require('./store').storeFor; },
+  /**
+   * Validates a value against a JSON schema.
+   * @returns {typeof import('./json-schema').validateSchema}
+   */
+  get validateSchema() { return require('./json-schema').validateSchema; },
+  /**
+   * Writes a JSON file atomically.
+   * @returns {typeof import('./state-file').writeJsonSafe}
+   */
+  get writeJsonSafe() { return require('./state-file').writeJsonSafe; },
+};

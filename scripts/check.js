@@ -2,7 +2,8 @@
 // before its final answer and by feature.yaml's rule_check after develop. Each
 // rule calls the same code its test asserts with: lint:lists, layers, the file-size ratchet, code
 // health, the decisions log, docs --check, the Oracle's capabilities list, the workflows' load checks
-// (#469, #474), tests reading no live document under docs/work/ (#695), the generated files and limits
+// (#469, #474), tests reading no live document under docs/work/ (#695), every engine test file in its
+// module's folder (#174, scripts/test-owner-rule.js), the generated files and limits
 // the suite would otherwise fail on late (scripts/generated-files.js: contract.json, the #590 test's
 // contract hash pin, the docs' size limit, each naming its command), every E2E feature file in its
 // suite folder with one @screen- tag per scenario (#217, scripts/e2e-suite-rule.js), each suite within
@@ -26,6 +27,7 @@ const { checkGenerated } = require('./generated-files');
 const { checkLayers } = require('./layers');
 const { lintFiles } = require('./lint-lists');
 const { checkTestFixtures } = require('./test-fixture-rule');
+const { checkTestOwners } = require('./test-owner-rule');
 const { checkRatchet, checkSilenced, typecheck } = require('./typecheck');
 
 const ROOT = path.join(__dirname, '..');
@@ -52,6 +54,7 @@ const RULES = [
   ['oracle-capabilities', (root) => checkOracleCapabilities(root).map((p) => p.message)],
   ['workflows', (root) => checkWorkflows(root)],
   ['test-fixtures', (root) => checkTestFixtures(root).map((p) => p.message)],
+  ['test-owners', (root) => checkTestOwners(root).map((p) => p.message)],
   ['generated', (root) => checkGenerated(root)],
   ['e2e-suites', (root) => checkE2eSuites(root).map((p) => p.message)],
   ['e2e-budget', (root) => checkE2eBudget(root).map((p) => p.message)],

@@ -8,6 +8,7 @@
 // (ensureDeps' `scripts_blocked`).
 // The cache itself (depsCache.ensureDeps, the boundary that spawns npm) is replaced by a recording
 // stub: the test checks the `allowScript` decision checkout hands it and the event it records.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

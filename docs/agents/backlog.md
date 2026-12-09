@@ -90,7 +90,7 @@ Read this when planning new work, to avoid redoing a discussion. Ideas the owner
   filed yet): `check_environment` and `check_failed` sit in Validate, so the trail warm_up, develop,
   rule_check, check_environment, rule_check, check_failed, develop reads Develop rounds [1, 2, 3]
   instead of staying in round 1 (the removed ai-development heroes kept them in Develop). The `todo`
-  test in `packages/engine/test/run-progress.test.js` waits for the fix.
+  test in `packages/engine/test/run/run-progress.test.js` waits for the fix.
 - A new documents repository created by Craftorio (#304 follow-up, not filed yet; the owner chose a
   follow-up issue): the wizard offers Another repository › A new one (public, or private locked down
   like craftorio-docs), but `projects:update` refuses `{ docs: { mode: 'new' } }` with instructions

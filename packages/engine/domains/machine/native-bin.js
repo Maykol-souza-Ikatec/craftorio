@@ -10,6 +10,11 @@ const path = require('path');
 const { appRoot } = require('../workspace/app-root');
 
 // The path of a sidecar for this platform (.exe on Windows only).
+/**
+ * @param {string} name
+ * @param {{ isPackaged?: boolean, resourcesPath?: string, platform?: string }} [opts]
+ * @returns {string}
+ */
 function nativeBinaryPath(name, { isPackaged, resourcesPath = process.resourcesPath, platform = process.platform } = {}) {
   const file = platform === 'win32' ? `${name}.exe` : name;
   if (isPackaged) return path.join(resourcesPath, 'bin', file);

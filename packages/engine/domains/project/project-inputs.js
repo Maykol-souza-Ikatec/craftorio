@@ -20,7 +20,11 @@ const LANGUAGES = [
   ['js', (names) => names.includes('package.json')],
 ];
 
-/** The project's languages from the files at its root, main one first ("go,js"; null when none says). */
+/**
+ * The project's languages from the files at its root, main one first ("go,js"; null when none says).
+ * @param {string} folder
+ * @returns {string | null}
+ */
 function detectLanguage(folder) {
   let names;
   try { names = fs.readdirSync(folder); } catch { return null; }

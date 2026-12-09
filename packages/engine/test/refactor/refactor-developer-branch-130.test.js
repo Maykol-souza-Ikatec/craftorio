@@ -7,6 +7,7 @@
 //   refactor step's branch.
 // Seams: mock runs of a small workflow in throwaway repositories (worktree-helpers.js, as develop-commit-116),
 // the run's transition methods with a fake run (as run/pr-fix-811), the loaded workflow's templates rendered.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -1,6 +1,6 @@
 // #327 review round, the Supervisor's watch (packages/engine/fronts/build/domains/supervisor-watch.js createWatches,
 // option `language()` read at each turn): the [Language] line on the first and on a resumed turn, and
-// a change applies from the next turn. Split from packages/engine/test/language-review-327.test.js in
+// a change applies from the next turn. Split from packages/engine/test/refactor/language-review-327.test.js in
 // phase 4 of the reorganisation (#590): the domain is the build front's. No CLI is started: the
 // providers' runTurn is stubbed (the system boundary).
 const test = require('node:test');

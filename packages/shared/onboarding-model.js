@@ -329,6 +329,7 @@
 
   // #632: a project's id and a new project's folder name, the one rule (packages/engine/domains/project/projects.js
   // uses it): "Field Notes" → field-notes
+  /** @param {unknown} name @returns {string} */
   function slugify(name) {
     const s = String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

@@ -59,6 +59,7 @@ async function probe() {
 }
 
 // This machine's { python, pipx, pkg }, probed at most once a minute (concurrent calls share one probe)
+/** @returns {Promise<{ python: string | null, pipx: boolean, pkg: string | null }>} */
 async function probePython() {
   if (last && Date.now() - last.at < TTL_MS) return last.value;
   if (!probing) {

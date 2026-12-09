@@ -6,6 +6,7 @@
 // loadWorkflow: the opt-in field, the gate, the answer in each session mode, the supervisor never
 // answering it, a resume asking again, the stall rule (two questions in a row) and the mock provider's
 // `mockSequences.needs_human: { <step>: n }`.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

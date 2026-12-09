@@ -2,6 +2,7 @@
 // the head and merge-base snapshots of a checkout and the registries its .npmrc names (`registry=` and the
 // scoped `@scope:registry=`, e.g. GitHub Packages), which the guard takes as "from the registry". Only local
 // git and files: the lookups (OSV, npm audit signatures, the registry) are never called here.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -1,6 +1,6 @@
 # Affected tests and session streams
 
-The affected tests, the slow suite and who runs what (#212); reading a session stream (#574).
+The affected tests, the slow suite and who runs what (#212); the module scope of a run's suite (#175); reading a session stream (#574).
 
 ## Affected tests, the slow suite, who runs what (#212)
 
@@ -65,6 +65,27 @@ The affected tests, the slow suite and who runs what (#212); reading a session s
   (its npm script is not `node <file>` naming the variable) runs the whole suite, and the message
   says why; a runner whose own counts show it ignored the list (files outside it, or as many tests
   as the run's whole suite) is reported as a whole run (`list_ignored`). Without `scope` (test-batch, E2E release) a suite step runs the whole suite.
+- **`scope: module`** (#175, step 3 of #172; feature.yaml's default through the `suite_scope` input):
+  with the engine's module map (`packages/engine/modules.json`, `{ modules: { <name>: { layer, paths } } }`,
+  paths relative to `packages/engine`), each round runs the test files owned by each changed module
+  (`packages/engine/test/<module>/`, reason `module backlog`) and by the modules whose source files
+  require one of its files directly (`consumer of backlog: po`; never the consumers' consumers), the
+  changed test files (`changed`), the tests that read a changed path (#695) and the guards, plus the
+  tests outside `packages/engine` by the import graph, as `scope: affected`. Base modules (`shared`,
+  `platform`, `workspace`) follow the same rule. No whole suite follows (nor `whole_command`): the
+  whole suite runs at release (release.yaml's `unit` step), in a run whose `suite_scope` is `full`,
+  and at the Night watch's end as a base check (trigger `night`, `afterNightEnded` in
+  `packages/engine/service/areas/base-health.js`; only with Settings › Execution › Base check on, and
+  skipped when nothing a test reads merged since the last green check): a red check names the runs
+  whose local merge is a commit since the last green one (`mergedSince`), in its issue and notice.
+  Never fewer than asked: a shared root (the map included) selects the whole suite; a project without
+  the map, or a changed engine source file in no module, selects as `scope: affected` for the whole
+  change (its whole round included). `node scripts/affected-tests.js --scope module` prints it.
+  With the module hashes (#178, `packages/contract/module-contracts.json`, read on the merge base
+  and on disk): a changed module whose hash did not change runs only the `contract.test.js` of its
+  consumers (`contract of backlog: consumer po`); a changed hash, or none on the base, runs the
+  consumers' whole tests as above. Either way a changed module adds the `contract.test.js` of the
+  modules it consumes (`contract of backlog: consumes workspace`). How to write a contract test: `module-contracts.md`.
   Inside `scripts/test.js` no test file is on a child's command line (#597): the whole suite, a
   selection in its arguments, a `CRAFTORIO_TEST_FILES` list and `--workspace` alike, each time-budget
   group's files, concurrency, timeout and reporters go to a JSON file in its temp folder, and the

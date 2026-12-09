@@ -7,7 +7,7 @@
 // - skills/run-supervisor/SKILL.md: a bullet of its "On call" section;
 // - docs/agents/engine/gates-and-run-end.md and docs/12-factor-agents/factor-07-contact-humans-with-tool-calls.md:
 //   a paragraph or bullet citing #124 (as other doc tests find theirs, e.g. worktrees-doc-403.test.js).
-// The engine behaviour is tested in packages/engine/test/supervisor/supervisor-safe-gate-124.test.js.
+// The engine behaviour is tested in packages/engine/test/run/supervisor-safe-gate-124.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

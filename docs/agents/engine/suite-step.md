@@ -133,6 +133,9 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
     merge. A red round without a file list (a runner crash, a timeout) or a green round clears it:
     the next round selects as before (since the base, or since #553's whole suite). A fix commit
     touching a hub widens the selection by the hub's own reach only.
+  - **`scope: module`** (#175; feature.yaml's `suite_scope`, dev-pipeline, style.yaml): `scope: affected`'s
+    rounds with the module selection ([testing/affected-tests.md](../testing/affected-tests.md)); never a
+    whole suite, so no coverage. No `packages/engine/modules.json`, or an engine source in no module: as affected.
   - **`scope: failed`** (#324, release.yaml's `e2e`): the first visit runs the whole suite; a later
     visit runs only the files that failed in the step's previous round (its `failures[].file`) plus
     the `.feature` files changed since the base (the fixes), `selection.reasons` "failed in round 1",

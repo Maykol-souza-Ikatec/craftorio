@@ -19,6 +19,8 @@
 // (the run's worktree, deps, scratch, processes) · machine-steps (screenshots, suite, test_ids, child workflows,
 // evidence) · test-requests (run-tests requests, the test map, refused test edits) · resume (what a resumed run
 // reuses). A change touches the module of its area; this file only changes with the run loop.
+// The machine steps' modules join through one entry, run/steps.js (#179), which the run's composition hands the run
+// (run/step-registry.js, packages/engine/domains/run/run-steps.js): the kernel requires no step module.
 
 const fs = require('fs');
 const path = require('path');
@@ -77,30 +79,17 @@ const {
   turnWatchLimits,
 } = require('./run/turns');
 const { methods: accountsMethods } = require('./run/accounts');
-const { methods: affectedRoundMethods } = require('./run/affected-round');
 const { runCost } = require('@craftorio/shared/session-cost');
 const { childRunCost, childRunTotal, methods: costsMethods } = require('./run/costs');
 const { methods: gatesMethods } = require('./run/gates');
-const { methods: historyGuardMethods } = require('./run/history-guard');
 const { methods: supervisionMethods } = require('./run/supervision');
 const { methods: checkoutMethods } = require('./run/checkout');
-const { methods: commitCheckStepMethods } = require('./run/commit-check-step');
-const { methods: dependencyCheckStepMethods } = require('./run/dependency-check-step');
-const { methods: formatCheckStepMethods } = require('./run/format-check-step');
-const { methods: machineStepsMethods } = require('./run/machine-steps');
-const { methods: measureStepMethods } = require('./run/measure-step');
-const { methods: projectMapStepsMethods } = require('./run/project-map-steps');
-const { methods: recordReleaseStepMethods } = require('./run/record-release-step');
-const { methods: refactorProposalsStepsMethods } = require('./run/refactor-proposals-steps');
-const { methods: releaseStepsMethods } = require('./run/release-steps');
-const { methods: secretScanStepMethods } = require('./run/secret-scan-step');
-const { methods: securityRerunStepMethods } = require('./run/security-rerun-step');
-const { methods: testRequestsMethods } = require('./run/test-requests');
 const rebaseGuard = require('./run/rebase-guard');
 const { methods: resumeMethods, pausedError, runIdFor } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
-const { PLAIN_MACHINE_STEPS } = require('./run/plain-machine-steps'); // machine steps: type → method
+// the run's machine steps (#179): their methods and the type → method table come with the run's composition
+const stepRegistry = require('./run/step-registry');
 const { schemaText } = require('./run/schema-text');
 
 // The run's machine actions (#353): the given ones, else real() or simulated() by `mock`; one that does
@@ -128,7 +117,7 @@ const testedFailures = (steps) => Object.entries(steps)
 // the project has none), else {}
 const testedSummary = (ctx) => (ctx.vars?.tested ? { tested: ctx.vars.tested, tested_failures: testedFailures(ctx.steps) } : {});
 
-/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof commitCheckStepMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof formatCheckStepMethods & typeof gatesMethods & typeof historyGuardMethods & typeof machineStepsMethods & typeof measureStepMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
+/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof checkoutMethods & typeof costsMethods & typeof gatesMethods & typeof outputsMethods & typeof resumeMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof transitionsMethods & typeof turnsMethods & import('./run/steps').StepParts} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
   // budget: { [provider id]: { name, limitUsd, limitTokens, blockOnLimit, usedUsd, usedTokens } }
   // (this month's usage before this run, see packages/engine/domains/usage/usage.js); prices: USD per 1M tokens by model.
@@ -196,7 +185,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   of packages/engine/domains/oracle/oracle.js) and its agent, for a `type: project_map` step's analyze action
   //   (packages/engine/engine/run/project-map-steps.js); null = no Oracle (a simulation needs none).
   // refactorPriorityOptions (#378): (projectId) => the Product Owner's turn options (refactor:prioritize's),
-  //   for a `type: refactor_proposals` step's prioritize action (packages/engine/engine/run/refactor-proposals-steps.js);
+  //   for a `type: refactor_proposals` step's prioritize action (packages/engine/domains/refactor/refactor-proposals-steps.js);
   //   null = no Product Owner (a simulation needs none).
   // language (#327): () => the settings' language ({ agents, issues }) or null, called at each turn: every
   //   turn's [Language] line and the output instruction follow it (packages/shared/language.js); null = English.
@@ -630,10 +619,10 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       if (this.abort.signal.aborted) throw new Error('Cancelled');
       st.output = output;
       scope = { ...this.ctx, output, iteration: st.iteration };
-    } else if (PLAIN_MACHINE_STEPS[step.type]) {
+    } else if (stepRegistry.plainMachineSteps()[step.type]) {
       // no agent, no model call: the output is the step's result, the transitions route it
       await this.depsBeforeStep(step); // #778: a check runs the project's scripts on a usable tree
-      output = await this[PLAIN_MACHINE_STEPS[step.type]](step, st);
+      output = await this[stepRegistry.plainMachineSteps()[step.type]](step, st);
       st.output = output;
       scope = { ...this.ctx, output, iteration: st.iteration };
     } else if (step.type === 'workflow') {
@@ -655,6 +644,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       }
       scope = { ...this.ctx, output, status: output.status, iteration: st.iteration };
     } else {
+      // a machine step reaches here only when the run was handed no composition: say so, not an agent's error
+      if (MACHINE_STEP_TYPES.includes(step.type)) stepRegistry.requireComposition(`${step.type} step`);
       if (step.base_worktree) await this.setupBaseWorktree();
       // #778: the build (an agent step) and its Retry start on a usable dependency tree
       await this.depsBeforeStep(step);
@@ -958,26 +949,15 @@ mixin(WorkflowRun.prototype,
   sessionsMethods,
   turnsMethods,
   accountsMethods,
-  affectedRoundMethods,
   costsMethods,
   supervisionMethods,
   checkoutMethods,
-  historyGuardMethods,
-  commitCheckStepMethods,
-  dependencyCheckStepMethods,
-  formatCheckStepMethods,
-  machineStepsMethods,
-  measureStepMethods,
-  projectMapStepsMethods,
-  recordReleaseStepMethods,
-  refactorProposalsStepsMethods,
-  releaseStepsMethods,
-  secretScanStepMethods,
-  securityRerunStepMethods,
-  testRequestsMethods,
   resumeMethods,
   setupMethods,
 );
+// the steps, from the composition the run is handed at start (#177, #499: run/step-registry.js): the run's own
+// machine steps (run/steps.js, #179), then the ones the modules above the run own (security, releases, refactor)
+stepRegistry.onComposition(({ methods }) => mixin(WorkflowRun.prototype, ...methods));
 
 module.exports = {
   answeredKey,

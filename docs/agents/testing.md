@@ -4,12 +4,13 @@
 
 Read this before writing or changing tests, and before any check that could start a real CLI.
 
-- [Affected tests and session streams](testing/affected-tests.md): The affected tests, the slow suite and who runs what (#212); reading a session stream (#574).
+- [Affected tests and session streams](testing/affected-tests.md): The affected tests, the slow suite and who runs what (#212); the module scope of a run's suite (#175); reading a session stream (#574).
 - [Channel tests](testing/channel-tests.md): The channel sweep (#333), the channel contract (#338) and the contract tests over HTTP with the version handshake (#339).
 - [File size, code health and type checking](testing/code-health.md): The file size ratchet (#334), the code health check (#344) and type checking (#346): how a file opts in, silenced lines and the next files (#52).
 - [The E2E inventory script](testing/e2e-inventory.md): What `npm run e2e:inventory` parses, prints and writes (#216) and its first baseline; the numbers
 - [E2E suites and the inventory](testing/e2e-suites.md): The 24 screen suites of the E2E scenarios (`e2e-suites.json`), the inventory script and its baseline numbers (#216).
 - [Exploratory tests](testing/exploratory.md): The exploratory battery run before each release push: the whole onboarding (Settings and creating a project) with every variant, then the first runs on projects with planted defects.
 - [Machine independence, the mock provider and real CLIs](testing/mock-and-real-clis.md): Machine-independent tests, the mock provider, simulated machine actions (#353) and when real CLIs cost money.
+- [Module contract tests](testing/module-contracts.md): How to write an engine module's contract test (#178, step 6 of #172), the module hashes and how the run's `scope: module` selection uses them.
 - [Running tests and where a new test goes](testing/running-and-placement.md): What `npm test` runs, CI, and the folder and file a new test belongs in.
 - [Whole simulated runs](testing/simulated-runs.md): The whole mock runs of the bundled workflows (#305, #306), their inventory and the production files no test reaches.

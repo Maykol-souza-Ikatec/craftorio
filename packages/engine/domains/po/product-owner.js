@@ -114,7 +114,7 @@ const poFileIssues = require('./po-file-issues');
 const { decongestIssue } = poFileIssues;
 const { draftCommand } = require('./po-draft-command');
 const { separateSharedFiles } = require('./po-hot-files');
-const { mockSteps, partialText } = require('../chat/chat-progress');
+const { mockSteps, partialText } = require('../chat');
 const {
   hotSpots,
   readConflictMap,

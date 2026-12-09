@@ -19,7 +19,7 @@ const Platforms = require('@craftorio/shared/platforms');
 const { isLocalRef } = require('@craftorio/shared/roadmap-model');
 const { parseIssueLinks } = require('@craftorio/shared/issue-links');
 const { trustFields, withAuthors } = require('./issue-author');
-const { LABEL: SECURITY_LABEL } = require('../security/security-issue');
+const { LABEL: SECURITY_LABEL } = require('../security');
 
 // the backlog's platforms: the adapters, and Bitbucket (no sync yet)
 const PLATFORMS = {

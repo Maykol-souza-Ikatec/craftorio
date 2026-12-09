@@ -2,6 +2,7 @@
 // packages/engine/domains/run/run-costs.js reading old runs (a new CLI session in the same engine session, failures before
 // the CLI ran, the session a stopped attempt belongs to), parseClaude on a total below the previous
 // one, and the engine's killed attempt without a price for its model ("cost not recorded").
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');

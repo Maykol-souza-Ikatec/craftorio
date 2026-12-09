@@ -525,7 +525,7 @@ acceptance tests → red check → Warm Up → develop → code review → suite
 | Warm Up | Mapper (the developer's model) | Before the first develop turn only, maps per issue the files and lines to change, the conventions and the tests to run (#301, #304), and the existing helpers to reuse, shown to develop and to the reviewer (#758); a failed Warm Up goes on without a map | `code-mapping` |
 | Develop | Developer (Opus 5.5 or Fable 5.2) | Implements until the acceptance tests pass; the engine refuses a turn that changes one (`protect_files`), while the developer may add its own internal tests. Before handing over it self-reviews its diff: the reuse pass and the issue's tasks one by one, each with its files or in `left_out` (#756) | `long-commands`, `context-economy`, `decision-log`, `developer-self-review` (with `reuse-pass` and `bug-diagnosis`, read on demand, #123) |
 | Code review | Code Review (Opus 5.5) | The diff on correctness, spec, standards and reuse; with `review: multi_model`, a second independent reviewer on another model in parallel | `code-review` (with `reuse-pass`, the same text as the developer's) |
-| Suite | (no agent) | `scope: affected`: the test files the change reaches each round, then the whole suite once when they pass | |
+| Suite | (no agent) | scope from the `suite_scope` input (#175): **module** (default) runs the tests of the changed modules and of their direct consumers each round, never the whole suite (no coverage); **affected** the test files the change reaches, then the whole suite once when they pass; **full** the whole suite | |
 | Build, evidence, verify | Builder, Evidence, Verifier | Build and dependency audit; what shows the change working (screenshots, requests, CLI output); the claims proven on the base and on the branch | `build-audit-<language>`, `implementation-evidence`, `claim-verification` |
 
 The inputs that choose the run:
@@ -732,6 +732,17 @@ first lines of the error) and the log's path: at most 2 rounds, then the `test_f
 that also fail on the base (the test writer's pre-existing failures) are reported, never chased.
 The test writer runs only focused tests; a whole-suite command it starts anyway is noted in the
 run as a warning. The summary counts the suite runs (`suite_runs: { engine, agents }`).
+**Suite scope** (#175, input `suite_scope`): **By module** (default) runs, every round, the tests of
+the modules the change touches and of the modules that use them directly (from
+`packages/engine/modules.json`; #178: only their `contract.test.js` when the changed module's contract
+hash in `packages/contract/module-contracts.json` is unchanged and they use only its entry), plus the changed tests, the tests reading a changed file, the
+repository guards and the other workspaces' tests the change reaches; the whole suite runs at release
+and, with Settings › Execution › Base check on, on each project's base when the Night watch ends (a red
+test names the runs that merged since the last green commit). By module runs no whole suite in the
+run, so the run measures no coverage (coverage is measured only on a whole run).
+A project without that map, or a change in no module, selects as **Affected** (the tests the change
+reaches through imports, then the whole suite once before the merge). **Whole suite** runs it all in
+this run.
 A round cut by its timeout is checked like a failure (#396): each test file still running reruns
 alone on the branch and, when it hangs there too, alone on the base (each with its own timeout, at
 least 2 min); a file that passes alone, or hangs or fails on the base too, is reported outside the

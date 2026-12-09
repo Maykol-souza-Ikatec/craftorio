@@ -1,9 +1,10 @@
 // @ts-check
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
-// `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
-// `filed_issues`, `release_flow_template`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
-// `issue_lines`, `join` (#446: a missing list joins to ''), `one_line`, `review_security_findings`, `review_security_notes`, `security_blockers`, `security_notes`, `security_notes_pr`, `security_notes_review`, `security_notes_summary`,`secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
+// `clamp(lo, hi)`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
+// `filed_issues`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
+// `issue_lines`, `join` (#446: a missing list joins to ''), `one_line`, `secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`; the security and releases modules' filters come from
+// the composition the run is handed at start, step-registry.js, #177, #499), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
 
@@ -20,14 +21,10 @@ const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
 const checkStep = require('../check-step');
 const { inputIssueRefs } = require('./closing-issues');
-const dependencyGuard = require('../../domains/security/dependency-guard');
 const expectedFiles = require('../expected-files');
 const gateSummary = require('../gate-summary');
 const { lightPath } = require('../light-path');
-const { majorOf } = require('../../domains/security/security-parsers');
 const { projectVersion } = require('../project-version');
-const releaseFlowTemplates = require('../../domains/releases/release-flow-templates');
-const reviewGate = require('../../domains/security/review-gate');
 const scenarios = require('../scenarios');
 const secretScan = require('../secret-scan');
 const suiteStep = require('../suite-step');
@@ -105,12 +102,6 @@ const UNSAFE_TEMPLATE_NAMES = [
 // A number kept between bounds, e.g. a timeout that grows with the run's issues:
 //   timeout: "{{ (30 + 10 * ((inputs.issues | length) - 1)) | clamp(30, 60) }}m"
 tpl.addFilter('clamp', (v, lo = -Infinity, hi = Infinity) => Math.min(Math.max(Number(v) || 0, lo), hi));
-
-// The major of a version, to compare two versions of a package (#167): security-parsers' majorOf, the rule that
-// decides a finding's `major` ("5.0.2" → "5", "0.7.0" → "0.7"). Only an empty value takes the fallback's major; a
-// value that does not start with a version gives '', so a `when:` comparing majors never matches it.
-//   when: "vars.major_taken and (steps.try_major.output.version | version_major(inputs.fixed_version)) == vars.major_taken"
-tpl.addFilter('version_major', (v, fallback = '') => majorOf(String(v ?? '').trim() ? v : fallback));
 
 // The commits of a folder's checkout since a base ref, one `<sha> <subject>` per line, for a gate's
 // message: `{{ worktree_dir | git_commits('origin/' ~ inputs.base_branch) }}`. Empty without a
@@ -224,23 +215,6 @@ tpl.addFilter('suite_scope', (output, noun) => suiteStep.suiteScope(output, noun
 tpl.addFilter('secret_findings', (output, base) => secretScan.findingsPrompt(output, base));
 tpl.addFilter('secret_review', (output) => secretScan.reviewPrompt(output));
 
-// A `type: dependency_check` step's output (#166, packages/engine/domains/security/dependency-guard.js): the
-// malicious packages for the developer, the new and changed packages with the checks' results for the code review
-// and the gate (one line per package); '' when the step did not run. Never a value.
-//   {{ steps.dependency_check.output | dependency_findings }}   {{ steps.dependency_check.output | dependency_review }}
-// dependency_advice: the gate's recommendation, 'warnings' | 'no_reason' | 'clean' (#438).
-tpl.addFilter('dependency_advice', (output) => dependencyGuard.gateAdvice(output));
-tpl.addFilter('dependency_findings', (output) => dependencyGuard.findingsPrompt(output));
-tpl.addFilter('dependency_review', (output) => dependencyGuard.reviewPrompt(output));
-tpl.addFilter('dependency_lines', (output) => dependencyGuard.gateLines(output));
-
-// #285: a release-flow template's files and secrets for ci.yaml's change step (packages/engine/domains/releases/
-// release-flow-templates.js); '' without a flow. An unknown flow is said, never thrown: a prompt never fails on it.
-//   {{ inputs.template | release_flow_template(inputs.git_platform) }}
-tpl.addFilter('release_flow_template', (flow, platform) => {
-  try { return releaseFlowTemplates.templateText(flow, platform); } catch (e) { return `Unknown release-flow template: ${String(flow)} (${e.message})`; }
-});
-
 // The test ids the E2E step definitions of a checkout use and its renderer lacks (#246, the rule of
 // packages/engine/engine/test-ids.js), one line per id with the step files that use it; '' when none or without
 // a folder. Optional folders, repository-relative, one or a list (#588): steps (features/steps), renderer
@@ -275,21 +249,6 @@ tpl.addFilter('acceptance_findings', (findings, acc) => {
   const files = new Set([...(acc.tests_added || []), ...(acc.e2e_files || [])].map(findingPath).filter(Boolean));
   return findings.filter((f) => f && files.has(findingPath(f.file)));
 });
-
-// #203: the review's security findings split by the gate rule (packages/engine/domains/security/review-gate.js):
-// the blockers send the run back like a changes-requested review, the notes never block (the next review round,
-// the PR body, the run summary); `review_security_findings` reads the last round of the run's review step (its
-// blockers), `review_security_notes` the notes of every round. [] for none. The `security_notes_*` filters give
-// the texts ('' without a note): the next review round's, the PR/MR body's and the run summary's.
-//   when: "(output.security_findings or []) | security_blockers | length"
-//   {% set blockers = steps | review_security_findings | security_blockers %}   {{ steps | security_notes_pr }}
-tpl.addFilter('security_blockers', (findings) => reviewGate.blockers(findings));
-tpl.addFilter('security_notes', (findings) => reviewGate.notes(findings));
-tpl.addFilter('review_security_findings', (steps) => reviewGate.reviewFindings(steps));
-tpl.addFilter('review_security_notes', (steps) => reviewGate.reviewNotes(steps));
-tpl.addFilter('security_notes_review', (steps) => reviewGate.reviewPrompt(steps));
-tpl.addFilter('security_notes_pr', (steps) => reviewGate.prBody(steps));
-tpl.addFilter('security_notes_summary', (steps) => reviewGate.summary(steps));
 
 // #148: the run takes the light path (packages/engine/engine/light-path.js): no warm-up, screenshots,
 // build nor evidence for a small issue whose change touches no UI folder (`vars.light_path: full` once
@@ -367,6 +326,12 @@ function testsPlan(defs, given, resolved) {
     return { input: k, label: def.label || label, value, value_label: def.options?.[value] || String(value), source: chosen ? CHOSEN : 'workflow default' };
   });
 }
+
+// The filters the modules above the run own (#177: security's `version_major`, `dependency_*`, `security_*`;
+// releases' `release_flow_template`), from the composition the run is handed at start (#499, step-registry.js).
+require('./step-registry').onComposition(({ filters }) => {
+  for (const [name, fn] of Object.entries(filters)) tpl.addFilter(name, fn);
+});
 
 // name (#446): the template's path in the workflow (`steps.<id>.prompt`), which a render error names
 // instead of nunjucks' "(unknown path)"
