@@ -9,7 +9,9 @@
 // `@issue-<n>|@smoke` selection. Each chosen suite carries the files that matched it: the step's log
 // says why, with the suite's size and, after a whole run left a results.json, its time (`suiteLines`,
 // `suiteSizes`: the bound of 25 scenarios per suite is reached by the merges of the later steps).
-//   selectE2e({ root, files, issues, screens }) → { grep, suites: [{ suite, files }] }
+// A changed file every screen loads (#522: e2e-suites.json `everyScreen`, packages/engine/engine/e2e-wide.js,
+// e.g. packages/shared/) takes every suite, `wide` naming those files; a file a suite names stays narrow.
+//   selectE2e({ root, files, issues, screens }) → { grep, suites: [{ suite, files }], wide: [file] }
 //   screenSuites(suites, name)                   a --screens name → that suite, or its sub-suites (#221)
 //   suiteSizes(root, names)                      { <suite>: { scenarios, ms } } (ms null without times)
 //   changedFiles(base, root)                     the files changed since base (affected-tests.js's)
@@ -19,6 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const { changedFiles: changedSince } = require('@craftorio/engine/engine/affected-tests');
+const { everyScreenFiles } = require('@craftorio/engine/engine/e2e-wide');
 const { globToRegExp } = require('@craftorio/shared/globs');
 const {
   featureFiles,
@@ -73,8 +76,16 @@ function selectE2e({ root, files = [], issues = [], screens = [] } = {}) {
   for (const name of screens.flatMap((n) => screenSuites(known, n))) {
     if (!chosen.has(name)) chosen.set(name, { suite: name, files: [] });
   }
+  // #522: a file every screen loads (e2e-suites.json `everyScreen`) takes every suite
+  const wide = everyScreenFiles(root, norm);
+  if (wide.length) {
+    for (const s of known) {
+      const own = chosen.get(s.suite)?.files || [];
+      chosen.set(s.suite, { suite: s.suite, files: [...new Set([...own, ...wide])] });
+    }
+  }
   const suites = [...chosen.values()].sort((a, b) => a.suite.localeCompare(b.suite));
-  return { grep: grepOf(issues, suites.map((s) => s.suite)), suites };
+  return { grep: grepOf(issues, suites.map((s) => s.suite)), suites, wide };
 }
 
 /**
@@ -111,8 +122,16 @@ function sizeText(size) {
   return ` — ${size.scenarios} scenarios, ${time}`;
 }
 
-/** The log's lines: the suites chosen and why (the matching files) with their size, or smoke only. */
-function suiteLines(suites, sizes = {}) {
+/**
+ * The log's lines: the suites chosen and why (the matching files) with their size, or smoke only; a change
+ * every screen loads (`wide`, #522): one line naming those files and the size of the whole selection.
+ */
+function suiteLines(suites, sizes = {}, wide = []) {
+  if (wide.length) {
+    const known = suites.map((s) => sizes[s.suite]).filter(Boolean);
+    const total = known.length ? ` — ${known.reduce((n, s) => n + s.scenarios, 0)} scenarios` : '';
+    return [`E2E: every suite (${suites.length}): ${wide.join(', ')} reach every screen (e2e-suites.json "everyScreen")${total}`];
+  }
   if (!suites.length) return ['E2E: smoke only (no suite matched the changed files)'];
   return suites.map((s) => `E2E: suite @screen-${s.suite}${s.files.length ? ` (${s.files.join(', ')})` : ' (--screens)'}${sizeText(sizes[s.suite])}`);
 }

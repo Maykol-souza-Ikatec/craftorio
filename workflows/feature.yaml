@@ -118,7 +118,9 @@
 #   scenarios (@issue-<n>) plus the @smoke journeys after the suite (`e2e_command`, log in
 #   logs/e2e-<round>.log). Green: no agent. Red: the healer (trace + accessibility snapshot; fixes
 #   locators and waits only, never an assertion) heals it, or sends a product bug to the developer;
-#   2 rounds, then test_failed. An engine, docs or refactor issue gets no scenario: no e2e step.
+#   2 rounds, then test_failed. An engine, docs or refactor issue gets no scenario: no e2e step,
+#   unless the branch changed a file every screen loads (#522: e2e-suites.json `everyScreen`, e.g.
+#   packages/shared/): then e2e runs with every suite.
 #   build, evidence, verify_change and the local merge always run. Nothing is reported as tested
 #   when it was off: verify_failed and the verifier get `tests_plan` ("Unit tests: Off (workflow
 #   default)"), and the run summary records it. Test later, all together: test-backfill.yaml.
@@ -2340,7 +2342,9 @@ steps:
         set: { ui_review_sent: "yes", ui_review_returned: "yes", table_returned: "no" }
       # #203: unit tests written after the review → the test writer; only the existing suite → no
       # test writer. #223: the E2E scenarios were written first (acceptance_tests): the machine runs
-      # them (e2e) after the suite, or right after the review when there is no suite.
+      # them (e2e) after the suite, or right after the review when there is no suite. #522: so does a
+      # branch that changed a file every screen loads (e2e-suites.json `everyScreen`, `e2e_wide`), with no
+      # scenario of its own: its --changed selection is every suite.
       # #81: no test command, decided when the run started (`no_test_command`, so acceptance_tests wrote
       # no test file): the test writer and the suite are skipped, the build and the verification run.
       # Test files written anyway (the task adds a runner) or no_tests: ask: the routes below, as before.
@@ -2354,7 +2358,7 @@ steps:
         goto: test
       - when: "output.results.reviewer.verdict == 'approved' and inputs.unit_tests == 'run_existing'"
         goto: suite
-      - when: "output.results.reviewer.verdict == 'approved' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "output.results.reviewer.verdict == 'approved' and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
       - when: "output.results.reviewer.verdict == 'approved' and (inputs | light_path(vars))"
         goto: verify_change
@@ -2388,7 +2392,7 @@ steps:
         goto: test
       - when: "approved and inputs.unit_tests == 'run_existing'"
         goto: suite
-      - when: "approved and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "approved and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
       - when: "approved and (inputs | light_path(vars))"
         goto: verify_change
@@ -2586,7 +2590,7 @@ steps:
     transitions:
       # #223: the issue's scenarios, written first, run after the suite
       # (#396: a green suite clears an earlier "not tested green")
-      - when: "output.status == 'pass' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "output.status == 'pass' and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
         set: { tested: "" }
       # build: after a merge-conflict resolution it goes on to verify_change (evidence kept)
@@ -2622,7 +2626,7 @@ steps:
       # suite-step.js) goes on like a green one, recorded as not tested green (summary.json `tested`,
       # the build and verify prompts). Affected rounds only run files of the change, so such a red
       # comes from the whole-suite run, the step's last round. A failure in the change goes on below.
-      - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
         set: { tested: "not green" }
       - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and (inputs | light_path(vars))"

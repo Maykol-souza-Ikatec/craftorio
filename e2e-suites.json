@@ -1,4 +1,14 @@
 {
+  "everyScreen": [
+    "apps/desktop/renderer/**",
+    "apps/web/renderer/**",
+    "packages/shared/**",
+    "packages/ui-kit/*.css",
+    "packages/ui-kit/*.js",
+    "!**/test/**",
+    "!*.md",
+    "!packages/shared/i18n/**"
+  ],
   "suites": [
     {
       "front": "ai",
@@ -703,8 +713,6 @@
       "suite": "shell-and-home",
       "folder": "features/shell-and-home",
       "sources": [
-        "apps/desktop/renderer/**",
-        "packages/ui-kit/*.js",
         "packages/ui-kit/views/dashboard/**"
       ],
       "budget": {

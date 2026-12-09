@@ -170,6 +170,7 @@ const CHECKED = [
   'packages/engine/engine/closing-trailer.js',
   'packages/engine/engine/conventional-commits.js',
   'packages/engine/engine/docs-push.js',
+  'packages/engine/engine/e2e-wide.js',
   'packages/engine/engine/engine-git.js',
   'packages/engine/engine/expected-files.js',
   'packages/engine/engine/filtered-command.js',

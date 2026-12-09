@@ -21,6 +21,7 @@ const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
 const checkStep = require('../check-step');
 const { inputIssueRefs } = require('./closing-issues');
+const { wideChange } = require('../e2e-wide');
 const expectedFiles = require('../expected-files');
 const gateSummary = require('../gate-summary');
 const { lightPath } = require('../light-path');
@@ -136,6 +137,10 @@ tpl.addFilter('commits_ahead', (dir, base) => {
   }
   return -1;
 });
+// #522: the files a folder's checkout changed since the base that every screen loads (the project's
+// e2e-suites.json `everyScreen`, e2e-wide.js), for the `when:` that runs feature's e2e step on them:
+// `(worktree_dir | e2e_wide(inputs.base_branch)) | length`. [] without a folder, a base or the list.
+tpl.addFilter('e2e_wide', (dir, base) => wideChange(dir, base));
 // the repository's last tags, newest first, one per line; with a `prefix` (#46), only that product's: the prefix, then a number
 tpl.addFilter('git_tags', (dir, n = 5, /** @type {string | null} */ prefix = null) => gitOut(dir, ['tag', '--sort=-creatordate', '--list']).split('\n').filter(Boolean)
   .filter((t) => prefix == null || (t.startsWith(prefix) && /^\d/.test(t.slice(prefix.length)))).slice(0, Number(n) || 5).join('\n'));

@@ -91,15 +91,17 @@ test('ai-development-local-hero (#304, #175): the suite step runs with the scope
   suite = { ...suite, transitions: suite.transitions.filter((tr) => !isLightTwin(tr)) };
   // #232 added a red caused by the environment (a blocked native module): to check_environment, no fix round
   assert.deepEqual(suite.transitions.map((tr) => tr.goto), ['e2e', 'build', 'build', 'build', 'test_failed', 'test_failed', 'check_environment', 'e2e', 'build', 'test', 'suite']);
+  // #522: the e2e step also runs for a branch that changed a file every screen loads (e2e_wide)
+  const e2eRuns = "inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))";
   assert.deepEqual(suite.transitions.map((tr) => tr.when), [
-    "output.status == 'pass' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'",
+    `output.status == 'pass' and ${e2eRuns}`,
     "output.status == 'pass'",
     "output.status == 'not_run' and output.no_command",
     "output.status == 'not_run' and inputs.no_tests != 'ask'",
     "output.status == 'not_run'",
     "output.status == 'blocked'",
     "output.status == 'fail' and output.failure_kind == 'environment'",
-    "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'",
+    `output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and ${e2eRuns}`,
     "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue'",
     "output.status == 'fail' and inputs.unit_tests == 'write_and_run'",
     "output.status == 'fail'",
