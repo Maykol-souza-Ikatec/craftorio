@@ -52,6 +52,7 @@ const actionsUsage = require('../../domains/usage/actions-usage');
 const runs = require('../../domains/run/runs');
 const runOwner = require('../../domains/run/run-owner');
 const runPr = require('../../domains/run/run-pr');
+const { useRunComposition } = require('../../domains/run');
 const notifier = require('../../domains/workspace/notifications');
 const nightLimits = require('../../domains/night/night-limits');
 const machineProfile = require('../../domains/machine/machine-profile');
@@ -71,6 +72,9 @@ const SLOT_POLL_MS = 1000;
 const MEMORY_RETRY_MS = 30e3;
 
 module.exports = (ctx) => {
+  // #499: the service hands the run its composition (the modules' steps, machine operations, services and template
+  // filters) before any run starts or any template renders; the run never requires those modules
+  useRunComposition();
   const { events } = ctx;
   const active = new Map();
   // Starts under way (between the limit check and the run entering `active`): counted like runs.

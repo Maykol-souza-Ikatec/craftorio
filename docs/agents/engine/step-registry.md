@@ -15,9 +15,10 @@ hands them to the run.
 - `packages/engine/engine/run/step-registry.js`: the run's side. `stepMethods()` gives the
   WorkflowRun methods of the module-owned steps (`workflow.js` mixes them into the class next to
   the run's own); `machineOperations(kind, helpers)` gives the operations those modules add to the
-  real or the simulated machine adapter (`machine-actions.js` merges them). It reads the
-  composition lazily, the first time it is asked, so a WorkflowRun built without the server (the
-  CLI, the tests) knows the same steps. `dependencyGuard()` and `nightLimits()` give the functions
+  real or the simulated machine adapter (`machine-actions.js` merges them). It requires nothing
+  above the run (#499): whoever starts runs hands it the composition with `useComposition()`, once
+  per process, and the parts that read it at load (`workflow.js` for the step methods,
+  `run/templates.js` for the filters) register with `onComposition(fn)`. `dependencyGuard()` and `nightLimits()` give the functions
   of those modules the run's own steps call, typed by ports the run declares (`DependencyGuardPort`,
   `NightLimitsPort`): security's dependency guard (in `run/checkout.js`, `run/gates.js` and
   `run/dependency-check-step.js`, #166) and the night's limits (in `run/costs.js`, #337).
@@ -30,9 +31,12 @@ hands them to the run.
   getters: the entries keep their contracts (#178), and `scripts/deep-imports.json` counts them.
 - `packages/engine/domains/run/run-filters.js`: the template filters the same modules own
   (`version_major`, `dependency_*`, `security_*`, `release_flow_template`), added to the
-  environment by `engine/run/templates.js`. It is a separate file from `run-steps.js` because the
-  module-owned steps render templates: one list for both would be a require cycle. The filters
-  come from `domains/security/security-filters.js` and `domains/releases/release-filters.js`.
+  environment by `engine/run/templates.js`. The filters come from
+  `domains/security/security-filters.js` and `domains/releases/release-filters.js`.
+- `packages/engine/domains/run/run-composition.js`: `useRunComposition()` hands both lists to the
+  step registry. The service calls it when it builds its runs area (`service/areas/runs.js`), the
+  CLI (`scripts/run.js`) at start; code that builds a WorkflowRun or renders a module's filter
+  without either calls it first.
 - In the modules: `domains/security/security-machine.js` and `domains/releases/release-machine.js`
   hold the operations moved out of `machine-actions.js`; `security-rerun-step.js` and
   `release-steps.js` moved from `engine/run/` to their module.
@@ -50,6 +54,5 @@ registered.
 
 Never require a module above the run from `packages/engine/engine/`: `node scripts/layers.js`
 fails on a new upward require. Its `EXCEPTIONS` list is a ceiling of the upward requires left
-(#498); the registry added two, `engine/run → domains/run`: `step-registry.js → run-steps.js` (lazy)
-and `templates.js → run-filters.js` (at load), the composition handing the modules in; they
-replaced twelve requires of `security`, `releases` and `night`.
+(#498); the registry replaced twelve requires of `security`, `releases` and `night`, and since #499
+it has no exception left: the run is handed its composition instead of requiring it.

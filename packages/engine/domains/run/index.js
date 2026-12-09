@@ -46,4 +46,10 @@ module.exports = {
    * @returns {typeof import('./step-regressions').stepRegressions}
    */
   get stepRegressions() { return require('./step-regressions').stepRegressions; },
+  /**
+   * Hands the run its composition (the modules' steps, machine operations, services and template filters), once
+   * per process, before runs start (#499).
+   * @returns {typeof import('./run-composition').useRunComposition}
+   */
+  get useRunComposition() { return require('./run-composition').useRunComposition; },
 };

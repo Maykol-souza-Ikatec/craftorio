@@ -948,9 +948,10 @@ mixin(WorkflowRun.prototype,
   setupMethods,
   // the run's own machine steps (run/steps.js, #179)
   ...STEP_METHODS,
-  // the steps the modules above the run own (security, releases, refactor), from the step registry (#177)
-  ...require('./run/step-registry').stepMethods(),
 );
+// the steps the modules above the run own (security, releases, refactor), from the composition the run is handed
+// at start (#177, #499: run/step-registry.js)
+require('./run/step-registry').onComposition(({ methods }) => mixin(WorkflowRun.prototype, ...methods));
 
 module.exports = {
   answeredKey,

@@ -145,9 +145,7 @@ const EXCEPTIONS = [
   { from: 'packages/engine/engine/run/sessions.js', to: 'packages/engine/domains/agents/skills.js', reason: 'a turn\'s prompt resolves its skills in the workspace and the project (skills.js reads the projects)' },
   { from: 'packages/engine/engine/run/sessions.js', to: 'packages/engine/domains/usage/usage.js', reason: 'totalTokens of the usage module counts a session\'s tokens' },
   { from: 'packages/engine/engine/run/setup.js', to: 'packages/engine/domains/agents/skills.js', reason: 'a run leaves out the agents\' skills that no longer exist (resolveSkill)' },
-  { from: 'packages/engine/engine/run/step-registry.js', to: 'packages/engine/domains/run/run-steps.js', reason: 'the run\'s step registry (#177) reads the composition\'s list of the steps the modules above the run own (security, releases, refactor) and of the functions its own steps call (the dependency guard, the night\'s limits), lazily, so a WorkflowRun built without the service knows them too; the 12 requires of those modules it replaced are gone' },
   { from: 'packages/engine/engine/run/supervision.js', to: 'packages/engine/domains/supervisor/supervisor.js', reason: 'the engine calls the AI supervisor when a step fails; supervisor.js uses the engine\'s providers' },
-  { from: 'packages/engine/engine/run/templates.js', to: 'packages/engine/domains/run/run-filters.js', reason: 'the run\'s templates (#177) add the template filters the security and releases modules own from the composition\'s list, instead of requiring those modules' },
   { from: 'packages/engine/engine/run/turns.js', to: 'packages/engine/domains/usage/usage.js', reason: 'sessionCost of the usage module prices each turn' },
   { from: 'packages/engine/engine/workflow.js', to: 'packages/engine/domains/agents/skills.js', reason: 'the templates\' skill_dir(name) resolves a skill\'s folder (workspace first, then bundled)' },
 ];

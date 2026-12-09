@@ -1,16 +1,19 @@
 // @ts-check
-// The run's step registry (#177): the steps and the machine adapter's operations the modules above the run own
-// (security, releases, refactor) join the run here, never through a require of theirs. The composition
-// (packages/engine/domains/run/run-steps.js) lists them; the registry reads that list the first time it is asked, so
-// a WorkflowRun built without the service (the CLI, the tests) knows them too.
-// - stepMethods(): the WorkflowRun methods of those steps (workflow.js mixes them into the class; the step types
-//   and their methods: field-rules.js MACHINE_STEP_TYPES and plain-machine-steps.js);
+// The run's step registry (#177, #499): the steps, the machine adapter's operations and the template filters the
+// modules above the run own (security, releases, refactor) join the run here, never through a require of theirs, and
+// the registry requires nothing above the run either: whoever starts runs (the service's run start, the CLI
+// scripts/run.js) hands it the composition with useComposition() (packages/engine/domains/run/run-composition.js
+// builds it), before the first run.
+// - useComposition(composition): installs it, once per process (a second call is ignored); the parts of the run
+//   that read it when they load (workflow.js mixes the step methods into the class, templates.js adds the filters to
+//   its environment) register with onComposition(fn), called at once when the composition is already there;
+// - stepMethods(): the WorkflowRun methods of those steps (the step types and their methods: field-rules.js
+//   MACHINE_STEP_TYPES and plain-machine-steps.js);
 // - machineOperations(kind, helpers): the operations those modules add to the real or the simulated adapter
 //   (machine-actions.js; helpers: the real adapter's runCommand, the simulated one's { sequences });
 // - dependencyGuard() / nightLimits(): the functions of those modules the run's own steps call (security's
 //   dependency guard in checkout.js, gates.js and dependency-check-step.js; the night's limits in costs.js), typed by
 //   the ports below: the run declares what it calls, the modules above it provide it.
-// The template filters those modules own come the same way (domains/run/run-filters.js, read by templates.js).
 
 'use strict';
 
@@ -28,10 +31,41 @@
  * @typedef {object} NightLimitsPort
  * @property {(day: any, tonight: any, granted?: any) => { context?: number, cost?: number, duration?: number, turns: number }} effectiveLimits
  */
+/**
+ * What the run is handed at start (#499).
+ * @typedef {object} RunComposition
+ * @property {Record<string, Function>[]} methods the WorkflowRun methods of the module-owned steps
+ * @property {{ real: Function, simulated: Function }[]} machine the machine adapter's operations of those modules
+ * @property {{ dependencyGuard: DependencyGuardPort, nightLimits: NightLimitsPort }} services what the run's own steps call
+ * @property {Record<string, Function>} filters the template filters of those modules ({ <filter name>: fn })
+ */
 
-/** @type {{ methods: Record<string, Function>[], machine: { real: Function, simulated: Function }[], services: { dependencyGuard: DependencyGuardPort, nightLimits: NightLimitsPort } } | null} */
+/** @type {RunComposition | null} */
 let composition = null;
-const modules = () => (composition ||= require('../../domains/run/run-steps'));
+/** @type {((composition: RunComposition) => void)[]} */
+const listeners = [];
+
+// what the run knows before it is handed a composition: no module-owned step, operation or filter
+const NONE = { methods: [], machine: [], filters: {} };
+const modules = () => composition || NONE;
+// a service of the modules, which a run without its composition cannot call
+const service = (/** @type {'dependencyGuard' | 'nightLimits'} */ name) => {
+  if (!composition) throw new Error(`the run has no composition, so no ${name}: whoever starts runs hands it with useRunComposition() (packages/engine/domains/run/run-composition.js, #499)`);
+  return composition.services[name];
+};
+
+/** @param {RunComposition} given */
+function useComposition(given) {
+  if (composition) return;
+  composition = given;
+  for (const fn of listeners) fn(given);
+}
+
+/** @param {(composition: RunComposition) => void} fn */
+function onComposition(fn) {
+  listeners.push(fn);
+  if (composition) fn(composition);
+}
 
 /** @returns {Record<string, Function>[]} */
 function stepMethods() {
@@ -49,17 +83,19 @@ function machineOperations(kind, helpers) {
 
 /** @returns {DependencyGuardPort} security's dependency guard (#166), for the run's own steps */
 function dependencyGuard() {
-  return modules().services.dependencyGuard;
+  return /** @type {DependencyGuardPort} */ (service('dependencyGuard'));
 }
 
 /** @returns {NightLimitsPort} the night's limits (#337), for the run's cost limits */
 function nightLimits() {
-  return modules().services.nightLimits;
+  return /** @type {NightLimitsPort} */ (service('nightLimits'));
 }
 
 module.exports = {
   dependencyGuard,
   machineOperations,
   nightLimits,
+  onComposition,
   stepMethods,
+  useComposition,
 };

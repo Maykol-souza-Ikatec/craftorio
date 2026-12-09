@@ -134,6 +134,7 @@ const CHECKED = [
   'packages/engine/domains/run/pull-files.js',
   'packages/engine/domains/run/pull-gitlab.js',
   'packages/engine/domains/run/review-refusal.js',
+  'packages/engine/domains/run/run-composition.js',
   'packages/engine/domains/run/run-costs.js',
   'packages/engine/domains/run/run-filters.js',
   'packages/engine/domains/run/run-steps.js',

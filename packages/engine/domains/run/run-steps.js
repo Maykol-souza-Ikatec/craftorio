@@ -2,11 +2,10 @@
 // The composition of the run's steps (#177): the machine steps and the machine adapter's operations the modules
 // above the run own (security: `security_rerun`, the dependency check's inputs; releases: `release_version`,
 // `release_notes`, ship, push_main and the release writes; refactor: `refactor_proposals`), listed here so the run
-// (packages/engine/engine/) never requires them. The run's step registry (engine/run/step-registry.js) reads this
-// list the first time it needs it, so a WorkflowRun built without the service (the CLI, the tests) knows them too.
+// (packages/engine/engine/) never requires them. run-composition.js hands this list to the run's step registry
+// (engine/run/step-registry.js) at start (#499: the service, the CLI).
 // A new module-owned step: its module gives its methods (and its adapter's operations) in a file, and this list names
-// it. The files are required one by one, inside the getters: the modules' entries keep their contracts (#178), and
-// the releases steps render the run's templates, which read run-filters.js, so a require at load time would be a cycle.
+// it. The files are required one by one, inside the getters: the modules' entries keep their contracts (#178).
 
 'use strict';
 

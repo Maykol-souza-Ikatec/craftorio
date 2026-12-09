@@ -4,7 +4,7 @@
 // `clamp(lo, hi)`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
 // `filed_issues`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
 // `issue_lines`, `join` (#446: a missing list joins to ''), `one_line`, `secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`; the security and releases modules' filters come from
-// packages/engine/domains/run/run-filters.js, #177), `evalExpr` for `when:` conditions, and `testsPlan` (the
+// the composition the run is handed at start, step-registry.js, #177, #499), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
 
@@ -328,8 +328,10 @@ function testsPlan(defs, given, resolved) {
 }
 
 // The filters the modules above the run own (#177: security's `version_major`, `dependency_*`, `security_*`;
-// releases' `release_flow_template`), from the composition (packages/engine/domains/run/run-filters.js).
-for (const [name, fn] of Object.entries(require('../../domains/run/run-filters').templateFilters())) tpl.addFilter(name, fn);
+// releases' `release_flow_template`), from the composition the run is handed at start (#499, step-registry.js).
+require('./step-registry').onComposition(({ filters }) => {
+  for (const [name, fn] of Object.entries(filters)) tpl.addFilter(name, fn);
+});
 
 // name (#446): the template's path in the workflow (`steps.<id>.prompt`), which a render error names
 // instead of nunjucks' "(unknown path)"
