@@ -330,6 +330,7 @@ module.exports = {
   entryOf,
   EXCEPTIONS,
   FOLDERS,
+  moduleOf,
   moduleReport,
   PACKAGES,
   requireGraph,
