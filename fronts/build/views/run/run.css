@@ -133,18 +133,20 @@
 .run-events-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 /* the header scrolls with the rows: the bar above wraps to two lines in a narrow panel and would hide a sticky one */
 .run-events-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
-.run-events-table th:nth-child(1) { width: 64px; }
+/* #513: the time ("12:51:03", "12:51:03 PM") and the "View JSON" / "Ver JSON" button whole, not cut */
+.run-events-table th:nth-child(1) { width: 92px; }
 .run-events-table th:nth-child(2) { width: 24%; }
 .run-events-table th:nth-child(3) { width: 72px; }
-.run-events-table th:nth-child(5) { width: 64px; }
+.run-events-table th:nth-child(5) { width: 96px; }
 .run-events-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the label over its code, two short lines instead of one cut line */
 .run-event-type > span,
 .run-event-type > code { display: block; overflow: hidden; text-overflow: ellipsis; }
 .run-event-type code { font-family: var(--mono); font-size: 11px; color: var(--accent); }
 .run-event-json-cell .btn.sm { padding: 2px 6px; }
-/* Events (#407): the right panel takes most of the room, the steps column narrows */
-#view-run .run-layout.run-layout-events { grid-template-columns: 240px minmax(240px, 0.6fr) minmax(520px, 2fr); }
+/* Events (#407): the right panel takes most of the room, the steps column narrows; the Sessions column keeps
+   the 320px its cards need (#513: at 240px, 1366 px wide, their status, "Detail" and in / out spilled out) */
+#view-run .run-layout.run-layout-events { grid-template-columns: 240px minmax(320px, 0.6fr) minmax(520px, 2fr); }
 .run-event-json-cell { text-align: right; }
 .run-event-json td { white-space: normal; background: var(--panel); }
 .run-event-json pre { margin: 0; color: var(--muted); font-size: 11px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
@@ -211,6 +213,8 @@
 .run-screen-title .run-screen-name { flex: 0 1 auto; font-size: 14px; font-weight: 600; min-width: 6em; overflow: hidden; text-overflow: ellipsis; }
 .run-screen-title .run-screen-wf { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-screen-title > .badge { flex: none; }
+/* #513: "Read-only" gives its room to the run's name first, ending in "…" (its title says why) */
+#view-run .run-tab-row > .run-screen-title > .run-screen-readonly { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-screen-id { flex: none; }
 .run-actions .btn { font-weight: 500; }
 .run-actions .btn.primary { font-weight: 600; }
@@ -242,6 +246,8 @@
 .run-stats { flex: none; color: #a3aabb; white-space: nowrap; }
 /* the Workflow panel's inputs: three choices shown, the rest folded under "Inputs (n)" */
 .run-key-inputs { margin-top: 2px; }
+/* #513: a long pill ends in "…" inside the side column (its title has the whole value) */
+.run-summary .run-input-pills .wi-pill { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-inputs-more { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 0 10px; }
 .run-inputs-more > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--muted); font-weight: 600; }
 .run-inputs-more[open] { padding-bottom: 8px; }
