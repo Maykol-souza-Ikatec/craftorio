@@ -94,6 +94,8 @@ const languagePart = (prompt, line) => (String(prompt).includes(line) ? [] : [li
 // its `tests.refused` flag, log kind and send-back prompt (edits_tests, protect_files #220, edits_code #283)
 const GUARDS = {
   tests: { what: 'test files', key: 'edits_tests: false', may: ', which it may not edit (edits_tests: false)', them: 'them', tail: ' Only the test writer edits tests.', flag: {}, kind: 'tests_refused', prompt: 'testsRefusedPrompt' },
+  // #495: `edits_tests: paths` (a move refactor): test files may only move and change their import paths
+  testsPaths: { what: 'test files beyond their paths', key: 'edits_tests: paths', may: ', which it may only move or re-point (edits_tests: paths)', them: 'them', tail: ' A move only moves tests and updates their require/import paths.', flag: {}, kind: 'tests_refused', prompt: 'testsPathsRefusedPrompt' },
   protect: { what: 'protected files', key: 'protect_files', may: ' (protect_files)', them: 'them', tail: '', flag: { protected: true }, kind: 'protected_refused', prompt: 'protectedRefusedPrompt' },
   production: { what: 'production code', key: 'edits_code: false', may: ', which it may not edit (edits_code: false)', them: 'it', tail: ' This step writes tests only.', flag: { production: true }, kind: 'production_refused', prompt: 'productionRefusedPrompt' },
 };
@@ -261,12 +263,16 @@ const methods = {
   // around, for an agent that writes tests only (workflows/test.yaml): the turn may not change a file
   // outside tests_paths (`tests.refused` with `production: true`). Opt-in: without the key, no check.
   // Stop pressed at a refusal: the refusal is still reported, but no send-back and no new check (#456).
+  // `edits_tests: paths` (#495, the Refactor workflow's `move`): the same check, but a test file moved to
+  // a path the suite runs or changed only in its require/import paths passes; the tools allow test edits.
   async sendToAgent(agentName, prompt, opts = {}) {
     const agent = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    const guarded = !!this.wf.agents[agentName] && (opts.editsTests ?? agent.edits_tests) === false;
-    const dir = guarded ? this.workingDir(agent) : null;
-    const snap = guarded ? await this.guardSnapshot(dir, this.wf.tests_paths)
-      .catch((e) => { throw new Error(`Could not snapshot the test files before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (edits_tests: false): ${e.message}`); }) : null;
+    const mode = this.wf.agents[agentName] ? (opts.editsTests ?? agent.edits_tests) : undefined;
+    const guarded = mode === false;
+    const pathsOnly = mode === 'paths';
+    const dir = guarded || pathsOnly ? this.workingDir(agent) : null;
+    const snap = guarded || pathsOnly ? await this.guardSnapshot(dir, this.wf.tests_paths, { pathsOnly })
+      .catch((e) => { throw new Error(`Could not snapshot the test files before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (edits_tests: ${mode}): ${e.message}`); }) : null;
     const protect = this.wf.agents[agentName] ? renderFileList(opts.protectFiles ?? agent.protect_files, this.ctx) : [];
     const psnap = protect.length ? await this.guardSnapshot(this.workingDir(agent), protect)
       .catch((e) => { throw new Error(`Could not snapshot the protected files before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (protect_files): ${e.message}`); }) : null;
@@ -277,7 +283,7 @@ const methods = {
     const turnOpts = { ...opts, guarded, protect };
     let res = await this.agentTurn(agentName, prompt, { ...turnOpts });
     res = await this.serveTestRequests(agentName, prompt, res, { ...turnOpts });
-    res = await this.refusedLoop(agentName, prompt, res, snap, GUARDS.tests, turnOpts);
+    res = await this.refusedLoop(agentName, prompt, res, snap, pathsOnly ? GUARDS.testsPaths : GUARDS.tests, turnOpts);
     // #252: a step that hands test conflicts over (resolve_merge) sends what protect_files would refuse to the test writer
     const handover = psnap && opts.handsOverTests ? await this.handOverTests(agentName, res, psnap, turnOpts) : null;
     if (handover) res = handover.res;
@@ -327,9 +333,10 @@ const methods = {
   // root and git dir of a working folder, and which base refs exist. HEAD, the local changes and the
   // rebase state are asked again on every snapshot and check.
   // #283 `production`: the production-code guard's snapshot (edits_code: false)
-  async guardSnapshot(dir, patterns, { production = false } = {}) {
+  // #495 `pathsOnly`: the `edits_tests: paths` guard's snapshot (kept on it for guardCheck)
+  async guardSnapshot(dir, patterns, { production = false, pathsOnly = false } = {}) {
     this.guardRepos ??= new Map();
-    const snap = await testPaths.snapshot(dir, patterns, { repo: this.guardRepos.get(dir), production });
+    const snap = await testPaths.snapshot(dir, patterns, { repo: this.guardRepos.get(dir), production, pathsOnly });
     if (snap) this.guardRepos.set(dir, { root: snap.root, gitDir: snap.gitDir });
     return snap;
   },

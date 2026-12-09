@@ -23,6 +23,9 @@
 // The tests' own support files (TEST_SUPPORT_PATHS: E2E hooks and world, visual baselines, the E2E
 // suites' budget file) are not production code there; package.json and lockfiles still are (a new
 // test framework is a dependency change, not a test).
+// #495: the paths mode (`snapshot(dir, patterns, { pathsOnly: true })`, `edits_tests: paths`, the
+// Refactor workflow's `move` kind): a test file moved to another test path, or changed only in the
+// module paths of its require/import lines, is not a change; anything else still is (pathChanges).
 
 const fs = require('fs');
 const os = require('os');
@@ -139,8 +142,9 @@ async function status(root) {
 // Any other git error rejects: without a snapshot the turn could not be checked.
 // `repo`: `{ root, gitDir }` of an earlier snapshot of `dir` in the same run (#525: they do not change).
 // #283 `production`: the guarded files are the ones that do not match `patterns` (kept on the snapshot).
-/** @param {string} dir @param {any} [patterns] @param {{ repo?: any, production?: boolean }} [opts] */
-async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false } = {}) {
+// #495 `pathsOnly`: the check after the turn refuses only what is more than a path change (kept on it).
+/** @param {string} dir @param {any} [patterns] @param {{ repo?: any, production?: boolean, pathsOnly?: boolean }} [opts] */
+async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false, pathsOnly = false } = {}) {
   let { root, gitDir } = repo || {};
   if (!root || !gitDir) {
     try {
@@ -156,7 +160,7 @@ async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false 
   const guarded = guardedMatcher(patterns, production);
   // inside a rebase HEAD sits on the base: keep the branch's side, the turn may finish the rebase
   const rebaseHead = await rebaseOrigHead(root, gitDir);
-  return { root, gitDir, head, rebaseHead, patterns, production, dirty: await workingBlobs(root, local.changed.filter(guarded)) };
+  return { root, gitDir, head, rebaseHead, patterns, production, pathsOnly, dirty:await workingBlobs(root, local.changed.filter(guarded)) };
 }
 
 // #283: the files a snapshot guards: the tests, or (production) everything else but the tests and
@@ -188,14 +192,16 @@ async function existingRefs(root, refs) {
 // Test files the turn changed since `snap` (sorted). `bases`: refs whose commits are not the
 // agent's (the run's base branch, local and remote); the ones that do not exist are skipped.
 // `existing`: those of them that exist, when already known (#525: found once per run).
-/** @param {any} snap @param {{ bases?: string[], existing?: string[] }} [opts] */
-async function changedTestFiles(snap, { bases = [], existing } = {}) {
+// `pathsOnly` (#495, default: the snapshot's): only the files whose change is more than a path change
+// (pathChanges). No renames in the log: a moved file is its new path plus its old one deleted.
+/** @param {any} snap @param {{ bases?: string[], existing?: string[], pathsOnly?: boolean }} [opts] */
+async function changedTestFiles(snap, { bases = [], existing, pathsOnly } = {}) {
   if (!snap) return [];
   const { root, head } = snap;
   const isTest = guardedMatcher(snap.patterns, snap.production);
   const exclude = existing || await existingRefs(root, bases);
   const [log, local] = await Promise.all([
-    git([...G, 'log', '--no-merges', '--name-only', '--format=', 'HEAD', `^${head}`, ...exclude.map((r) => `^${r}`), '--'], root),
+    git([...G, 'log', '--no-merges', '--no-renames', '--name-only', '--format=', 'HEAD', `^${head}`, ...exclude.map((r) => `^${r}`), '--'], root),
     status(root),
   ]);
   const files = [...new Set([...lines(log), ...local.changed, ...Object.keys(snap.dirty)])].filter(isTest);
@@ -219,7 +225,49 @@ async function changedTestFiles(snap, { bases = [], existing } = {}) {
     if (now[f] && await fromRebase(root, heads, exclude, f)) continue;
     out.push(f);
   }
-  return out.sort();
+  if (!(pathsOnly ?? snap.pathsOnly)) return out.sort();
+  return (await pathChanges(root, out, now, before)).sort();
+}
+
+// #495: an import line's module path, replaced by a marker: the line equal apart from it is a path change.
+// `require('…')`, `import … from '…'`, `export … from '…'`, `import '…'`, `import('…')`.
+const IMPORT_LINE = /\brequire\s*\(|^\s*(import|export)\b|\bimport\s*\(/;
+const MODULE_PATH = /(\brequire\s*\(\s*|\bimport\s*\(\s*|\bfrom\s*|^\s*import\s*)(['"`])[^'"`]*\2/g;
+const pathless = (line) => (IMPORT_LINE.test(line) ? line.replace(MODULE_PATH, '$1$2…$2') : line);
+// two texts equal apart from the module paths of their import lines (empty lines and line endings ignored)
+const samePaths = (a, b) => {
+  const [x, y] = [a, b].map((t) => splitLines(t).map(pathless));
+  return x.length === y.length && x.every((l, i) => l === y[i]);
+};
+
+// #495 (edits_tests: paths): of the changed test files `files` (blobs `now` and `before` the turn), the
+// ones whose change is more than a path change. Allowed: a file changed only in the module paths of its
+// import lines, and a file moved (a new test file paired with a deleted one, equal apart from those paths;
+// both are test files, so the new path is one the suite runs). Refused: anything else, a new or deleted
+// file without its pair too (a move to a path the patterns do not match leaves the old one deleted).
+async function pathChanges(root, files, now, before) {
+  const text = new Map();
+  const read = async (blob) => {
+    if (!text.has(blob)) text.set(blob, await blobText(root, blob));
+    return text.get(blob);
+  };
+  const refused = new Set();
+  const deleted = files.filter((f) => before[f] && !now[f]);
+  const paired = new Set();
+  for (const f of files) {
+    if (before[f] && now[f]) {
+      if (!samePaths(await read(before[f]), await read(now[f]))) refused.add(f);
+    } else if (now[f]) {
+      let from = null;
+      for (const d of deleted) {
+        if (!paired.has(d) && samePaths(await read(before[d]), await read(now[f]))) { from = d; break; }
+      }
+      if (from) paired.add(from);
+      else refused.add(f);
+    }
+  }
+  for (const d of deleted) if (!paired.has(d)) refused.add(d);
+  return [...refused];
 }
 
 // #445: the commit of the branch a rebase in progress stopped on (REBASE_HEAD, in the work tree's own

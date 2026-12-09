@@ -208,6 +208,21 @@ const methods = {
     return this.followUpPrompt(agentName, prompt, previous, fix);
   },
 
+  // #495: a turn refused under `edits_tests: paths` (the Refactor workflow's `move` kind): it changed test
+  // files beyond their paths. Same shape as testsRefusedPrompt; says what a move allows.
+  testsPathsRefusedPrompt(agentName, prompt, previous, files, head) {
+    const fix = 'The orchestrator refused your last turn: it changed test files beyond their paths, and in a move'
+      + ' refactor (edits_tests: paths) a test may only move:\n' + files.map((f) => `- ${f}`).join('\n') + '\n'
+      + 'A move allows two things in tests: moving or renaming a test file (content unchanged apart from its'
+      + ' require/import lines) to a path the suite runs (tests_paths), and changing only the module path of a'
+      + ' `require(...)` or `import ... from` line. Nothing else: no changed assertion, no new or deleted test,'
+      + ' no `.skip`, no changed imported names (a renamed export is a contract change).\n'
+      + `Put the rest back as it was before your turn (\`git checkout ${head} -- <file>\` for a changed or deleted file, \`git rm\` for a new one)`
+      + ' and commit, keeping your production changes and the moves. Describe what should change in the tests in your answer'
+      + ' instead (in `test_notes` when the answer has it). Then answer again in full, in the format you were asked for.';
+    return this.followUpPrompt(agentName, prompt, previous, fix);
+  },
+
   // A turn refused because it changed protected files (#220, protect_files: e.g. the acceptance
   // tests written before the code). Same shape as testsRefusedPrompt.
   protectedRefusedPrompt(agentName, prompt, previous, files, head) {

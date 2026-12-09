@@ -51,6 +51,9 @@
   // once a turn ends above it); ephemeral: a fresh session per turn with only the step prompt;
   // handoff: a fresh session per turn that starts from the agent's latest handoff note.
   const SESSION_MODES = ['persistent', 'ephemeral', 'handoff'];
+  // #495: edits_tests' values (`paths`: tests may only move, test-paths.js)
+  const EDITS_TESTS = [true, false, 'paths'];
+  const EDITS_TESTS_MESSAGE = 'edits_tests must be true, false or "paths".';
   // Step types without an agent: the engine does the work (no supervisor, no stall check, no agent keys)
   const MACHINE_STEP_TYPES = [
     'check',
@@ -120,7 +123,7 @@
 
   /**
    * @typedef {{ field: string, appliesTo: any, type: string, template: boolean, required: boolean, message: string,
-   *   values?: string[], placeMessage?: string, elsewhere?: string }} FieldRule
+   *   values?: any[], placeMessage?: string, elsewhere?: string }} FieldRule
    * @returns {FieldRule}
    */
   const entry = (field, appliesTo, type, message, more = {}) => ({ field, appliesTo, type, template: false, required: false, message, ...more });
@@ -143,7 +146,8 @@
     entry('agents.*.max_requests', AGENTS, 'request count', 'max_requests must be a whole number of model requests such as 40.', { template: true }),
     entry('agents.*.fresh_after_idle', AGENTS, 'duration', 'fresh_after_idle must be a duration such as 55m.'),
     entry('agents.*.persona', AGENTS, 'one of', 'persona must be "random".', { values: ['random'] }),
-    entry('agents.*.edits_tests', AGENTS, 'boolean', 'edits_tests must be true or false.'),
+    // #495: `paths` = test files may only move and change their require/import paths (a move refactor)
+    entry('agents.*.edits_tests', AGENTS, 'one of', EDITS_TESTS_MESSAGE, { values: EDITS_TESTS }),
     // #283: false = the agent writes tests only (a file outside tests_paths sends the turn back)
     entry('agents.*.edits_code', AGENTS, 'boolean', 'edits_code must be true or false.'),
     entry('agents.*.protect_files', AGENTS, 'file list', 'protect_files must be a file list: a template or a list of paths.', { template: true }),
@@ -152,7 +156,8 @@
     // #267: a parameter the project's Settings edit per kind of work (load.js checks each input as { inputs: { '*': def } })
     entry('inputs.*.project', INPUTS, 'boolean', 'project must be true or false.'),
     entry('steps[].display', 'all', 'display name', `display must be a name of 1 to ${DISPLAY_MAX} characters.`),
-    entry('steps[].edits_tests', 'all', 'boolean', 'edits_tests must be true or false.'),
+    // #495: a template too (the Refactor workflow's `paths` for a `move` contract), rendered when the step runs
+    entry('steps[].edits_tests', 'all', 'one of', EDITS_TESTS_MESSAGE, { values: EDITS_TESTS, template: true }),
     entry('steps[].edits_code', 'all', 'boolean', 'edits_code must be true or false.'),
     // #220: files its agent may not change (a template, e.g. another step's tests_added)
     entry('steps[].protect_files', AGENT_STEPS, 'file list', 'protect_files must be a file list: a template or a list of paths.', { template: true, placeMessage: 'protect_files is only valid on an agent step.' }),
