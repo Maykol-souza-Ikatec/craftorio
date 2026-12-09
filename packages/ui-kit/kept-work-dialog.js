@@ -125,7 +125,7 @@ async function keptWorkDialog(kept) {
   let stopped = null;
   try { stopped = (await api.resumeOptions(kept.runId))?.steps?.find((s) => s.id === kept.stoppedAt) || null; } catch { /* resumeRun says why below */ }
   if (stopped?.blockedBy) {
-    window.openResumeDialog?.(kept.runId, { step: kept.stoppedAt, note: 'Resume did not go straight on: a human gate decided before the step where the run stopped must be approved again first.' });
+    window.openResumeDialog?.(kept.runId, { step: kept.stoppedAt, note: t('kept_work_dialog.resume_gate_note') });
     return id;
   }
   try {

@@ -4234,6 +4234,7 @@
   "kept_work_dialog.reason_limit": "Stopped by a limit ({limit}) at {step}.",
   "kept_work_dialog.reason_limit_app_closed": "Stopped by a limit ({limit}) at {step}, then the app closed.",
   "kept_work_dialog.resume": "Resume",
+  "kept_work_dialog.resume_gate_note": "Resume did not go straight on: a human gate decided before the step where the run stopped must be approved again first.",
   "kept_work_dialog.resume_line": "Resume: goes on at {step} with the old commits.",
   "kept_work_dialog.skip_go_on": "Skip and go on",
   "kept_work_dialog.skip_go_on_line": "The roadmap resumes and this work starts now.",

@@ -221,6 +221,8 @@ module.exports = (ctx) => {
     const english = I18n.getLanguage() === 'en' ? shown : words('en');
     return {
       runId: r.runId, stoppedAt: stop.stoppedAt, commits, issues: r.issues, recommended, ...shown,
+      // #511: the title in English too, for engine errors (runs.js refuseDuplicateWork), which stay English
+      textTitle: english.title,
       // the one-line form (a roadmap item's error, a confirm without the dialog): with the commit count
       text: [english.message, `${english.details[0]}.`, ...english.choices.map((c) => c.line)].join(' '),
     };

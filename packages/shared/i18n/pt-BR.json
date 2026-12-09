@@ -4234,6 +4234,7 @@
   "kept_work_dialog.reason_limit": "Parada por um limite ({limit}) em {step}.",
   "kept_work_dialog.reason_limit_app_closed": "Parada por um limite ({limit}) em {step}, depois o app fechou.",
   "kept_work_dialog.resume": "Retomar",
+  "kept_work_dialog.resume_gate_note": "A retomada não seguiu direto: um gate humano decidido antes da etapa em que a execução parou precisa ser aprovado de novo primeiro.",
   "kept_work_dialog.resume_line": "Retomar: segue em {step} com os commits antigos.",
   "kept_work_dialog.skip_go_on": "Pular e seguir",
   "kept_work_dialog.skip_go_on_line": "O roadmap é retomado e esse trabalho começa agora.",
