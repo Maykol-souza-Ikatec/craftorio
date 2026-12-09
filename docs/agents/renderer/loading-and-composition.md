@@ -72,7 +72,8 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   (`{ esc: … }`) is no use either. A finding names the reading file and line, the global, the
   defining file and both modules with their layers. The uses left are frozen in `FRONT_FROZEN` of
   `scripts/layers.js`, file by file with the reason; the list only shrinks: an entry no file needs
-  any more fails until it leaves the list. **The usual fixes**: *move it down* (a helper the design
+  any more fails until it leaves the list (it started at 57 uses, the recount of the 56 the issue
+  measured at bdd07ff8; never add an entry for a new use: fix it). **The usual fixes**: *move it down* (a helper the design
   kit reads from `app.js`, such as `esc` or `errMsg`, goes into a lower module the frame also
   loads); *a registry* (the lower module offers a hook, e.g. `view-registry.js` or a listener list,
   and the higher one registers itself, so the frame no longer calls the run kit's `init*` by name);
