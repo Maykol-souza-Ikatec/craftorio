@@ -1,6 +1,6 @@
 # Affected tests and session streams
 
-The affected tests, the slow suite and who runs what (#212); reading a session stream (#574).
+The affected tests, the slow suite and who runs what (#212); the module scope of a run's suite (#175); reading a session stream (#574).
 
 ## Affected tests, the slow suite, who runs what (#212)
 
