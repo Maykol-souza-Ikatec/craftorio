@@ -78,11 +78,26 @@ test('#173 pin: the module keeps its exports and the areas keep their directions
   assert.deepEqual(mod.AREAS.service.may, ['service', 'root', 'engine', 'utility', 'shared']);
   assert.deepEqual(mod.AREAS.server.may, ['server', 'service', 'root', 'utility', 'shared']);
   assert.deepEqual({ ...mod.FOLDERS }, { bin: 'server', control: 'server', domains: 'root', engine: 'engine', host: 'desktop', renderer: 'renderer', server: 'server', service: 'service', shared: 'shared' });
-  assert.equal(mod.EXCEPTIONS.length, 21);
-  for (const x of mod.EXCEPTIONS) {
+  assertExceptionsCeiling(mod.EXCEPTIONS);
+});
+
+// The frozen exceptions only go down (epic #172, #177): a ceiling, never an exact count.
+const EXCEPTIONS_CEILING = 21;
+function assertExceptionsCeiling(exceptions) {
+  assert.equal(exceptions.length <= EXCEPTIONS_CEILING, true,
+    `the frozen layer exceptions may only shrink: ${exceptions.length} > ${EXCEPTIONS_CEILING}`);
+  for (const x of exceptions) {
     assert.equal(x.from.startsWith('packages/engine/engine/'), true, x.from);
     assert.equal(x.to.startsWith('packages/engine/domains/'), true, x.to);
   }
+}
+
+test('#173 pin: the exceptions ceiling accepts 21 or fewer and refuses 22', () => {
+  const { EXCEPTIONS } = layers();
+  const extra = { from: 'packages/engine/engine/zz-a.js', to: 'packages/engine/domains/zz-b.js' };
+  assertExceptionsCeiling(EXCEPTIONS.slice(0, 17));
+  assertExceptionsCeiling(EXCEPTIONS);
+  assert.throws(() => assertExceptionsCeiling([...EXCEPTIONS, ...Array(22 - EXCEPTIONS.length).fill(extra)]), /may only shrink/);
 });
 
 test('#173 pin: requireGraph reads relative and package requires, lazy ones, index.js; skips comments, npm packages, missing and non-.js targets, and tests', (t) => {
