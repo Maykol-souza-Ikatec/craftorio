@@ -21,7 +21,7 @@ the workspace folder.
   native/Cargo.toml --all -- --check`, `cargo clippy --manifest-path native/Cargo.toml
   --all-targets -- -D warnings`, `cargo test --manifest-path native/Cargo.toml`. The **target
   folder is per worktree** (`native/target/`, gitignored; `CARGO_TARGET_DIR` moves it, and
-  `test/supervisor/supervisor-mcp.test.js` follows it): a run's first `npm test` builds `craftorio-mcp` in
+  `test/run/supervisor-mcp.test.js` follows it): a run's first `npm test` builds `craftorio-mcp` in
   release (about a minute), later ones are incremental. Without cargo, `npm test` skips the
   binary's cases with one line; CI never does. `mcpCommand` (`packages/engine/domains/supervisor/supervisor-bridge.js`) starts
   `native/target/release/craftorio-mcp[.exe]` when it exists (packaged: `resources/bin/`), else
