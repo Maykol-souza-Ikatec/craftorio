@@ -7,10 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const {
-  aliasInputs,
-  namesOf,
-} = require('@craftorio/shared/default-workflow');
+const { aliasInputs, namesOf } = require('@craftorio/shared/default-workflow');
 const { projectPlatform } = require('@craftorio/shared/platforms');
 const { fits } = require('@craftorio/shared/run-inputs');
 const { issueLabel } = require('@craftorio/shared/roadmap-model');
@@ -61,10 +58,7 @@ const {
   commitIdentity,
   identityNotice,
 } = require('../../domains/machine/git-identity');
-const {
-  clientError,
-  num,
-} = require('../common');
+const { clientError, num } = require('../common');
 
 // how often a child run waiting for a slot of Settings › Execution checks again (#175)
 const SLOT_POLL_MS = 1000;
@@ -72,8 +66,7 @@ const SLOT_POLL_MS = 1000;
 const MEMORY_RETRY_MS = 30e3;
 
 module.exports = (ctx) => {
-  // #499: the service hands the run its composition (the modules' steps, machine operations, services and template
-  // filters) before any run starts or any template renders; the run never requires those modules
+  // #499: the service hands the run its composition (steps, operations, services, template filters) before any run
   useRunComposition();
   const { events } = ctx;
   const active = new Map();
