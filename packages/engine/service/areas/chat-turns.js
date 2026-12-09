@@ -2,7 +2,7 @@
 // Oracle and Supervisor chat channels start one per question; its items are pushed on
 // 'chat:progress' and chat:cancel (packages/engine/service/channels/chat.js) stops it.
 
-const { createChatTurns } = require('../../domains/chat/chat-progress');
+const { createChatTurns } = require('../../domains/chat');
 
 module.exports = (ctx) => {
   const chatTurns = createChatTurns({ emit: (payload) => ctx.events.emit('chat:progress', payload) });

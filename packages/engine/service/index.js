@@ -41,7 +41,7 @@
 
 const path = require('path');
 const { EventEmitter } = require('events');
-const pastedImages = require('../domains/chat/pasted-images');
+const pastedImages = require('../domains/chat');
 const projects = require('../domains/project/projects');
 const { createCodeVersion } = require('../domains/workspace/code-version');
 const {

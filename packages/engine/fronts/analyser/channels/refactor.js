@@ -55,8 +55,7 @@ const proposals = require('@craftorio/engine/domains/refactor/refactor-proposals
 const refactorIssues = require('@craftorio/engine/domains/refactor/refactor-issues');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const runs = require('@craftorio/engine/domains/run/runs');
-const securityIssues = require('@craftorio/engine/domains/security/security-issue');
-const { SECURITY_WORKFLOW } = require('@craftorio/engine/domains/security/security-workflow');
+const { LABEL: SECURITY_LABEL, SECURITY_WORKFLOW } = require('@craftorio/engine/domains/security');
 const simulation = require('@craftorio/engine/engine/simulation');
 const workspace = require('@craftorio/engine/domains/workspace/workspace');
 const { clientError, requireId } = require('@craftorio/engine/service/common');
@@ -338,7 +337,7 @@ module.exports = (ctx) => {
     const p = projectOf(projectId);
     await syncedFirst(p);
     const taken = (backlog.readBacklog(ctx.ws.backlog, p.id)?.issues || []).filter((i) => !i.local).map((i) => i.number);
-    const issue = localBacklog.createLocalIssue(ctx.ws.backlog, p.id, { title, body, labels: [label?.name || securityIssues.LABEL], taken });
+    const issue = localBacklog.createLocalIssue(ctx.ws.backlog, p.id, { title, body, labels: [label?.name || SECURITY_LABEL], taken });
     return { issue: issue.number, issueUrl: null };
   };
   // #159: planned on workflows/security.yaml with the finding's data as `inputs` (security-workflow.js runInputsOf),

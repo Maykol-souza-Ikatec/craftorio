@@ -218,7 +218,7 @@ function parseLanguage(doc, errors) {
   errors.push(`${MANIFEST_FILE}: language ${given} is not one Craftorio writes in (${Language.LANGUAGES.map((l) => l.code).join(', ')}).`);
   return null;
 }
-const { validateTriggers } = require('../triggers/triggers');
+const { validateTriggers } = require('../triggers');
 
 // #46: a folder of the repository as a relative path with /, or null when it is outside it
 function repoFolder(v) {

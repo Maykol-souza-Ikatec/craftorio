@@ -3,7 +3,7 @@
 // the renderer reads the image from the paste event and sends it as base64. Both channels only write
 // or delete inside <workspace>/attachments/pending/.
 
-const pastedImages = require('../../domains/chat/pasted-images');
+const pastedImages = require('../../domains/chat');
 const {
   args,
   BOOL,

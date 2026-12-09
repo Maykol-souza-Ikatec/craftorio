@@ -21,7 +21,7 @@ const { MANIFESTS } = require('../project/manifests');
 const {
   NPM_LOCKS,
   OSV_LOCKS,
-} = require('../security/security-tools');
+} = require('../security');
 
 const CADENCE_MIN = 3;
 const CADENCE_MAX = 50;

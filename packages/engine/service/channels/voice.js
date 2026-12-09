@@ -1,9 +1,9 @@
 // Voice input (#82): transcribe a recording made in the renderer, the speech-to-text status shown
 // in Settings › Voice input, and the model download (see packages/engine/domains/chat/speech.js).
 
-const speech = require('../../domains/chat/speech');
+const speech = require('../../domains/chat');
 const workspace = require('../../domains/workspace/workspace');
-const { ensureMicrophoneAccess } = require('../../domains/chat/mic-permission');
+const { ensureMicrophoneAccess } = speech;
 const {
   args,
   BOOL,
