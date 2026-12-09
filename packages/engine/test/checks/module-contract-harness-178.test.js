@@ -146,6 +146,27 @@ test('#178 a fixture for a name the entry does not export is a problem', async (
   assert.equal(mentions(r.problems, 'removedRun'), true, shown(r));
 });
 
+test('#178 the limit of a contract: an export typed any passes whatever it returns', async (t) => {
+  const dir = tmp(t, 'module-contract-any-178-');
+  fs.writeFileSync(path.join(dir, 'read.js'), [
+    '// @ts-check',
+    '/** @param {string} id @returns {any} */',
+    'function readProject(id) { return 42; }',
+    'module.exports = { readProject };',
+    '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, 'index.js'), [
+    '// @ts-check',
+    'module.exports = {',
+    "  /** @returns {typeof import('./read').readProject} */",
+    "  get readProject() { return require('./read').readProject; },",
+    '};',
+    '',
+  ].join('\n'));
+  const r = await check(path.join(dir, 'index.js'), { readProject: { args: ['p1'] } });
+  assert.deepEqual(Array.from(r.problems), [], `any checks no shape: ${shown(r)}`);
+});
+
 // ---- the allowance and the modules of this repository ---------------------------------------------
 
 test('#178 the allowance is well formed: sorted, no duplicates, a reason each, real exports of real entries', () => {

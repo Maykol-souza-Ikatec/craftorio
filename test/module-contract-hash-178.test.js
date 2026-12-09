@@ -89,6 +89,32 @@ test('#178 the hash changes with a return type of an export', (t) => {
   assert.notEqual(hashOf(t, { implementation: changed }), before);
 });
 
+// an implementation whose signature only names a @typedef, and takes a union
+const NAMED = [
+  '// @ts-check',
+  '/** @typedef {{ id: string, done: boolean }} RunSummary */',
+  '/**',
+  " * @param {'queued' | 'running' | 'done'} status",
+  ' * @returns {RunSummary}',
+  ' */',
+  "function readRun(status) { return { id: status, done: status === 'done' }; }",
+  "function listRuns() { return ['a']; }",
+  'module.exports = { readRun, listRuns };',
+  '',
+].join('\n');
+
+test('#178 the hash changes with a property inside a named @typedef the signature only names', (t) => {
+  const before = hashOf(t, { implementation: NAMED });
+  const changed = NAMED.replace('{{ id: string, done: boolean }} RunSummary', '{{ id: string, done: string }} RunSummary');
+  assert.notEqual(hashOf(t, { implementation: changed }), before);
+});
+
+test('#178 the same union in another order keeps the hash', (t) => {
+  const before = hashOf(t, { implementation: NAMED });
+  const reordered = NAMED.replace("'queued' | 'running' | 'done'", "'done' | 'queued' | 'running'");
+  assert.equal(hashOf(t, { implementation: reordered }), before);
+});
+
 test('#178 the hash changes when the entry adds or renames an export', (t) => {
   const before = hashOf(t);
   const added = ENTRY.replace('};', "  /** @returns {typeof import('./read').readRun} */\n  get readOne() { return require('./read').readRun; },\n};");

@@ -44,9 +44,11 @@ const MAP = {
     run: { layer: 5, paths: ['domains/run/'] },
     po: { layer: 9, paths: ['domains/po/'] },
     night: { layer: 10, paths: ['domains/night/'] },
+    monitor: { layer: 9, paths: ['domains/monitor/', 'fronts/ai/'] },
+    service: { layer: 12, paths: ['service/'] },
   },
 };
-const hashes = (run = 'aaaa1111') => `${JSON.stringify({ modules: { run, workspace: 'bbbb2222' } }, null, 1)}\n`;
+const hashes = (run = 'aaaa1111') => `${JSON.stringify({ modules: { monitor: 'dddd4444', run, workspace: 'bbbb2222' } }, null, 1)}\n`;
 
 const entry = (file, names) => `// @ts-check\nmodule.exports = {\n${names.map((n) => `  /** @returns {typeof import('./${file}').${n}} */\n  get ${n}() { return require('./${file}').${n}; },\n`).join('')}};\n`;
 
@@ -71,6 +73,14 @@ const FILES = {
   [`${E}/test/po/contract.test.js`]: "require('../helpers/module-contract');\n",
   [`${E}/test/night/watch.test.js`]: "require('../../domains/night/watch');\n",
   [`${E}/test/helpers/module-contract.js`]: 'module.exports = {};\n',
+  // monitor holds a channel the service loads by listing fronts/<id>/channels (never required statically)
+  [`${E}/domains/monitor/watch.js`]: '/** @param {string} id */\nfunction watch(id) { return id; }\nmodule.exports = { watch };\n',
+  [`${E}/domains/monitor/index.js`]: entry('watch', ['watch']),
+  [`${E}/fronts/ai/channels/watch.js`]: "const { watch } = require('../../../domains/monitor');\nmodule.exports = { watch };\n",
+  [`${E}/service/index.js`]: 'module.exports = 1;\n',
+  [`${E}/test/monitor/watch.test.js`]: "require('../../domains/monitor');\n",
+  [`${E}/test/service/index.test.js`]: "require('../../service/index');\n",
+  [`${E}/test/service/contract.test.js`]: "require('../helpers/module-contract');\n",
 };
 
 const T = {
@@ -128,6 +138,16 @@ test('#178 the hash decides, not the text: an entry edited without a contract ch
   assert.equal(sel.mode, 'module', shown(sel));
   assert.equal(has(sel, T.poContract), true, shown(sel));
   assert.equal(has(sel, T.poPlan), false, shown(sel));
+});
+
+test('#178 a module holding a file the service loads by listing keeps the service\'s whole tests, even with the same hash', (t) => {
+  const r = repo(t);
+  r.change([`${E}/domains/monitor/watch.js`]);
+  const sel = select(r.dir);
+  assert.equal(sel.mode, 'module', shown(sel));
+  assert.equal(has(sel, `${E}/test/monitor/watch.test.js`), true, shown(sel));
+  assert.equal(has(sel, `${E}/test/service/index.test.js`), true, `the contract does not cover what the service loads: ${shown(sel)}`);
+  assert.match(String(sel.reasons[`${E}/test/service/index.test.js`]), /consumer of monitor: service/, shown(sel));
 });
 
 test('#178 a module changed with a new contract hash: its consumers\' whole tests, as in step 3', (t) => {
