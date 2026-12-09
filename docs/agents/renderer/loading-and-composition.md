@@ -60,6 +60,24 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   `node scripts/dep-map.js --modules` reports the modules (files, unit tests, suites), the uses per
   pair of modules (requires + page globals, by name), the uses against the layers (a module using a
   higher layer) and the cycles between modules. Nothing moved: the page loads the same files.
+- **Front layers** (#240, the rule of `scripts/layers.js`, `npm run check` rule `layers`): a front
+  module uses only the public globals of the layers below it, and requires only their files; two
+  modules of one layer never use each other (the screens, layer 4, above all). Layer 0 is the one
+  exception: the dual-load shared models (`packages/shared`) require each other. A page global is
+  what a page script defines (`window.X =`, a top-level `function X(` or `const X =`), the last
+  script loading it winning; a script uses it when it calls or reads it by name (`X(`, `X.`, `X?`),
+  outside comments, strings and regexes (`scripts/dep-map.js` `globalUseEdges`). A name the reading
+  file declares (`const`, `let`, `var`, `function`, `class`, a parameter, a destructured name, a
+  `catch` binding) is its own, never the global; a property (`x.esc`) or an object key
+  (`{ esc: … }`) is no use either. A finding names the reading file and line, the global, the
+  defining file and both modules with their layers. The uses left are frozen in `FRONT_FROZEN` of
+  `scripts/layers.js`, file by file with the reason; the list only shrinks: an entry no file needs
+  any more fails until it leaves the list. **The usual fixes**: *move it down* (a helper the design
+  kit reads from `app.js`, such as `esc` or `errMsg`, goes into a lower module the frame also
+  loads); *a registry* (the lower module offers a hook, e.g. `view-registry.js` or a listener list,
+  and the higher one registers itself, so the frame no longer calls the run kit's `init*` by name);
+  *navigation through the frame* (a screen asks the frame to show another screen or a Settings tab,
+  `showView`, instead of calling that screen's `showSettingsTab` or `showWorkflowsTab`).
 - Several runs can be in progress: `state.runs` (run id → view: run, sessions, steps, log, gates) and
   `state.runId` (the one the Run screen shows; #412: the top bar shows no run); `state.run`, `state.sessions`… read the
   selected one. Route anything run-specific by `ev.run_id` and pass the `runId` to `stopRun`,

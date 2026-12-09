@@ -12,6 +12,8 @@
 // `node scripts/dep-map.js [--json <file>]` writes the raw edges too; `--modules` prints the front
 // module report instead (#239, scripts/front-modules.js: the modules of fronts/modules.json, the uses
 // per pair of modules, the uses against the layers, the cycles between modules).
+// globalUseEdges(root): the page-global uses between front modules, which the layers rule of
+// scripts/layers.js checks (#240).
 
 'use strict';
 
@@ -22,12 +24,16 @@ const { FOLDERS, PACKAGES } = require('./layers');
 const {
   apiCalls,
   definedGlobals,
+  globalReads,
   globalUse,
   requireEdges,
 } = require('./source-scan');
 const {
   frontEngineDirs,
+  frontModules,
+  frontModulesOf,
   fronts,
+  frontSourceFiles,
   sourceDirs,
   sourceFiles,
   uiKit,
@@ -166,6 +172,34 @@ function pageGlobals() {
   return out.sort((a, b) => a.from.localeCompare(b.from) || a.name.localeCompare(b.name));
 }
 
+// #240: the page-global uses between the front modules (fronts/modules.json), the edges the layers rule
+// of scripts/layers.js checks: each global a page script reads (scripts/source-scan.js globalReads:
+// comments, strings, its own declarations, parameters and destructured names left out) that a script of
+// another module defines (the last page script defining it, as the page sees it).
+// → { modules, moduleOf: { file: module }, edges: [{ from, to, name, line }] }, or null without a map
+function globalUseEdges(root = ROOT) {
+  const map = frontModules(root);
+  if (!map) return null;
+  const { pageScripts } = require('./front-modules');
+  const moduleOf = {};
+  for (const f of frontSourceFiles(root)) {
+    const names = frontModulesOf(map, f);
+    if (names.length) moduleOf[f] = names[0];
+  }
+  const scripts = pageScripts(root).filter((f) => moduleOf[f]);
+  const texts = Object.fromEntries(scripts.map((f) => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
+  const definer = new Map();
+  for (const f of scripts) for (const name of definedGlobals(texts[f])) definer.set(name, f);
+  const edges = [];
+  for (const f of scripts) {
+    for (const [name, line] of globalReads(texts[f])) {
+      const d = definer.get(name);
+      if (d && moduleOf[d] !== moduleOf[f]) edges.push({ from: f, to: d, name, line });
+    }
+  }
+  return { modules: map.modules, moduleOf, edges };
+}
+
 function report() {
   const files = sourceFiles(ROOT).map((f) => path.join(ROOT, f));
   const all = requireEdges(ROOT, files);
@@ -252,4 +286,4 @@ if (require.main === module && process.argv.includes('--modules')) {
   if (i > 0 && process.argv[i + 1]) fs.writeFileSync(process.argv[i + 1], JSON.stringify(raw, null, 1));
 }
 
-module.exports = { report, area };
+module.exports = { report, area, globalUseEdges };

@@ -15,6 +15,9 @@
 // too, however its requires are written. Where a new module goes: docs/agents/code-map.md
 // ("Where a new module goes"). Checked by test/layers-345.test.js.
 //
+// The front modules (#240): the modules of fronts/modules.json follow their layers for requires and for
+// the page globals they read; the uses left are frozen in FRONT_FROZEN (see frontLayerProblems).
+//
 // The module entries and the deep-import ratchet (issue #176): see DEEP_IMPORTS_FILE below. The suite's
 // module map (#520, packages/engine/modules.json) is generated from this file: see MODULE_MAP_FILE.
 //
@@ -286,15 +289,109 @@ function deepImportProblems(root, edges, counts) {
   return problems;
 }
 
-// Problems [{ file, line, kind, message }], kind 'forbidden', 'leave-list', 'cycle', 'deep-import'
-// or 'deep-import-count'; [] when clean.
-function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
+// The front modules' layers (#240, step 2 of phase 2 of #172): fronts/modules.json gives each front
+// module a layer (0 the models … 4 the screens, 5 the pages; scripts/front-modules.js). A module uses only
+// the public globals of the layers below it, and requires only their files; screens (any two modules of
+// the same layer) never use each other. Layer 0 is the exception: the dual-load shared models
+// (packages/shared/) require each other whatever their module. The page globals a script reads come from
+// scripts/dep-map.js globalUseEdges (a name the script declares, a parameter, a destructured name, a
+// property or an object key is no use). The uses against the layers left are frozen in FRONT_FROZEN, file
+// by file with the reason; the list may only shrink: a frozen use no file has any more fails ('leave-list')
+// until it leaves the list. How to fix a use: docs/agents/renderer/loading-and-composition.md.
+const FRONT_DOC = 'docs/agents/renderer/loading-and-composition.md';
+const APP_FROZEN = 'the frame (app.js) starts and refreshes the run kit\'s parts it hosts, until the kit registers them with the frame';
+const KIT_HELPERS = 'the design kit reads the frame\'s page helpers (esc, errMsg, showToast, confirmDialog), until they move down into the design kit';
+const SETTINGS_TAB = 'a screen opens a tab of Settings directly, until navigation goes through the frame';
+const PROJECT_VIEW = 'the project view\'s tabs (analyser/city-and-quality) open and redraw the project view, which fronts/modules.json keeps in build/projects, until both sit in one module';
+const WORKFLOWS_TAB = 'a screen opens the Workflows screen\'s tab directly, until navigation goes through the frame';
+const FRONT_FROZEN = [
+  { from: 'fronts/ai/views/nightwatch/nightwatch.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
+  { from: 'fronts/ai/views/oracle/oracle.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
+  { from: 'fronts/analyser/views/analytics/analytics-occupancy.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
+  { from: 'fronts/analyser/views/analytics/analytics.js', to: 'packages/ui-kit/views/dashboard/dashboard.js', globals: ['paintHomeTabs'], reason: 'the Analytics screen repaints the Home tabs it shares with the dashboard, until the tabs move into the frame' },
+  { from: 'fronts/analyser/views/project/project-architecture.js', to: 'fronts/analyser/views/project/project.js', globals: ['openProjectView'], reason: PROJECT_VIEW },
+  { from: 'fronts/analyser/views/project/project-city-modal.js', to: 'fronts/analyser/views/project/project.js', globals: ['openProjectView'], reason: PROJECT_VIEW },
+  { from: 'fronts/analyser/views/project/project-conflict-map.js', to: 'fronts/analyser/views/project/project.js', globals: ['openProjectView'], reason: PROJECT_VIEW },
+  { from: 'fronts/analyser/views/project/project-ways-of-working.js', to: 'fronts/analyser/views/project/project.js', globals: ['renderProjectView'], reason: PROJECT_VIEW },
+  { from: 'fronts/build/views/artifacts/artifacts.js', to: 'fronts/build/views/workflows/workflows.js', globals: ['showWorkflowsTab'], reason: WORKFLOWS_TAB },
+  { from: 'fronts/build/views/run/run-header.js', to: 'fronts/build/views/workflows/workflows.js', globals: ['showWorkflowsTab'], reason: WORKFLOWS_TAB },
+  { from: 'fronts/plan/views/mockups/mockups.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/gate-panel.js', globals: ['paintGateApps'], reason: APP_FROZEN },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/run-list.js', globals: ['refreshRunRow', 'renderRunListsSoon'], reason: APP_FROZEN },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/run-meta.js', globals: ['editRunTitle', 'issuesOfRun', 'noteRunMeta', 'renderNavRuns', 'runLabel'], reason: APP_FROZEN },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/start-drawer.js', globals: ['closeDrawer', 'initStartDrawer', 'loadCliStatus', 'oneRunAtATime', 'setStartDisabled'], reason: APP_FROZEN },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/supervisor-drawer.js', globals: ['closeSupervisor', 'initSupervisorDrawer'], reason: APP_FROZEN },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/term-dock.js', globals: ['initTerminalDock'], reason: APP_FROZEN },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/usage-widget.js', globals: ['closeUsagePopover', 'deferSlowReads', 'initUsageWidget', 'loadUsage', 'loadUsageThrottled'], reason: APP_FROZEN },
+  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/views/dashboard/dashboard.js', globals: ['renderDashboard'], reason: 'the frame draws the Home screen at start, until Home registers with the frame' },
+  { from: 'packages/ui-kit/code-banner.js', to: 'packages/ui-kit/app.js', globals: ['$', 'confirmDialog', 'errMsg', 'esc', 'missingChannel', 'showToast', 'state'], reason: 'the code banner reads the frame\'s state and page helpers, until it moves up into the frame or the helpers move down' },
+  { from: 'packages/ui-kit/code-banner.js', to: 'packages/ui-kit/resume-dialog.js', globals: ['openResumeDialog'], reason: 'the code banner offers to resume the runs a restart stopped, until it moves up into the run kit' },
+  { from: 'packages/ui-kit/command-hint.js', to: 'packages/ui-kit/app.js', globals: ['confirmDialog', 'errMsg', 'esc', 'showToast'], reason: KIT_HELPERS },
+  { from: 'packages/ui-kit/command-hint.js', to: 'packages/ui-kit/term-dock.js', globals: ['openTerminal', 'renderTermTabs'], reason: 'a command hint opens the terminal dock (run kit), until the dock registers an opener the design kit can call' },
+  { from: 'packages/ui-kit/file-view.js', to: 'packages/ui-kit/app.js', globals: ['errMsg', 'esc'], reason: KIT_HELPERS },
+  { from: 'packages/ui-kit/findings.js', to: 'packages/ui-kit/app.js', globals: ['errMsg', 'esc'], reason: KIT_HELPERS },
+  { from: 'packages/ui-kit/image-viewer.js', to: 'packages/ui-kit/app.js', globals: ['esc'], reason: KIT_HELPERS },
+  { from: 'packages/ui-kit/run-list.js', to: 'fronts/build/views/workflows/workflows.js', globals: ['renderWorkflowRuns', 'workflowRunsVisible'], reason: 'the run list refreshes the Workflows screen\'s runs when it shows them, until the screen registers a listener' },
+  { from: 'packages/ui-kit/toast.js', to: 'packages/ui-kit/app.js', globals: ['errMsg', 'esc'], reason: KIT_HELPERS },
+  { from: 'packages/ui-kit/usage-widget.js', to: 'packages/ui-kit/views/dashboard/dashboard.js', globals: ['paintHome'], reason: 'the usage widget repaints Home when the usage arrives, until Home registers a listener' },
+];
+
+// May a front module of layer `from` use one of layer `to`? Only a lower layer, or layer 0 from layer 0.
+const frontAllowed = (from, to) => to < from || (to === 0 && from === 0);
+
+// The front uses against the layers (requires among `edges`, page globals from scripts/dep-map.js) that
+// FRONT_FROZEN does not list: 'front-layer' problems naming both files, the global and both modules;
+// and the frozen entries no use needs any more: 'leave-list'. [] without fronts/modules.json.
+function frontLayerProblems(root, edges, frozen) {
+  const found = require('./dep-map').globalUseEdges(root);
+  if (!found) return [];
+  const { modules, moduleOf } = found;
+  const layer = (f) => modules[moduleOf[f]].layer;
+  const against = (u) => moduleOf[u.from] && moduleOf[u.to] && moduleOf[u.from] !== moduleOf[u.to] && !frontAllowed(layer(u.from), layer(u.to));
+  const uses = [
+    ...edges.map((e) => ({ from: e.from, to: e.to, line: e.line, name: null })),
+    ...found.edges,
+  ].filter(against);
+  const sameUse = (x, u) => x.from === u.from && x.to === u.to;
+  const isFrozen = (u) => frozen.some((x) => sameUse(x, u) && (u.name === null ? !!x.require : (x.globals || []).includes(u.name)));
+  const problems = [];
+  for (const u of uses.filter((x) => !isFrozen(x))) {
+    const [a, b] = [moduleOf[u.from], moduleOf[u.to]];
+    const what = u.name === null ? `requires ${u.to}` : `reads the global ${u.name} of ${u.to}`;
+    const why = layer(u.from) === layer(u.to)
+      ? `two modules of one layer never use each other${layer(u.from) === 4 ? ' (screens)' : ''}`
+      : 'a module uses only the layers below it';
+    problems.push({
+      file: u.from,
+      line: u.line,
+      kind: 'front-layer',
+      message: `${u.from}:${u.line} ${what}: the front module ${a} (layer ${layer(u.from)}) uses ${b} (layer ${layer(u.to)}), but ${why} (scripts/layers.js; move the shared piece down, register it, or navigate through the frame: ${FRONT_DOC})`,
+    });
+  }
+  for (const x of frozen) {
+    const left = [...(x.require ? [null] : []), ...(x.globals || [])].filter((name) => !uses.some((u) => sameUse(x, u) && u.name === name));
+    for (const name of left) {
+      problems.push({
+        file: x.from,
+        line: 0,
+        kind: 'leave-list',
+        message: `${x.from} -> ${x.to} ${name === null ? 'require' : name} is frozen in FRONT_FROZEN of scripts/layers.js but no such use against the layers is left: remove it from the list`,
+      });
+    }
+  }
+  return problems;
+}
+
+// Problems [{ file, line, kind, message }], kind 'forbidden', 'leave-list', 'cycle', 'deep-import',
+// 'deep-import-count' or 'front-layer'; [] when clean.
+function checkLayers({ root = ROOT, exceptions = EXCEPTIONS, frozen = FRONT_FROZEN } = {}) {
   const edges = requireGraph(root);
   return [
     ...forbiddenProblems(edges, exceptions),
     ...staleExceptionProblems(edges, exceptions),
     ...cycleProblems(edges),
     ...deepImportProblems(root, edges, readDeepImportCounts(root)),
+    ...frontLayerProblems(root, edges, frozen),
   ];
 }
 
@@ -574,6 +671,7 @@ module.exports = {
   entryOf,
   EXCEPTIONS,
   FOLDERS,
+  FRONT_FROZEN,
   MODULE_MAP_FILE,
   MODULE_PATHS,
   moduleMap,

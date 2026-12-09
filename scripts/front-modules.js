@@ -225,5 +225,6 @@ module.exports = {
   analyse,
   checkFrontModules,
   modulesReport,
+  pageScripts,
   writeFrontModules,
 };
