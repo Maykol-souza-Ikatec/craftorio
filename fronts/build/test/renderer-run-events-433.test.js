@@ -73,7 +73,7 @@ test('workflow.started: the run, its steps pending, its groups, its orchestrator
     id: 'r1', startedAt: T0, mock: true, workflow: 'fixture', version: '1', inputs: { task: 'Fix the bug' },
     issues: [{ number: 7, title: 'Export' }], project: null, projectId: null, agentNames: null, stepNames: null,
     chain: v.run.chain, parentRun: null, childRuns: [], retryOf: null, status: 'running', costPerTurn: false,
-    breaking: false,
+    breaking: false, contract: null,
   });
   assert.deepEqual(v.steps, [['work', 'pending', 0], ['review', 'pending', 0]]);
   assert.deepEqual(v.groups, [{ id: 'g', steps: ['work'] }]);
@@ -84,6 +84,8 @@ test('workflow.started: the run, its steps pending, its groups, its orchestrator
   assert.equal(view(page, 'r2').run.costPerTurn, true);
   assert.deepEqual(view(page, 'r2').orchLog, [['workflow "fixture" started ', '']]);
   assert.equal(page.state().runId, 'r1', 'a new run does not take the Run screen from a run still going');
+  fire(page, started('r3', 1, { contract: 'move' }));
+  assert.equal(view(page, 'r3').run.contract, 'move', "#495: a Refactor run keeps its contract kind for the title's badge");
 });
 
 test('a run\'s steps, sessions and turns follow its events', async () => {
