@@ -31,8 +31,8 @@
 
 (() => {
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number, rcAll: boolean, process: any, filed: Record<string, number>, applying: Record<string, boolean> }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0, rcAll: false, process: null, filed: {}, applying: {} };
+  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, from: string | null, loadedKey: string, shown: number, rcAll: boolean, process: any, filed: Record<string, number>, applying: Record<string, boolean> }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, from: null, loadedKey: '', shown: 0, rcAll: false, process: null, filed: {}, applying: {} };
   // #274: the releases the timeline shows at first, and each Show more adds
   const PAGE = 20;
   const source = () => window.ReleasesSource;
@@ -42,6 +42,8 @@
   const vname = (s) => `v${String(s || '').replace(/^v/i, '')}`;
   // the version the release checks start with: the owner's (typed or picked), else the roadmap's name, else the suggestion
   const versionField = (v) => (lab.version != null ? lab.version : v.named || v.suggested || '');
+  // #500: the branch the release starts from: the owner's (typed), else the project's default branch (next.base)
+  const fromField = (n) => (lab.from != null ? lab.from : n.base || '');
   // #314: "Tag: v0.3.0", the tag Ship creates for the name in the field (the repository's tag prefix, next.tagPrefix:
   // ReleaseVersion.releaseTag, the engine's own rule); '' for an empty name (the run is then release-<run id>)
   const tagPreview = (name) => {
@@ -220,7 +222,9 @@
         <span class="spacer-v"></span>
         ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${runMoment(lab.data.run) === 'ship' ? t('releases_screen.waiting_ship') : lab.data.run.waiting ? t('releases_screen.waiting_you') : t('releases_screen.release_run_live')}</span>
         ${actBtn(t('releases_screen.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
-        : `<label class="check small sim-only"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} title="${t('releases.developer_mode_the_run_is_simulated')}" /><span>${t('releases_screen.simulated')}</span></label>
+        : `<label class="rl-row small" for="rel-from" title="${esc(t('releases_screen.release_from_hint'))}"><span class="muted">${t('releases_screen.release_from')}</span>
+          <input id="rel-from" class="mono rl-from" data-testid="rl-release-from" value="${esc(fromField(n))}" placeholder="${esc(t('releases_screen.release_from_default'))}" autocomplete="off" /></label>
+        <label class="check small sim-only"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} title="${t('releases.developer_mode_the_run_is_simulated')}" /><span>${t('releases_screen.simulated')}</span></label>
         ${actBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block', '', startReason(n))}`}
         <div class="muted small rl-center">${t('releases_screen.run_checks_hint')}</div>
       </aside>`;
@@ -595,7 +599,7 @@
   // what the screen keeps per project and source: dropped when either changes
   function resetFor(key) {
     if (lab.loadedKey === key) return;
-    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, base: null, target: null, page: 'main', filter: 'all', shown: 0, filed: {} });
+    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, from: null, base: null, target: null, page: 'main', filter: 'all', shown: 0, filed: {} });
   }
 
   // refresh: the project's existing releases read again from its platform at once (#274)
@@ -629,8 +633,11 @@
     const simulated = !!(/** @type {HTMLInputElement | null} */ ($('#rel-simulate')))?.checked && simulationMode();
     const field = /** @type {HTMLInputElement | null} */ ($('#rel-version'));
     const version = String(field ? field.value : versionField(lab.data?.next?.version || {})).trim();
+    // #500: empty: the engine's default (the project's default branch)
+    const fromInput = /** @type {HTMLInputElement | null} */ ($('#rel-from'));
+    const base = String(fromInput ? fromInput.value : fromField(lab.data?.next || {})).trim();
     if (!simulated && !await confirmDialog(t('releases.run_the_release_checks'), t('releases.the_whole_unit_suite_and_the'), t('releases.run'), { tone: 'primary' })) return;
-    const { runId } = await api.startRelease(projectOf(), version, simulated);
+    const { runId } = await api.startRelease(projectOf(), version, simulated, base);
     window.showRun(runId);
   }
 
@@ -793,7 +800,10 @@
         const action = el('[data-rl-action]');
         if (action) runAction(action.dataset.rlAction, action.dataset.rlArg || '');
       });
-      box.addEventListener('input', (e) => { if (e.target.id === 'rel-version') { lab.version = e.target.value; showTagPreview(e.target.value); } });
+      box.addEventListener('input', (e) => {
+        if (e.target.id === 'rel-version') { lab.version = e.target.value; showTagPreview(e.target.value); }
+        if (e.target.id === 'rel-from') lab.from = e.target.value;
+      });
       box.addEventListener('change', (e) => {
         const side = e.target.closest('[data-rl-side]');
         if (side) { lab[side.dataset.rlSide] = side.value; render(); return; }

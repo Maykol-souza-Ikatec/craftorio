@@ -1,5 +1,5 @@
 {
- "hash": "e245083297d0",
+ "hash": "141d4b7081b4",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15867,7 +15867,8 @@
    "params": [
     "projectId",
     "version",
-    "simulated"
+    "simulated",
+    "base"
    ],
    "schema": {
     "params": {
@@ -15896,6 +15897,18 @@
        "type": [
         "boolean",
         "null"
+       ]
+      },
+      "base": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 200,
+         "description": "A branch to release from (empty: the project's default branch)."
+        },
+        {
+         "type": "null"
+        }
        ]
       }
      },

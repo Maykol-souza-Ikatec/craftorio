@@ -52,7 +52,7 @@ const {
 const { CLOSING_LOG_FORMAT, parseClosingLog } = require('../../domains/local/local-push');
 const night = require('../../domains/night/night-watch');
 const { readManifest } = require('../../domains/project/project-manifest');
-const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
+const { hasE2eSuites, projectRunDefaults } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
 const importer = require('../../domains/releases/release-import');
@@ -311,11 +311,13 @@ module.exports = (ctx) => {
     const code = project.folder ? await readCodeBetweenTags(project.folder, shipped, git) : {};
     // the commits on the base since the newest shipped tag: none (and no issue) means nothing to release
     const last = shipped.find((r) => r.tag && (!r.status || r.status === 'shipped') && !r.prerelease);
-    const base = project.runDefaults?.base_branch || 'main';
+    // #500: the base Run checks starts from (startRelease's default), shown on the screen before it starts
+    const releaseBase = await defaultReleaseBase(project);
+    const base = releaseBase || 'main';
     const ahead = last ? await readCommitsSinceTag(project.folder, last.tag, base, git) : null;
     // #280: the commits' prefixes and the pending changesets since that tag, for the version suggestion
     const intent = last ? await releases.intentSince(project.folder, last.tag, base) : null;
-    const overview = buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead, intent });
+    const overview = buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead, intent, base: releaseBase });
     // #274: a fork's upstream (no release run here) and a platform that could not be read (the tags still list)
     return { ...overview, upstream: list.upstream || null, importError: list.importError || null, platformLabel: list.platformLabel || null };
   }
@@ -502,13 +504,19 @@ module.exports = (ctx) => {
     return wf.inputs?.e2e_lanes && !hasE2eSuites(folder) ? { e2e_lanes: 'default' } : {};
   }
 
-  // The release workflow's inputs for a project: its folder, the base its local runs merge into, the
-  // release's name and the history since the last release (for the developer a red suite calls).
-  function releaseInputs(wf, project, version) {
+  // #500: the branch a release starts from: the project's default branch, as the project page and new runs read
+  // it (project-run-defaults.js, the owner's base_branch first), never the base the latest local run merged into
+  // (a refactor merging into refactor/modules would have the release check and ship that branch); null: unknown
+  async function defaultReleaseBase(project) {
+    return (await projectRunDefaults({ project }).catch(() => null))?.base_branch || null;
+  }
+
+  // The release workflow's inputs for a project: its folder, the base the release starts from (startRelease's),
+  // the release's name and the history since the last release (for the developer a red suite calls).
+  function releaseInputs(wf, project, version, base = null) {
     const { ws } = ctx;
     const list = projectRuns(project);
     const local = backlog.readLocal(ws.backlog, project.id);
-    const base = list.find((r) => r.localMerge?.base)?.localMerge.base || local?.base || null;
     const name = String(version || '').trim();
     const { products } = readManifest(project.folder);
     // the default E2E command is an npm script: a project without it has no E2E suite to run (a
@@ -544,8 +552,9 @@ module.exports = (ctx) => {
   // pushed). A run named like the roadmap's waiting cut line is that line's release run, whoever
   // started it (the roadmap, or the owner on the Releases screen): shipping it opens the line, and a
   // roadmap paused at the line (a held or failed release) waits for it again. A simulation only takes
-  // the line of a simulated roadmap.
-  async function startRelease({ projectId, version = '', simulated = false }) {
+  // the line of a simulated roadmap. `base` (#500): the branch to release from, the project's default branch
+  // when empty.
+  async function startRelease({ projectId, version = '', simulated = false, base = '' }) {
     const { ws } = ctx;
     const project = projects.readProject(ws.projects, idOf(projectId));
     const going = [...ctx.active.values()].find((r) => r.projectId === project.id && isReleaseRun(r));
@@ -563,7 +572,7 @@ module.exports = (ctx) => {
     // release parameters; the suites it reads from the project's files are a detected value, replaced by this
     // project's or the repository's value only
     const notices = [];
-    const own = releaseInputs(wf, project, name);
+    const own = releaseInputs(wf, project, name, String(base || '').trim() || await defaultReleaseBase(project));
     const computed = Object.keys(own).filter((k) => DETECTED_RELEASE_INPUTS.includes(k));
     const run = Object.fromEntries(Object.entries(own).filter(([k]) => !computed.includes(k)));
     const inputs = withProjectParams(ctx, { file: RELEASE_WORKFLOW, inputs: own, projectId: project.id, run, computed, notices });
