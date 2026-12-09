@@ -50,10 +50,7 @@ const buildCache = require('../build-cache');
 const { pathCrates } = require('../cargo-affected');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
-const {
-  installScriptAllowed,
-  projectApprovedScripts,
-} = require('../../domains/security/dependency-guard');
+const { service } = require('./step-registry');
 const {
   DEVELOPER_STEPS,
   developerOutput,
@@ -107,7 +104,7 @@ function baseApprovedScripts(wt) {
   };
   const base = wt.remote !== false && exists(remote) ? remote : wt.base;
   const dir = wt.dir && wt.workDir ? path.relative(wt.dir, wt.workDir).split(path.sep).join('/') : '';
-  return projectApprovedScripts({ repo: wt.repo, base, dir });
+  return service('dependencyGuard').projectApprovedScripts({ repo: wt.repo, base, dir });
 }
 
 // #166: the install scripts the owner allowed at a dependency gate (the workspace's list) run after the install;
@@ -117,7 +114,7 @@ function scriptAllowance(run) {
   let approved;
   const workspace = path.dirname(path.dirname(run.runDir));
   return (name, version) => (approved ??= new Set(baseApprovedScripts(run.worktree))).has(`${name}@${version}`)
-    || installScriptAllowed(workspace, name, version);
+    || service('dependencyGuard').installScriptAllowed(workspace, name, version);
 }
 
 // The `deps.ready` event of a deps-cache result

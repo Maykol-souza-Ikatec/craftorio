@@ -35,7 +35,10 @@ Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps 
   - `supervision.js`: `superviseFailure` and the supervisor on call (stalls, escalation gates, failed
     actions, exhausted loops, idle agents).
   - `checkout.js`: the run's worktree, dependencies, base worktree, scratch workspace, leftover processes.
-  - `release-steps.js`: `type: release_version` (#325, #46).
+  - `release_version`, `release_notes`, `security_rerun` and `refactor_proposals` live in their modules
+    (`domains/releases/release-steps.js`, `domains/security/security-rerun-step.js`,
+    `domains/refactor/refactor-proposals-steps.js`) and join the run through `step-registry.js` (#177,
+    [step-registry.md](step-registry.md)).
   - `secret-scan-step.js`: `type: secret_scan` (#49).
   - `dependency-check-step.js`: `type: dependency_check` (#166).
   - `machine-steps.js`: `type: screenshots`, `suite`, `test_ids`, `check` (#404), `workflow` (child runs), evidence.

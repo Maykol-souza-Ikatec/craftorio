@@ -1,7 +1,8 @@
 // The run's machine actions as an injected adapter (#353): what a run does on the machine besides
 // its agent turns (git, `merge: local`, the local base's push (#861), `ship:`, the PR/MR and CI probes, transition actions, the
 // suite's and the test requests' commands, screenshots, the release version, the security tools run again (#159), the provider an agent
-// turn starts). `real()` does it; `simulated({ sequences })` does what a mock run did before (#353:
+// turn starts). #177: the release and security operations are their modules' (domains/releases/release-machine.js,
+// domains/security/security-machine.js), added to both adapters through the run's step registry (run/step-registry.js). `real()` does it; `simulated({ sequences })` does what a mock run did before (#353:
 // the `this.mock` branches of packages/engine/engine/run/): nothing runs, merges, pushes or captures, probes
 // follow MOCK_PROBES (or mockSequences.probes), `action_errors` fails the first transitions of a step,
 // and every agent gets the mock provider. Each adapter says what it is in `simulated`.
@@ -19,7 +20,6 @@ const {
   cleanHistory,
   git,
   mergeLocally,
-  resolveBaseRef,
   wipCommits,
 } = require('./worktree');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
@@ -45,14 +45,6 @@ const {
   affectedCrates,
   cargoMetadata,
 } = require('./cargo-affected');
-const {
-  closeLeftOpen,
-  pushBase,
-  shipRelease,
-  writeProductVersion,
-  writeReleaseNotes,
-  writeReleaseVersion,
-} = require('../domains/releases/releases');
 const { rewindToOrigin } = require('./base-update'); // #370
 const { ensurePrCloses } = require('./pr-closing'); // #467
 const {
@@ -61,10 +53,9 @@ const {
   recordSightings,
 } = require('./base-health-store');
 const { pushDocs } = require('./docs-push');
-const dependencyGuard = require('../domains/security/dependency-guard');
-const securityRun = require('../domains/security/security-run');
-const securityTools = require('../domains/security/security-tools');
-const { e2eDependencyChanges } = require('./simulation');
+// #177: the release and security operations (ship, pushBase, closeLeftOpen, the release writes, securityRerun,
+// dependencyCheckInputs) are their modules', added through the run's step registry
+const { machineOperations } = require('./run/step-registry');
 
 // Simulation: probe states per call, per probe (mockSequences.probes: { step: [...] } overrides them).
 // The CI check fails once (the agent triages it), then passes without an agent turn.
@@ -87,89 +78,6 @@ function simulatedMonitor(state) {
     conflicts: { status: 'none' },
     comments: { unanswered: 0 },
     result: { ready: state === 'ready', blockers: running ? ['CI running', 'approvals missing'] : [] },
-  };
-}
-
-// #159: each tool's answer, one after the other; a tool that fails or is missing says so and the others still run
-async function rerunTools(toolIds, runOne) {
-  const out = {};
-  for (const toolId of toolIds) {
-    try {
-      out[toolId] = { raws: (await runOne(toolId)).raws };
-    } catch (e) {
-      out[toolId] = { error: String(e?.message || e).slice(0, 500), not_installed: e?.code === 'not_installed' };
-    }
-  }
-  return out;
-}
-
-// #166: a project snapshot { manifest, lock } of the checkout `dir` (read: the file's text, or null)
-function snapshotOf(read) {
-  const parse = (text) => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
-  return { manifest: parse(read('package.json')) || {}, lock: parse(read('package-lock.json')) };
-}
-
-// #166: the registry the project's .npmrc names (`registry=`), or undefined (npm's public one)
-function projectRegistry(dir) {
-  try {
-    const m = /^\s*registry\s*=\s*(\S+)\s*$/m.exec(fs.readFileSync(path.join(dir, '.npmrc'), 'utf8'));
-    return m ? m[1] : undefined;
-  } catch { return undefined; }
-}
-
-// #166: every registry URL the project's .npmrc names (`registry=` and the scoped `@scope:registry=`, e.g.
-// GitHub Packages): the hosts the dependency check takes as "from the registry"
-function projectRegistries(dir) {
-  try {
-    const text = fs.readFileSync(path.join(dir, '.npmrc'), 'utf8');
-    return [...text.matchAll(/^\s*(?:@[^:\s]+:)?registry\s*=\s*(\S+)\s*$/gm)].map((m) => m[1]);
-  } catch { return []; }
-}
-
-// #166 `type: dependency_check`: the checkout's package.json/package-lock.json against the merge-base's (like
-// the secret scan: a base that moved on does not show its own changes as the branch's), and the lookups of the
-// real boundaries (OSV-Scanner, `npm audit signatures`, the project's registry); null without a package.json.
-// #395: a branch base resolves as the run's worktree started from it (worktree.js resolveBaseRef, `remote`: the
-// run's worktree.remote): origin/<base> first for a remote run, the local <base> first for a local one; any other
-// revision (HEAD, a commit) as it is. A base found nowhere gives { missingBase, head } and no comparison: an
-// empty base snapshot would list the whole lockfile as added.
-async function realDependencyInputs({ dir, base, signal, remote = true }) {
-  const file = (name) => path.join(dir, name);
-  if (!fs.existsSync(file('package.json'))) return null;
-  const head = snapshotOf((name) => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : null));
-  const ref = (base !== 'HEAD' && await resolveBaseRef(dir, base, { remote }))
-    || (!String(base).startsWith('-') && await git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], dir).then(() => base, () => null));
-  if (!ref) return { missingBase: base, head };
-  const from = (await git(['merge-base', ref, 'HEAD'], dir).catch(() => '')) || ref;
-  const baseText = {};
-  for (const name of ['package.json', 'package-lock.json']) baseText[name] = await git(['show', `${from}:${name}`], dir).catch(() => null);
-  const facts = new Map();
-  const registryUrl = projectRegistry(dir);
-  const registry = (name, version) => {
-    const key = `${name}@${version}`;
-    if (!facts.has(key)) facts.set(key, securityRun.npmRegistryFacts(name, version, { registry: registryUrl, signal }));
-    return facts.get(key);
-  };
-  const project = { folder: dir };
-  return {
-    base: snapshotOf((name) => baseText[name]),
-    head,
-    registries: projectRegistries(dir),
-    lookups: {
-      osv: async (pkgs) => {
-        const names = new Set(pkgs.map((p) => `${p.name}@${p.version}`));
-        const { raws } = await securityRun.runTool('osv-scanner', { project, detected: securityTools.detect(project), signal });
-        return raws.filter((r) => names.has(`${r.package}@${r.version}`)).map((r) => ({ name: r.package, version: r.version, ids: r.ids }));
-      },
-      signatures: async (pkgs) => {
-        const { invalid } = await securityRun.npmAuditSignatures({ folder: dir, signal });
-        const bad = new Set(invalid.map((e) => `${e.name}@${e.version}`));
-        // an alias (`lodash@npm:other`): failed under its real name or the name it is installed under
-        return pkgs.map((p) => ({ name: p.name, version: p.version, ok: !bad.has(`${p.name}@${p.version}`) && !(p.alias && bad.has(`${p.alias}@${p.version}`)) }));
-      },
-      registry,
-      installScript: async (name, version) => (await registry(name, version)).installScript,
-    },
   };
 }
 
@@ -199,12 +107,6 @@ function real() {
     cleanHistory: ({ dir, base, commits, own, log }) => cleanHistory({ dir, base, commits, own, log }),
     // #425: the run's work-in-progress commits (worktree.js wipCommits), before a PR/MR step pushes
     wipCommits: ({ dir, base, own }) => wipCommits({ dir, base, own }),
-    ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
-    // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)
-    pushBase: ({ repo, base }) => pushBase({ repo, base }),
-    // #467: after that push, the run's issues still open closed with a comment naming the commit (the platform's own
-    // close given 10 s first)
-    closeLeftOpen: (o) => closeLeftOpen({ ...o, settleMs: 10e3 }),
     // #370: the push was rejected because origin moved: the local base goes back on origin/<base> (base-update.js)
     rewindBase: ({ repo, base, branch }) => rewindToOrigin({ repo, base, branch }),
     // #290: sdlc-record's push_docs pushes a separate documents repository's base (docs-push.js, never forced);
@@ -285,26 +187,16 @@ function real() {
     },
     // #649: a project without a screenshot command is captured through its local preview (Run App)
     captureScreenshots: (opts) => captureScreenshots({ capturePreview, ...opts, mock: false }),
-    // #46: the product's own version command runs as a transition's action does
-    writeProductVersion: ({ passthrough = [], ...opts }) => writeProductVersion({ ...opts, mock: false, run: (cmd, o) => runCommand(cmd, { ...o, passthrough }) }),
-    writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: false }),
-    writeReleaseNotes: (opts) => writeReleaseNotes({ ...opts, mock: false }),
     provider: (agent, providers) => providers?.[agent.provider],
-    // #159 `type: security_rerun`: the security tools run again on the checkout → { <tool id>: { raws } | { error, not_installed? } };
-    // gitleaks reads the checkout's files as they are now (`target`: the finding's file), not the history
-    securityRerun: ({ tools, folder, repo, target = '', signal }) => rerunTools(tools, (toolId) => {
-      const project = { folder, repo };
-      return securityRun.runTool(toolId, { project, detected: securityTools.detect(project), signal, checkout: { target } });
-    }),
-    // #166 `type: dependency_check`: { base, head, lookups } of the checkout against `base`, or null (no package.json);
-    // #395 { missingBase, head } when `base` exists neither locally nor on origin
-    dependencyCheckInputs: (opts) => realDependencyInputs(opts),
     // #414: the run's temp folder (<run>/tmp), created → its path
     runTmp(runDir) {
       const tmp = path.join(runDir, 'tmp');
       fs.mkdirSync(tmp, { recursive: true });
       return tmp;
     },
+    // #177: the releases' (ship, pushBase, closeLeftOpen, writeProductVersion, writeReleaseVersion, writeReleaseNotes)
+    // and security's (securityRerun, dependencyCheckInputs) operations
+    ...machineOperations('real', { runCommand }),
   };
 }
 
@@ -320,9 +212,6 @@ function simulated({ sequences = null } = {}) {
     mergeLocal: () => Promise.resolve({ skipped: true, output: '[mock] local merge not executed' }),
     cleanHistory: () => Promise.resolve({ status: 'skipped', skipped: true, reason: '[mock] history not rewritten' }),
     wipCommits: () => Promise.resolve([]),
-    ship: () => Promise.resolve({ skipped: true, output: '[mock] release not pushed, not tagged' }),
-    pushBase: () => Promise.resolve({ skipped: true, pushed: false, commits: [], output: '[mock] local base not pushed' }),
-    closeLeftOpen: () => Promise.resolve({ closed: [], already: [], failed: [], skipped: '[mock] no issue closed' }),
     rewindBase: () => Promise.resolve({ ok: false, reason: '[mock] local base not moved' }),
     pushDocs: ({ base }) => Promise.resolve({ kind: 'push_docs', status: 'waiting', pushed: false, findings: [], reason: '[mock] documents not pushed', message: `[mock] the documents' ${base} not pushed` }),
     // a simulated gate is never the owner's own answer, and nothing ships: no guard
@@ -376,29 +265,12 @@ function simulated({ sequences = null } = {}) {
       changed: ['src/simulated.js'], slow: [], why: `${SIMULATED_FILES.length} test file(s) reach the 1 changed file(s) (simulated)`,
     }),
     captureScreenshots: (opts) => captureScreenshots({ ...opts, mock: true }),
-    // runs and writes nothing: say what a real run would set
-    writeProductVersion: ({ passthrough: _, ...opts }) => writeProductVersion({ ...opts, mock: true }),
-    writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: true }),
-    writeReleaseNotes: (opts) => writeReleaseNotes({ ...opts, mock: true }),
     provider: () => ({ type: 'mock' }),
-    // #159: nothing runs; the recorded outputs of visit `visit` (mockSequences.security_rerun: { <step>: [recording
-    // per visit] }, the last one repeats; none: every tool clean, marked `unrecorded` so nothing is compared with it)
-    // read by the Security tab's parsers
-    async securityRerun({ tools, stepId, visit = 1 }) {
-      const seq = sequences?.security_rerun?.[stepId];
-      const recorded = Array.isArray(seq) && seq.length > 0;
-      const recording = recorded ? seq[Math.min(Math.max(visit, 1), seq.length) - 1] : {};
-      const out = await rerunTools(tools, async (toolId) => securityRun.recordedRun(toolId, recording));
-      if (!recorded) for (const answer of Object.values(out)) answer.unrecorded = true;
-      return out;
-    },
-    // #166: nothing is read or fetched; the E2E hook's facts (CRAFTORIO_E2E_DEPENDENCY_CHANGES), else null (skipped)
-    dependencyCheckInputs: async () => {
-      const changes = e2eDependencyChanges();
-      return changes ? dependencyGuard.simulatedInputs(changes) : null;
-    },
     // #414: no temp folder (a mock run changes nothing on disk it did not before)
     runTmp: () => null,
+    // #177: the releases' and security's operations: nothing ships, pushes or closes, the release writes say what a
+    // real run would set, the security tools answer with their recorded outputs (mockSequences.security_rerun)
+    ...machineOperations('simulated', { sequences }),
   };
 }
 

@@ -29,7 +29,7 @@ const {
   totalTokens,
   WARN_AT,
 } = require('../../domains/usage/usage');
-const nightLimits = require('../../domains/night/night-limits');
+const { service } = require('./step-registry');
 const {
   allowanceFor,
   contextLimits,
@@ -141,7 +141,7 @@ const methods = {
   effectiveLimits() {
     const day = this.dayLimits();
     const tonight = this.nightLimits?.() || null;
-    const e = nightLimits.effectiveLimits(day, tonight, this.grantedLimits);
+    const e = service('nightLimits').effectiveLimits(day, tonight, this.grantedLimits);
     if (tonight || this.grantedLimits) {
       const prev = this.grantedLimits;
       this.grantedLimits = e;

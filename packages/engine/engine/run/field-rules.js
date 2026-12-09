@@ -83,7 +83,7 @@
   const GATE_KINDS = ['decision', 'escalation'];
   // `type: project_map` (#372, analyze #381): what the step does (packages/engine/engine/run/project-map-steps.js)
   const PROJECT_MAP_ACTIONS = ['facts', 'validate', 'save', 'analyze', 'fail'];
-  // `type: refactor_proposals` (#378): what the step does (packages/engine/engine/run/refactor-proposals-steps.js)
+  // `type: refactor_proposals` (#378): what the step does (packages/engine/domains/refactor/refactor-proposals-steps.js)
   const REFACTOR_PROPOSALS_ACTIONS = ['facts', 'propose', 'prioritize', 'file'];
   const DISPLAY_MAX = 40;
 

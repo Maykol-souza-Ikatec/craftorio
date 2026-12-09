@@ -9,7 +9,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const dependencyGuard = require('../../domains/security/dependency-guard');
+const { service } = require('./step-registry');
+const dependencyGuard = () => service('dependencyGuard');
 const { render } = require('./templates');
 
 const keyOf = (p) => `${p.name}@${p.version}`;
@@ -23,8 +24,8 @@ function developerNotes(output) {
   for (const d of Array.isArray(output?.new_dependencies) ? output.new_dependencies : []) {
     const name = typeof d?.name === 'string' ? d.name.trim() : '';
     if (!name) continue;
-    if (typeof d.reason === 'string' && d.reason.trim()) reasons[name] = dependencyGuard.oneLine(d.reason);
-    if (Array.isArray(d.alternatives)) alternatives[name] = d.alternatives.map((a) => dependencyGuard.oneLine(a)).filter(Boolean).slice(0, 5);
+    if (typeof d.reason === 'string' && d.reason.trim()) reasons[name] = dependencyGuard().oneLine(d.reason);
+    if (Array.isArray(d.alternatives)) alternatives[name] = d.alternatives.map((a) => dependencyGuard().oneLine(a)).filter(Boolean).slice(0, 5);
   }
   return { reasons, alternatives };
 }
@@ -91,15 +92,15 @@ const methods = {
     }
     // the workspace holds the install scripts the owner allowed (<workspace>/runs/<run>, as refactor-proposals-steps.js)
     const root = path.dirname(path.dirname(this.runDir));
-    const allowedScript = (name, version) => dependencyGuard.installScriptAllowed(root, name, version);
+    const allowedScript = (name, version) => dependencyGuard().installScriptAllowed(root, name, version);
     const { approved, gateVisits } = this.dependencyApprovals(step);
-    const checked = await dependencyGuard.checkDependencies({ base: inputs.base, head: inputs.head, lookups: inputs.lookups, allowedScript, approved, registries: inputs.registries || [], signal: this.abort.signal });
+    const checked = await dependencyGuard().checkDependencies({ base: inputs.base, head: inputs.head, lookups: inputs.lookups, allowedScript, approved, registries: inputs.registries || [], signal: this.abort.signal });
     // each new direct dependency's reason and alternatives: the developer's `new_dependencies` (a simulated run:
     // its facts), else its summary; never on a transitive package or an update
     const notes = developerNotes(devOutput);
     const reasons = { ...notes.reasons, ...(inputs.reasons || {}) };
     const alternatives = { ...notes.alternatives, ...(inputs.alternatives || {}) };
-    const summary = dependencyGuard.oneLine(reason);
+    const summary = dependencyGuard().oneLine(reason);
     const packages = checked.packages.map((p) => {
       const newDirect = p.direct && p.change === 'added';
       // the developer names an alias by the name in package.json (`alias`), the checks by the real one
