@@ -12,18 +12,19 @@ Feature: Production errors become intents
   # monitorSaveSource and monitorPoll, the channels monitor:save-source and monitor:poll), as the
   # "Sources…" dialog and the source's timer would. The three lines of the same 500 make one group.
   # #386: the Monitor group of #634 left with the groups by kind of work: Night watch is under
-  # Automation, Errors under More (folded until opened: opening Errors unfolds it)
+  # Automation, Errors under More (folded on a fresh workspace: the menu's table opens the folded groups).
+  # The menu is read before Errors opens, as in #634: once the screen reads the log, its entry carries a "new" badge
   @issue-634 @issue-386 @smoke
   Scenario: The menu holds Night watch under Automation and Errors under More, and Errors lists a simulated 500 grouped, with its sources and automation
     Given the app is open
     And the demo project's production log records a 500 on "POST /api/checkout" 3 times, from "checkout.js:412"
     And the app watches that log as an error source
-    When I open "Errors" in the sidebar
     Then the sidebar reads, top to bottom:
       | entry      | items                                  |
       | Automation | Workflows, Agents, Skills, Night watch |
       | More       | Errors                                 |
-    And the Errors screen describes the production errors of "demo-app"
+    When I open "Errors" in the sidebar
+    Then the Errors screen describes the production errors of "demo-app"
     And the Errors screen lists 1 error group
     And the error "POST /api/checkout" shows the status "500" and "TypeError: cannot read 'total' of undefined" at "checkout.js:412"
     And the error "POST /api/checkout" counts 3 occurrences
