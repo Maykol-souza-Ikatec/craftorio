@@ -167,6 +167,7 @@
       "sources": [
         "fronts/build/views/backlog/backlog-epics*",
         "fronts/build/views/backlog/backlog-issue-type*",
+        "fronts/build/views/backlog/backlog-new-issue*",
         "fronts/build/views/backlog/backlog-simulated*",
         "fronts/build/views/backlog/backlog.*"
       ],
@@ -300,6 +301,8 @@
       "folder": "fronts/build/features/projects",
       "sources": [
         "fronts/analyser/views/project/project-settings*",
+        "fronts/analyser/views/project/project-summary*",
+        "fronts/analyser/views/project/project.*",
         "fronts/build/views/projects/**"
       ],
       "budget": {
@@ -512,6 +515,7 @@
       "folder": "fronts/build/features/runs-list",
       "sources": [
         "packages/engine/domains/run/runs*",
+        "fronts/build/views/workflows/workflows-runs*",
         "packages/engine/domains/workflow/pipelines*",
         "packages/ui-kit/run-list*"
       ],
