@@ -2,7 +2,7 @@
 // scripts/dep-map.js for the front module map, #239): the files it requires (relative or through a
 // workspace package, `@craftorio/shared/…`), the window.api methods it calls (`api.<method>(`), the
 // page globals a classic script defines (`window.X = …`, a top-level `function X(` or `const X =`)
-// and the names it uses as a global would be used (`X(`, `X.`, `X?`). Read by scripts/dep-map.js and
+// the names it uses as a global would be used (`X(`, `X.`, `X?`) and the names it declares itself. Read by scripts/dep-map.js and
 // scripts/front-modules.js.
 
 'use strict';
@@ -56,8 +56,13 @@ const globalUse = (name) => new RegExp(`(?<![\\w$.])${name.split('$').join('\\$'
 // Every name the text uses the way globalUse matches it, at once.
 const usedNames = (text) => new Set([...text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?=\s*[(.?])/g)].map((m) => m[1]));
 
+// The names a file declares anywhere with class, const, function, let or var (a local `state` is its
+// own, not the page's global `state`; moved from scripts/front-modules.js).
+const declaredNames = (text) => new Set([...text.matchAll(/\b(?:class|const|function|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+
 module.exports = {
   apiCalls,
+  declaredNames,
   definedGlobals,
   globalUse,
   requireEdges,

@@ -27,6 +27,7 @@ const { readSuites } = require('./e2e-inventory');
 const { cycles } = require('./require-graph');
 const {
   apiCalls,
+  declaredNames,
   definedGlobals,
   requireEdges,
   usedNames,
@@ -60,9 +61,6 @@ function pageScripts(root) {
   }
   return out;
 }
-
-// the names a file declares anywhere (a local `state` is its own, not the page's global `state`)
-const declaredNames = (text) => new Set([...text.matchAll(/\b(?:class|const|function|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
 
 function contractMethods(root) {
   const file = path.join(root, CONTRACT);
@@ -99,30 +97,42 @@ function analyse(root, map = frontModules(root)) {
       definer.set(name, f);
     }
   }
-  const pairs = new Map(); // `${from}\t${to}` (files) -> 'requires' | 'globals'
+  const fileUses = usesBetweenFiles(root, { files, moduleOf, scripts, definer, text });
+  return { map, files, moduleOf, unmapped, twice, offered, uses: usesBetweenModules(fileUses, moduleOf) };
+}
+
+// The uses between files of two different modules, one per pair of files (a require wins over a
+// global): [{ from, to, kind: 'requires' | 'globals', name }], paths from root; `name` is the first
+// global the reading file uses from the defining file (null for a require). A global is read only from
+// the page's scripts, skipping a name the reading file declares (declaredNames).
+function usesBetweenFiles(root, { files, moduleOf, scripts, definer, text }) {
+  const pairs = new Map(); // `${from}\t${to}` (files) -> { from, to, kind, name }
   const front = new Set(files);
   for (const [a, b] of requireEdges(root, files.filter((f) => f.endsWith('.js')).map((f) => path.join(root, f)))) {
     const from = posix(path.relative(root, a));
     const to = posix(path.relative(root, b));
-    if (front.has(to) && moduleOf[from] && moduleOf[to] && moduleOf[from] !== moduleOf[to]) pairs.set(`${from}\t${to}`, 'requires');
+    if (front.has(to) && moduleOf[from] && moduleOf[to] && moduleOf[from] !== moduleOf[to]) pairs.set(`${from}\t${to}`, { from, to, kind: 'requires', name: null });
   }
   for (const f of scripts) {
     const own = declaredNames(text(f));
     for (const name of usedNames(text(f))) {
       const d = definer.get(name);
       if (!d || own.has(name) || moduleOf[d] === moduleOf[f] || pairs.has(`${f}\t${d}`)) continue;
-      pairs.set(`${f}\t${d}`, 'globals');
+      pairs.set(`${f}\t${d}`, { from: f, to: d, kind: 'globals', name });
     }
   }
+  return [...pairs.values()];
+}
+
+// The file uses counted per pair of modules: [{ from, to, requires, globals }], by module names.
+function usesBetweenModules(fileUses, moduleOf) {
   const byModules = new Map();
-  for (const [key, kind] of pairs) {
-    const [a, b] = key.split('\t');
-    const k = `${moduleOf[a]}\t${moduleOf[b]}`;
-    if (!byModules.has(k)) byModules.set(k, { from: moduleOf[a], to: moduleOf[b], requires: 0, globals: 0 });
+  for (const { from, to, kind } of fileUses) {
+    const k = `${moduleOf[from]}\t${moduleOf[to]}`;
+    if (!byModules.has(k)) byModules.set(k, { from: moduleOf[from], to: moduleOf[to], requires: 0, globals: 0 });
     byModules.get(k)[kind]++;
   }
-  const uses = [...byModules.values()].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
-  return { map, files, moduleOf, unmapped, twice, offered, uses };
+  return [...byModules.values()].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
 }
 
 const sorted = (set) => [...set].sort();
