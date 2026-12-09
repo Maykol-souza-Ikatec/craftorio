@@ -211,6 +211,7 @@
   "analytics.cache": "Cache",
   "analytics.cache_hit_rate": "Cache hit rate",
   "analytics.cache_read_input_cache_read_cache": "cache read / (input + cache read + cache write)",
+  "analytics.col_active": "Active",
   "analytics.compactions": "compactions",
   "analytics.complexity": "Complexity",
   "analytics.confirm_supervisor_report": "The supervisor (Claude Code) will read a summary of these sessions and write a report. This calls a real model and costs money. Continue?",

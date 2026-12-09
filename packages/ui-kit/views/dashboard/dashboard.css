@@ -71,6 +71,8 @@
 .home-well label { font-size: 11px; color: #a3aabb; }
 .home-well b { font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-well span { font-size: 11px; color: #a3aabb; }
+/* #516: the unit after a figure ("291,3k tokens"): small, so the figure fits its tile */
+.home-well b .home-well-unit { font-weight: 400; }
 .home-well.ok b { color: #86efac; }
 .home-well.bad b { color: #fca5a5; }
 /* Now: a run in progress per row, a button that opens it */

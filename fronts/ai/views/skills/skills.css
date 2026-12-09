@@ -1,6 +1,10 @@
 /* Skills screen (views/skills/skills.js), #409: the skills' table (.u-table.skills-table: name and
-   facts, description, "Used by" badges, Edit and ⋯); the toolbar above it is .list-toolbar (style.css). */
-.skills-table { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); border-collapse: separate; border-spacing: 0; }
-.skills-table .skills-cell-name { white-space: nowrap; }
+   facts, description, "Used by" badges, Edit and ⋯); the toolbar above it is .list-toolbar (style.css).
+   #516: the table sits in .skills-table-wrap (.table-wrap: overflow-x auto), so a table wider than the
+   view scrolls inside its box; only the name keeps one line, its facts and the description wrap. */
+.skills-table-wrap { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.skills-table { border-collapse: separate; border-spacing: 0; }
+.skills-table .skills-cell-name b { white-space: nowrap; }
+.skills-table .clamp { overflow-wrap: anywhere; }
 .skills-table .skills-cell-actions { text-align: right; white-space: nowrap; }
 .skills-table [data-testid="skill-used-by"] .badge { margin: 1px 0; }
