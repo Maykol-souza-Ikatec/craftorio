@@ -18,10 +18,53 @@
         "domains/chat/"
       ]
     },
+    "checks": {
+      "layer": 2,
+      "paths": [
+        "engine/affected-tests.js",
+        "engine/agent-test-report.js",
+        "engine/build-cache.js",
+        "engine/cargo-affected.js",
+        "engine/check-findings.js",
+        "engine/check-logs.js",
+        "engine/check-step.js",
+        "engine/check-tools.js",
+        "engine/command-missing.js",
+        "engine/deps-cache.js",
+        "engine/e2e-wide.js",
+        "engine/format-only.js",
+        "engine/measure-step.js",
+        "engine/scenarios.js",
+        "engine/server-commands.js",
+        "engine/suite-command-line.js",
+        "engine/suite-counts.js",
+        "engine/suite-environment.js",
+        "engine/suite-failures.js",
+        "engine/suite-flaky.js",
+        "engine/suite-last-green.js",
+        "engine/suite-no-command.js",
+        "engine/suite-slot.js",
+        "engine/suite-step.js",
+        "engine/suite-test-files.js",
+        "engine/suite-text.js",
+        "engine/test-ids.js",
+        "engine/test-paths.js",
+        "engine/test-reads.js",
+        "engine/test-timeouts.js"
+      ]
+    },
     "evidence": {
       "layer": 3,
       "paths": [
-        "domains/evidence/"
+        "domains/evidence/",
+        "domains/mockup/"
+      ]
+    },
+    "insights": {
+      "layer": 3,
+      "paths": [
+        "domains/analytics/",
+        "domains/usage/"
       ]
     },
     "monitor": {
@@ -45,6 +88,8 @@
     "platform": {
       "layer": 3,
       "paths": [
+        "domains/cli/",
+        "domains/machine/",
         "domains/platform/"
       ]
     },
@@ -57,13 +102,18 @@
     "project": {
       "layer": 3,
       "paths": [
-        "domains/project/"
+        "domains/discovery/",
+        "domains/local/",
+        "domains/project/",
+        "domains/seed/"
       ]
     },
     "providers": {
       "layer": 3,
       "paths": [
-        "domains/providers/"
+        "domains/providers/",
+        "engine/mock-interview.js",
+        "engine/providers.js"
       ]
     },
     "refactor": {
@@ -87,7 +137,11 @@
     "run": {
       "layer": 3,
       "paths": [
-        "domains/run/"
+        "domains/run/",
+        "domains/supervisor/",
+        "domains/writing/",
+        "engine/",
+        "engine/run/"
       ]
     },
     "security": {
@@ -97,8 +151,9 @@
       ]
     },
     "service": {
-      "layer": 4,
+      "layer": 5,
       "paths": [
+        "fronts/",
         "service/"
       ]
     },
@@ -106,6 +161,14 @@
       "layer": 0,
       "paths": [
         "../shared/"
+      ]
+    },
+    "transport": {
+      "layer": 4,
+      "paths": [
+        "bin/",
+        "control/",
+        "server/"
       ]
     },
     "triggers": {
@@ -123,7 +186,18 @@
     "workspace": {
       "layer": 3,
       "paths": [
+        "domains/account/",
+        "domains/session/",
         "domains/workspace/"
+      ]
+    },
+    "worktree": {
+      "layer": 2,
+      "paths": [
+        "engine/pr-review.js",
+        "engine/push-refusal.js",
+        "engine/redact-baseline.js",
+        "engine/worktree.js"
       ]
     }
   }

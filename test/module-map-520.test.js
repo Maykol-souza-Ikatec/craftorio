@@ -26,13 +26,16 @@ test('#520 the committed module map is the layer rule\'s', () => {
   assert.equal('engine' in modules, false, 'the engine area has no test folder of its own: out of the map');
 });
 
-test('#520 the map holds the modules that own a test folder: domain modules and areas', (t) => {
+test('#520 #528 the map holds every domain folder and the engine\'s other folders, test folder or not', (t) => {
   const dir = scratch(t, [
-    'packages/engine/domains/backlog', 'packages/engine/domains/usage', 'packages/engine/service', 'packages/engine/engine',
-    'packages/engine/test/backlog', 'packages/engine/test/service', 'packages/engine/test/checks',
+    'packages/engine/domains/backlog', 'packages/engine/domains/usage', 'packages/engine/domains/fresh', 'packages/engine/service',
+    'packages/engine/engine', 'packages/engine/test/backlog', 'packages/engine/test/service', 'packages/engine/test/checks',
   ]);
   assert.deepEqual(moduleMap(dir), { modules: {
     backlog: { layer: 3, paths: ['domains/backlog/'] },
+    fresh: { layer: 3, paths: ['domains/fresh/'] },
+    insights: { layer: 3, paths: ['domains/usage/'] },
+    run: { layer: 2, paths: ['engine/'] },
     service: { layer: 4, paths: ['service/'] },
   } });
 });

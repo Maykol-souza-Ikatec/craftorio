@@ -73,7 +73,9 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
 - **`scope: module`** (#175, step 3 of #172; feature.yaml's default through the `suite_scope` input):
   with the engine's module map (`packages/engine/modules.json`, `{ modules: { <name>: { layer, paths } } }`,
   paths relative to `packages/engine`; #520: generated from the layer rule by `node scripts/layers.js
-  --write-map`, `npm run check` keeps it in sync, and it holds only the modules that own a test folder),
+  --write-map`, `npm run check` keeps it in sync; #528: every engine source file is in a module, each
+  domain folder its own unless `MODULE_PATHS` of `scripts/layers.js` groups it, and `npm run check`'s
+  `module-map` rule names a file left out with the module to add it to),
   each round runs the test files owned by each changed module
   (`packages/engine/test/<module>/`, reason `module backlog`) and by the modules whose source files
   require one of its files directly (`consumer of backlog: po`; never the consumers' consumers; a direct

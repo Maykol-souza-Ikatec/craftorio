@@ -261,6 +261,12 @@ const reasonOf = (r, f) => (r.seed === f ? 'changed' : `${verbOf(r)} ${r.seed}${
 function moduleOfFile(root) {
   let modules;
   try { modules = JSON.parse(fs.readFileSync(path.join(root, MODULE_MAP), 'utf8'))?.modules; } catch { return null; }
+  return moduleLookup(modules);
+}
+
+// #528: the lookup of a map's `modules` (file → module, or null), null when it holds no path; the module
+// map's own guard (scripts/layers.js checkModuleCoverage) reads files with it too
+function moduleLookup(modules) {
   if (!modules || typeof modules !== 'object') return null;
   const prefixes = [];
   for (const [name, m] of Object.entries(modules)) {
@@ -309,8 +315,8 @@ function moduleEdges(graph, moduleOf, isSource) {
   return { consumers, consumes, deep };
 }
 
-// #520: the direct consumers in no module of the changed module files `owned` (an engine source file of the
-// engine, the server, a front's engine side or a domain without a test folder): the map has no tests for
+// #520: the direct consumers in no module of the changed module files `owned` (an engine source file a
+// project's map leaves out; this repository's maps every one, #528): the map has no tests for
 // them, so the import graph names them, the test files that import such a consumer directly (a direct
 // consumer's tests, not its consumers'). → [[test file, reason]]
 function unmappedConsumerTests(graph, owned, moduleOf, isSource) {
@@ -545,6 +551,7 @@ module.exports = {
   IN_CHANGE,
   isSlow,
   isTest,
+  moduleLookup,
   OUTSIDE_CHANGE,
   ownerOf,
   relatedTests,

@@ -298,30 +298,116 @@ function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
   ];
 }
 
-// The module map of the suite's `scope: module` (#520, #175): MODULE_MAP_FILE, generated from moduleOf
-// so the test selection and the layer rule share one map. A module enters it only when its tests can be
-// found, i.e. it owns a test folder (packages/engine/test/<module>/, the owner rule of #174): each domain
-// module with one (path `domains/<name>/`) and each area with one (the area's folders of packages/engine
-// and its whole packages, as `../shared/`). The rest (the engine, the server, a front's engine side, a
-// domain module whose tests sit elsewhere) stays out: the import graph selects for it.
+// The module map of the suite's `scope: module` (#520, #175): MODULE_MAP_FILE, generated here so the test
+// selection and the layer rule share one map. Every engine source file belongs to a module (#528, R1 of the
+// modular-monolith spec; checkModuleCoverage): each domain folder is its own module (`domains/<name>/`)
+// unless MODULE_PATHS puts it in another one, and MODULE_PATHS gives the engine's other folders theirs (a
+// file path wins over its folder's: the longest path wins). A module's own tests are its test folder's
+// (packages/engine/test/<module>/, the owner rule of #174); a module without one is tested through its
+// consumers' tests.
 // → { modules: { <name>: { layer, paths } } }, paths relative to packages/engine; layer: how many other
-// areas the module's area may require.
+// areas the module's areas may require (the highest of its paths').
 const MODULE_MAP_FILE = 'packages/engine/modules.json';
 const ENGINE_DIR = 'packages/engine';
 
+// #528: the modules made of more than one domain folder or of the engine's other folders (the modular-monolith
+// spec's table: `transport` the server, the control channel and the bin; `run` the workflow executor; `checks`
+// the suite, check and test-selection steps; `worktree` git worktrees; `insights` usage and analytics). A folder
+// or file listed here leaves the module of its own name. Paths relative to packages/engine; one that does not
+// exist is left out of the map.
+const MODULE_PATHS = {
+  checks: [
+    'engine/affected-tests.js',
+    'engine/agent-test-report.js',
+    'engine/build-cache.js',
+    'engine/cargo-affected.js',
+    'engine/check-findings.js',
+    'engine/check-logs.js',
+    'engine/check-step.js',
+    'engine/check-tools.js',
+    'engine/command-missing.js',
+    'engine/deps-cache.js',
+    'engine/e2e-wide.js',
+    'engine/format-only.js',
+    'engine/measure-step.js',
+    'engine/scenarios.js',
+    'engine/server-commands.js',
+    'engine/suite-command-line.js',
+    'engine/suite-counts.js',
+    'engine/suite-environment.js',
+    'engine/suite-failures.js',
+    'engine/suite-flaky.js',
+    'engine/suite-last-green.js',
+    'engine/suite-no-command.js',
+    'engine/suite-slot.js',
+    'engine/suite-step.js',
+    'engine/suite-test-files.js',
+    'engine/suite-text.js',
+    'engine/test-ids.js',
+    'engine/test-paths.js',
+    'engine/test-reads.js',
+    'engine/test-timeouts.js',
+  ],
+  evidence: ['domains/mockup/'],
+  insights: ['domains/analytics/', 'domains/usage/'],
+  platform: ['domains/cli/', 'domains/machine/'],
+  project: ['domains/discovery/', 'domains/local/', 'domains/seed/'],
+  providers: ['engine/mock-interview.js', 'engine/providers.js'],
+  run: ['domains/supervisor/', 'domains/writing/', 'engine/', 'engine/run/'],
+  service: ['fronts/', 'service/'],
+  shared: ['../shared/'],
+  transport: ['bin/', 'control/', 'server/'],
+  workspace: ['domains/account/', 'domains/session/'],
+  worktree: ['engine/pr-review.js', 'engine/push-refusal.js', 'engine/redact-baseline.js', 'engine/worktree.js'],
+};
+
+// the area of a map path (relative to packages/engine): a package's, a front's engine side, or its folder's
+function areaOfMapPath(p) {
+  if (p.startsWith('../')) return PACKAGES[path.posix.join(ENGINE_DIR, p).replace(/\/$/, '')] || null;
+  const top = p.split('/')[0];
+  if (top === 'fronts') return Object.keys(AREAS).find((a) => a.startsWith('front-engine:')) || 'service';
+  return FOLDERS[top] || null;
+}
+
 function moduleMap(root = ROOT) {
-  const testDir = path.join(root, ENGINE_DIR, 'test');
-  const owners = new Set(fs.existsSync(testDir) ? fs.readdirSync(testDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
-  const layer = (area) => AREAS[area].may.filter((a) => a !== area).length;
-  const modules = {};
-  for (const name of domainModules(root).filter((m) => owners.has(m))) modules[name] = { layer: layer('root'), paths: [`domains/${name}/`] };
-  for (const area of Object.keys(AREAS).filter((a) => owners.has(a) && !(a in modules)).sort()) {
-    const folders = Object.keys(FOLDERS).filter((f) => FOLDERS[f] === area && fs.existsSync(path.join(root, ENGINE_DIR, f))).map((f) => `${f}/`);
-    const packages = Object.keys(PACKAGES).filter((p) => PACKAGES[p] === area).map((p) => `${path.posix.relative(ENGINE_DIR, p)}/`);
-    const paths = [...folders, ...packages].sort();
-    if (paths.length) modules[area] = { layer: layer(area), paths };
+  const exists = (p) => fs.existsSync(path.join(root, ENGINE_DIR, p));
+  const listed = new Set(Object.values(MODULE_PATHS).flat());
+  const paths = {};
+  for (const name of domainModules(root)) if (!listed.has(`domains/${name}/`)) paths[name] = [`domains/${name}/`];
+  for (const [name, list] of Object.entries(MODULE_PATHS)) {
+    const found = list.filter(exists);
+    if (found.length) paths[name] = [...(paths[name] || []), ...found];
   }
-  return { modules: Object.fromEntries(Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) };
+  const layer = (area) => (AREAS[area] ? AREAS[area].may.filter((a) => a !== area).length : 0);
+  const modules = Object.entries(paths)
+    .map(([name, list]) => [name, { layer: Math.max(...list.map((p) => layer(areaOfMapPath(p)))), paths: [...list].sort() }])
+    .sort(([a], [b]) => a.localeCompare(b));
+  return { modules: Object.fromEntries(modules) };
+}
+
+// #528: the engine's source files (packages/engine/, not its tests, fixtures or features) in no module of
+// moduleMap(root), each with the module to pick: the module of the closest parent folder that holds mapped
+// files of a single module, else a new module named after its folder. `map`: the map to read (a test's).
+// → [{ file, message }]
+function checkModuleCoverage(root = ROOT, map = null) {
+  if (!fs.existsSync(path.join(root, DOMAINS_DIR))) return [];
+  const { modules } = map || moduleMap(root);
+  const { moduleLookup } = require('@craftorio/engine/engine/affected-tests');
+  const lookup = moduleLookup(modules) || (() => null);
+  const files = sourceFiles(root).filter((f) => f.startsWith(`${ENGINE_DIR}/`) && !/(^|\/)fixtures\//.test(f));
+  const pick = (file) => {
+    const parts = file.slice(ENGINE_DIR.length + 1).split('/').slice(0, -1);
+    for (let n = parts.length; n > 0; n -= 1) {
+      const dir = `${parts.slice(0, n).join('/')}/`;
+      const near = Object.keys(modules).filter((m) => modules[m].paths.some((p) => p.startsWith(dir)));
+      if (near.length === 1) return `"${near[0]}", the module of its closest mapped parent folder ${dir}`;
+    }
+    return `a new module named after ${parts.length ? `its folder ${parts.join('/')}/` : 'the file'}`;
+  };
+  return files.filter((f) => !lookup(f)).map((file) => ({
+    file,
+    message: `${file} is in no module of ${MODULE_MAP_FILE}: add its folder to ${pick(file)} in scripts/layers.js MODULE_PATHS, then run node scripts/layers.js --write-map`,
+  }));
 }
 
 const renderModuleMap = (map) => `${JSON.stringify(map, null, 2)}\n`;
@@ -360,6 +446,7 @@ module.exports = {
   areaOf,
   AREAS,
   checkLayers,
+  checkModuleCoverage,
   checkModuleMap,
   DEEP_IMPORTS_FILE,
   domainModules,
@@ -369,6 +456,7 @@ module.exports = {
   EXCEPTIONS,
   FOLDERS,
   MODULE_MAP_FILE,
+  MODULE_PATHS,
   moduleMap,
   moduleOf,
   moduleReport,
