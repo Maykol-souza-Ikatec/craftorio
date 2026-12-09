@@ -69,6 +69,14 @@ test('#360 validateSeed rejects a seed without a summary', () => {
   assert.ok(load().validateSeed(sample({ summary: false })).length > 0);
 });
 
+test('#507 validateSeed reports a seed without front matter as one clear error naming the --- block', () => {
+  const errors = load().validateSeed(sample({ meta: false }));
+  assert.equal(errors.length, 1, `one error instead of one per missing field: ${JSON.stringify(errors)}`);
+  assert.match(errors[0], /^no front matter\b/);
+  assert.match(errors[0], /"---"/);
+  assert.match(errors[0], /seed\.md/);
+});
+
 test('#360 seedSeeds copies the bundled seeds once and keeps an edited copy', (t) => {
   const { seedSeeds } = load();
   const src = tmp(t);
