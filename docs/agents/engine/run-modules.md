@@ -53,3 +53,11 @@ Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps 
   modules define the same method. The provider call goes through `providers.runTurn` at call time
   (tests fake it on the module's exports). Each module stays under 800 lines and workflow.js under
   1,000 (test/run/engine-run-split-250.test.js); a new area gets its own file, listed in `mixin(...)`.
+- Kernel and steps (#179): the kernel files (load, transitions, gates, sessions, turns, costs, outputs,
+  supervision, checkout, resume, setup and their leaf helpers) require no step module. The machine
+  steps' modules (`affected-round`, `history-guard`, `commit-check-step`, `dependency-check-step`,
+  `format-check-step`, `machine-steps`, `measure-step`, `project-map-steps`, `record-release-step`,
+  `secret-scan-step`, `test-requests`, `plain-machine-steps`) join through one entry, `run/steps.js`
+  (`STEP_METHODS`, `PLAIN_MACHINE_STEPS`, the `StepParts` type): a new step module is listed there,
+  not in workflow.js. `closing-issues.js` and `rebase-guard.js` stay kernel helpers (sessions,
+  templates and transitions use them).

@@ -226,6 +226,7 @@ const CHECKED = [
   'packages/engine/engine/run/setup.js',
   'packages/engine/engine/run/start-then.js',
   'packages/engine/engine/run/step-registry.js',
+  'packages/engine/engine/run/steps.js',
   'packages/engine/engine/run/suite-round-state.js',
   'packages/engine/engine/run/supervision.js',
   'packages/engine/engine/run/templates.js',
