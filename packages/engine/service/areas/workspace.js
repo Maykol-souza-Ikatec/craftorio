@@ -38,27 +38,29 @@ module.exports = (ctx) => {
     try { instructions.seedWorkspaceInstructions(instructions.BUNDLED_INSTRUCTIONS_DIR, ws.root); } catch (e) { console.error('workspace instructions seeding:', e); }
   }
 
+  // The calls into the runs and backlog groups below are optional (#179, service/groups.js): the workspace group
+  // declares no other group, and a partial composition may leave them out; the whole one has them all.
   function setWorkspace(next) {
     // #121: Settings › General shows it: the interface language
-    if (ctx.isRunning()) throw new Error(I18n.t('dialog.workspace_busy'));
+    if (ctx.isRunning?.()) throw new Error(I18n.t('dialog.workspace_busy'));
     ws = next;
     seedDefaults();
     // the OS notifications follow its interface language (#329, areas/interface-language.js)
     ctx.applyInterfaceLanguage?.();
     // #607: the runs the app died in, taken over now (areas/recover.js), started below; the index
     // leaves their gates out of its "interrupted" notices
-    const recovering = ctx.claimLiveRuns();
+    const recovering = ctx.claimLiveRuns?.() || [];
     ctx.openIndex({ recovering: recovering.map((r) => r.runId) });
     // the Backlog screen follows the backlog/ files live (#204, areas/backlog-watch.js)
-    ctx.watchBacklog();
+    ctx.watchBacklog?.();
     // #568: the platform triggers of the projects the owner turned them on for (areas/triggers.js)
-    ctx.watchTriggers();
+    ctx.watchTriggers?.();
     // #421: reviews of the PRs people open, on the projects with pr_review on (areas/pr-review.js)
-    ctx.watchPrReviews();
+    ctx.watchPrReviews?.();
     // the phone gates page (#226, areas/phone-gates.js), when the owner turned it on
-    ctx.resumePhoneGates();
+    ctx.resumePhoneGates?.();
     // processes of finished runs that keep using CPU (#390, areas/runs.js)
-    ctx.watchStrayProcesses();
+    ctx.watchStrayProcesses?.();
     // #446: a plain queue an older version left becomes a planned roadmap stage, once (never started)
     try {
       const store = storeFor(ws.backlog);
@@ -73,14 +75,14 @@ module.exports = (ctx) => {
     try { migrateDefaultWorkflow(); } catch (e) { console.error('default workflow migration:', e); }
     // after an app update's restart (#279, areas/app-update.js): the roadmaps it paused run again,
     // before the dispatch below starts their stage
-    ctx.appUpdateAfterRestart();
+    ctx.appUpdateAfterRestart?.();
     // #171: a checkout on `stable` checks for a new release now and once a day (areas/app-update.js)
     ctx.watchReleases?.();
     // the recovered runs continue first (they hold their slots again, #607); then a started roadmap
     // continues where it was: its runs that ended meanwhile settle their stage (an interrupted one
     // pauses it), the next stage starts when the current one is over
-    setTimeout(() => ctx.recoverLiveRuns(recovering)
-      .then(() => ctx.dispatchRoadmaps({ readPrs: false })).catch((e) => console.error('roadmap dispatch:', e)), 0);
+    setTimeout(() => (ctx.recoverLiveRuns?.(recovering) ?? Promise.resolve())
+      .then(() => ctx.dispatchRoadmaps?.({ readPrs: false })).catch((e) => console.error('roadmap dispatch:', e)), 0);
     return ws;
   }
 

@@ -61,6 +61,7 @@ const {
   loadChannels,
 } = require('./manifest');
 const { servedFronts, serviceFiles } = require('./fronts');
+const { groupFiles } = require('./groups');
 
 const AREAS_DIR = path.join(__dirname, 'areas');
 
@@ -74,8 +75,9 @@ const MAX_EVENT_LISTENERS = 20;
 // The files come from this folder and from each served front's engine/areas/ (phase 4, #590;
 // packages/engine/service/fronts.js serviceFiles: one order by file name). A kernel file uses a
 // helper a front's area defines only as an optional call (`ctx.x?.()`): the front may not be served.
-function loadAreas(ctx, fronts = [], dir = AREAS_DIR) {
-  for (const { file, name } of serviceFiles(dir, fronts, 'areas')) {
+// `only` (#179): the kernel's area files of a partial composition (packages/engine/service/groups.js).
+function loadAreas(ctx, fronts = [], dir = AREAS_DIR, only = null) {
+  for (const { file, name } of serviceFiles(dir, fronts, 'areas', only)) {
     const props = Object.getOwnPropertyDescriptors(require(file)(ctx));
     for (const prop of Object.keys(props)) {
       if (prop in ctx) throw new Error(`Service areas: ${prop} is defined twice (${name}).`);
@@ -89,15 +91,18 @@ function loadAreas(ctx, fronts = [], dir = AREAS_DIR) {
 // (apps/desktop/composition.js, apps/web/composition.js, the bin's --fronts); absent, every installed
 // front. `installed` replaces the scan of the app root (tests). Their channels and areas load next to
 // the kernel's; a channel of a front not served is unknown (the server answers 404).
-function createService({ host, fronts = null, installed = undefined }) {
+// `groups` (#179, tests): the service's feature groups to build (packages/engine/service/groups.js), with the ones
+// they declare; absent, every area and channel (what the app, the server and the CLI use).
+function createService({ host, fronts = null, installed = undefined, groups = null }) {
   const events = new EventEmitter();
   events.setMaxListeners(MAX_EVENT_LISTENERS);
   // the code this process started with, to tell a window it runs newer code (#83)
   const code = createCodeVersion({ appVersion: host.appVersion, isPackaged: host.isPackaged });
   const served = servedFronts(fronts, installed);
-  const ctx = loadAreas({ host, events, code, BUNDLED_SKILLS_DIR, fronts: served.map((f) => f.id) }, served);
+  const only = groupFiles(groups);
+  const ctx = loadAreas({ host, events, code, BUNDLED_SKILLS_DIR, fronts: served.map((f) => f.id) }, served, AREAS_DIR, only?.areas);
 
-  const entries = loadChannels(ctx, served);
+  const entries = loadChannels(ctx, served, undefined, only?.channels);
   // Every channel needs an open workspace, and a channel with named params an object argument whose
   // runId, projectId and cardId are file names (#333, requireArgs in packages/engine/service/common.js): checked
   // once here instead of in each handler. #338: then the argument is checked against the entry's
@@ -162,24 +167,25 @@ function createService({ host, fronts = null, installed = undefined }) {
     // #837: a mockup live link's page (the engine server's GET /mockups/live/<token>,
     // packages/engine/fronts/plan/areas/mockup-live-links.js): never a channel; null when the plan front is not served
     mockupLiveLink: ctx.mockupLiveLinkPage ? (token) => ctx.mockupLiveLinkPage?.(token) : null,
+    // #179: each call is optional, a partial composition (`groups`) may not have the area that answers it
     shutdown() {
-      ctx.stopPhoneGates();
-      ctx.stopPrTimer();
-      ctx.stopBacklogWatch();
-      ctx.stopDispatchTimers();
+      ctx.stopPhoneGates?.();
+      ctx.stopPrTimer?.();
+      ctx.stopBacklogWatch?.();
+      ctx.stopDispatchTimers?.();
       // #568: the platform triggers' poll timer (areas/triggers.js)
-      ctx.stopTriggers();
+      ctx.stopTriggers?.();
       // #421: the PR review poll timer (areas/pr-review.js)
-      ctx.stopPrReviews();
+      ctx.stopPrReviews?.();
       // #171: the stable branch's daily release check (areas/app-update.js)
       ctx.stopReleaseWatch?.();
       // #634: the Monitor's poll timer (packages/engine/fronts/ai/areas/monitor.js; the ai front may not be served)
       ctx.stopMonitorWatch?.();
-      ctx.waiting.closeAll();
-      ctx.terminals.killAll();
-      for (const run of ctx.active.values()) run.stop();
+      ctx.waiting?.closeAll();
+      ctx.terminals?.killAll();
+      for (const run of ctx.active?.values() || []) run.stop();
       // what the stopped runs write afterwards goes to the files only (the next listing indexes it)
-      ctx.closeIndex();
+      ctx.closeIndex?.();
     },
   };
 }

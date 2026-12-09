@@ -59,5 +59,10 @@ Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps 
   `format-check-step`, `machine-steps`, `measure-step`, `project-map-steps`, `record-release-step`,
   `secret-scan-step`, `test-requests`, `plain-machine-steps`) join through one entry, `run/steps.js`
   (`STEP_METHODS`, `PLAIN_MACHINE_STEPS`, the `StepParts` type): a new step module is listed there,
-  not in workflow.js. `closing-issues.js` and `rebase-guard.js` stay kernel helpers (sessions,
-  templates and transitions use them).
+  not in workflow.js. workflow.js does not require `run/steps.js`: the run's composition hands the
+  steps to the run (`domains/run/run-steps.js` `methods`, the steps first, and `machineSteps`,
+  installed by `useRunComposition()` through `run/step-registry.js`, read back with
+  `plainMachineSteps()`), like the steps security, releases and refactor own
+  ([step-registry.md](step-registry.md)). A `WorkflowRun` built without `useRunComposition()` has no
+  machine step. `closing-issues.js` and `rebase-guard.js` stay kernel helpers (sessions, templates
+  and transitions use them).

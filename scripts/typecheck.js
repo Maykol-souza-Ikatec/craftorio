@@ -259,6 +259,7 @@ const CHECKED = [
   'packages/engine/service/areas/runs.js',
   'packages/engine/service/channels/nightwatch.js',
   'packages/engine/service/channels/roadmap.js',
+  'packages/engine/service/groups.js',
   'packages/engine/service/project-onboarding-log.js',
   'packages/engine/service/project-onboarding-push.js',
   'packages/engine/service/run-queue.js',

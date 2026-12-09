@@ -157,7 +157,7 @@ module.exports = (ctx) => [
     fn: (patch) => {
       const next = workspace.writeSettings(ctx.ws, patch);
       // a higher limit of concurrent runs frees slots for the roadmaps (#446: the plain queue is retired)
-      if (patch && ('concurrentRuns' in patch || 'machineProfile' in patch)) Promise.resolve().then(() => ctx.dispatchRoadmaps()).catch((e) => console.error('roadmap dispatch:', e));
+      if (patch && ('concurrentRuns' in patch || 'machineProfile' in patch)) Promise.resolve().then(() => ctx.dispatchRoadmaps?.()).catch((e) => console.error('roadmap dispatch:', e));
       // #129: the guard turned on starts its stray-process watch now (turned off, configuring it stopped it)
       if (patch && 'memoryGuard' in patch) ctx.watchStrayProcesses?.();
       // the desktop app re-checks Keep awake (#162, apps/desktop/host/main.js)

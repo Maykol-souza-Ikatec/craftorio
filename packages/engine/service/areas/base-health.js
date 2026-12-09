@@ -94,7 +94,7 @@ module.exports = (ctx) => {
   // A release run holds the base: the roadmap's release running, or a release run of the project at work
   function releaseHoldsBase(projectId) {
     if (roadmaps.readRoadmap(ctx.ws.backlog, projectId).stages.some((s) => isRelease(s) && s.status === 'running')) return true; // #555: a release entry
-    return [...(ctx.active?.values?.() || [])].some((r) => r.projectId === projectId && ctx.isReleaseRun(r));
+    return [...(ctx.active?.values?.() || [])].some((r) => r.projectId === projectId && ctx.isReleaseRun?.(r));
   }
 
   // #465: the check tells the screens when it starts and ends (`baseCheck:changed`), so its log can be

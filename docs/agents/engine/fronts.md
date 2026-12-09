@@ -63,6 +63,17 @@ fronts/<id>/
   shipped compositions: the full composition's hash is `main`'s (`1f24c407e630`, pinned by
   `packages/engine/test/service/one-front-composition-590.test.js`; a channel change made on purpose
   updates the pin with its PR).
+- **The kernel's feature groups (#179)**: every file of `packages/engine/service/areas/` and
+  `service/channels/` belongs to one group of `packages/engine/service/groups.js` (`workspace`,
+  `runs`, `backlog`, `projects`), and each group declares the groups whose areas it reads through
+  `ctx` (`uses`: workspace none, runs workspace, backlog and projects the other three). A call into a
+  group not declared is optional (`ctx.x?.()`), like a kernel call into a front. A new area or
+  channel file is added to one group (`checkGroups` lists a file in no group or in two).
+  `createService({ host, fronts, groups })` with `groups` (tests) loads the named groups and the
+  ones they declare, transitively (`groupFiles`, `serviceFiles(dir, fronts, sub, only)`); the
+  served fronts' files are not filtered (pass `fronts: []` for a kernel-only one). Without
+  `groups`, every file loads: what the app, the server and the CLI use, so the contract hash is
+  unchanged. `shutdown()` calls each area's stop as optional.
 - **Which fronts an engine serves**: the desktop app passes its `apps/desktop/composition.js` (the same
   list its page is generated from, `apps/desktop/host/main.js`); `craftorio-engine` serves the
   composition of the UI app it serves (`craftorio.ui` → `apps/web/composition.js`), narrowed by

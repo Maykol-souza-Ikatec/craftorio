@@ -103,9 +103,10 @@ const PUSHED_EVENTS = [
 
 // Every area file exports (ctx) => [entries]; ctx is the service's shared state and helpers. The
 // files come from this folder and from each served front's engine/channels/ (phase 4, #590;
-// packages/engine/service/fronts.js serviceFiles: one order by file name, no name twice).
-function loadChannels(ctx, fronts = [], dir = CHANNELS_DIR) {
-  return serviceFiles(dir, fronts, 'channels').flatMap(({ file }) => require(file)(ctx));
+// packages/engine/service/fronts.js serviceFiles: one order by file name, no name twice). `only`
+// (#179): the kernel's channel files of a partial composition (packages/engine/service/groups.js).
+function loadChannels(ctx, fronts = [], dir = CHANNELS_DIR, only = null) {
+  return serviceFiles(dir, fronts, 'channels', only).flatMap(({ file }) => require(file)(ctx));
 }
 
 // What the clients receive: the entries without their functions. Refuses a channel or a method
