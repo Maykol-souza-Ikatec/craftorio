@@ -47,7 +47,6 @@
         "engine/suite-step.js",
         "engine/suite-test-files.js",
         "engine/suite-text.js",
-        "engine/test-ids.js",
         "engine/test-paths.js",
         "engine/test-reads.js",
         "engine/test-timeouts.js"
@@ -60,6 +59,7 @@
         "domains/mockup/",
         "engine/redact-baseline.js",
         "engine/source-text.js",
+        "engine/test-ids.js",
         "engine/ui-review-checks.js"
       ]
     },
@@ -132,6 +132,7 @@
     "po": {
       "layer": 3,
       "paths": [
+        "domains/discovery/discovery-commit.js",
         "domains/po/"
       ]
     },
@@ -163,18 +164,21 @@
     "releases": {
       "layer": 3,
       "paths": [
+        "domains/local/local-push.js",
         "domains/releases/"
       ]
     },
     "roadmap": {
       "layer": 3,
       "paths": [
+        "domains/project/base-health.js",
         "domains/roadmap/"
       ]
     },
     "run": {
       "layer": 3,
       "paths": [
+        "domains/night/night-watch.js",
         "domains/run/"
       ]
     },

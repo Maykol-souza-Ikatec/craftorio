@@ -361,17 +361,18 @@ const MODULE_PATHS = {
     'engine/suite-step.js',
     'engine/suite-test-files.js',
     'engine/suite-text.js',
-    'engine/test-ids.js',
     'engine/test-paths.js',
     'engine/test-reads.js',
     'engine/test-timeouts.js',
   ],
   // #177: the UI review's checks and the text helpers they read, and the secret redaction of the findings,
-  // move down to evidence (domains/evidence/ui-review-checks.js re-exports the engine's file)
+  // move down to evidence (domains/evidence/ui-review-checks.js re-exports the engine's file); the test and UI
+  // file patterns (test-ids.js, a leaf on shared) too, so project and evidence require nothing of checks for them
   evidence: [
     'domains/mockup/',
     'engine/redact-baseline.js',
     'engine/source-text.js',
+    'engine/test-ids.js',
     'engine/ui-review-checks.js',
   ],
   insights: ['domains/analytics/', 'domains/usage/'],
@@ -393,9 +394,19 @@ const MODULE_PATHS = {
   ],
   // #179: each front's engine side (fronts/<id>/: its areas, channels and domains) is its own module, `front-<id>`
   ...frontEnginePaths(),
+  // #177: committing a discovery card files and splits the backlog's issues, as the product owner does
+  po: ['domains/discovery/discovery-commit.js'],
   project: ['domains/discovery/', 'domains/local/', 'domains/seed/'],
   // #177: the agents' capabilities and the mock provider's plan are the providers' own
   providers: ['engine/capabilities.js', 'engine/mock-interview.js', 'engine/mock-plan.js', 'engine/providers.js'],
+  // #177: the push of local work (the base pushed, the issues it closes and the platform left open) is what a
+  // release ships (releases.js re-exports it), so project requires no backlog file for it
+  releases: ['domains/local/local-push.js'],
+  // #177: the base health files the red base's issue and adds its fix item to the roadmap
+  roadmap: ['domains/project/base-health.js'],
+  // #177: the Night watch's state, log and permissions (a leaf on the runs' step regressions) are the runs' own,
+  // so the oracle and the run's occupancy require nothing of night
+  run: ['domains/night/night-watch.js'],
   // #179 (step 7 of #172): `run` split by feature. domains/run/ stays the module `run` (the runs' records and
   // reads) and domains/supervisor/ is its own module (`supervisor`). run-base: the engine's leaves the kernel and
   // the steps build on (and any new engine/ file); run-git: the PR, CI, base-branch and commit-message helpers;
