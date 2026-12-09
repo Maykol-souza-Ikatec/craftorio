@@ -6,6 +6,7 @@
 // per name, not enumerable like class methods.
 // Seams: the files on disk and WorkflowRun.prototype. The size caps, code map rows and event order
 // are in test/engine-run-split-250.test.js and test/slow/engine-run-split-250.slow.test.js.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

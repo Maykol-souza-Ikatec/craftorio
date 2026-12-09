@@ -25,6 +25,7 @@
 //   project): a Code & Build run whose issue no plan path names, but which an item of <repo>/<folder> lists in
 //   its front matter, starts with the default then to sdlc-record.yaml with `inputs.item` = that item
 //   (chain-model defaultThen may take the found `item`).
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

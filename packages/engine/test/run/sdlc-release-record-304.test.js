@@ -19,6 +19,7 @@
 // - WorkflowRun runRecordReleaseStep(step) (run/record-release-step.js): version and issues from `from`'s output (default `record`),
 //   status `skipped` in a simulated run (nothing written), `invalid` when the released intent fails DocModel's lint.
 // - the approval gate's message shows the release step's result (steps.release.output.message).
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

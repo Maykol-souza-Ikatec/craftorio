@@ -7,6 +7,7 @@
 // WorkflowRun.prototype with a small run state and a throwaway git repository in os.tmpdir(), like
 // test/release-rounds-internals-324-325.test.js; the suite itself is a fake `once` (focused when it
 // gets `files`), or the mock suite in suiteRound.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -3,6 +3,7 @@
 // network: a formatting-only diff passes and its leftovers are committed as `style: … (#n)`; a logic change fails,
 // names the file and commits nothing; nothing changed passes; the step is skipped without a checkout, without a
 // base, in a simulated run and when git cannot read the base; a file with a non-ASCII name is read by its name.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

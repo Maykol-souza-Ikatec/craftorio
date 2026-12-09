@@ -17,6 +17,7 @@
 //   - DocModel's lint runs before ONE commit; a document that fails it is not committed (problems
 //     listed, or an error thrown).
 // The module is loaded inside each test: it does not exist before the change.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -2,6 +2,7 @@
 // packages/engine/engine/run/test-requests.js), #705: a mock run builds it once per folder (its agents
 // never change the checkout), a real run builds it again for each turn, so a turn sees the files
 // committed since the last one. Seen from the map file written for the turn, on a fixture git project.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

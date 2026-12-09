@@ -1,6 +1,7 @@
 // #235 internals (review round 1): the guards run the run's test workers at a time (machine-profile.js, #367;
 // its unknown-machine default without a value, never this machine's cpus), and a simulated run runs none
 // (#705). A fake `run` (runCheck's seam) counts the guards in flight; a real `node -e` for the step's command.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

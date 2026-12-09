@@ -18,6 +18,7 @@
 //   checkout of the base's last green commit (the engine passes it from the base health's lastGreen). A
 //   failure red on the run and on the current base (`base`) that passes on the last green base is the
 //   run's failure (counted, status 'fail'), never pre-existing.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -18,6 +18,7 @@
 // Seam: WorkflowRun.prototype.runCheckStep on a small run state (as check-step-dir-63.test.js), in a real git
 // worktree whose base checkout is the engine's own. Fake tools: each one logs its calls outside the repository
 // and reports, as `file:line:col: error: name`, every `<tool>-bug:<name>` in src/, with a summary line.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -16,6 +16,7 @@
 //     depsCache.ensureDeps as `ignoreScripts`.
 // Seam: a mock run of a one-step inline workflow with orchestrator.worktree and no worktreesDir (no
 // git worktree, nothing installed or run), about a second, as test/protect-files.test.js runs one.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

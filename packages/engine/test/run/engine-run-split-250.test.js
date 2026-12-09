@@ -66,6 +66,9 @@ test('#250 packages/engine/engine/workflow.js delegates to the packages/engine/e
     const text = fs.readFileSync(path.join(RUN_DIR, f), 'utf8');
     for (const m of text.matchAll(/require\(\s*['"]\.\/([^'"/]+?)(?:\.js)?['"]\s*\)/g)) reached.add(`${m[1]}.js`);
   }
+  // #179: the run's own machine steps (run/steps.js) reach the run through its composition (domains/run/run-steps.js)
+  const composition = fs.readFileSync(path.join(root, 'packages', 'engine', 'domains', 'run', 'run-steps.js'), 'utf8');
+  for (const m of composition.matchAll(/require\(\s*['"]\.\.\/\.\.\/engine\/run\/([^'"/]+?)(?:\.js)?['"]\s*\)/g)) reached.add(`${m[1]}.js`);
   assert.deepEqual(unused.filter((f) => !reached.has(f)), [], 'run/ modules nothing requires');
 });
 

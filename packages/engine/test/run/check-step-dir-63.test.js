@@ -2,6 +2,7 @@
 // checkout. That folder is not the run's: the processes running from it are never stopped (#705).
 // Seam: WorkflowRun.prototype.runCheckStep on a small run state (as test/child-env-470.test.js), and
 // loadWorkflow for the field's place. Real commands (`node -e`) in temp folders.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

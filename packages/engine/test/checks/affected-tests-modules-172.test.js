@@ -23,6 +23,7 @@
 //   a `scope: module` step never runs the whole suite (nor its whole_command) as its final round.
 // - feature.yaml's suite step takes its scope from the input `suite_scope` (default module, `full` asks
 //   for the whole suite in that run).
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

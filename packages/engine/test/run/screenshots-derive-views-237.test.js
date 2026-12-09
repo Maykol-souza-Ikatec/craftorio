@@ -3,6 +3,7 @@
 // loader accepts `derive_views` only as a boolean on a screenshots step.
 // Seams: WorkflowRun#runScreenshots with the machine's capture stubbed (nothing spawned), and
 // loadWorkflow on a workflow file in a temp folder.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

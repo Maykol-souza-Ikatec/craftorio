@@ -7,6 +7,7 @@
 // Seams (as test/suite-one-whole-per-run-553.test.js): WorkflowRun.prototype.suiteRound on a small run
 // state whose machine is the real one (machine-actions.js: the real affected-tests selection over a real
 // git repository) and runs the real runSuite with a stubbed child-process boundary (`run`): nothing spawned.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

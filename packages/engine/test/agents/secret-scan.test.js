@@ -15,6 +15,7 @@
 // - skills/secret-triage, used by code-review; the repository's own .gitleaksignore.
 // Seam: the bundled workflows' own step on a small run state, in a scratch repository with a fake gitleaks
 // (helpers/fake-gitleaks.js). The routes are in secret-scan-workflows-49.test.js, the whole runs in slow/.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

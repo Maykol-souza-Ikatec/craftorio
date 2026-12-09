@@ -4,6 +4,7 @@
 // one agent report per workspace (Turborepo's prefixed lines) is read as one report.
 // Seams as packages/engine/test/suite-one-whole-per-run-553.test.js: WorkflowRun.prototype.suiteRound
 // on a small run state, the real machine over a real git repository, runSuite with a stubbed command.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

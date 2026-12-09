@@ -2,6 +2,7 @@
 // packages/engine/engine/run/test-requests.js commitLeftoverTests) is a Conventional Commit,
 // `test: add tests left uncommitted (#n)`, naming the run's issues. Seam: WorkflowRun.prototype.commitLeftoverTests
 // on a small run state, a throwaway repository, no network.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

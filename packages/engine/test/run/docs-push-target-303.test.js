@@ -2,6 +2,7 @@
 // (packages/engine/engine/docs-push.js) picks the repository, branch and files a push_docs step pushes; sdlc-test's
 // record_passed / record_failed go to their push step with docs_repo and merge locally without it; and the commit
 // the stage record makes is the one the push sends, whichever branch the documents checkout is on.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

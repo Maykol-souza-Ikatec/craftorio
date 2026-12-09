@@ -5,6 +5,7 @@
 // runCommitRange (run/checkout.js, on a plain run state as test/run/push-base-step-861.test.js does), which builds
 // `own` from the refs the commit check reads (secretScanRefs: origin/<base>, the parent's branch).
 // Throwaway repositories: test/worktree-helpers.js.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { commit, fixture, git } = require('../worktree-helpers');

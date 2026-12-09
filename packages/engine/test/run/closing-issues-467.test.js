@@ -11,6 +11,7 @@
 //   - pr-closing.js: the PR/MR description gets the missing lines (before the Craftorio footer), saved only then;
 //   - the run: the local merge gets the issues, push_main closes what stayed open, the PR step's description.
 // The platform CLIs are faked (exec), git runs on throwaway repositories (test/worktree-helpers.js).
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

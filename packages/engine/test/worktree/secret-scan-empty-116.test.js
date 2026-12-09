@@ -2,6 +2,7 @@
 // over zero commits hid a developer that committed nothing). Acceptance test written before the code.
 // Contract: status other than 'pass', a message that says there is nothing to scan (no commit).
 // Seam: the bundled fix workflow's secret_scan step on a small run state (helpers/fake-gitleaks.js).
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { commit, git, installGitleaks, plainGit, project, scan } = require('../helpers/fake-gitleaks');

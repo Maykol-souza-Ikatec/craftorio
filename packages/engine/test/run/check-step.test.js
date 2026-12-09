@@ -17,6 +17,7 @@
 // real `node --test` guards in a temp checkout; loadWorkflow + evalExpr for the workflows' routes;
 // the repository's test/guards.json for the list. The whole suite still runs every guard (nothing is
 // removed from it): the list only names existing, non-slow test files.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

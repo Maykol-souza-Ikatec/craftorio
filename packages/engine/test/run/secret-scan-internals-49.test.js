@@ -1,6 +1,7 @@
 // #49 (review): the secret scan's internals: the refs whose commits are not the run's, the prompts' filters,
 // where a round goes after the scan (vars.after_scan), and result.md for a scan that failed. #306: the workflow
 // checks run on the bundled feature (and fix); the repository's own hero copies they also covered are gone.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { RULE, commit, defaults, git, load, plainGit, project } = require('../helpers/fake-gitleaks');

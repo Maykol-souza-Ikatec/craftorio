@@ -11,6 +11,7 @@
 // tests call WorkflowRun.prototype.suiteRound on a small run state (like
 // test/release-focused-no-commit-364.test.js) whose machine runs the real runSuite with a stubbed
 // `run`; the machine-wide folder is a temp folder (TEMP/TMP and CRAFTORIO_LOCKS_DIR point at it).
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

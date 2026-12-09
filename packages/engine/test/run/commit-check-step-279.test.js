@@ -3,6 +3,7 @@
 // stacked run leaves its parent's commits out, a Remote run the origin's base and its parent's), a bad subject
 // fails with the subject and the expected form, a project keeping its own convention passes, and the step is
 // skipped without a checkout, in a simulated run or when no base ref exists. Throwaway repositories, no network.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -11,6 +11,7 @@
 // run state (suiteRound, suiteRounds, runCheckStep, runScreenshots) whose machine runs the real
 // runSuite / captureScreenshots with a stubbed `run` (nothing spawned, except the check step's
 // `node ok.js` in a temp folder: local and fast, as test/check-step-internals-404.test.js runs it).
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
