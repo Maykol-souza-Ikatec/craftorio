@@ -14,6 +14,8 @@
 //                            (requires + globals, one per pair of files), the uses against the layers
 //                            (a module using a module of a higher layer) and the cycles between modules
 //   analyse(root)            the facts the three above share
+//   pageDefiners(root, map)  the files' modules, the page scripts and the definer of each page global
+//                            (shared with scripts/dep-map.js globalUseEdges, the layers rule's edges)
 //
 //   node scripts/front-modules.js            the check's findings
 //   node scripts/front-modules.js --write    refresh the globals and channels of fronts/modules.json
@@ -68,35 +70,40 @@ function contractMethods(root) {
   return new Set((JSON.parse(fs.readFileSync(file, 'utf8')).entries || []).map((e) => e.method).filter(Boolean));
 }
 
+// The front files and the page's globals, as analyse and scripts/dep-map.js globalUseEdges (the layers
+// rule, #240) both see them: files (frontSourceFiles), moduleOf { file: its first module of the map, or
+// undefined }, scripts (the page scripts in a module, in load order) and definer (global name -> the last
+// page script defining it, the one the page sees). `text(file)` reads a file (path from root).
+function pageDefiners(root, map, text = (f) => fs.readFileSync(path.join(root, f), 'utf8')) {
+  const files = frontSourceFiles(root);
+  const moduleOf = {};
+  for (const f of files) moduleOf[f] = frontModulesOf(map, f)[0];
+  const scripts = pageScripts(root).filter((f) => moduleOf[f]);
+  const definer = new Map();
+  for (const f of scripts) for (const name of definedGlobals(text(f))) definer.set(name, f);
+  return { files, moduleOf, scripts, definer };
+}
+
 // { map, files, moduleOf, unmapped, twice, offered: { module: { globals, channels } }, uses: [{ from,
 // to, requires, globals }] } (from uses to, modules), filePairs (the uses between files)
 function analyse(root, map = frontModules(root)) {
-  const files = frontSourceFiles(root);
-  const moduleOf = {};
+  const texts = {};
+  const text = (f) => (texts[f] ??= fs.readFileSync(path.join(root, f), 'utf8'));
+  const { files, moduleOf, scripts, definer } = pageDefiners(root, map, text);
   const unmapped = [];
   const twice = [];
   for (const f of files) {
     const names = frontModulesOf(map, f);
     if (!names.length) unmapped.push(f);
     else if (names.length > 1) twice.push({ file: f, names });
-    moduleOf[f] = names[0];
   }
   const offered = Object.fromEntries(Object.keys(map.modules).map((m) => [m, { globals: new Set(), channels: new Set() }]));
-  const texts = {};
-  const text = (f) => (texts[f] ??= fs.readFileSync(path.join(root, f), 'utf8'));
   const methods = contractMethods(root);
   for (const f of files.filter((x) => SCRIPT.test(x) && moduleOf[x])) {
     for (const c of apiCalls(text(f))) if (methods.has(c)) offered[moduleOf[f]].channels.add(c);
   }
-  // the page's globals: the last script that defines a name is the one the page sees
-  const scripts = pageScripts(root).filter((f) => moduleOf[f]);
-  const definer = new Map();
-  for (const f of scripts) {
-    for (const name of definedGlobals(text(f))) {
-      offered[moduleOf[f]].globals.add(name);
-      definer.set(name, f);
-    }
-  }
+  // every global a page script defines, also one a later script defines again (definer keeps the last)
+  for (const f of scripts) for (const name of definedGlobals(text(f))) offered[moduleOf[f]].globals.add(name);
   const fileUses = usesBetweenFiles(root, { files, moduleOf, scripts, definer, text });
   return { map, files, moduleOf, unmapped, twice, offered, uses: usesBetweenModules(fileUses, moduleOf) };
 }
@@ -201,6 +208,9 @@ function modulesReport(root = ROOT) {
   say(''); say(`## uses per pair of modules (user -> used: requires + globals, one per pair of files): ${facts.uses.length} pairs, ${all} uses`);
   for (const u of facts.uses) say(`${u.from} -> ${u.to}`.padEnd(52), `${u.requires} + ${u.globals}`);
 
+  // Only the uses of a higher layer, read with usedNames + declaredNames: the layers rule of `npm run
+  // check` (scripts/layers.js frontAllowed, from globalReads) also refuses the uses within one layer and
+  // skips parameters, strings and comments, so its count differs (unifying both: a follow-up of #240).
   const against = facts.uses.filter((u) => layer(u.to) > layer(u.from));
   say(''); say(`## uses against the layers (a module using a module of a higher layer): ${against.reduce((n, u) => n + total(u), 0)} of ${all}`);
   for (const u of against) say(`${u.from} [${layer(u.from)}] -> ${u.to} [${layer(u.to)}]`.padEnd(56), `${u.requires} + ${u.globals}`);
@@ -225,6 +235,7 @@ module.exports = {
   analyse,
   checkFrontModules,
   modulesReport,
+  pageDefiners,
   pageScripts,
   writeFrontModules,
 };
