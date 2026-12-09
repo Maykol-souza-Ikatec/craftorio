@@ -49,7 +49,8 @@ const SHARED = [
   /^scripts\/test\.js$/,
   /^\.nvmrc$/,
 ];
-const IMPORT = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s+['"]([^'"]+)['"]/g;
+// #495: the import rule shared with test-paths.js (no other module either)
+const { IMPORT } = require('./import-specifiers');
 const EXTENSIONS = ['', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '/index.js', '/index.ts'];
 const MAX_BYTES = 2e6;
 

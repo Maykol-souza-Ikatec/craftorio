@@ -150,7 +150,7 @@ const methods = {
     const agent = render(delegate.agent, scope).trim();
     scope = { ...scope, run_branch: (await this.prepareRunBranch?.(delegate.prompt)) ?? scope.run_branch }; // pr-fix.js hosts lack it
     this.emitEvent('log', { level: 'info', message: `${step.id} delegated to ${agent}` });
-    const res = await this.sendToAgent(agent, render(delegate.prompt, scope), { stepId: `${step.id}:delegate`, attachments: this.stepAttachments(delegate.prompt) })
+    const res = await this.sendToAgent(agent, render(delegate.prompt, scope), { stepId: `${step.id}:delegate`, attachments: this.stepAttachments(delegate.prompt), editsTests: delegate.edits_tests })
       .finally(() => this.stopWorktreeProcesses(`${step.id} delegation to ${agent}`));
     this.lastDelegation = { agent, text: res.text, usage: res.usage || null }; // #811: what a PR-monitor fix spent (pr-fix.js runPrFix)
     return { agent, text: res.text };

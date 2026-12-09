@@ -31,6 +31,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const worktree = require('./worktree');
+const { withoutSpecifiers } = require('./import-specifiers'); // #495
 
 // Read-only queries: one retry, so a transient failure (a git process that dies without a word
 // while the machine is busy, seen under the full test suite on Windows) does not fail the turn.
@@ -229,14 +230,11 @@ async function changedTestFiles(snap, { bases = [], existing, pathsOnly } = {}) 
   return (await pathChanges(root, out, now, before)).sort();
 }
 
-// #495: an import line's module path, replaced by a marker: the line equal apart from it is a path change.
-// `require('…')`, `import … from '…'`, `export … from '…'`, `import '…'`, `import('…')`.
-const IMPORT_LINE = /\brequire\s*\(|^\s*(import|export)\b|\bimport\s*\(/;
-const MODULE_PATH = /(\brequire\s*\(\s*|\bimport\s*\(\s*|\bfrom\s*|^\s*import\s*)(['"`])[^'"`]*\2/g;
-const pathless = (line) => (IMPORT_LINE.test(line) ? line.replace(MODULE_PATH, '$1$2…$2') : line);
-// two texts equal apart from the module paths of their import lines (empty lines and line endings ignored)
+// #495: two texts equal apart from the module specifiers of their imports (import-specifiers.js, the
+// rule affected-tests.js reads the import graph with; a multi-line import too), empty lines and line
+// endings ignored. JS/TS imports only: another language's import lines are compared as they are.
 const samePaths = (a, b) => {
-  const [x, y] = [a, b].map((t) => splitLines(t).map(pathless));
+  const [x, y] = [a, b].map((t) => splitLines(withoutSpecifiers(String(t).replace(/\r\n/g, '\n'))));
   return x.length === y.length && x.every((l, i) => l === y[i]);
 };
 
@@ -352,15 +350,15 @@ async function combinesBothSides(root, head, bases, file) {
   return false;
 }
 
-// #495 `contract: move`: the committed test files where the branch left `bases` (the first that
-// exists) and at HEAD. Same count = the move kept every test file where the suite finds it
-// (tests_paths); `missing` / `added`: the paths only one side has (a moved file is both).
-// null: not a git work tree, or no base ref to compare with.
-async function testFileCounts(root, bases, patterns = TESTS_PATHS) {
+// #495 `contract: move`: the committed test files at `from` (the Refactor workflow: the pinned tests'
+// commit, so the tests pinned before the move are on both sides) and at HEAD. Same count = the move
+// kept every test file where the suite finds it (tests_paths); `missing` / `added`: the paths only one
+// side has (a moved file is both). null: not a git work tree, or `from` is not a commit.
+async function testFileCounts(root, from, patterns = TESTS_PATHS) {
   try {
-    const [base] = await existingRefs(root, bases);
-    if (!base) return null;
-    const fork = (await git(['merge-base', 'HEAD', base], root)).trim();
+    if (!from) return null;
+    const fork = (await git(['rev-parse', '--verify', '--quiet', `${from}^{commit}`], root)).trim();
+    if (!fork) return null;
     const isTest = testMatcher(patterns);
     const tests = async (rev) => lines(await git([...G, 'ls-tree', '-r', '--name-only', '--full-tree', rev], root)).filter(isTest);
     const [before, after] = await Promise.all([tests(fork), tests('HEAD')]);
