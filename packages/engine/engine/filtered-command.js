@@ -36,7 +36,13 @@ function filteredCommand(command, files, cwd = null) {
   return null;
 }
 
+// The reason a command filteredCommand cannot narrow gives (suite-step.js: the base check, a narrowed
+// round; #495 suite-test-files.js)
+/** @param {string} command */
+const singleFilesMessage = (command) => `\`${command}\` cannot run single test files`;
+
 module.exports = {
   filteredCommand,
+  singleFilesMessage,
   TEST_FILE,
 };

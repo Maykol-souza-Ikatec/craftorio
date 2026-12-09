@@ -2,7 +2,8 @@
 // Suite step of a `contract: move` refactor (#495), on a suite step with `same_test_files: <commit>` (the
 // Refactor workflow's whole suite, from the pinned tests' commit): a green round fails, with the lists, when
 // - the branch has not the same number of test files (tests_paths) as at that commit (the paths only one
-//   side has);
+//   side has); the test files the base itself added or removed since then (it moved during the run) are
+//   left out of both sides (test-paths.js testFileCounts, `base_moved`);
 // - a moved test file is not collected by the suite: by the agent-mode report's per-file counts when the
 //   round has them; without them, by the whole round's test count, which must equal the base's whole suite
 //   plus the pinned test files' tests (a moved file the runner no longer discovers lowers it);
@@ -15,7 +16,11 @@
 const fs = require('fs');
 const path = require('path');
 const capabilities = require('./capabilities');
-const { filteredCommand } = require('./filtered-command');
+const {
+  filteredCommand,
+  singleFilesMessage,
+} = require('./filtered-command');
+const { baseRefCandidates } = require('./base-ref');
 const { detectTestCommand } = require('./suite-step');
 const { testFileCounts } = require('./test-paths');
 const { render } = require('./run/templates');
@@ -29,7 +34,8 @@ function uncollected(fileCounts, files) {
   return files.filter((f) => !keys.some((k) => k === f || k.endsWith(`/${f}`)));
 }
 
-const total = (/** @type {any} */ o) => (o && o.status !== 'blocked' && o.status !== 'not_run' && o.passed != null ? (o.passed || 0) + (o.failed || 0) : null);
+// a round's tests; null when it did not run, or ran part of them (timed out, the run stopped)
+const total = (/** @type {any} */ o) => (o && o.status !== 'blocked' && o.status !== 'not_run' && !o.timed_out && !o.aborted && o.passed != null ? (o.passed || 0) + (o.failed || 0) : null);
 // a files round's tests, only when it ran those files alone (not the whole suite, not past its list)
 const filesTotal = (/** @type {any} */ o) => (o?.scope === 'files' && !o.list_ignored ? total(o) : null);
 const baseOf = async (/** @type {any} */ run) => Promise.resolve(run.suiteBase?.()).catch(() => null);
@@ -37,7 +43,7 @@ const baseOf = async (/** @type {any} */ run) => Promise.resolve(run.suiteBase?.
 /** @param {string} command @param {string[]} files @param {string} dir */
 function filesSkip(command, files, dir) {
   const cmd = String(command || '').trim() || detectTestCommand(dir) || '';
-  return filteredCommand(cmd, files, dir) ? null : `\`${cmd || '(no test command)'}\` cannot run single test files`;
+  return filteredCommand(cmd, files, dir) ? null : singleFilesMessage(cmd || '(no test command)');
 }
 
 // the tests the moved files run before (old paths, base checkout) and after (new paths, worktree); null
@@ -58,7 +64,9 @@ async function movedTests(run, counts, runFiles, command) {
 // Without per-file counts: the whole round's tests (after) against the base's whole suite plus the pinned
 // test files' tests (before; the pinned files are the test files at the pin commit the base lacks, run alone
 // in the worktree: they never change). null counts, with a reason, when a side cannot be counted.
-/** @param {any} run @param {any} output @param {{ at_from?: string[] }} counts @param {Function} runFiles @param {string} command */
+// The base checkout is prepared once (suiteBase): a base that moved since then (bringBaseIn) is not the
+// base under the branch, so nothing is compared.
+/** @param {any} run @param {any} output @param {{ at_from?: string[], base_moved?: { to: string }|null }} counts @param {Function} runFiles @param {string} command */
 async function wholeTests(run, output, counts, runFiles, command) {
   const out = { before: /** @type {number|null} */ (null), after: /** @type {number|null} */ (null), base: /** @type {number|null} */ (null), pinned: /** @type {number|null} */ (null), pinned_files: /** @type {string[]} */ ([]), reason: /** @type {string|null} */ (null) };
   if (run.mock) { out.reason = 'a simulated run'; return out; }
@@ -66,6 +74,11 @@ async function wholeTests(run, output, counts, runFiles, command) {
   out.after = total(output);
   const base = await baseOf(run);
   if (!base?.dir) { out.reason = 'the run has no base checkout'; return out; }
+  const under = counts.base_moved?.to;
+  if (under && base.commit && !under.startsWith(String(base.commit))) {
+    out.reason = `the base checkout is at ${String(base.commit).slice(0, 8)}, the branch on the base at ${under.slice(0, 8)} (the base moved)`;
+    return out;
+  }
   out.pinned_files = (counts.at_from || []).filter((f) => !fs.existsSync(path.join(base.dir, f)));
   if (out.pinned_files.length) {
     const skip = filesSkip(command, out.pinned_files, run.ctx.worktree_dir);
@@ -80,14 +93,17 @@ async function wholeTests(run, output, counts, runFiles, command) {
 
 const list = (/** @type {string[]} */ files) => (files.length ? files.join(', ') : 'none');
 
-// `run`: the engine (ctx.worktree_dir, wf.tests_paths, mock, suiteBase(), emitEvent()); `from`: the commit
+// `run`: the engine (ctx.worktree_dir, wf.tests_paths, worktree.base, mock, suiteBase(), emitEvent()); `from`: the commit
 // to compare with; runFiles(files | null, cwd, logName) → a suite output for those files alone (null: the
 // whole suite); `command`: the step's command (empty: the one found in the checkout)
 /** @param {any} run @param {{ id: string }} step @param {any} output @param {{ from: string, runFiles?: Function|null, command?: string }} opts */
 async function sameTestFiles(run, step, output, { from, runFiles = null, command = '' }) {
   if (output?.status !== 'pass' || !run.ctx?.worktree_dir) return output;
   const log = (/** @type {string} */ level, /** @type {string} */ message, /** @type {any} */ extra = {}) => run.emitEvent('log', { level, kind: 'suite_test_files', step_id: step.id, ...extra, message: `${step.id}: ${message}` });
-  const counts = await testFileCounts(run.ctx.worktree_dir, from, run.wf?.tests_paths);
+  // the base under the branch: the round's own (a local run brought it in), else the run's base branch
+  const wt = run.worktree;
+  const baseRefs = output.base_commit ? [output.base_commit] : baseRefCandidates(wt?.base, { remote: wt?.remote !== false });
+  const counts = await testFileCounts(run.ctx.worktree_dir, from, run.wf?.tests_paths, { base: baseRefs });
   if (!counts) {
     const reason = `the test files were not compared: \`${from}\` is not a commit of this checkout (or git failed)`;
     log('warn', reason);
@@ -104,9 +120,11 @@ async function sameTestFiles(run, step, output, { from, runFiles = null, command
   if (whole) log('info', `the round gave no per-file counts: the moved files' collection is checked by the whole suite's test count (${whole.reason || `${whole.after} now, ${whole.before} expected`})`);
   if (whole?.before != null && whole.after != null && whole.before !== whole.after) problems.push(`the whole suite ran ${whole.after} test(s), the base's whole suite ${whole.base} plus ${whole.pinned} pinned (a moved test file the suite no longer finds? moved: ${list(counts.added)})`);
   for (const r of [tests?.reason, whole?.reason].filter(Boolean)) log('info', `not compared: ${r}`);
+  const theirs = counts.base_moved?.paths || [];
+  if (theirs.length) log('info', `left out of the comparison, the base's own test file changes since the pin: ${list(theirs)}`);
   const result = {
     ...output,
-    test_files: { base_commit: counts.base_commit, before: counts.before, after: counts.after, missing: counts.missing, added: counts.added, not_collected: lost, collection: lost != null ? 'file_counts' : whole ? 'whole_count' : null },
+    test_files: { base_commit: counts.base_commit, before: counts.before, after: counts.after, missing: counts.missing, added: counts.added, not_collected: lost, collection: lost != null ? 'file_counts' : whole ? 'whole_count' : null, base_moved: counts.base_moved },
     ...(tests ? { moved_tests: tests } : {}),
     ...(whole ? { whole_tests: whole } : {}),
   };
@@ -116,23 +134,27 @@ async function sameTestFiles(run, step, output, { from, runFiles = null, command
   return { ...result, status: 'fail', message };
 }
 
-// runFiles for sameTestFiles: the step's `command` on `files` alone (null: the whole suite) in `cwd` (the
-// engine's runSuite, as a suite round runs: same environment and workers; no base check, nothing swept in a
-// folder it may not own)
-/** @param {any} run @param {string} command @param {number} round */
-const filesRunner = (run, command, round) => (/** @type {string[]|null} */ files, /** @type {string} */ cwd, /** @type {string} */ logName) => run.machine.runSuite({
-  command, cwd, runDir: run.runDir, round, files, logName: `${logName}-${round}`, base: null, mockResult: 'pass', sweep: false,
-  env: { ...process.env, ...capabilities.agentEnv(null, null, { scripts: true }), ...(run.buildEnv || {}) },
-  passthrough: run.envPassthrough(), testWorkers: run.workers?.suite, testsPaths: run.wf?.tests_paths, signal: run.abort?.signal,
-  log: (/** @type {string} */ level, /** @type {string} */ message) => run.emitEvent('log', { level, message }),
-});
+// runFiles for sameTestFiles: the step's `command` on `files` alone (null: the whole suite, in the machine's
+// suite slot, #455) in `cwd` (the engine's runSuite, as a suite round runs: same environment and workers; no
+// base check, nothing swept in a folder it may not own). A round the run's stop cut is marked `aborted`.
+/** @param {any} run @param {string} command @param {number} round @param {string} [stepId] */
+const filesRunner = (run, command, round, stepId = 'suite') => async (/** @type {string[]|null} */ files, /** @type {string} */ cwd, /** @type {string} */ logName) => {
+  const out = await run.machine.runSuite({
+    command, cwd, runDir: run.runDir, round, files, logName: `${logName}-${round}`, base: null, mockResult: 'pass', sweep: false,
+    env: { ...process.env, ...capabilities.agentEnv(null, null, { scripts: true }), ...(run.buildEnv || {}) },
+    passthrough: run.envPassthrough(), testWorkers: run.workers?.suite, testsPaths: run.wf?.tests_paths, signal: run.abort?.signal,
+    log: (/** @type {string} */ level, /** @type {string} */ message) => run.emitEvent('log', { level, message }),
+    ...(files == null && run.suiteSlot ? run.suiteSlot(stepId) : {}),
+  });
+  return run.abort?.signal?.aborted && out ? { ...out, aborted: true } : out;
+};
 
 // a suite step's round with its `same_test_files` template rendered: no commit (keep, change, any other
 // workflow) leaves the output as it is
 /** @param {any} run @param {any} step @param {any} output @param {string} command @param {number} round */
 async function sameTestFilesStep(run, step, output, command, round) {
   const from = step.same_test_files ? render(String(step.same_test_files), run.ctx).trim() : '';
-  return from ? sameTestFiles(run, step, output, { from, command, runFiles: filesRunner(run, command, round) }) : output;
+  return from ? sameTestFiles(run, step, output, { from, command, runFiles: filesRunner(run, command, round, step.id) }) : output;
 }
 
 module.exports = {

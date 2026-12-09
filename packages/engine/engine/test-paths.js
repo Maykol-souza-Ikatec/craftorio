@@ -355,17 +355,39 @@ async function combinesBothSides(root, head, bases, file) {
 // kept every test file where the suite finds it (tests_paths); `missing` / `added`: the paths only one
 // side has (a moved file is both); `at_from`: the test files at `from`. null: not a git work tree, or
 // `from` is not a commit.
-async function testFileCounts(root, from, patterns = TESTS_PATHS) {
+// `base`: the refs of the run's base, in order (the round's base commit, else baseRefCandidates): the base
+// may have moved since `from` (a local run brings it in before each round, another run merged into it).
+// Its HEAD-side commit B = merge-base(HEAD, base), F = merge-base(from, B): the test paths only F or only
+// B has are the base's own changes, left out of both sides and listed in `base_moved` ({ from: F, to: B,
+// paths }, paths [] when the base did not move); null when the base cannot be resolved (nothing left out).
+async function testFileCounts(root, from, patterns = TESTS_PATHS, { base = [] } = {}) {
   try {
     if (!from) return null;
     const fork = (await git(['rev-parse', '--verify', '--quiet', `${from}^{commit}`], root)).trim();
     if (!fork) return null;
     const isTest = testMatcher(patterns);
     const tests = async (rev) => lines(await git([...G, 'ls-tree', '-r', '--name-only', '--full-tree', rev], root)).filter(isTest);
-    const [before, after] = await Promise.all([tests(fork), tests('HEAD')]);
+    const moved = await baseMoved(root, fork, base, tests);
+    const theirs = new Set(moved?.paths || []);
+    const [before, after] = (await Promise.all([tests(fork), tests('HEAD')])).map((l) => l.filter((f) => !theirs.has(f)));
     const [had, has] = [new Set(before), new Set(after)];
-    return { base_commit: fork, at_from: before, before: before.length, after: after.length, missing: before.filter((f) => !has.has(f)), added: after.filter((f) => !had.has(f)) };
+    return { base_commit: fork, at_from: before, before: before.length, after: after.length, missing: before.filter((f) => !has.has(f)), added: after.filter((f) => !had.has(f)), base_moved: moved };
   } catch { return null; }
+}
+
+// the test paths the base added or removed between merge-base(fork, B) and B (B: the base under HEAD)
+async function baseMoved(root, fork, refs, tests) {
+  for (const ref of refs.filter(Boolean)) {
+    const to = (await git(['merge-base', 'HEAD', ref], root).catch(() => '')).trim();
+    if (!to) continue;
+    const at = (await git(['merge-base', fork, to], root).catch(() => '')).trim();
+    if (!at) return null;
+    if (at === to) return { from: at, to, paths: [] };
+    const [old, now] = await Promise.all([tests(at), tests(to)]);
+    const [o, n] = [new Set(old), new Set(now)];
+    return { from: at, to, paths: [...old.filter((f) => !n.has(f)), ...now.filter((f) => !o.has(f))] };
+  }
+  return null;
 }
 
 module.exports = {

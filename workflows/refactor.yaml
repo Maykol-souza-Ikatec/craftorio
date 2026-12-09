@@ -655,6 +655,11 @@ steps:
             {% if contract == 'move' %}This is a MOVE refactor: a test may only move to a path the suite runs or change its
             require/import paths (JS/TS), nothing else; fix a stale path or a test file the suite no longer finds
             that way, and the production code structurally.
+            {% elif contract == 'change' %}This is a CONTRACT CHANGE refactor: only a failing pinned test ({{ steps.pin_behaviour.output.tests_added | join(', ') }})
+            means the refactor changed the behaviour: fix the production code for it, structurally (never a test).
+            A caller's test that still uses the old contract (an old export, endpoint or signature of the issue's
+            map) is not yours to fix: never bring the old contract back for it; list it in `test_notes` (file, test,
+            the map entry) and leave it to the test writer.
             {% else %}The tests pin the behaviour: a failure means the refactor changed it. Fix the production
             code only, structurally (never a test).
             {% endif %}Run only the failing tests, commit and report the commit hash.

@@ -170,6 +170,14 @@ const methods = {
     return cmd || suiteStep.detectTestCommand(this.ctx.worktree_dir) || '';
   },
 
+  // #455: one whole suite at a time on the machine; another run's round holds it: wait and say whose.
+  // runSuite's `slot` option ({} for a simulated machine); also #495's whole suite on the base.
+  suiteSlot(stepId) {
+    if (this.machine.simulated) return {};
+    const onWait = (holder) => this.emitEvent('log', { level: 'info', kind: 'suite_slot', step_id: stepId, message: `${stepId}: waiting for the suite slot (run ${holder?.holder || '?'}, pid ${holder?.pid ?? '?'})` });
+    return { slot: { dir: machineSlotDir(), holder: this.runId, onWait } };
+  },
+
   // #527: the failures a base check confirmed red alone (the only ones red on the base too that a
   // suite round counts as pre-existing); null without a project: the #211 rule unchanged.
   confirmedOnBase(root) {
@@ -355,14 +363,7 @@ const methods = {
           // #390: what the suite leaves running in the run's own worktree is stopped (never in a folder it does not own)
           sweep: !!this.worktree?.dir,
           ...(sync?.base_commit ? { baseCommit: sync.base_commit } : {}),
-          // #455: one whole suite at a time on the machine; another run's round holds it: wait and say whose
-          ...(this.machine.simulated ? {} : {
-            slot: {
-              dir: machineSlotDir(),
-              holder: this.runId,
-              onWait: (holder) => this.emitEvent('log', { level: 'info', kind: 'suite_slot', step_id: step.id, message: `${step.id}: waiting for the suite slot (run ${holder?.holder || '?'}, pid ${holder?.pid ?? '?'})` }),
-            },
-          }),
+          ...this.suiteSlot(step.id),
           ...extra,
           ...(env && extra.logName ? { logName: `${extra.logName}${env}` } : {}),
         });
