@@ -223,6 +223,7 @@ const CHECKED = [
   'packages/engine/engine/suite-environment.js',
   'packages/engine/engine/suite-failures.js',
   'packages/engine/engine/suite-flaky.js',
+  'packages/engine/engine/suite-test-files.js',
   'packages/engine/engine/suite-text.js',
   'packages/engine/engine/work-item.js',
   'packages/engine/engine/workflow.js',

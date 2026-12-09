@@ -1,5 +1,5 @@
 // #495 internals: testFileCounts (test-paths.js), the suite step's "same test files" check of a
-// `contract: move` refactor (machine-steps.js sameTestFiles): the committed test files where the branch
+// `contract: move` refactor (suite-test-files.js sameTestFiles): the committed test files where the branch
 // left its base and at HEAD.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { testFileCounts } = require('../engine/test-paths');
-const { methods } = require('../engine/run/machine-steps');
+const { sameTestFiles } = require('../engine/suite-test-files');
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
 const PATTERNS = ['test/**/*.test.js', 'src/**/*.test.js'];
@@ -62,20 +62,19 @@ test('#495 sameTestFiles: a green round of a move fails when a test file is lost
   const dir = repo(t);
   const events = [];
   const engine = {
-    ...methods,
     ctx: { contract: 'move', worktree_dir: dir },
     wf: { tests_paths: PATTERNS },
     baseRefs: () => ['refs/heads/main'],
     emitEvent: (type, data) => events.push({ type, ...data }),
   };
   const green = { kind: 'suite', status: 'pass', message: 'ok' };
-  assert.equal((await engine.sameTestFiles({ id: 'suite' }, green)).status, 'pass');
+  assert.equal((await sameTestFiles(engine, { id: 'suite' }, green)).status, 'pass');
   git(dir, 'rm', '-q', 'test/b.test.js');
   commit(dir);
-  const out = await engine.sameTestFiles({ id: 'suite' }, green);
+  const out = await sameTestFiles(engine, { id: 'suite' }, green);
   assert.equal(out.status, 'fail');
   assert.match(out.message, /test\/b\.test\.js/);
   assert.equal(events[0].kind, 'suite_test_files');
   const red = { kind: 'suite', status: 'fail', message: 'red' };
-  assert.equal(await engine.sameTestFiles({ id: 'suite' }, red), red);
+  assert.equal(await sameTestFiles(engine, { id: 'suite' }, red), red);
 });
