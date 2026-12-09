@@ -225,7 +225,8 @@ test('#252 resolve_merge: an exhausted test_conflict route leaves no rebase in p
   assert.ok(events.some((e) => e.type === 'log' && /max_visits \(2\) reached at resolve_merge->resolve_merge/.test(e.message || '')));
   assert.equal(finished.status, 'success', finished.error);
   assert.equal(rebaseInProgress(repo), false, 'the rebase was aborted when the step was left');
-  assert.equal(fs.readFileSync(path.join(repo, FEATURE), 'utf8'), BASE + BRANCH_SIDE, 'the branch is back on its last commit');
+  // #501: the engine's `git rebase --abort` checks the file out with the machine's core.autocrlf (CRLF on Windows)
+  assert.equal(fs.readFileSync(path.join(repo, FEATURE), 'utf8').replace(/\r\n/g, '\n'), BASE + BRANCH_SIDE, 'the branch is back on its last commit');
 });
 
 // #252: one delegation per conflicted commit: `visits_per` counts the route's visits per commit the

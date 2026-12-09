@@ -577,10 +577,15 @@ async function prepareBaseWorktree({ repo, base, dir, log = () => {}, remote = t
 // A rebase stopped half-way (a conflict) leaves one of these folders in the worktree's own git dir
 // (`gitDir`, absolute: a linked worktree's, not the main checkout's) → its path, or null. The one
 // rule for "a rebase is in progress" (rebaseInProgress, run/rebase-guard.js, test-paths.js #252).
+// The path keeps gitDir's spelling: git writes C:/Users/... on Windows, and path.join would turn it
+// into C:\Users\..., so the same folder would have two spellings (#501).
 function rebaseDirIn(gitDir) {
   if (!gitDir) return null;
+  const sep = gitDir.includes('/') ? '/' : path.sep;
+  const base = gitDir.replace(/[\\/]+$/, '');
   for (const name of ['rebase-merge', 'rebase-apply']) {
-    if (fs.existsSync(path.join(gitDir, name))) return path.join(gitDir, name);
+    const dir = `${base}${sep}${name}`;
+    if (fs.existsSync(dir)) return dir;
   }
   return null;
 }
