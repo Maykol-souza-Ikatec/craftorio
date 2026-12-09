@@ -1,5 +1,5 @@
 // #741: an unfinished onboarding resumes at its step; one editor for a project. Acceptance tests, written
-// before the code (renderer side; the engine's are packages/engine/test/service/project-onboarding-resume-741.test.js).
+// before the code (renderer side; the engine's are packages/engine/test/service-projects/project-onboarding-resume-741.test.js).
 // The page is the real one (packages/ui-kit/test/renderer-app-harness.js), the wizard driven as
 // project-wizard-helpers.js does; the engine is a fake api that echoes what the wizard saved.
 //

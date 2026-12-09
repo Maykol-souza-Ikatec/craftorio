@@ -26,7 +26,7 @@
 //   "Analisar e continuar") any more.
 // - #100 (visual-layout): the job rows (wizard-cost) are not drawn while the two choices show, unless a job
 //   failed (its reason and Retry).
-// - a failed job's state from the engine (packages/engine/test/service/project-onboarding-failed-job-725.test.js):
+// - a failed job's state from the engine (packages/engine/test/service-projects/project-onboarding-failed-job-725.test.js):
 //   jobs.<id> = { status: 'failed', error: <the full error>, code: 'cli-missing' | 'invalid-ranking' |
 //   'no-folder' | 'refused' | 'timeout' | ..., reason: <a short English sentence>, cli?: 'claude' }; the wizard
 //   words it in the interface's language from `code` (pt-BR: "Falhou: o Product Owner precisa do claude, que

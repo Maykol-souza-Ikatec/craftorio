@@ -52,7 +52,7 @@ Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps 
   modules call each other's methods through `this`, never by importing them. `mixin` throws when two
   modules define the same method. The provider call goes through `providers.runTurn` at call time
   (tests fake it on the module's exports). Each module stays under 800 lines and workflow.js under
-  1,000 (test/run/engine-run-split-250.test.js); a new area gets its own file, listed in `mixin(...)`.
+  1,000 (test/run-kernel/engine-run-split-250.test.js); a new area gets its own file, listed in `mixin(...)`.
 - Kernel and steps (#179): the kernel files (load, transitions, gates, sessions, turns, costs, outputs,
   supervision, checkout, resume, setup and their leaf helpers) require no step module. The machine
   steps' modules (`affected-round`, `history-guard`, `commit-check-step`, `dependency-check-step`,
