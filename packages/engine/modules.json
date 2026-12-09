@@ -63,6 +63,30 @@
         "engine/ui-review-checks.js"
       ]
     },
+    "front-ai": {
+      "layer": 5,
+      "paths": [
+        "fronts/ai/"
+      ]
+    },
+    "front-analyser": {
+      "layer": 5,
+      "paths": [
+        "fronts/analyser/"
+      ]
+    },
+    "front-build": {
+      "layer": 5,
+      "paths": [
+        "fronts/build/"
+      ]
+    },
+    "front-plan": {
+      "layer": 5,
+      "paths": [
+        "fronts/plan/"
+      ]
+    },
     "insights": {
       "layer": 3,
       "paths": [
@@ -151,11 +175,73 @@
     "run": {
       "layer": 3,
       "paths": [
-        "domains/run/",
-        "domains/supervisor/",
+        "domains/run/"
+      ]
+    },
+    "run-base": {
+      "layer": 3,
+      "paths": [
         "domains/writing/",
-        "engine/",
-        "engine/run/"
+        "engine/"
+      ]
+    },
+    "run-git": {
+      "layer": 2,
+      "paths": [
+        "engine/base-health-store.js",
+        "engine/base-update.js",
+        "engine/conventional-commits.js",
+        "engine/docs-push.js",
+        "engine/history-clean.js",
+        "engine/issue-labels.js",
+        "engine/merge-queue.js",
+        "engine/pr-closing.js",
+        "engine/pr-watcher.js",
+        "engine/probes.js",
+        "engine/project-document.js"
+      ]
+    },
+    "run-kernel": {
+      "layer": 2,
+      "paths": [
+        "engine/ci-triggers.js",
+        "engine/machine-actions.js",
+        "engine/refactor-contract.js",
+        "engine/run/accounts.js",
+        "engine/run/checkout.js",
+        "engine/run/closing-issues.js",
+        "engine/run/context-allowance.js",
+        "engine/run/costs.js",
+        "engine/run/gate-shape.js",
+        "engine/run/gates.js",
+        "engine/run/human-text.js",
+        "engine/run/load.js",
+        "engine/run/orchestrator-choice.js",
+        "engine/run/outputs.js",
+        "engine/run/pr-auto-merge.js",
+        "engine/run/pr-fix.js",
+        "engine/run/pr-footer.js",
+        "engine/run/rebase-guard.js",
+        "engine/run/resume.js",
+        "engine/run/schema-text.js",
+        "engine/run/sessions.js",
+        "engine/run/setup.js",
+        "engine/run/start-then.js",
+        "engine/run/step-registry.js",
+        "engine/run/supervision.js",
+        "engine/run/templates.js",
+        "engine/run/transitions.js",
+        "engine/run/turns.js",
+        "engine/run/wait-probe.js",
+        "engine/workflow.js"
+      ]
+    },
+    "run-steps": {
+      "layer": 2,
+      "paths": [
+        "engine/record-docs-step.js",
+        "engine/run/",
+        "engine/visual-baselines.js"
       ]
     },
     "security": {
@@ -165,16 +251,112 @@
       ]
     },
     "service": {
-      "layer": 5,
+      "layer": 4,
       "paths": [
-        "fronts/",
         "service/"
+      ]
+    },
+    "service-backlog": {
+      "layer": 4,
+      "paths": [
+        "service/areas/backlog-watch.js",
+        "service/areas/backlog.js",
+        "service/areas/chain.js",
+        "service/areas/live-roadmap.js",
+        "service/areas/pipelines.js",
+        "service/areas/pr-review.js",
+        "service/areas/pulls.js",
+        "service/areas/releases.js",
+        "service/areas/roadmap.js",
+        "service/areas/triggers.js",
+        "service/channels/backlog.js",
+        "service/channels/chain.js",
+        "service/channels/nightwatch.js",
+        "service/channels/pipelines.js",
+        "service/channels/pulls.js",
+        "service/channels/releases.js",
+        "service/channels/roadmap.js",
+        "service/channels/triggers.js"
+      ]
+    },
+    "service-projects": {
+      "layer": 4,
+      "paths": [
+        "service/areas/oracle.js",
+        "service/areas/project-onboarding.js",
+        "service/areas/project-remove.js",
+        "service/areas/workflow-interview.js",
+        "service/areas/workflows.js",
+        "service/channels/onboarding.js",
+        "service/channels/product-owner.js",
+        "service/channels/projects.js",
+        "service/channels/workflows.js"
+      ]
+    },
+    "service-runs": {
+      "layer": 4,
+      "paths": [
+        "service/areas/app-update.js",
+        "service/areas/artifacts.js",
+        "service/areas/base-health.js",
+        "service/areas/budget.js",
+        "service/areas/chat-turns.js",
+        "service/areas/conflict-map.js",
+        "service/areas/gates.js",
+        "service/areas/insights.js",
+        "service/areas/keep-awake.js",
+        "service/areas/local-push.js",
+        "service/areas/phone-gates.js",
+        "service/areas/recover.js",
+        "service/areas/repository-workflows.js",
+        "service/areas/resume.js",
+        "service/areas/run-lists.js",
+        "service/areas/run-meta.js",
+        "service/areas/runs.js",
+        "service/areas/sessions.js",
+        "service/areas/terminals.js",
+        "service/areas/usage.js",
+        "service/channels/analytics.js",
+        "service/channels/app-update.js",
+        "service/channels/app.js",
+        "service/channels/artifacts.js",
+        "service/channels/chat.js",
+        "service/channels/phonegates.js",
+        "service/channels/runs.js",
+        "service/channels/sessions.js",
+        "service/channels/usage.js"
+      ]
+    },
+    "service-workspace": {
+      "layer": 4,
+      "paths": [
+        "service/areas/cli-setup.js",
+        "service/areas/findings.js",
+        "service/areas/index-db.js",
+        "service/areas/interface-language.js",
+        "service/areas/notifications.js",
+        "service/areas/settings.js",
+        "service/areas/workspace.js",
+        "service/channels/agents.js",
+        "service/channels/cli-setup.js",
+        "service/channels/findings.js",
+        "service/channels/notify.js",
+        "service/channels/pasted-images.js",
+        "service/channels/skills.js",
+        "service/channels/storage.js",
+        "service/channels/voice.js"
       ]
     },
     "shared": {
       "layer": 0,
       "paths": [
         "../shared/"
+      ]
+    },
+    "supervisor": {
+      "layer": 3,
+      "paths": [
+        "domains/supervisor/"
       ]
     },
     "transport": {

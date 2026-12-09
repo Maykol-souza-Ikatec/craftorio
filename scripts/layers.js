@@ -310,8 +310,26 @@ function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
 const MODULE_MAP_FILE = 'packages/engine/modules.json';
 const ENGINE_DIR = 'packages/engine';
 
+// #179: one module per feature group of the service (packages/engine/service/groups.js GROUPS), named
+// `service-<group>`: the group's areas and channel files. The groups are the one list of who is in which.
+function serviceGroupPaths() {
+  const { GROUPS } = require('@craftorio/engine/service/groups');
+  return Object.fromEntries(Object.entries(GROUPS).map(([name, g]) => [`service-${name}`, [
+    ...g.areas.map((a) => `service/areas/${a}.js`),
+    ...g.channels.map((c) => `service/channels/${c}.js`),
+  ].sort()]));
+}
+
+// #179: one module per front's engine side (packages/engine/fronts/<id>/), named `front-<id>`
+function frontEnginePaths(root = ROOT) {
+  const dir = path.join(root, ENGINE_DIR, 'fronts');
+  if (!fs.existsSync(dir)) return {};
+  return Object.fromEntries(fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
+    .map((e) => e.name).sort().map((id) => [`front-${id}`, [`fronts/${id}/`]]));
+}
+
 // #528: the modules made of more than one domain folder or of the engine's other folders (the modular-monolith
-// spec's table: `transport` the server, the control channel and the bin; `run` the workflow executor; `checks`
+// spec's table: `transport` the server, the control channel and the bin; `run-*` the workflow executor (#179); `checks`
 // the suite, check and test-selection steps; `worktree` git worktrees; `insights` usage and analytics). A folder
 // or file listed here leaves the module of its own name. Paths relative to packages/engine; one that does not
 // exist is left out of the map.
@@ -373,11 +391,68 @@ const MODULE_PATHS = {
     'engine/run/field-rules.js',
     'engine/simulation.js',
   ],
+  // #179: each front's engine side (fronts/<id>/: its areas, channels and domains) is its own module, `front-<id>`
+  ...frontEnginePaths(),
   project: ['domains/discovery/', 'domains/local/', 'domains/seed/'],
   // #177: the agents' capabilities and the mock provider's plan are the providers' own
   providers: ['engine/capabilities.js', 'engine/mock-interview.js', 'engine/mock-plan.js', 'engine/providers.js'],
-  run: ['domains/supervisor/', 'domains/writing/', 'engine/', 'engine/run/'],
-  service: ['fronts/', 'service/'],
+  // #179 (step 7 of #172): `run` split by feature. domains/run/ stays the module `run` (the runs' records and
+  // reads) and domains/supervisor/ is its own module (`supervisor`). run-base: the engine's leaves the kernel and
+  // the steps build on (and any new engine/ file); run-git: the PR, CI, base-branch and commit-message helpers;
+  // run-kernel: what executes a workflow (loading, transitions, gates, sessions, turns, costs, limits), which
+  // requires no step's file (the steps reach it through run/step-registry.js); run-steps: the machine steps
+  // (engine/run/steps.js and what it lists, and any new engine/run/ file).
+  'run-base': ['domains/writing/', 'engine/'],
+  'run-git': [
+    'engine/base-health-store.js',
+    'engine/base-update.js',
+    'engine/conventional-commits.js',
+    'engine/docs-push.js',
+    'engine/history-clean.js',
+    'engine/issue-labels.js',
+    'engine/merge-queue.js',
+    'engine/pr-closing.js',
+    'engine/pr-watcher.js',
+    'engine/probes.js',
+    'engine/project-document.js',
+  ],
+  'run-kernel': [
+    'engine/ci-triggers.js',
+    'engine/machine-actions.js',
+    'engine/refactor-contract.js',
+    'engine/run/accounts.js',
+    'engine/run/checkout.js',
+    'engine/run/closing-issues.js',
+    'engine/run/context-allowance.js',
+    'engine/run/costs.js',
+    'engine/run/gate-shape.js',
+    'engine/run/gates.js',
+    'engine/run/human-text.js',
+    'engine/run/load.js',
+    'engine/run/orchestrator-choice.js',
+    'engine/run/outputs.js',
+    'engine/run/pr-auto-merge.js',
+    'engine/run/pr-fix.js',
+    'engine/run/pr-footer.js',
+    'engine/run/rebase-guard.js',
+    'engine/run/resume.js',
+    'engine/run/schema-text.js',
+    'engine/run/sessions.js',
+    'engine/run/setup.js',
+    'engine/run/start-then.js',
+    'engine/run/step-registry.js',
+    'engine/run/supervision.js',
+    'engine/run/templates.js',
+    'engine/run/transitions.js',
+    'engine/run/turns.js',
+    'engine/run/wait-probe.js',
+    'engine/workflow.js',
+  ],
+  'run-steps': ['engine/record-docs-step.js', 'engine/run/', 'engine/visual-baselines.js'],
+  // #179: the service's composition (service/*.js) is `service`; its areas and channels are one module per
+  // feature group of service/groups.js (`service-<group>`, serviceGroupPaths)
+  service: ['service/'],
+  ...serviceGroupPaths(),
   shared: ['../shared/'],
   transport: ['bin/', 'control/', 'server/'],
   // #177: cli-trust.js trusts the workspace's own folders (its layout): a workspace rule, not a platform one
