@@ -37,7 +37,7 @@ const baseOf = async (/** @type {any} */ run) => Promise.resolve(run.suiteBase?.
 /** @param {string} command @param {string[]} files @param {string} dir */
 function filesSkip(command, files, dir) {
   const cmd = String(command || '').trim() || detectTestCommand(dir) || '';
-  return filteredCommand(cmd, files, /** @type {any} */ (dir)) ? null : `\`${cmd || '(no test command)'}\` cannot run single test files`;
+  return filteredCommand(cmd, files, dir) ? null : `\`${cmd || '(no test command)'}\` cannot run single test files`;
 }
 
 // the tests the moved files run before (old paths, base checkout) and after (new paths, worktree); null

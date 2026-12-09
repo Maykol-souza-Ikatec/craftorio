@@ -20,6 +20,7 @@ const TEST_FILE = /[^\s"']*(?:\.(?:test|spec)\.[cm]?[jt]sx?|(?:^|[\\/])test_[^\s
 // `npm run <script>`, maybe with flags of its own after `--`
 const NPM_RUN = /^npm run(?:-script)? [\w:.-]+( -- --[\w-]+(?: --[\w-]+)*)?$/;
 
+/** @param {string} command @param {string[]} files @param {string|null} [cwd] */
 function filteredCommand(command, files, cwd = null) {
   const c = String(command || '').trim();
   if (!c || !files.length) return null;
