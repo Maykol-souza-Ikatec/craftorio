@@ -4,23 +4,24 @@
 // the release (`previousReleaseTag`, #378); `type: release_notes` (#224): the product's changelog section,
 // drafted from what the version step read (`runReleaseNotesStep`), its summary and translation written by the
 // step's agent in a real run (`releaseNotesTurn`). packages/engine/domains/releases/releases.js
-// does the work, through the run's machine adapter (`this.machine`, #353).
+// does the work, through the run's machine adapter (`this.machine`, #353; release-machine.js). The steps join the
+// run through its step registry (engine/run/step-registry.js, #177).
 
 'use strict';
 
 const { execFileSync } = require('child_process');
-const { engineGitEnv, withSafeGit } = require('../engine-git');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const fs = require('fs');
-const { previousTag } = require('../../domains/releases/release-city');
+const { previousTag } = require('./release-city');
 const {
   productOf,
   releaseSemver,
   releaseTagOf,
   writeReleaseNotes,
-} = require('../../domains/releases/releases');
+} = require('./releases');
 const TimeZone = require('@craftorio/shared/time-zone');
-const { extractJson, validateSchema } = require('./outputs');
-const { render } = require('./templates');
+const { extractJson, validateSchema } = require('../../engine/run/outputs');
+const { render } = require('../../engine/run/templates');
 
 // #378: the tag before the release `version` (release.yaml's `previous_version` output, the `since`
 // a refactor-proposals stage reads), as the Release city tab names it (packages/engine/domains/releases/release-city.js

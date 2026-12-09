@@ -1,9 +1,9 @@
 // @ts-check
 // `type: security_rerun` (#159): the Security workflow's final check (workflows/security.yaml), a step without an
-// agent as those of machine-steps.js. It runs the tool that proves the finding on the run's checkout
+// agent as those of engine/run/machine-steps.js, registered with the run (engine/run/step-registry.js, #177). It runs the tool that proves the finding on the run's checkout
 // (security-workflow.js proofToolOf: `inputs.tool`, but gitleaks for a secret the platform reported and none for a
 // platform's code finding) plus the step's `scanners` (default npm-audit and osv-scanner), through the machine
-// adapter (machine-actions.js securityRerun: the Security tab's runners, gitleaks on the checkout's files, not the
+// adapter (security-machine.js securityRerun: the Security tab's runners, gitleaks on the checkout's files, not the
 // history; or the recorded outputs of mockSequences.security_rerun in a simulation), and fails while the run's
 // finding is still reported (stillReported) or while the scanners report a vulnerability that the step named in
 // `baseline` (confirm_finding, before the fix) did not see: what an upgrade brought. No model call. A secret's
@@ -16,7 +16,7 @@ const {
   proofToolOf,
   seenOf,
   stillReported,
-} = require('../../domains/security/security-workflow');
+} = require('./security-workflow');
 
 const DEFAULT_SCANNERS = ['npm-audit', 'osv-scanner'];
 const MAX_LISTED = 20;

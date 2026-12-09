@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { newOf, proofToolOf, runInputsOf, seenOf, stillReported } = require('../../domains/security/security-workflow');
-const { methods } = require('../../engine/run/security-rerun-step');
+const { methods } = require('../../domains/security/security-rerun-step');
 
 const dep = (pkg, version, ids, extra = {}) => ({ kind: 'dependency', package: pkg, version, ids, ...extra });
 

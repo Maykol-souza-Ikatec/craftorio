@@ -90,10 +90,7 @@ const { methods: machineStepsMethods } = require('./run/machine-steps');
 const { methods: measureStepMethods } = require('./run/measure-step');
 const { methods: projectMapStepsMethods } = require('./run/project-map-steps');
 const { methods: recordReleaseStepMethods } = require('./run/record-release-step');
-const { methods: refactorProposalsStepsMethods } = require('./run/refactor-proposals-steps');
-const { methods: releaseStepsMethods } = require('./run/release-steps');
 const { methods: secretScanStepMethods } = require('./run/secret-scan-step');
-const { methods: securityRerunStepMethods } = require('./run/security-rerun-step');
 const { methods: testRequestsMethods } = require('./run/test-requests');
 const rebaseGuard = require('./run/rebase-guard');
 const { methods: resumeMethods, pausedError, runIdFor } = require('./run/resume');
@@ -127,7 +124,7 @@ const testedFailures = (steps) => Object.entries(steps)
 // the project has none), else {}
 const testedSummary = (ctx) => (ctx.vars?.tested ? { tested: ctx.vars.tested, tested_failures: testedFailures(ctx.steps) } : {});
 
-/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof commitCheckStepMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof formatCheckStepMethods & typeof gatesMethods & typeof historyGuardMethods & typeof machineStepsMethods & typeof measureStepMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
+/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof commitCheckStepMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof formatCheckStepMethods & typeof gatesMethods & typeof historyGuardMethods & typeof machineStepsMethods & typeof measureStepMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
   // budget: { [provider id]: { name, limitUsd, limitTokens, blockOnLimit, usedUsd, usedTokens } }
   // (this month's usage before this run, see packages/engine/domains/usage/usage.js); prices: USD per 1M tokens by model.
@@ -195,7 +192,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   of packages/engine/domains/oracle/oracle.js) and its agent, for a `type: project_map` step's analyze action
   //   (packages/engine/engine/run/project-map-steps.js); null = no Oracle (a simulation needs none).
   // refactorPriorityOptions (#378): (projectId) => the Product Owner's turn options (refactor:prioritize's),
-  //   for a `type: refactor_proposals` step's prioritize action (packages/engine/engine/run/refactor-proposals-steps.js);
+  //   for a `type: refactor_proposals` step's prioritize action (packages/engine/domains/refactor/refactor-proposals-steps.js);
   //   null = no Product Owner (a simulation needs none).
   // language (#327): () => the settings' language ({ agents, issues }) or null, called at each turn: every
   //   turn's [Language] line and the output instruction follow it (packages/shared/language.js); null = English.
@@ -965,13 +962,12 @@ mixin(WorkflowRun.prototype,
   measureStepMethods,
   projectMapStepsMethods,
   recordReleaseStepMethods,
-  refactorProposalsStepsMethods,
-  releaseStepsMethods,
   secretScanStepMethods,
-  securityRerunStepMethods,
   testRequestsMethods,
   resumeMethods,
   setupMethods,
+  // the steps the modules above the run own (security, releases, refactor), from the step registry (#177)
+  ...require('./run/step-registry').stepMethods(),
 );
 
 module.exports = {

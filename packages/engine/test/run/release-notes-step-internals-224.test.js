@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { methods } = require('../../engine/run/release-steps');
+const { methods } = require('../../domains/releases/release-steps');
 
 const product = { id: 'app', folder: '.', changelog: ['CHANGELOG.md', 'CHANGELOG.pt-BR.md'] };
 

@@ -1,6 +1,6 @@
 // @ts-check
 // The Security workflow's side of a finding (#159, workflows/security.yaml): what the Security tab passes to a run
-// and what the run's final check (`type: security_rerun`, engine/run/security-rerun-step.js) reads.
+// and what the run's final check (`type: security_rerun`, domains/security/security-rerun-step.js) reads.
 // - runInputsOf(group): the view findings (security-findings.js view) one fix closes → the run's inputs { tool,
 //   kind, package, fixed_version, rule, file, group, major, findings }. `tool` is the leading tool (tools[0]), a
 //   dependency with a MAL- id is `malicious`, a field the kind has not is ''. Several packages (#170: a package of

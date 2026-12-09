@@ -39,7 +39,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   unchanged, from, to, files, commit, change: "package.json 0.3.0 → 1.2.0", message }. Simulation:
   nothing written, `change` says what a real run would set. **Products** (#46): when the manifest of
   `dir` declares `products` ([repository-workflows.md](repository-workflows.md)), the step releases the
-  one its `product` template names (empty: the only one; `productOf`): `runProductVersion` (run/release-steps.js) → the machine
+  one its `product` template names (empty: the only one; `productOf`): `runProductVersion` (domains/releases/release-steps.js) → the machine
   adapter's `writeProductVersion` (releases.js) runs its `version_command` through the adapter's
   `runAction` environment and commits every file it changed, or releases it as it is when it has the
   version. What cannot be released **throws** (the run fails before the suites, the worktree as it was).

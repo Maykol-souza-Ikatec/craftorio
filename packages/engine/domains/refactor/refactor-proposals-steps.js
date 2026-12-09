@@ -13,11 +13,12 @@
 // The project: the run's projectId (or the input project_id); its folder: the input repo_path
 // (#631; project_path, the old refactor-proposals input, still read);
 // the stores: <workspace>/refactor, architecture and backlog (the workspace: the runs folder's parent).
+// The steps join the run through its step registry (engine/run/step-registry.js, #177).
 
 'use strict';
 
 const path = require('path');
-const work = require('../../domains/refactor/refactor-proposals-run');
+const work = require('./refactor-proposals-run');
 
 const methods = {
   // where the step works: { folder, wsRoot, projectId }
