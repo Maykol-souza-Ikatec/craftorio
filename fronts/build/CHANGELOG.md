@@ -1,5 +1,15 @@
 # @craftorio/front-build
 
+## 1.11.0
+
+### Minor Changes
+
+- 3c5ee61: The Refactor workflow has a contract kind (#495): `keep` (default, no test may change), `move` (test files may move to a path the suite runs and update their require/import paths; the suite checks the test file count and the tests run are the same as at the pinned tests' commit) or `change` (the test writer migrates the callers' tests along the issue's old → new contract map after the developer). Set it on the run or label the issue `refactor:move` / `refactor:change`; the run screen shows it.
+
+### Patch Changes
+
+- d5d3336: A release starts from the project's default branch, no longer from the branch the latest local run merged into (#500); the Releases screen shows that branch under "Release from" before Run checks, where a project that releases from another branch can type it.
+
 ## 1.10.0
 
 ### Minor Changes

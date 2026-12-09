@@ -1,5 +1,19 @@
 # @craftorio/desktop
 
+## 1.11.0
+
+### Patch Changes
+
+- b67c42e: The Feature workflow's develop prompt is shorter again, so it stays under its 36K budget on Windows too, where every agent also gets the UTF-8 reading line (#497): v1.10.0's Windows build failed on it and the release was not published.
+- Updated dependencies [3c5ee61]
+- Updated dependencies [d5d3336]
+  - @craftorio/front-build@1.11.0
+  - @craftorio/ui-kit@1.11.0
+  - @craftorio/web@1.11.0
+  - @craftorio/front-ai@1.11.0
+  - @craftorio/front-analyser@1.11.0
+  - @craftorio/front-plan@1.11.0
+
 ## 1.10.0
 
 ### Patch Changes

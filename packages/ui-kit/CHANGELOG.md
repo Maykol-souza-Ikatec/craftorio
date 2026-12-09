@@ -1,5 +1,11 @@
 # @craftorio/ui-kit
 
+## 1.11.0
+
+### Minor Changes
+
+- 3c5ee61: The Refactor workflow has a contract kind (#495): `keep` (default, no test may change), `move` (test files may move to a path the suite runs and update their require/import paths; the suite checks the test file count and the tests run are the same as at the pinned tests' commit) or `change` (the test writer migrates the callers' tests along the issue's old → new contract map after the developer). Set it on the run or label the issue `refactor:move` / `refactor:change`; the run screen shows it.
+
 ## 1.10.0
 
 ### Minor Changes

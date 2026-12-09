@@ -1,7 +1,6 @@
 ---
 "@craftorio/engine": patch
 "@craftorio/contract": patch
-"@craftorio/front-build": patch
 "@craftorio/shared": patch
 ---
 

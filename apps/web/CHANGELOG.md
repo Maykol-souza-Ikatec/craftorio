@@ -1,5 +1,17 @@
 # @craftorio/web
 
+## 1.11.0
+
+### Patch Changes
+
+- Updated dependencies [3c5ee61]
+- Updated dependencies [d5d3336]
+  - @craftorio/front-build@1.11.0
+  - @craftorio/ui-kit@1.11.0
+  - @craftorio/front-ai@1.11.0
+  - @craftorio/front-analyser@1.11.0
+  - @craftorio/front-plan@1.11.0
+
 ## 1.10.0
 
 ### Patch Changes
