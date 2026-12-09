@@ -48,6 +48,15 @@ test('#242 loadApp({ modules }) loads the named modules in the page\'s order, wh
   assert.equal(views.includes('releases'), false, views.join(' '));
 });
 
+test('#242 loadApp({ modules, fronts }) keeps only the named modules that belong to the named fronts', () => {
+  const app = loadApp({ modules: ['build/backlog', 'plan/discovery'], fronts: ['build'] });
+  assert.equal(app.errors.length, 0, errorsOf(app));
+  const views = [...app.defs.keys()];
+  assert.equal(views.includes('backlog'), true, views.join(' '));
+  assert.equal(views.includes('discovery'), false, views.join(' '));
+  assert.equal(views.includes('releases'), false, views.join(' '));
+});
+
 test('#242 loadApp({ modules }) refuses a module fronts/modules.json does not have, naming it', () => {
   assert.throws(() => loadApp({ modules: ['build/no-such-module'] }), /build\/no-such-module/);
 });

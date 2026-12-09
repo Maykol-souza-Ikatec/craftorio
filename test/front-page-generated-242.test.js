@@ -51,6 +51,56 @@ test('#242 the generated rule fails when a committed page differs from the gener
   assert.equal(aboutPage(checkGenerated(dir), DESKTOP).length > 0, true, 'a page without toast.js is not reported');
 });
 
+// a scratch root with an apps/desktop/renderer/ page folder and a fronts/modules.json
+function pageRoot(t, files, modules) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'front-page-map-242-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, 'apps/desktop/renderer', rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'apps/desktop/renderer', rel), text);
+  }
+  fs.mkdirSync(path.join(dir, 'fronts'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'fronts/modules.json'), JSON.stringify({ screen_layer: 4, modules }));
+  return dir;
+}
+const rendererAssets = (root) => require('../scripts/front-page').rendererAssets(root, '.js', 'apps/desktop');
+
+test('#242 the generator lists the page files when each is in exactly one module', (t) => {
+  const dir = pageRoot(t, { 'app.js': '// app\n', 'views/a/a.js': '// a\n' }, {
+    'shell/frame': { layer: 2, files: ['apps/desktop/renderer/*.js'] },
+    'x/a': { layer: 4, files: ['apps/desktop/renderer/views/a/**'] },
+  });
+  assert.deepEqual(rendererAssets(dir), ['app.js', 'views/a/a.js']);
+});
+
+test('#242 the generator refuses a page file in two modules, naming the file and both modules', (t) => {
+  const dir = pageRoot(t, { 'app.js': '// app\n', 'views/a/a.js': '// a\n' }, {
+    'shell/frame': { layer: 2, files: ['apps/desktop/renderer/**'] },
+    'x/a': { layer: 4, files: ['apps/desktop/renderer/views/a/**'] },
+  });
+  assert.throws(() => rendererAssets(dir), (err) => /views\/a\/a\.js/.test(err.message) && /shell\/frame/.test(err.message) && /x\/a/.test(err.message));
+});
+
+test('#242 the generator refuses a page file in no module, naming it', (t) => {
+  const dir = pageRoot(t, { 'app.js': '// app\n', 'views/a/a.js': '// a\n' }, {
+    'shell/frame': { layer: 2, files: ['apps/desktop/renderer/*.js'] },
+  });
+  assert.throws(() => rendererAssets(dir), /views\/a\/a\.js is in no module/);
+});
+
+test('#242 the front-modules rule reports a map with no screen_layer, or one outside 1 to 5', (t) => {
+  const dir = scratchCopy(t);
+  const { checkFrontModules } = require('../scripts/front-modules');
+  const about = () => checkFrontModules(dir).filter((f) => /screen_layer/.test(f.message));
+  assert.deepEqual(about(), [], 'the checkout\'s map has a valid screen_layer');
+  const map = JSON.parse(read(dir, 'fronts/modules.json'));
+  for (const bad of [undefined, 0, 6, 2.5]) {
+    if (bad === undefined) delete map.screen_layer; else map.screen_layer = bad;
+    writeFile(dir, 'fronts/modules.json', `${JSON.stringify(map, null, 2)}\n`);
+    assert.equal(about().length, 1, `screen_layer ${bad} not reported`);
+  }
+});
+
 test('#242 the page lists follow fronts/modules.json: a module taken out of the map no longer matches the committed page', (t) => {
   const dir = scratchCopy(t);
   const map = JSON.parse(read(dir, 'fronts/modules.json'));

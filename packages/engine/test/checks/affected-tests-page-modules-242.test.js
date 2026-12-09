@@ -36,6 +36,27 @@ test('#242 affectedTests: a change to a discovery script selects the page test t
   assert.equal(sel.files.includes(MODULE_TEST), true, `${MODULE_TEST} not selected`);
 });
 
+const BOARD_TEST = 'fronts/plan/test/discovery-board-modules-242.test.js';
+
+test('#242 affectedTests: a change to index.html reaches every page test, the module-named ones too', () => {
+  const sel = select('apps/desktop/renderer/index.html');
+  assert.equal(sel.files.includes(MODULE_TEST), true, `${MODULE_TEST} not selected`);
+  assert.equal(sel.files.includes(BOARD_TEST), true, `${BOARD_TEST} not selected`);
+  assert.equal(sel.files.filter(usesPageHarness).length > 100, true);
+});
+
+test('#242 affectedTests: a change to packages/contract/module-contracts.json selects no page test', () => {
+  const sel = select('packages/contract/module-contracts.json');
+  // this file names module-contracts.json and the harnesses itself: selected by name, not as a page test
+  const self = path.relative(ROOT, __filename).split(path.sep).join('/');
+  assert.deepEqual(sel.files.filter((f) => f !== self).filter(usesPageHarness), []);
+});
+
+test('#242 affectedTests: a plan/inbox script selects the discovery board\'s tests (its harness loads plan/inbox); a releases script does not', () => {
+  assert.equal(select('fronts/plan/views/inbox/inbox.js').files.includes(BOARD_TEST), true, `${BOARD_TEST} not selected`);
+  assert.equal(select('fronts/build/views/releases/releases.js').files.includes(BOARD_TEST), false, `${BOARD_TEST} selected`);
+});
+
 test('#242 affectedTests: a change to another screen (build/releases) does not select a page test that loads only backlog and discovery', () => {
   const sel = select('fronts/build/views/releases/releases.js');
   assert.equal(sel.mode, 'affected');
