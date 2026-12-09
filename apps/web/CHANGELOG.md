@@ -1,5 +1,15 @@
 # @craftorio/web
 
+## 1.11.1
+
+### Patch Changes
+
+- @craftorio/front-ai@1.11.1
+  - @craftorio/front-analyser@1.11.1
+  - @craftorio/front-build@1.11.1
+  - @craftorio/front-plan@1.11.1
+  - @craftorio/ui-kit@1.11.1
+
 ## 1.11.0
 
 ### Patch Changes

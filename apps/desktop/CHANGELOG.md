@@ -1,5 +1,17 @@
 # @craftorio/desktop
 
+## 1.11.1
+
+### Patch Changes
+
+- e950e34: On Windows a run whose merge hits a conflict no longer stays stuck in the middle of a rebase: the engine finds the rebase folder by the path git reports and aborts it as on Linux (#501). v1.11.0's Windows build failed on it and that release was not published.
+- @craftorio/web@1.11.1
+  - @craftorio/front-ai@1.11.1
+  - @craftorio/front-analyser@1.11.1
+  - @craftorio/front-build@1.11.1
+  - @craftorio/front-plan@1.11.1
+  - @craftorio/ui-kit@1.11.1
+
 ## 1.11.0
 
 ### Patch Changes
