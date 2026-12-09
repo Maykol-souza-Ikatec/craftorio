@@ -27,7 +27,12 @@ test('#508 toBoolean: a number or a non-ASCII word is named as text, quoted', ()
   assert.match(messageOf(() => toBoolean('cleanup', 'sím')) || '', /"sím"/);
 });
 
-test('#508 refusal: the line the run dialog shows for a yes/no names the value it got', () => {
+test('#508 toBoolean: the refused value is named as typed (spaces and case kept); a padded, upper-case word still counts', () => {
+  assert.match(messageOf(() => toBoolean('cleanup', ' Maybe ')) || '', /" Maybe "/);
+  assert.deepEqual([toBoolean('cleanup', ' YES '), toBoolean('cleanup', 'Off')], [true, false]);
+});
+
+test('#508 refusal: the warning a roadmap item shows for a yes/no input names the value it got', () => {
   const line = refusal('cleanup', BOOLEAN, 'maybe');
   assert.equal(typeof line, 'string');
   assert.match(line, /^Input "cleanup" must be true or false/);
