@@ -543,8 +543,8 @@ function cleanWorkflows(list) {
 async function withDetectedReleaseFlow(folder, workflows) {
   if (workflows.some((w) => w.name === 'release' && w.variant) || !folder || !isDir(path.join(folder, '.git'))) return workflows;
   try {
-    const { flow } = await require('../releases').analyzeReleaseProcess(folder);
-    const { projectAfterFlowSwitch, RELEASE_FLOWS } = require('../releases');
+    const { analyzeReleaseProcess, projectAfterFlowSwitch, RELEASE_FLOWS } = require('../releases');
+    const { flow } = await analyzeReleaseProcess(folder);
     if (flow === 'milestone' || !RELEASE_FLOWS.includes(flow)) return workflows;
     return cleanWorkflows(projectAfterFlowSwitch({ workflows }, flow).workflows.map((w) => (w.name === 'release' && !w.origin ? { ...w, origin: 'detected' } : w)));
   } catch {

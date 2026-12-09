@@ -41,7 +41,7 @@
 
 const path = require('path');
 const { EventEmitter } = require('events');
-const pastedImages = require('../domains/chat');
+const chat = require('../domains/chat');
 const projects = require('../domains/project/projects');
 const { createCodeVersion } = require('../domains/workspace/code-version');
 const {
@@ -149,7 +149,7 @@ function createService({ host, fronts = null, installed = undefined }) {
     // run worktrees left behind (call at startup; the worktrees of runs in progress are never touched)
     cleanupWorktrees: ctx.cleanupRunWorktrees,
     // images pasted into prompt fields and never submitted (#130; call at startup)
-    clearPastedImages: () => { if (ctx.ws?.attachments) pastedImages.clearPending(pastedImages.pendingDir(ctx.ws)); },
+    clearPastedImages: () => { if (ctx.ws?.attachments) chat.clearPending(chat.pendingDir(ctx.ws)); },
     // the runs the app had in progress when it last closed, as notifications (call at startup)
     notifyInterruptedRun: ctx.notifyInterruptedRun,
     // before a restart (the code changed on disk, #83), see packages/engine/service/areas/runs.js

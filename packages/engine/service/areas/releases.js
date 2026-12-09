@@ -55,22 +55,18 @@ const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases');
-const { readJson } = require('../../domains/run/run-pr');
-const { parseRepoUrl, platformOfRepoUrl, projectPlatform } = require('@craftorio/shared/platforms');
-const {
-  buildOverview,
-  readCodeBetweenTags,
-  readCommitsSinceTag,
-} = require('../../domains/releases');
 const {
   analyzeReleaseProcess,
+  buildOverview,
   flowSuggestion,
-} = require('../../domains/releases');
-const {
-  RELEASE_FLOWS,
   projectAfterFlowSwitch,
+  readCodeBetweenTags,
+  readCommitsSinceTag,
+  RELEASE_FLOWS,
   templateText,
-} = require('../../domains/releases');
+} = releases;
+const { readJson } = require('../../domains/run/run-pr');
+const { parseRepoUrl, platformOfRepoUrl, projectPlatform } = require('@craftorio/shared/platforms');
 const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');

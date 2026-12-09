@@ -26,6 +26,7 @@ const { cycles, requireGraph } = require('./require-graph');
 const {
   frontEngineDirs,
   fronts,
+  sourceFiles,
   uiKit,
 } = require('./source-tree');
 
@@ -309,10 +310,13 @@ function moduleReport(root = ROOT) {
   const deep = deepImports(root, edges, { withEntry: false });
   const dir = path.join(root, DOMAINS_DIR);
   const mods = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
-  const jsFiles = (abs) => fs.readdirSync(abs, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? jsFiles(path.join(abs, d.name)) : d.name.endsWith('.js') ? [path.join(abs, d.name)] : []));
+  // lazy: typecheck.js → code-health.js requires this file
+  const { findOptedIn } = require('./typecheck');
+  const all = sourceFiles(root);
+  const optedIn = new Set(findOptedIn({ root }));
   const modules = mods.map((name) => {
-    const files = jsFiles(path.join(dir, name));
-    const checked = files.filter((f) => /^\s*\/\/ @ts-check\b/m.test(fs.readFileSync(f, 'utf8'))).length;
+    const files = all.filter((f) => f.startsWith(`${DOMAINS_DIR}/${name}/`));
+    const checked = files.filter((f) => optedIn.has(f)).length;
     const deepIn = deep.filter((d) => moduleOf(d.to) === name).length;
     const entry = entryOf(root, name);
     return { name, entry, deepIn, files: files.length, checked, converted: !!entry && deepIn === 0 && checked === files.length };
