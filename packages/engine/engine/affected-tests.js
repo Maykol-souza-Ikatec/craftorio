@@ -24,7 +24,8 @@
 // modules' own tests (packages/engine/test/<module>/) and their direct consumers' tests, the changed test
 // files, the tests reading a changed path, and the tests outside packages/engine by the import graph
 // (`mode: 'module'`, moduleSelection). The map itself is a shared root; no map, or a changed engine source
-// file in no module: today's selection. The whole suite runs at release (release.yaml's unit step).
+// file in no module: today's selection. The whole suite runs at release (release.yaml's unit step) and
+// at night (.github/workflows/unit-nightly.yml); #521: a run's selection is its gate.
 // #520: the map is generated from the layer rule's (scripts/layers.js moduleMap, `npm run check` keeps it in
 // sync); an engine source file in no module that requires a changed module's file adds what the import
 // graph reaches from it.
@@ -32,7 +33,8 @@
 // `npm run contract`: its entry's exported names and types) is the same on the base and on the branch
 // selects only test/<n>/contract.test.js of its consumers and of the modules it consumes; a changed hash,
 // or a module with no hash, selects its consumers' whole tests as above.
-// → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why }
+// → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why,
+//     total: the project's test files that are not slow (#521; absent when the files could not be listed) }
 // Used by the suite step's `scope: affected` / `module` and by agents' test requests (packages/engine/engine/suite-step.js,
 // packages/engine/engine/workflow.js); scripts/affected-tests.js prints it.
 // The same graph gives the static code → tests map (#219, `testMap` / `testMapMarkdown`: every source
@@ -396,6 +398,9 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
   }
   const code = files.filter((f) => CODE.test(f) && !/(^|\/)node_modules\//.test(f));
   if (!code.some(isTest)) { out.why = 'no JS/TS test files: no import graph for this project, the whole suite'; return out; }
+  // #521: the project's test files a selection can list (the slow ones never are), to tell a selection
+  // that reaches most of the suite (affectedRoundSelection runs the whole suite then)
+  out.total = code.filter((f) => isTest(f) && !isSlow(f)).length;
   const shared = out.changed.filter((f) => SHARED.some((re) => re.test(f)));
   if (shared.length) { out.why = `a shared root changed (${shared.join(', ')}): the whole suite`; return out; }
 

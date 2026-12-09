@@ -1,5 +1,5 @@
-// T6: a `scope: affected` suite step with `whole_command` runs that command for its whole round (once
-// per run, after the affected files pass), with the run's base and the workspace's shared Turborepo
+// T6: a `scope: affected` suite step with `whole_command` runs that command for its whole round (#521:
+// when the selection reaches everything), with the run's base and the workspace's shared Turborepo
 // cache in its environment; without it the step's command runs whole, as before. A suite output with
 // one agent report per workspace (Turborepo's prefixed lines) is read as one report.
 // Seams as packages/engine/test/suite-one-whole-per-run-553.test.js: WorkflowRun.prototype.suiteRound
@@ -35,10 +35,13 @@ function machineFolder(t) {
   t.after(() => { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
 }
 
+// #521: the whole round runs only when the selection reaches everything; the run branch changes the shared
+// root (package.json) to get there
 function repo(t) {
   const dir = tmp(t, 'suite-t6-repo-');
   const write = (f, text) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
-  write('package.json', JSON.stringify({ name: 'p', scripts: { test: 'node --test', 'test:affected': 'turbo' } }));
+  const pkg = (version) => write('package.json', JSON.stringify({ name: 'p', version, scripts: { test: 'node --test', 'test:affected': 'turbo' } }));
+  pkg('1.0.0');
   write('src/x.js', 'module.exports = 1;\n');
   write('test/x.test.js', "require('../src/x');\n");
   write('test/c.test.js', "require('node:test');\n");
@@ -46,6 +49,7 @@ function repo(t) {
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'base');
   git(dir, 'checkout', '-q', '-b', 'run-branch');
+  pkg('1.0.1');
   write('src/x.js', 'module.exports = 2;\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'change');
@@ -89,11 +93,10 @@ test('T6 whole_command runs the whole round, with the run\'s base and the worksp
   const { calls, round, runDir } = engineRun(t, repo(t), { ...STEP, whole_command: 'npm run test:affected' });
   const out = await round();
   assert.equal(out.status, 'pass', out.message);
-  assert.equal(calls.length, 2, 'the affected files, then the whole round');
-  assert.notEqual(calls[0].command, 'npm run test:affected', 'the affected round keeps the step\'s command');
-  assert.equal(calls[1].command, 'npm run test:affected');
-  assert.equal(calls[1].env.TURBO_SCM_BASE, 'main');
-  assert.equal(calls[1].env.TURBO_CACHE_DIR, path.join(path.dirname(path.dirname(runDir)), 'cache', 'turbo'));
+  assert.equal(calls.length, 1, 'the whole round only (#521: the selection reached everything)');
+  assert.equal(calls[0].command, 'npm run test:affected');
+  assert.equal(calls[0].env.TURBO_SCM_BASE, 'main');
+  assert.equal(calls[0].env.TURBO_CACHE_DIR, path.join(path.dirname(path.dirname(runDir)), 'cache', 'turbo'));
   assert.match(out.selection.why, /npm run test:affected/);
 });
 

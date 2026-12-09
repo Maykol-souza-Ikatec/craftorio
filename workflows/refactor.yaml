@@ -166,6 +166,15 @@ inputs:
     default: ""
     label: Test command
     description: "The project's whole-suite command the orchestrator runs (e.g. npm test). Empty: found from the project's files (package.json, go.mod, pom.xml, build.gradle, *.csproj, pyproject.toml)."
+  # #521 (owner 2026-12-09): the selected tests are the run's gate; full is a run that asks for the whole suite
+  suite_scope:
+    type: string
+    enum: [module, affected, full]
+    default: module
+    label: Suite scope
+    group: Tests
+    options: { module: By module, affected: Affected, full: Whole suite }
+    description: "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json); a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports. Either way the selected tests are the run's gate: the whole suite runs only when the selection reaches more than half of the test files or none of the changed code, or cannot be computed, and at release and at night. Whole suite: every round runs the whole suite. A move refactor always runs the whole suite, which checks that the moved test files are collected."
 
   # #50: the project's fast rule checks, run after each developer commit (rule_check)
   check_command:
@@ -625,12 +634,15 @@ steps:
       - when: "true"
         goto: suite
 
-  # The project's whole suite, without an agent (#177): the pinned tests, the existing ones and, in
-  # this repository, the code-health ratchets.
+  # The project's suite, without an agent (#177): the pinned tests, the existing ones and, in this
+  # repository, the code-health ratchets. #521: the tests the change reaches (suite_scope) are the gate;
+  # the whole suite when they reach most of it, at release, at night, or with suite_scope full. A move
+  # refactor (same_test_files set) always runs whole: the engine checks its moved files are collected.
   - id: suite
     display: Run suite
     type: suite
     command: "{{ inputs.test_command }}"
+    scope: "{{ inputs.suite_scope }}"
     # #495 move: the same test files and tests as at the pin commit (the pinned tests already in), each moved file
     # collected by the suite (packages/engine/engine/suite-test-files.js); keep and change: no check
     same_test_files: "{{ steps.pin_behaviour.output.commit if contract == 'move' else '' }}"

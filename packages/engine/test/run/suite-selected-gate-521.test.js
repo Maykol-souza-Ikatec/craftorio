@@ -56,10 +56,12 @@ function machineFolder(t) {
 
 // A project with 10 test files: `reachX` of them require src/x.js, the others src/z.js. The run's
 // branch then changes src/x.js (commit()).
-function repo(t, { reachX = 1 } = {}) {
+// extra: more files of the base commit ({ path: text })
+function repo(t, { reachX = 1, extra = {} } = {}) {
   const dir = tmp(t, 'suite-521-repo-');
   const write = (f, text) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
   write('package.json', JSON.stringify({ name: 'p', scripts: { test: 'node --test' } }));
+  for (const [f, text] of Object.entries(extra)) write(f, text);
   write('src/x.js', 'module.exports = 1;\n');
   write('src/z.js', 'module.exports = 1;\n');
   for (let i = 0; i < 10; i++) write(`test/t${i}.test.js`, `require('../src/${i < reachX ? 'x' : 'z'}');\n`);
@@ -67,7 +69,11 @@ function repo(t, { reachX = 1 } = {}) {
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'base');
   git(dir, 'checkout', '-q', '-b', 'run-branch');
-  return { dir, commit: (f, text) => { write(f, text); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', `change ${f}`); } };
+  return {
+    dir,
+    commit: (f, text) => { write(f, text); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', `change ${f}`); },
+    remove: (f) => { git(dir, 'rm', '-q', f); git(dir, 'commit', '-q', '-m', `remove ${f}`); },
+  };
 }
 
 const TEST_PATH = /test\/[\w./-]+\.test\.js/g;
@@ -202,6 +208,92 @@ test('#521 a run that asks for the whole suite (scope full) runs every test', as
   assert.equal(one.status, 'pass', one.message);
   assert.equal(suite.wholeRuns(), 1, `the whole suite runs: ${shape(suite)}`);
   assert.equal(one.passed, WHOLE_TESTS);
+});
+
+// ---- an empty selection: nothing to run, or a change the selection missed ----------------------------
+
+// src/orphan.js: code no test file reads
+const ORPHAN = { 'src/orphan.js': 'module.exports = 1;\n' };
+
+test('#521 changed code that no test file reaches is not a gate: the whole suite runs, and says why', async (t) => {
+  machineFolder(t);
+  const r = repo(t, { extra: ORPHAN });
+  r.commit('src/orphan.js', 'module.exports = 2;\n');
+  const { suite, round } = engineRun(t, r.dir, suiteStepOf('module'));
+
+  const one = await round();
+  assert.equal(one.status, 'pass', one.message);
+  assert.equal(suite.wholeRuns(), 1, `the whole suite runs: ${shape(suite)}`);
+  assert.notEqual(one.scope, 'files');
+  const said = `${one.selection?.why || ''}\n${suiteStep.suiteMessage(one)}`;
+  assert.match(said, /whole suite/i, `the output says the whole suite runs: ${said}`);
+  assert.match(said, /src\/orphan\.js/, `the output names the changed file: ${said}`);
+});
+
+test('#521 changed code that no test file reaches runs the whole suite even when the project has repository guards', async (t) => {
+  machineFolder(t);
+  const r = repo(t, { extra: { ...ORPHAN, 'test/guard.test.js': "require('node:test');\n", 'test/guards.json': JSON.stringify(['test/guard.test.js']) } });
+  r.commit('src/orphan.js', 'module.exports = 2;\n');
+  const { suite, round } = engineRun(t, r.dir, suiteStepOf('module'));
+
+  const one = await round();
+  assert.equal(one.status, 'pass', one.message);
+  assert.equal(suite.wholeRuns(), 1, `the guards alone do not stand for the change: ${shape(suite)}`);
+  assert.notEqual(one.scope, 'files');
+});
+
+test('#521 a change of docs and images only runs no whole suite', async (t) => {
+  machineFolder(t);
+  const r = repo(t, { extra: { 'docs/guide.md': '# Guide\n', 'README.md': '# p\n' } });
+  r.commit('docs/guide.md', '# Guide\n\nMore.\n');
+  r.commit('docs/shot.png', 'not really a png');
+  r.commit('README.md', '# p\n\nMore.\n');
+  const { suite, round } = engineRun(t, r.dir, suiteStepOf('module'));
+
+  const one = await round();
+  assert.equal(one.status, 'pass', one.message);
+  assert.equal(suite.wholeRuns(), 0, `no whole suite for prose and images: ${shape(suite)}`);
+  assert.equal(one.scope, 'files');
+});
+
+test('#521 a run that only deletes a test file runs no whole suite', async (t) => {
+  machineFolder(t);
+  const r = repo(t);
+  r.remove('test/t9.test.js');
+  const { suite, round } = engineRun(t, r.dir, suiteStepOf('module'));
+
+  const one = await round();
+  assert.equal(one.status, 'pass', one.message);
+  assert.equal(suite.wholeRuns(), 0, `no whole suite for a deleted test file: ${shape(suite)}`);
+  assert.equal(one.scope, 'files');
+});
+
+// ---- a move refactor -----------------------------------------------------------------------------------
+
+test('#521 a move refactor\'s suite step (same_test_files set) runs the whole suite even with scope module', async (t) => {
+  machineFolder(t);
+  const r = repo(t, { reachX: 1 });
+  r.commit('src/x.js', 'module.exports = 2;\n');
+  const step = { ...suiteStepOf('module'), same_test_files: 'true' };
+  const { suite, round } = engineRun(t, r.dir, step);
+
+  const one = await round();
+  assert.equal(one.status, 'pass', one.message);
+  assert.equal(suite.wholeRuns(), 1, `the moved test files are collected by the runner's own discovery: ${shape(suite)}`);
+  assert.notEqual(one.scope, 'files');
+});
+
+test('#521 a suite step whose same_test_files renders empty keeps its selected gate', async (t) => {
+  machineFolder(t);
+  const r = repo(t, { reachX: 1 });
+  r.commit('src/x.js', 'module.exports = 2;\n');
+  const step = { ...suiteStepOf('module'), same_test_files: '{{ inputs.same_test_files }}' };
+  const { suite, round } = engineRun(t, r.dir, step);
+
+  const one = await round();
+  assert.equal(one.status, 'pass', one.message);
+  assert.equal(suite.wholeRuns(), 0, `not a move refactor: ${shape(suite)}`);
+  assert.equal(one.scope, 'files');
 });
 
 // ---- the workflows -----------------------------------------------------------------------------------

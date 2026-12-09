@@ -1,7 +1,7 @@
 // #234 (acceptance tests written before the code): after ANY red `scope: affected` suite round (a round of
 // the affected files, not only a whole-suite round as #553 had it), the next round selects only the files
 // that failed plus the files the commits since that round reach; its selection's log names both lists.
-// The pre-merge whole suite still runs once when the affected files pass; a red round that has no file
+// #521: a green selection is the run's gate (no pre-merge whole suite after it); a red round that has no file
 // list (the runner crashed: "(unrecognized failure)") reruns as today (the changes since the run's base);
 // a fix commit that touches a hub widens the selection by the hub's own reach only.
 // Seams (as test/suite-one-whole-per-run-553.test.js): WorkflowRun.prototype.suiteRound on a small run
@@ -45,7 +45,8 @@ function machineFolder(t) {
 
 // A project with two modules (src/x.js, src/z.js), each with its test, a test of its own
 // (test/c.test.js) and a hub (src/hub.js) four tests import. The run's branch changes src/x.js and
-// src/z.js, so its first round selects test/x.test.js and test/z.test.js.
+// src/z.js, so its first round selects test/x.test.js and test/z.test.js. #521: eight unrelated test files
+// (test/f/) keep the selections below "most of the suite" (more than half: the whole suite).
 function repo(t) {
   const dir = tmp(t, 'suite-234-repo-');
   const write = (f, text) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
@@ -57,6 +58,7 @@ function repo(t) {
   write('test/z.test.js', "require('../src/z');\n");
   write('test/c.test.js', "require('node:test');\n");
   for (const n of [1, 2, 3, 4]) write(`test/h${n}.test.js`, "require('../src/hub');\n");
+  for (let i = 0; i < 8; i++) write(`test/f/f${i}.test.js`, "require('node:test');\n");
   git(dir, 'init', '-q');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'base');
@@ -235,7 +237,7 @@ test('#234 a fix commit that touches a hub widens the selection by the hub\'s ow
   assert.deepEqual(files, ['test/h1.test.js', 'test/h2.test.js', 'test/h3.test.js', 'test/h4.test.js', 'test/x.test.js'], 'the failed file plus the tests the hub reaches, not the files that passed before');
 });
 
-test('#234 a green narrowed round after a red affected round still runs the whole suite once before the merge', async (t) => {
+test('#234 #521 a green narrowed round after a red affected round is the run\'s gate, with no whole suite', async (t) => {
   machineFolder(t);
   const r = repo(t);
   const { suite, runDir, round } = engineRun(t, r.dir);
@@ -244,23 +246,23 @@ test('#234 a green narrowed round after a red affected round still runs the whol
   await round();
   assert.equal(suite.wholeRuns(), 0);
 
-  // round 2: the fix of src/x.js; the narrowed files pass, then the pre-merge whole suite runs
+  // round 2: the fix of src/x.js; the narrowed files pass and stand as the round's result
   suite.failing.delete('test/x.test.js');
   r.commit('src/x.js', 'module.exports = 3;\n');
   const two = await round();
   assert.equal(two.status, 'pass', two.message);
-  assert.equal(suite.wholeRuns(), 1, `the whole suite runs once before the merge: ${shape(suite)}`);
-  assert.notEqual(two.scope, 'files', 'the round\'s result is the whole suite');
-  assert.equal(fs.existsSync(path.join(runDir, 'logs', 'suite-2-full.log')), true, 'suite-2-full.log');
-  const narrowed = suite.calls[suite.calls.length - 2].files || [];
-  assert.equal(narrowed.includes('test/z.test.js'), false, `the files before the whole suite were narrowed: ${narrowed}`);
+  assert.equal(two.scope, 'files', 'the round\'s result is the narrowed files');
+  assert.equal(suite.wholeRuns(), 0, `no whole suite before the merge: ${shape(suite)}`);
+  assert.equal(fs.existsSync(path.join(runDir, 'logs', 'suite-2-full.log')), false, 'no suite-2-full.log');
+  const narrowed = lastCall(suite).files || [];
+  assert.equal(narrowed.includes('test/z.test.js'), false, `the files were narrowed: ${narrowed}`);
 
-  // round 3: another green change; the whole suite does not run again
+  // round 3: another green change; still no whole suite
   r.commit('src/z.js', 'module.exports = 3;\n');
   const three = await round();
   assert.equal(three.status, 'pass', three.message);
   assert.equal(three.scope, 'files');
-  assert.equal(suite.wholeRuns(), 1, `one whole suite in the run: ${shape(suite)}`);
+  assert.equal(suite.wholeRuns(), 0, `no whole suite in the run: ${shape(suite)}`);
 });
 
 test('#234 a red round with no file list (the runner crashed) is followed by a round selected as today, from the run\'s base', async (t) => {
@@ -289,7 +291,8 @@ test('#234 a red narrowed round newer than the run\'s red whole suite is the one
   const r = repo(t);
   const { suite, round } = engineRun(t, r.dir);
 
-  // round 1: the affected files pass, the whole suite runs and fails on test/c.test.js
+  // round 1: a shared root (package.json) runs the whole suite (#521), which fails on test/c.test.js
+  r.commit('package.json', JSON.stringify({ name: 'p', version: '1.0.1', scripts: { test: 'node --test' } }));
   suite.failing.add('test/c.test.js');
   const one = await round();
   assert.equal(one.status, 'fail', one.message);
@@ -336,7 +339,7 @@ test('#234 a red round that timed out does not narrow the next round: it selects
   }
 });
 
-test('#234 a failed test file the fix commit deletes leaves the selection, and the whole suite still runs before the merge', async (t) => {
+test('#234 #521 a failed test file the fix commit deletes leaves the selection, and no whole suite runs before the merge', async (t) => {
   machineFolder(t);
   const r = repo(t);
   const { suite, runDir, round } = engineRun(t, r.dir);
@@ -351,8 +354,8 @@ test('#234 a failed test file the fix commit deletes leaves the selection, and t
   assert.equal(first.includes('test/x.test.js'), false, `the deleted file is not selected: ${shape(suite)}`);
   assert.equal(first.includes('test/z.test.js'), false, `nor a file that passed before: ${shape(suite)}`);
   assert.equal(two.status, 'pass', two.message);
-  assert.equal(suite.wholeRuns(), 1, `the whole suite runs once before the merge: ${shape(suite)}`);
-  assert.equal(fs.existsSync(path.join(runDir, 'logs', 'suite-2-full.log')), true, 'suite-2-full.log');
+  assert.equal(suite.wholeRuns(), 0, `no whole suite before the merge: ${shape(suite)}`);
+  assert.equal(fs.existsSync(path.join(runDir, 'logs', 'suite-2-full.log')), false, 'no suite-2-full.log');
 });
 
 test('#234 with more than five selected files, the selection\'s log still names the file that failed', async (t) => {
@@ -376,9 +379,10 @@ test('#234 a failure named at a helper (not a selectable test file) after the wh
   machineFolder(t);
   const r = repo(t);
   r.commit('test/support/helper.js', "module.exports = () => {};\n");
+  r.commit('package.json', JSON.stringify({ name: 'p', version: '1.0.1', scripts: { test: 'node --test' } }));
   const { suite, round } = engineRun(t, r.dir);
 
-  // round 1: the affected files pass; the whole suite fails in a test declared in the helper (loaded by c)
+  // round 1: a shared root runs the whole suite (#521); it fails in a test declared in the helper (loaded by c)
   suite.failingVia.set('test/support/helper.js', 'test/c.test.js');
   const one = await round();
   assert.equal(one.status, 'fail', one.message);

@@ -2,7 +2,7 @@
 // of selected files (affected, failed first, listed) run bare. Coverage cost about a quarter of the
 // suite's time on this repository (270 s bare, 341 s with it, 2026-11-25), and the affected rounds were
 // most of a run's rounds; the coverage report (coverage/coverage-summary.md, a Tests artifact) stays the
-// last whole run's.
+// last whole run's (#521: a whole-suite selection, `scope: full`, a release or the nightly job).
 // Seam (as suite-guards-slow-736.test.js): WorkflowRun.prototype.suiteRound on a small run state whose
 // machine is the real one (the real affected-tests selection over a real git repository), runSuite
 // recorded and run with a stubbed child-process boundary.
@@ -104,18 +104,19 @@ function engineRun(t, worktree, step) {
 
 const STEP = { id: 'suite', type: 'suite', command: 'npm test', scope: 'affected', base_check: false, coverage: true };
 
-test('coverage: an affected round runs bare and the whole suite after it measures coverage; a later affected round runs bare', async (t) => {
+// #521: no whole suite follows a green affected round (the selection is the run's gate)
+test('coverage: an affected round runs bare, with no whole suite after it; a later affected round runs bare', async (t) => {
   machineFolder(t);
   const r = repo(t);
   r.commit('src/x.js', 'module.exports = 2;\n');
   const { calls, round } = engineRun(t, r.dir, STEP);
   const first = await round();
   assert.equal(first.status, 'pass');
-  assert.deepEqual(calls, [{ files: ['test/x.test.js'], coverage: false }, { files: null, coverage: true }]);
+  assert.deepEqual(calls, [{ files: ['test/x.test.js'], coverage: false }]);
   r.commit('src/x.js', 'module.exports = 3;\n');
   calls.length = 0;
   assert.equal((await round()).status, 'pass');
-  assert.deepEqual(calls, [{ files: ['test/x.test.js'], coverage: false }], 'after the run\'s whole suite, the affected files only, bare');
+  assert.deepEqual(calls, [{ files: ['test/x.test.js'], coverage: false }], 'the affected files only, bare');
 });
 
 test('coverage: a step whose selection is the whole suite measures it; a step without `coverage` never does', async (t) => {
