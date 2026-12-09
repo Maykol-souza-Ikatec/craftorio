@@ -486,7 +486,7 @@ inputs:
     label: Suite scope
     group: Tests
     options: { module: By module, affected: Affected, full: Whole suite }
-    description: "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json), never the whole suite; a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports, then the whole suite once before the merge (the whole-round test command). Whole suite: every round runs the whole suite."
+    description: "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json), never the whole suite, so no coverage is measured; a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports, then the whole suite once before the merge (the whole-round test command). Whole suite: every round runs the whole suite."
   # #404: the project's fast rule checks, run after each develop commit (rule_check)
   check_command:
     type: string

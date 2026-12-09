@@ -34,7 +34,8 @@ the modules the change touches and of the modules that use them directly (from
 `packages/engine/modules.json`), plus the changed tests, the tests reading a changed file, the
 repository guards and the other workspaces' tests the change reaches; the whole suite runs at release
 and, with Settings › Execution › Base check on, on each project's base when the Night watch ends (a red
-test names the runs that merged since the last green commit).
+test names the runs that merged since the last green commit). By module runs no whole suite in the
+run, so the run measures no coverage (coverage is measured only on a whole run).
 A project without that map, or a change in no module, selects as **Affected** (the tests the change
 reaches through imports, then the whole suite once before the merge). **Whole suite** runs it all in
 this run.

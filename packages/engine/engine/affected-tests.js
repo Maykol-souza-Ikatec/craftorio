@@ -247,41 +247,44 @@ function moduleOfFile(root) {
   return (f) => prefixes.find(({ folder, prefix }) => (folder ? f.startsWith(prefix) : f === prefix))?.name || null;
 }
 
-// #175: the module whose tests an engine test file is (packages/engine/test/<module>/, test/slow/<module>/)
+// #175: the module whose tests an engine test file is (packages/engine/test/<module>/, test/slow/<module>/);
+// the rule #174's checker enforces (scripts/test-owner-rule.js calls this one)
 function ownerOf(f) {
-  const parts = f.slice(ENGINE.length + '/test/'.length).split('/');
+  const parts = slash(f).slice(ENGINE.length + '/test/'.length).split('/');
   return parts[0] === 'slow' ? parts[1] : parts[0];
 }
+
+// #175: the files the service loads by listing a folder (service/fronts.js serviceFiles: the kernel's
+// service/areas|channels and each engine front's fronts/<id>/areas|channels), never required statically
+const SERVICE_LOADED = new RegExp(`^${ENGINE}/(service|fronts/[^/]+)/(areas|channels)/[^/]+\\.js$`);
 
 // #175 `scope: 'module'`: the test files owned by each changed module (packages/engine/test/<module>/,
 // "module backlog") and by the modules whose source files require one of its files directly ("consumer of
 // backlog: po"; not the consumers' consumers), the changed test files ("changed"), the tests that read a
 // changed path (#695, "reads …"), and the tests outside packages/engine by the import graph, as today. A
-// changed file in no module that is not engine source (a doc, a workflow, an app's file) adds what the import
-// graph reaches from it, engine tests included. The service's dynamic loading (its areas and channels,
-// service/index.js, manifest.js) stays inside the service module, whose files require the others statically.
+// changed file that is neither a test nor a module's source (a doc, a workflow, an app's file, a test helper
+// or fixture) adds what the import graph reaches from it, engine tests included, as today. The service loads
+// its areas and channels by listing folders (SERVICE_LOADED): a module holding such a file has the service
+// module as a direct consumer.
 // → the selection, or { fallback: why } when it cannot be told by module: no map, or a changed engine source
 // file in no module (never fewer than asked: today's selection for the whole change).
 function moduleSelection(root, graph, changed) {
   const moduleOf = moduleOfFile(root);
   if (!moduleOf) return { fallback: `no module map (${MODULE_MAP})` };
   const isSource = (f) => !isTest(f) && !SUPPORT.test(f);
-  const loose = changed.filter((f) => isSource(f) && !moduleOf(f));
-  const orphan = loose.find((f) => CODE.test(f) && f.startsWith(`${ENGINE}/`));
+  const loose = changed.filter((f) => !isTest(f) && !(isSource(f) && moduleOf(f)));
+  const orphan = loose.find((f) => isSource(f) && CODE.test(f) && f.startsWith(`${ENGINE}/`));
   if (orphan) return { fallback: `${orphan} is in no module` };
   const modules = [...new Set(changed.filter(isSource).map(moduleOf).filter(Boolean))].sort();
   // module → the modules whose source files require one of its files directly
   const consumers = new Map();
-  for (const [dep, by] of graph.importers) {
-    const m = moduleOf(dep);
-    if (!m) continue;
-    for (const g of by) {
-      const n = isSource(g) ? moduleOf(g) : null;
-      if (!n || n === m) continue;
-      if (!consumers.has(m)) consumers.set(m, new Set());
-      consumers.get(m).add(n);
-    }
-  }
+  const consumer = (m, n) => {
+    if (!m || !n || n === m) return;
+    if (!consumers.has(m)) consumers.set(m, new Set());
+    consumers.get(m).add(n);
+  };
+  for (const [dep, by] of graph.importers) for (const g of by) consumer(moduleOf(dep), isSource(g) ? moduleOf(g) : null);
+  for (const f of graph.known) if (SERVICE_LOADED.test(f)) consumer(moduleOf(f), 'service');
   const reasons = new Map();
   const add = (f, reason) => { if (!reasons.has(f) && isTest(f) && fs.existsSync(path.join(root, f))) reasons.set(f, reason); };
   for (const f of changed) add(f, 'changed');
@@ -466,6 +469,7 @@ module.exports = {
   isSlow,
   isTest,
   OUTSIDE_CHANGE,
+  ownerOf,
   relatedTests,
   selectionLines,
   testMap,

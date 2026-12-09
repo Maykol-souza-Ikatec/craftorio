@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { ownerOf } = require('@craftorio/engine/engine/affected-tests');
 
 const MODULES = [
   'agents',
@@ -50,10 +51,6 @@ function testFiles(dir) {
   });
 }
 
-// the folder (below test/) that must be a module: test/<module>/… or test/slow/<module>/…
-function ownerFolder(parts) {
-  return parts[0] === 'slow' ? parts[1] : parts[0];
-}
 
 function checkTestOwners(root) {
   const base = path.join(root, TEST_DIR);
@@ -64,7 +61,8 @@ function checkTestOwners(root) {
     const file = `${TEST_DIR}/${parts.join('/')}`;
     const slow = parts[0] === 'slow';
     const folderParts = parts.length - 1;
-    const owner = ownerFolder(parts);
+    // the folder that must be a module: the rule the module selection (#175) finds a test's module by
+    const owner = ownerOf(file);
     if (folderParts === 0 || (slow && folderParts === 1)) {
       const where = slow ? `${TEST_DIR}/slow/<module>/` : `${TEST_DIR}/<module>/`;
       out.push({ file, message: `${file} has no owning module: move it to ${where} (the module it mainly tests, the highest one it requires when it needs several)` });
