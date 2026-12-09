@@ -340,9 +340,12 @@
     const skip = can.skip.allowed ? `<button class="btn sm ghost" type="button" data-rm-item="skip" title="${t('backlog_roadmap.count_it_as_finished_the_roadmap')}">${t('backlog_roadmap.skip')}</button>` : '';
     const resume = again && x.runId && ['interrupted', 'failed', 'cancelled'].includes(x.run?.status)
       ? `<button class="btn sm ghost" type="button" data-rm-resume="${esc(x.runId)}" data-testid="roadmap-item-resume" title="${t('backlog_roadmap.resume_its_run_runid_from_a', { runId: esc(x.runId) })}">${t('backlog_roadmap.resume_run')}</button>` : '';
-    const all = `${moveOn}${retry}${skip}${resume}`;
+    const allow = x.status === 'planned' && / same files? /.test(x.waitReason || '') && !x.allowSharedFiles ? `<button class="btn sm ghost" type="button" data-rm-item="allow-shared-files" data-testid="roadmap-item-allow-shared-files" title="${esc(t('backlog_roadmap.allow_shared_files_hint'))}">${esc(t('backlog_roadmap.allow_shared_files'))}</button>` : ''; // #381: the owner's override of a same-file wait
+    const all = `${moveOn}${retry}${skip}${resume}${allow}`;
     return all ? `<div class="rm-fail-actions">${all}</div>` : '';
   }
+  // #381: why a planned item does not start yet (roadmap-schedule.js markWaits: a dependency, a cycle, a link outside the roadmap, a running item on the same expected file)
+  const waitHtml = (x) => (x.status === 'planned' && x.waitReason ? `<div class="small muted" data-testid="roadmap-item-wait-reason" title="${esc(x.waitReason)}">${esc(x.waitReason)}</div>` : '');
 
   // #797: the PR an item waits for, on the platform (a PR known only by its number has no URL when its project has no repository)
   const prLinkHtml = (x) => (x.pr?.url ? `<a class="link-btn small" href="${esc(x.pr.url)}" target="_blank" rel="noopener" draggable="false" data-testid="roadmap-item-pr-link" title="${t('backlog_roadmap.open_pr')}">${esc(x.pr.number ? `#${x.pr.number}` : t('backlog_roadmap.open_pr'))}</a>` : '');
@@ -580,7 +583,7 @@
     return `
       <div class="rm-item${e.off ? ' rm-item-off' : ''} rm-${esc(status)}" data-testid="roadmap-item" data-status="${esc(status)}" data-item="${esc(x.id)}" data-stage="${s}"${open ? ' data-open' : ''}${locked || editingNow ? '' : ' draggable="true" data-drag-item'}>
         <div class="rm-row">
-          <div class="rm-cell-run">${count}<ul class="rm-titles${1 < issues.length ? '' : ' one'}">${titles}</ul>${findingsHtml(x)}${noteHtml(e, sid)}${error}${inputWarning}${ownerActionsHtml(x, r)}</div>
+          <div class="rm-cell-run">${count}<ul class="rm-titles${1 < issues.length ? '' : ' one'}">${titles}</ul>${findingsHtml(x)}${noteHtml(e, sid)}${error}${inputWarning}${waitHtml(x)}${ownerActionsHtml(x, r)}</div>
           ${laneHtml(x, v, e.sts, cols, sid)}
           ${progressCellHtml(x, v)}
           <button type="button" class="rm-open" data-rm-open data-testid="roadmap-item-toggle" aria-expanded="${open}" aria-label="${t('backlog_roadmap.run_details')}" title="${t('backlog_roadmap.run_details')}">${LI.open}</button>
@@ -1697,11 +1700,9 @@
     ctx.setData(await api.roadmapBudget(ctx.projectId, act === 'budget-raise' ? 'raise' : 'resume'));
   }
   async function clearClicked({ ctx, r }) {
-    menuOpen = false;
-    ctx.render();
+    menuOpen = false; ctx.render();
     if (!await confirmDialog(t('backlog_roadmap.clear_the_roadmap'), t('backlog_roadmap.every_stage_is_removed_runs_in'), t('backlog_roadmap.clear'))) return 'handled';
-    const out = await api.clearRoadmap(ctx.projectId);
-    ctx.setData(out);
+    const out = await api.clearRoadmap(ctx.projectId); ctx.setData(out);
     undoToast(ctx, out, t('backlog_roadmap.cleared_the_roadmap'), plural(r.stages.length, 'backlog_roadmap.stages_removed'));
   }
   async function proposeClicked({ ctx, r, act }) {
@@ -1715,10 +1716,12 @@
     if (out.dropped?.length || out.awaitingOwner?.length) ctx.setError([[out.dropped, 'backlog_roadmap.already_in_the_roadmap_left_out'], [out.awaitingOwner, 'backlog.outside_issues_awaiting_approval']].filter(([l]) => l?.length).map(([l, key]) => t(key, { issues: l.map((n) => `#${n}`).join(', ') })).join(' · ')); // #90: unapproved outside issues too
     if (act === 'replace') undoToast(ctx, out, t('backlog_roadmap.replaced_the_roadmap'), plural(r.stages.length, 'backlog_roadmap.stages_gave_way'));
   }
-  async function itemClicked({ ctx, r, target }, el) {
-    const box = target.closest('[data-item]');
-    if (el.dataset.rmItem === 'park') await moveOn(ctx, r.stages.flatMap((s) => s.items).find((x) => x.id === box.dataset.item));
-    else await itemAction(ctx, box.dataset.item, el.dataset.rmItem, r);
+  async function itemClicked({ ctx, r, stages, target }, el) {
+    const [id, act] = [target.closest('[data-item]').dataset.item, el.dataset.rmItem];
+    const item = act === 'allow-shared-files' && stages.flatMap((s) => s.items).find((x) => x.id === id); // #381: the owner's override, saved with Undo
+    if (act === 'allow-shared-files') { if (item) { item.allowSharedFiles = true; await save(ctx, r, stages, { label: t('backlog_roadmap.allowed_shared_files_of_item', { item: numbers(item) }) }); } }
+    else if (act === 'park') await moveOn(ctx, r.stages.flatMap((s) => s.items).find((x) => x.id === id));
+    else await itemAction(ctx, id, act, r);
   }
   // the mode toggle: saved at once, on planned and failed items only
   async function modeClicked({ ctx, r, stages, target }, el) {
@@ -1738,9 +1741,7 @@
     const useProject = !!target.closest('[data-wi-use-project]');
     if (useProject) item.inputs = Object.fromEntries(Object.entries(item.inputs).filter(([k]) => !WorkflowInputs.differing(inputDefs(item), item.inputs, runDefaults).includes(k)));
     else applyForm(item, target.closest('.rm-form'));
-    editing = null;
-    adding = false;
-    kept = null;
+    editing = null; adding = false; kept = null;
     lost = null;
     await save(ctx, r, stages, { label: t(useProject ? 'backlog_roadmap.used_the_project_values_of_item' : 'backlog_roadmap.edited_the_inputs_of_item', { item: numbers(item) }), quiet: !useProject, form: item });
     return 'handled';

@@ -1,6 +1,4 @@
 ---
-"@craftorio/front-analyser": patch
-"@craftorio/front-build": patch
 "@craftorio/shared": patch
 ---
 

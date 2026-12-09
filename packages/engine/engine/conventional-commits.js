@@ -18,13 +18,10 @@
 //                                   offending subject and the expected form)
 //   checkRunCommits({ dir, base, range, convention }) → the same for the run's commits in dir (merges left out):
 //                                   `range` (git log arguments, the secret scan's rule) or base..HEAD
-const fs = require('fs');
-const path = require('path');
-const yaml = require('js-yaml');
 const { isBreakingIssue } = require('@craftorio/shared/issue-types');
-const { projectFiles } = require('@craftorio/shared/project-dir');
 const { labelValue, names } = require('./issue-labels');
 const { git } = require('./git-exec');
+const { projectDocument } = require('./project-document');
 
 const TYPES = ['build', 'chore', 'ci', 'docs', 'feat', 'fix', 'perf', 'refactor', 'revert', 'style', 'test'];
 const HEADER = new RegExp(`^(${TYPES.join('|')})(\\(([^()\\s]+)\\))?(!)?: (\\S.*)$`);
@@ -140,15 +137,8 @@ const breakingRun = ({ inputs, issues } = {}) => inputs?.breaking === true || St
 
 /** @param {string} dir the project's checkout */
 function commitConvention(dir) {
-  for (const rel of projectFiles('project.yaml')) {
-    const file = path.join(dir, ...rel.split('/'));
-    if (!fs.existsSync(file)) continue;
-    try {
-      const doc = /** @type {{ commit_convention?: unknown }|null} */ (yaml.load(fs.readFileSync(file, 'utf8')));
-      return String(doc?.commit_convention || '').trim().toLowerCase() === 'free' ? 'free' : 'conventional';
-    } catch { return 'conventional'; }
-  }
-  return 'conventional';
+  const doc = projectDocument(dir);
+  return String(doc?.commit_convention || '').trim().toLowerCase() === 'free' ? 'free' : 'conventional';
 }
 
 /** @param {string[]} messages @param {{ convention?: string }} [options] */

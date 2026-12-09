@@ -4,10 +4,14 @@
 // ci and pr_open) skips a turn that would push work-in-progress commits (`wipGuardOutput`, `agentAnswerUnlessWip`).
 // `runCommitRange` reads the run's own commits as the commit check does. The git work lives in
 // packages/engine/engine/worktree.js (cleanHistory, wipCommits) and history-clean.js.
+// #467 `ensureRunPrCloses`: once a `wip_guard` step answers with its pr_url, the PR/MR's description closes the run's
+// issues (packages/engine/engine/pr-closing.js).
 
 'use strict';
 
+const path = require('path');
 const secretScan = require('../secret-scan');
+const { runClosingIssues } = require('./closing-issues');
 
 const methods = {
   // #425 `squash_history: true` (the clean_history step, run by the merge agent): after its turn the engine
@@ -57,9 +61,30 @@ const methods = {
     return { wip_commits: true, wip };
   },
 
-  // The agent's answer for a step, unless wipGuardOutput skips the turn (#425).
+  // The agent's answer for a step, unless wipGuardOutput skips the turn (#425); #467 then the PR's closing lines.
   async agentAnswerUnlessWip(step, st) {
-    return (await this.wipGuardOutput(step)) || this.agentStepAnswer(step, st);
+    const skipped = await this.wipGuardOutput(step);
+    if (skipped) return skipped;
+    return this.ensureRunPrCloses(step, await this.agentStepAnswer(step, st));
+  },
+
+  // #467: the step that opens or updates the run's PR/MR (`wip_guard`: pr-pipeline's ci and pr_open) answered with
+  // its pr_url: the engine makes sure the description closes the run's issues (pr-closing.js through the machine
+  // adapter; none when the run keeps its issue open, closing-issues.js). A read or save that fails is a warning, never
+  // the step's failure: the safety net is the issue, the PR stays as the agent wrote it.
+  async ensureRunPrCloses(step, output) {
+    const url = output && typeof output === 'object' ? String(output.pr_url || '').trim() : '';
+    // the PR/MR's own repository: its `Closes #n` closes #n there (origin may be a fork)
+    const issues = url && step.wip_guard ? runClosingIssues({ issues: this.issues, inputs: this.inputs, vars: this.ctx.vars }, { repo: url }) : [];
+    if (!issues.length || !this.machine.ensurePrCloses) return output;
+    const log = (level, message) => this.emitEvent('log', { level, step_id: step.id, message: `${step.id}: ${message}` });
+    try {
+      const r = await this.machine.ensurePrCloses({ url, issues, dir: path.join(this.runDir, 'pr') });
+      if (r.added?.length) log('info', `the description of ${url} did not close ${r.added.map((n) => `#${n}`).join(', ')}: added ${r.added.map((n) => `"Closes #${n}"`).join(', ')}`);
+    } catch (e) {
+      log('warn', `could not check that ${url} closes ${issues.map((n) => `#${n}`).join(', ')}: ${String(e?.message || e).split('\n')[0]}`);
+    }
+    return output;
   },
 };
 

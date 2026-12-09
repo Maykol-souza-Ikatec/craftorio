@@ -42,6 +42,13 @@ paths, no `;`/`&&`/pipes, no files: long descriptions go inline with `--descript
    Docs task "record the decision in `docs/agents/decisions.md`" (see `issue-writing`).
 5. **Link**: reference related issues in the description (`#<iid>`); when a new issue splits or
    follows up another, add a note on the other one with the new link.
+6. **Dependencies** (#381): when the issue must wait for another one (ask or infer it from the
+   task, the order of work or the same expected files; record the assumption), write it in the
+   description as `## Depends on` with `- #<iid>` lines, and add `## Blocks` with `- #<new>` to the
+   other issue (`glab issue update <iid> --repo <r> --description "<full new description>"`). Also
+   link it natively when the API answers:
+   `glab api --method POST projects/<url-encoded r>/issues/<new>/links -f target_project_id=<url-encoded r> -f target_issue_iid=<iid> -f link_type=is_blocked_by`;
+   a failure keeps the description sections only.
 
 ## Output
 

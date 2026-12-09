@@ -1,5 +1,5 @@
 {
- "hash": "83cd55ee5ea5",
+ "hash": "141d4b7081b4",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -13197,6 +13197,37 @@
            "bucket"
           ]
          }
+        },
+        "reviewAs": {
+         "type": "object",
+         "properties": {
+          "author": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "login": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "own": {
+           "type": "boolean"
+          },
+          "approve": {
+           "type": "boolean"
+          },
+          "requestChanges": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "own",
+          "approve",
+          "requestChanges"
+         ]
         }
        },
        "required": [
@@ -14470,6 +14501,20 @@
        ]
       },
       "error": {
+       "type": "string"
+      },
+      "code": {
+       "type": "string",
+       "enum": [
+        "own_approve",
+        "own_request_changes",
+        "refused"
+       ]
+      },
+      "reason": {
+       "type": "string"
+      },
+      "details": {
        "type": "string"
       }
      },
@@ -15822,7 +15867,8 @@
    "params": [
     "projectId",
     "version",
-    "simulated"
+    "simulated",
+    "base"
    ],
    "schema": {
     "params": {
@@ -15851,6 +15897,18 @@
        "type": [
         "boolean",
         "null"
+       ]
+      },
+      "base": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 200,
+         "description": "A branch to release from (empty: the project's default branch)."
+        },
+        {
+         "type": "null"
+        }
        ]
       }
      },
@@ -17587,6 +17645,60 @@
       {
        "type": "null"
       }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "runs:queue",
+   "method": "runQueue",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "oneOf": [
+        {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+         "title": "project id",
+         "description": "A project id (projects/<projectId>.json)."
+        },
+        {
+         "type": "string",
+         "maxLength": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "queued": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      },
+      "waiting": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      }
+     },
+     "required": [
+      "queued",
+      "waiting"
      ]
     }
    }

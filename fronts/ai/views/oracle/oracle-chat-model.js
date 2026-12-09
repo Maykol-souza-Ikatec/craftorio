@@ -2,7 +2,8 @@
 // (oracle:history), the service state (oracle:state) and the drafts, the drawer's state (empty,
 // conversation, answering, error, paused, unavailable), the unread count, whether Send is
 // enabled, the pasted images, the memory form, a message's meta line and where a link goes; and
-// (#123) an action card's badge and buttons, a delegation's meta line and the Night watch.
+// (#123) an action card's badge and buttons, a delegation's meta line and the Night watch; (#416) the run
+// notices that finished together and whether the conversation is at its start (the suggestions).
 // No DOM here: views/oracle/oracle.js renders it, a test feeds it plain objects.
 // Browser: window.OracleChatModel; Node: module.exports.
 (function (root) {
@@ -215,11 +216,43 @@
     return currentId || null;
   }
 
+  // #416: run notices posted within one wake-up window (packages/engine/domains/oracle/oracle-wake.js BATCH_MS) finished together
+  const GROUP_MS = 30e3;
+  const isRunNotice = (m) => m?.kind === 'notice' && !!m.issueKey;
+  /**
+   * #416: the run notices that finished together, drawn as one group: the group (its notices) at its
+   * first notice, null at the others (drawn by the first), undefined when all[i] is not a run notice of an issue.
+   */
+  function noticeGroup(all = [], i = 0) {
+    if (!isRunNotice(all[i])) return undefined;
+    const together = (a, b) => isRunNotice(a) && isRunNotice(b) && Math.abs(ms(b.ts) - ms(a.ts)) <= GROUP_MS;
+    if (i > 0 && together(all[i - 1], all[i])) return null;
+    const group = [all[i]];
+    for (let j = i + 1; j < all.length && together(all[j - 1], all[j]); j++) group.push(all[j]);
+    return group;
+  }
+
+  /**
+   * #416: why a run notice's run failed: the engine's text ends with "(<error>)." after the issue
+   * (oracle-wake.js finishedNotice); '' when there is none (a success). Language-independent: it looks after the issue's title.
+   */
+  function noticeReason(m) {
+    const text = String(m?.text || '');
+    const after = [m?.issueTitle, m?.issueKey].filter(Boolean).map((s) => text.indexOf(s) + (text.includes(s) ? s.length : 0)).find((n) => n > 0) || 0;
+    const open = text.indexOf('(', after);
+    const close = text.lastIndexOf(')');
+    return open >= 0 && close > open ? text.slice(open + 1, close).trim() : '';
+  }
+
+  /** #416: a conversation still at its start: no question asked and no answer yet (only run notices or wake-ups, or nothing). */
+  const conversationStart = (messages = []) => !messages.some((m) => m.role === 'user' || m.role === 'oracle');
+
   const api = {
     actionView,
     addImages,
     cancelMemory,
     chatView,
+    conversationStart,
     defaultNightEnd,
     delegationParts,
     editMemory,
@@ -230,6 +263,8 @@
     memoryForm,
     metaParts,
     nightWatchView,
+    noticeGroup,
+    noticeReason,
     removeImage,
     repoSlug,
     saveMemory,

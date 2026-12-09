@@ -22,9 +22,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const connectors = require('@craftorio/engine/domains/monitor/connectors');
-const grouping = require('@craftorio/engine/domains/monitor/grouping');
-const store = require('@craftorio/engine/domains/monitor/monitor-store');
+const monitor = require('@craftorio/engine/domains/monitor');
 const intents = require('@craftorio/engine/domains/discovery/intents');
 const { AUTOMATION_MODES } = require('@craftorio/engine/domains/discovery/discovery');
 const projects = require('@craftorio/engine/domains/project/projects');
@@ -44,8 +42,8 @@ const hookPath = (projectId, key) => `/hooks/monitor/${encodeURIComponent(projec
 module.exports = (ctx) => {
   const dir = () => ctx.ws.monitor || path.join(ctx.ws.root, 'monitor');
   const plain = (projectId) => path.basename(String(projectId));
-  const read = (projectId) => store.readState(dir(), plain(projectId));
-  const write = (projectId, state) => store.writeState(dir(), plain(projectId), state);
+  const read = (projectId) => monitor.readState(dir(), plain(projectId));
+  const write = (projectId, state) => monitor.writeState(dir(), plain(projectId), state);
   // every read → write of a project's state runs in turn (a poll awaits the network between them:
   // a push or a diagnosis meanwhile would be overwritten)
   const queues = new Map();
@@ -91,14 +89,14 @@ module.exports = (ctx) => {
     // each event's fingerprint once: a group's sparkline reads only its own events
     const byFingerprint = new Map();
     for (const ev of events) {
-      const fp = grouping.fingerprint(ev);
+      const fp = monitor.fingerprint(ev);
       if (!byFingerprint.has(fp)) byFingerprint.set(fp, []);
       byFingerprint.get(fp).push(ev);
     }
-    return grouping.groupErrors(events).map((g) => {
+    return monitor.groupErrors(events).map((g) => {
       const s = state.groups[g.fingerprint] || {};
       // the sparkline of the last hour, ending at the group's last event (the screen's "· 1h")
-      const spark = grouping.sparkOf(byFingerprint.get(g.fingerprint) || [], g.fingerprint, { now: Date.parse(g.lastSeen) || Date.now() });
+      const spark = monitor.sparkOf(byFingerprint.get(g.fingerprint) || [], g.fingerprint, { now: Date.parse(g.lastSeen) || Date.now() });
       return { ...g, spark, state: s.state || 'new', cardId: s.cardId || null, runId: s.runId || null, incident: s.incident || null };
     });
   }
@@ -156,7 +154,7 @@ module.exports = (ctx) => {
     const errors = [];
     await ingest(projectId, async (state) => {
       for (const s of state.sources) {
-        const res = await connectors.pollSource(s, { getToken: (id) => secrets().get(tokenKey(projectId, id)), since: s.cursor || null });
+        const res = await monitor.pollSource(s, { getToken: (id) => secrets().get(tokenKey(projectId, id)), since: s.cursor || null });
         s.polledAt = new Date().toISOString();
         if (!res.ok) { s.error = res.error; errors.push(`${s.label}: ${res.error}`); continue; }
         s.error = null;
@@ -184,7 +182,7 @@ module.exports = (ctx) => {
   async function monitorWebhookIngest({ projectId, key, payload }) {
     const expected = await secrets().get(webhookKey(projectId)).catch(() => null);
     if (!expected || !key || !sameKey(key, expected)) return { ok: false, status: 401, error: 'Unknown webhook or wrong key.' };
-    const events = connectors.webhookEvents(payload, WEBHOOK_SOURCE).filter((ev) => ev.id != null);
+    const events = monitor.webhookEvents(payload, WEBHOOK_SOURCE).filter((ev) => ev.id != null);
     if (!events.length) return { ok: false, status: 400, error: 'No error event in the body: send an event, a list of events or a Sentry webhook.' };
     await ingest(projectId, (state) => { for (const ev of events) state.events[`${WEBHOOK_SOURCE}:${ev.id}`] = ev; });
     return { ok: true, received: events.length };
@@ -211,7 +209,7 @@ module.exports = (ctx) => {
 
   // the diagnosis (intent.md): what failed, where, how often, and what to do; no model
   function diagnosisText(g, state) {
-    const sources = [...new Set(Object.values(state.events).filter((e) => grouping.fingerprint(e) === g.fingerprint).map((e) => e.source))]
+    const sources = [...new Set(Object.values(state.events).filter((e) => monitor.fingerprint(e) === g.fingerprint).map((e) => e.source))]
       .map((id) => state.sources.find((s) => s.id === id)?.label || id);
     return [
       `# ${g.title}`,

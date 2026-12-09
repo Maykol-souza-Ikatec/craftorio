@@ -116,7 +116,8 @@ function specProposal({ folder, question, issues = null, mock = false, docs } = 
   const { phases, later } = specPhases(markdown);
   const title = (String(markdown).match(/^#\s+(?:Spec:\s*)?(.+?)\s*$/m) || [])[1] || item;
   const list = Array.isArray(issues) && issues.length
-    ? issues.map((i) => ({ title: String(i?.title || ''), body: String(i?.body || '') })).filter((i) => i.title)
+    // #381: the issues a proposed one depends on stay with it (po-file-issues.js fileSpec writes them in its body)
+    ? issues.map((i) => ({ title: String(i?.title || ''), body: String(i?.body || ''), ...(Array.isArray(i?.dependsOn) && i.dependsOn.length ? { dependsOn: i.dependsOn.map(Number).filter(Number.isInteger) } : {}) })).filter((i) => i.title)
     : !mock ? [] : phases.map((p) => ({
       title: `${title}: ${p.name}`,
       body: [`Phase of ${where}/${item}/spec.md.`, '', ...p.mockups.map((m) => `- Matches \`${m}\`: layout, icons, texts, controls, order.`)].join('\n'),

@@ -8,8 +8,8 @@
 //   first red commit, each group files one issue (`Red on the base: <file> (19 tests)`, every test in
 //   its body) or comments on the one an entry of the group has (the newly red tests, last seen); the
 //   "Fix the base" item holds one issue per group.
-// - runBaseCheck: once per roadmap stage, after a merge outside the roadmap (#749), and at once after
-//   a merge "not tested green"; skipped (no suite) when nothing a test reads merged since the last
+// - runBaseCheck: once per roadmap stage, after a merge outside the roadmap (#749), at once after
+//   a merge "not tested green", and at the Night watch's end (#175, trigger 'night'); skipped (no suite) when nothing a test reads merged since the last
 //   green check (the tip is lastGreen's commit, or only docs/** and *.md changed). The whole suite runs on a clean detached checkout of the base tip (<workspace>/worktrees/
 //   base-check-<project>), with no agent, in simulation (CRAFTORIO_SIMULATION_ONLY=1), one check at
 //   a time, deferred while a release run holds the base. A red test files a bug issue naming the
@@ -107,7 +107,20 @@ function groupTitle({ file, entries }) {
   return `Red on the base: ${file} (${entries.length > 1 ? `${entries.length} tests` : entries[0].test})`;
 }
 
-function issueBody({ file, entries }, { commit, lastGreen, logFile, logText, runId }) {
+// #175: the runs whose local merge (`localMerge.commit`, packages/engine/domains/run/runs.js) is a commit
+// of lastGreen..commit on the base: the runs that merged the change a check found red → their ids, [] when
+// unknown (no last green commit, no run, a range git cannot read)
+async function mergedSince(repo, { lastGreen, commit, runs }) {
+  if (!lastGreen || !commit || lastGreen === commit || typeof runs !== 'function') return [];
+  const out = await git(['rev-list', `${lastGreen}..${commit}`], repo).catch(() => null);
+  if (!out) return [];
+  const range = new Set(out.split('\n').map((c) => c.trim()).filter(Boolean));
+  let list = [];
+  try { list = (await runs()) || []; } catch { list = []; }
+  return [...new Set(list.filter((r) => r?.runId && range.has(r.localMerge?.commit)).map((r) => r.runId))];
+}
+
+function issueBody({ file, entries }, { commit, lastGreen, logFile, logText, runId, mergedBy = [] }) {
   const tail = String(logText || '').split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n').trim();
   const [first] = entries;
   const runs = [...new Set(entries.flatMap((e) => e.runs || []))];
@@ -122,6 +135,7 @@ function issueBody({ file, entries }, { commit, lastGreen, logFile, logText, run
     `- Last green commit: ${lastGreen ? short(lastGreen) : 'unknown (no green base check yet)'}`,
     `- First red commit: ${short(first.first_red_commit || commit)}`,
     ...(commit && first.first_red_commit && commit !== first.first_red_commit ? [`- Still red at: ${short(commit)}`] : []),
+    ...(mergedBy.length ? [`- Merged since the last green commit by run ${mergedBy.join(', ')}`] : []),
     `- First seen: ${seen}; last seen: ${last}`,
     `- Runs that counted it as pre-existing: ${runs.length ? runs.join(', ') : 'none yet'}`,
     ...(runId ? [`- Seen by run ${runId}`] : []),
@@ -343,7 +357,10 @@ async function confirmTwice(failures, { rerunFiles, cwd, env, commit, load, log 
  * the commits since it touch only files no test reads (UNTESTED); never for trigger 'not-green'.
  * `onStart` is called once the check holds the suite slot, or is about to skip (the service
  * coalesces merges until then, the check reading the tip after it);
- * trigger is 'merge', 'not-green' or 'stage' (the end of a roadmap stage).
+ * trigger is 'merge', 'not-green', 'stage' (the end of a roadmap stage) or 'night' (#175: the Night
+ * watch's end, the whole suite a run's module-scoped rounds leave out). #175: a red check names the
+ * runs that merged a commit since the last green one (`runs`: the project's runs, their localMerge),
+ * `mergedBy` in the result and in the issue.
  * #527: it takes the machine-wide `suite` slot first (waiting for a run's whole suite, `slot.onWait`
  * and a log line say so), frees it however it ends.
  * #613: with failures, a second round (`rerunFiles`) runs only the failed tests' files; a test is
@@ -358,6 +375,7 @@ async function confirmTwice(failures, { rerunFiles, cwd, env, commit, load, log 
  *   rerunFiles?: ({ cwd, env, files, commit }) => Promise<{ failures: object[], log?: string, error?: string }>,
  *   slot?: { dir?: string, holder?: string, onWait?: Function, pollMs?: number },
  *   liveRunForIssues?: (issues: object[]) => object|null, load?: () => string[], onStart?: () => void,
+ *   runs?: () => Array<{ runId: string, localMerge?: { commit?: string } }>,
  *   exec?: Function, workflow?: string, log?: Function }} opts
  */
 function runBaseCheck(ws, opts) {
@@ -473,9 +491,11 @@ function runBaseCheck(ws, opts) {
       writeStore(ws, projectId, store);
       // #120: a red check that files nothing says why, in the server log
       if (onRed !== 'off' && !canReport({ ...opts, onRed })) log('warn', `base check: ${entries.length} failure(s) red at ${short(info.commit)}, nothing filed: no platform with an issue CLI and no local backlog to file on`);
-      const out = await report(ws, projectId, entries, { ...opts, onRed, commit: info.commit, lastGreen: store.lastGreen?.commit, logFile, logText: result.log });
+      // #175: the runs that merged the change since the last green commit, named in the issue and the result
+      const mergedBy = await mergedSince(repo, { lastGreen: store.lastGreen?.commit, commit: info.commit, runs: opts.runs });
+      const out = await report(ws, projectId, entries, { ...opts, onRed, commit: info.commit, lastGreen: store.lastGreen?.commit, logFile, logText: result.log, mergedBy });
       writeStore(ws, projectId, store);
-      return { status: 'red', commit: info.commit, ...out };
+      return { status: 'red', commit: info.commit, mergedBy, ...out };
     });
   });
 }
@@ -486,6 +506,7 @@ const baseCheckLog = (ws, projectId) => path.join(ws, 'worktrees', `base-check-$
 module.exports = {
   baseCheckLog,
   knownFailures,
+  mergedSince,
   ON_RED,
   recordPreexisting,
   runBaseCheck,

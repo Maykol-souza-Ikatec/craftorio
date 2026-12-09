@@ -24,7 +24,7 @@ creates a commit needs its own `-c user.name/email`.
   (exercises the cut, the wrap-up, the continuation and the cap, #302).
 - `wait:` probes are simulated too (`MOCK_PROBES` in `packages/engine/engine/machine-actions.js`: CI fails
   once, then passes with no agent turn); `mockSequences.probes: { step: [states] }` overrides them,
-  and the `probe` option of `WorkflowRun` injects a fake (`test/probes.test.js`). A mock run never
+  and the `probe` option of `WorkflowRun` injects a fake (`test/run/probes.test.js`). A mock run never
   calls `gh`/`glab`.
 
 ## Simulated machine actions (#353)
@@ -43,13 +43,13 @@ the simulated adapter gives every agent `{ type: 'mock' }`, its session records 
   `mockSequences`). A mismatch is refused at construction: a real run never takes the simulated
   adapter, nor the reverse. The run modules call `this.machine.*` and read `this.machine.simulated`
   for what is not a machine action (retry delays, budgets, deps); no `this.mock` is left in
-  `packages/engine/engine/run/` (`test/simulation-adapters-353.test.js` counts them).
+  `packages/engine/engine/run/` (`test/run/simulation-adapters-353.test.js` counts them).
 - The safety rule is not in the adapter: under `CRAFTORIO_SIMULATION_ONLY=1` the real adapter's
   provider is still refused by `providers.runTurn` (see the guard below).
 - A run built without its constructor (`Object.create(WorkflowRun.prototype)` or a plain object
   passed to a method) sets `machine` itself.
 - The events of a whole simulated software-development run are a snapshot
-  (`packages/engine/test/fixtures/events-software-development-353.json`, `packages/engine/test/slow/simulation-adapters-353.slow.test.js`).
+  (`packages/engine/test/fixtures/events-software-development-353.json`, `packages/engine/test/slow/providers/simulation-adapters-353.slow.test.js`).
 - Its context grows 30k per turn of the same conversation (start 20k, peak +20k): `max_context`
   rotations are deterministic (`packages/engine/test/fixtures/handoff.yaml`).
 - E2E scenarios (#143): an output schema's `scenarios` array (items with a `status`) gets sample
@@ -104,7 +104,7 @@ the simulated adapter gives every agent `{ type: 'mock' }`, its session records 
   Settings `simulationMode` (replaces `mockByDefault`) shows the `.sim-only` Simulation checkboxes,
   checked by default; off = real runs. Simulated `/loop` waits scale with `CRAFTORIO_MOCK_DELAY_SCALE`.
 - To check the flags a real turn gets without a model, point a provider at `node` +
-  `packages/engine/test/fixtures/fake-claude.js` (it answers with its own arguments; `test/capabilities.test.js`).
+  `packages/engine/test/fixtures/fake-claude.js` (it answers with its own arguments; `test/run/capabilities.test.js`).
 
 ## Real CLIs and money
 

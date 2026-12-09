@@ -70,13 +70,7 @@
 const path = require('path');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const localBacklog = require('@craftorio/engine/domains/backlog/local-backlog');
-const findings = require('@craftorio/engine/domains/security/security-findings');
-const reviewGate = require('@craftorio/engine/domains/security/review-gate');
-const issues = require('@craftorio/engine/domains/security/security-issue');
-const securityPackages = require('@craftorio/engine/domains/security/security-packages');
-const securityRun = require('@craftorio/engine/domains/security/security-run');
-const securityWorkflow = require('@craftorio/engine/domains/security/security-workflow');
-const tools = require('@craftorio/engine/domains/security/security-tools');
+const security = require('@craftorio/engine/domains/security');
 const installs = require('@craftorio/engine/domains/machine/install-commands');
 const { probePython } = require('@craftorio/engine/domains/machine/python-probe');
 const simulatedClis = require('@craftorio/engine/domains/machine/simulated-clis');
@@ -119,7 +113,7 @@ const REVIEW_FINDING = shape({
   line: nullable(INT),
   fix: { ...STRING, maxLength: 2000 },
 }, ['cwe', 'severity', 'file']);
-const TOOL_ID = { type: 'string', enum: tools.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
+const TOOL_ID = { type: 'string', enum: security.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
 const TOOL = shape({
   id: STRING, name: STRING, category: STRING, phase: INT, soon: BOOL, paused: BOOL, applies: BOOL, suggestedBy: nullable(STRING), cli: nullable(STRING),
   installed: nullable(BOOL), installCommand: nullable(STRING), installText: nullable(STRING), installTextKey: nullable(STRING), installDownload: BOOL, installError: nullable(STRING),
@@ -159,7 +153,7 @@ module.exports = (ctx) => {
   async function installedOf(cli) {
     if (!cli) return true;
     if (simulated()) return simulatedClis.simulatedState(cli) !== 'missing';
-    return !!(await securityRun.findCli(cli));
+    return !!(await security.findCli(cli));
   }
 
   // #196: the last failed download of a project's tool (project id + cli → its error), until it installs
@@ -182,10 +176,10 @@ module.exports = (ctx) => {
   // simulation never downloads (the E2E hook's error, else the CLI found from now on)
   async function install({ projectId, toolId }) {
     const p = projectOf(projectId);
-    const detected = tools.detect(p);
-    const tool = tools.toolsFor(detected).find((t) => t.id === toolId);
+    const detected = security.detect(p);
+    const tool = security.toolsFor(detected).find((t) => t.id === toolId);
     if (!tool || tool.soon || tool.paused || !tool.applies) throw clientError(`The security tool ${toolId} does not apply to this project.`);
-    const cli = securityRun.cliOf(tool.id, detected);
+    const cli = security.cliOf(tool.id, detected);
     if (!cli || !installs.installDownload(cli, simulation.e2ePlatform())) throw clientError(`${tool.name} does not install with Craftorio's download on this machine.`);
     let out;
     if (simulated()) {
@@ -220,26 +214,26 @@ module.exports = (ctx) => {
 
   // what the service knows of a tool that runs here (security-tools.js rowOf draws its state from it)
   async function toolRow(p, detected, tool, state, remoteRef) {
-    if (tool.soon || tool.paused || !tool.applies) return tools.rowOf(tool);
+    if (tool.soon || tool.paused || !tool.applies) return security.rowOf(tool);
     const saved = state.tools[tool.id] || null;
-    const cli = securityRun.cliOf(tool.id, detected);
+    const cli = security.cliOf(tool.id, detected);
     const run = running.get(p.id);
     const job = run?.current === tool.id ? 'running' : run?.queue.includes(tool.id) ? 'queued' : null;
-    if (job) return tools.rowOf(tool, { cli, saved, job });
+    if (job) return security.rowOf(tool, { cli, saved, job });
     if (!(await installedOf(cli))) {
       // #155: Semgrep's and zizmor's command depends on this machine's Python and pipx (python-probe.js)
       if (!simulated() && installs.PIP_TOOLS.includes(cli)) await probePython().catch(() => null);
-      return tools.rowOf(tool, { cli, saved, installed: false, install: installOf(p, cli) });
+      return security.rowOf(tool, { cli, saved, installed: false, install: installOf(p, cli) });
     }
-    return tools.rowOf(tool, { cli, saved, ...(await staleOf(p, tool, saved, remoteRef)) });
+    return security.rowOf(tool, { cli, saved, ...(await staleOf(p, tool, saved, remoteRef)) });
   }
 
   async function list({ projectId }) {
     const p = projectOf(projectId);
-    const detected = tools.detect(p);
-    const state = findings.readState(root(), p.id);
+    const detected = security.detect(p);
+    const state = security.readState(root(), p.id);
     const remoteRef = await remoteRefOf(p);
-    const rows = await Promise.all(tools.toolsFor(detected).map((tool) => toolRow(p, detected, tool, state, remoteRef)));
+    const rows = await Promise.all(security.toolsFor(detected).map((tool) => toolRow(p, detected, tool, state, remoteRef)));
     return { tools: rows, running: running.has(p.id), lastRun: lastRunOf(state) };
   }
 
@@ -250,9 +244,9 @@ module.exports = (ctx) => {
   async function run({ projectId, toolIds = null }) {
     const p = projectOf(projectId);
     if (running.has(p.id)) throw clientError('The security tools of this project are already running.');
-    const detected = tools.detect(p);
+    const detected = security.detect(p);
     // a temporarily disabled tool (security-tools.js PAUSED) never runs, even when asked by name
-    const rows = tools.toolsFor(detected).filter((t) => !t.soon && !t.paused && t.applies);
+    const rows = security.toolsFor(detected).filter((t) => !t.soon && !t.paused && t.applies);
     const asked = Array.isArray(toolIds) && toolIds.length ? rows.filter((t) => toolIds.includes(t.id)) : rows;
     if (!asked.length) throw clientError('No security tool applies to this project.');
     /** @type {{ queue: string[], current: string | null }} */
@@ -274,14 +268,14 @@ module.exports = (ctx) => {
         const meta = () => ({ head, durationMs: Date.now() - started });
         // the store is read again for each tool: an accepted risk or a filed issue saved meanwhile stays
         try {
-          const out = await securityRun.runTool(tool.id, { project: p, detected, simulated: simulated() });
-          const state = findings.applyRun(findings.readState(root(), p.id), { toolId: tool.id, raws: out.raws, runStamp, meta: { ...meta(), ...out.meta } });
-          findings.writeState(root(), p.id, state);
+          const out = await security.runTool(tool.id, { project: p, detected, simulated: simulated() });
+          const state = security.applyRun(security.readState(root(), p.id), { toolId: tool.id, raws: out.raws, runStamp, meta: { ...meta(), ...out.meta } });
+          security.writeState(root(), p.id, state);
           ran.push({ id: tool.id, status: 'ok', count: out.raws.length, error: null });
         } catch (e) {
           if (e.code === 'not_installed') { ran.push({ id: tool.id, status: 'not_installed', count: null, error: null }); continue; }
-          const state = findings.applyFailure(findings.readState(root(), p.id), { toolId: tool.id, error: e.message, meta: meta() });
-          findings.writeState(root(), p.id, state);
+          const state = security.applyFailure(security.readState(root(), p.id), { toolId: tool.id, error: e.message, meta: meta() });
+          security.writeState(root(), p.id, state);
           ran.push({ id: tool.id, status: 'failed', count: null, error: String(e.message || e).slice(0, 500) });
         }
       }
@@ -291,8 +285,8 @@ module.exports = (ctx) => {
     // #170: a new finding that fits a prioritized package not started joins it; #208: a package fixed on the base
     // has its planned item skipped
     try { await joinPackages(p); } catch (e) { console.error('Security packages:', e.message); }
-    try { finishFixedPackages(p, placedView(p, findings.readState(root(), p.id)).findings); } catch (e) { console.error('Security packages:', e.message); }
-    return { ran, counts: findings.view(findings.readState(root(), p.id)).counts, update };
+    try { finishFixedPackages(p, placedView(p, security.readState(root(), p.id)).findings); } catch (e) { console.error('Security packages:', e.message); }
+    return { ran, counts: security.view(security.readState(root(), p.id)).counts, update };
   }
 
   const isOpen = (f) => f.state === 'new' || f.state === 'known';
@@ -315,13 +309,13 @@ module.exports = (ctx) => {
   // the store's view with each filed finding's place (its stage, issue and PR state)
   function placedView(p, state) {
     const filedOf = Object.values(state.findings).some((f) => f.filed) ? placeOf(p) : (x) => x;
-    if (findings.noteDone(state, (filed) => done(filedOf(filed)))) findings.writeState(root(), p.id, state);
-    return findings.view(state, { filedOf: (filed) => ({ ...placed(filedOf, filed), at: filed.at, doneAt: filed.doneAt || null }) });
+    if (security.noteDone(state, (filed) => done(filedOf(filed)))) security.writeState(root(), p.id, state);
+    return security.view(state, { filedOf: (filed) => ({ ...placed(filedOf, filed), at: filed.at, doneAt: filed.doneAt || null }) });
   }
 
   function read({ projectId }) {
     const p = projectOf(projectId);
-    const state = findings.readState(root(), p.id);
+    const state = security.readState(root(), p.id);
     const { findings: list, counts } = placedView(p, state);
     return { findings: list, counts, lastRun: lastRunOf(state), ran: Object.keys(state.tools).length > 0, advisory: onGitHub(p) };
   }
@@ -355,7 +349,7 @@ module.exports = (ctx) => {
   // #158: a private security advisory draft of `group` → { advisoryUrl }; a client error when it cannot be made
   async function fileAdvisory(p, group) {
     if (!onGitHub(p)) throw clientError('Private security advisories are a GitHub feature: this repository is not on GitHub.');
-    const draft = issues.advisoryOf(group);
+    const draft = security.advisoryOf(group);
     let out;
     try {
       if (ctx.host?.fileSecurityAdvisory) out = await ctx.host.fileSecurityAdvisory(draft);
@@ -375,8 +369,8 @@ module.exports = (ctx) => {
     const synced = backlog.readBacklog(ctx.ws.backlog, p.id)?.repo || null;
     const visibility = synced && synced !== p.repo ? 'unknown' : read;
     if (advisory) return { issue: null, issueUrl: null, where: 'advisory', visibility: read, ...(await fileAdvisory(p, group)) };
-    const issue = issues.issueOf(group);
-    if (!findings.keptLocal(visibility)) {
+    const issue = security.issueOf(group);
+    if (!security.keptLocal(visibility)) {
       const out = await ctx.fileSecurityIssue(p.id, { id: asked.id, ...issue });
       return { issue: out.issue, issueUrl: out.issueUrl, where: 'platform', visibility };
     }
@@ -390,8 +384,8 @@ module.exports = (ctx) => {
     if (filing.has(p.id)) throw clientError('An issue of this project is being filed: try again in a moment.');
     filing.add(p.id);
     try {
-      const state = findings.readState(root(), p.id);
-      const list = findings.view(state).findings;
+      const state = security.readState(root(), p.id);
+      const list = security.view(state).findings;
       const asked = list.find((f) => f.id === findingId);
       if (!asked) throw clientError(`Unknown finding: ${findingId}`);
       let filed = asked.filed;
@@ -401,9 +395,9 @@ module.exports = (ctx) => {
         const group = list.filter((f) => f.group === asked.group && !f.filed && (f.state === 'new' || f.state === 'known' || f.id === asked.id));
         filed = await fileGroup(p, asked, group, advisory);
         ids = group.map((f) => f.id);
-        const now = findings.readState(root(), p.id);
-        findings.setFiled(now, ids.filter((id) => now.findings[id]), filed);
-        findings.writeState(root(), p.id, now);
+        const now = security.readState(root(), p.id);
+        security.setFiled(now, ids.filter((id) => now.findings[id]), filed);
+        security.writeState(root(), p.id, now);
       }
       const raw = filed;
       filed = currentNumber(p)(filed);
@@ -414,7 +408,7 @@ module.exports = (ctx) => {
       let queued = false;
       if (prioritize && filed.issue && !place(filed)?.stage) {
         const group = list.filter((f) => (f.group === asked.group || sameIssue(f.filed, raw)) && (f.id === asked.id || isOpen(f)));
-        const reason = issues.issueTitle([asked]);
+        const reason = security.issueTitle([asked]);
         const out = await ctx.prioritizeSecurityIssue(p.id, planOf([filed.issue], group, reason, filed), { title: reason, group: group.map((f) => f.id) });
         queued = !!out?.queued;
       }
@@ -430,15 +424,15 @@ module.exports = (ctx) => {
   const planOf = (numbers, group, reason, filed = /** @type {{ where?: string, issueUrl?: string } | null} */ (null)) => ({
     numbers,
     local: !!filed && RoadmapModel.isLocalRef(RoadmapModel.filedRef(filed)),
-    files: issues.issueOf(group).files,
+    files: security.issueOf(group).files,
     reason,
-    inputs: { ...securityWorkflow.runInputsOf(group), ids: securityWorkflow.advisoryIdsOf(group) },
-    findings: group.map((f) => ({ id: f.id, label: issues.findingLabel(f) })),
+    inputs: { ...security.runInputsOf(group), ids: security.advisoryIdsOf(group) },
+    findings: group.map((f) => ({ id: f.id, label: security.findingLabel(f) })),
   });
   // #161: the plan of a queued Security issue when the Product Owner's plan is applied: its findings read again by id
   ctx.securityPlanOf = (projectId, numbers, ids, reason) => {
     const wanted = new Set(ids);
-    const group = findings.view(findings.readState(root(), projectOf(projectId).id)).findings.filter((f) => wanted.has(f.id));
+    const group = security.view(security.readState(root(), projectOf(projectId).id)).findings.filter((f) => wanted.has(f.id));
     return planOf(numbers, group, reason);
   };
 
@@ -455,7 +449,7 @@ module.exports = (ctx) => {
     const current = currentNumber(p)(raw);
     if ((ctx.filedPlace?.(p.id) || ((x) => x))(current)?.stage) return null;
     const all = list.filter((f) => isOpen(f) && sameIssue(f.filed, raw));
-    await ctx.planSecurityIssue(p.id, planOf([current.issue], all, issues.issueTitle(all), current));
+    await ctx.planSecurityIssue(p.id, planOf([current.issue], all, security.issueTitle(all), current));
     return { ids: all.map((f) => f.id), filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), current) };
   }
 
@@ -467,7 +461,7 @@ module.exports = (ctx) => {
     if (filing.has(p.id)) throw clientError('An issue of this project is being filed: try again in a moment.');
     filing.add(p.id);
     try {
-      const list = findings.view(findings.readState(root(), p.id)).findings;
+      const list = security.view(security.readState(root(), p.id)).findings;
       const byId = new Map(list.map((f) => [f.id, f]));
       const asked = unique((findingIds || []).map(String));
       const unknown = asked.find((id) => !byId.has(id));
@@ -479,15 +473,15 @@ module.exports = (ctx) => {
         throw clientError('No finding left to file: the findings asked are filed, fixed or accepted already.');
       }
       // one run's branch per package: a malicious package always alone (it is removed, not upgraded)
-      const problem = securityWorkflow.packageProblem(group);
+      const problem = security.packageProblem(group);
       if (problem) throw clientError(problem);
       const filed = await fileGroup(p, group[0], group, false);
       const ids = group.map((f) => f.id);
-      const now = findings.readState(root(), p.id);
-      findings.setFiled(now, ids.filter((id) => now.findings[id]), { ...filed, packageId: packageId || null });
-      findings.writeState(root(), p.id, now);
+      const now = security.readState(root(), p.id);
+      security.setFiled(now, ids.filter((id) => now.findings[id]), { ...filed, packageId: packageId || null });
+      security.writeState(root(), p.id, now);
       const current = currentNumber(p)(filed);
-      if (current.issue) await ctx.planSecurityIssue(p.id, planOf([current.issue], group, issues.issueTitle(group), current));
+      if (current.issue) await ctx.planSecurityIssue(p.id, planOf([current.issue], group, security.issueTitle(group), current));
       return { ids, filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), current) };
     } finally {
       filing.delete(p.id);
@@ -497,10 +491,10 @@ module.exports = (ctx) => {
   // #170: an open finding filed nowhere yet, first seen after a prioritized package was filed and fitting its rule
   // (the same suggested package id), joins that package's issue and item while its run has not started
   async function joinPackages(p) {
-    const state = findings.readState(root(), p.id);
+    const state = security.readState(root(), p.id);
     const open = placedView(p, state).findings.filter(isOpen);
     const byId = new Map(open.map((f) => [f.id, f]));
-    for (const pkg of securityPackages.suggestPackages(open)) {
+    for (const pkg of security.suggestPackages(open)) {
       const members = pkg.findingIds.map((id) => byId.get(id));
       // several prioritized packages may share the suggested id (one per issue): the first whose run has not
       // started takes the new findings
@@ -514,12 +508,12 @@ module.exports = (ctx) => {
         const all = [...filedTogether, ...joining];
         const plan = planOf([lead.filed.issue], all, '', lead.filed);
         if (!ctx.joinSecurityItem?.(p.id, { number: lead.filed.issue, inputs: plan.inputs, findings: plan.findings, local: plan.local })) continue;
-        const now = findings.readState(root(), p.id);
-        findings.setFiled(now, joining.map((f) => f.id).filter((id) => now.findings[id]), { ...raw });
-        findings.writeState(root(), p.id, now);
+        const now = security.readState(root(), p.id);
+        security.setFiled(now, joining.map((f) => f.id).filter((id) => now.findings[id]), { ...raw });
+        security.writeState(root(), p.id, now);
         // a platform's issue has no edit command here: only its roadmap item takes the new finding
         if (raw.where === 'local') {
-          const issue = issues.issueOf(all);
+          const issue = security.issueOf(all);
           try { localBacklog.updateLocalIssue(ctx.ws.backlog, p.id, lead.filed.issue, { title: issue.title, body: issue.text }); } catch (e) { console.error('Security package issue:', e.message); }
         }
         break;
@@ -552,7 +546,7 @@ module.exports = (ctx) => {
   // scan's fixed package has its item skipped before its stage starts, the Security tab opened or not
   ctx.finishFixedSecurityPackages = (projectId) => {
     const p = projectOf(projectId);
-    const state = findings.readState(root(), p.id);
+    const state = security.readState(root(), p.id);
     if (!Object.values(state.findings).some((f) => f.filed && f.fixedAt)) return;
     finishFixedPackages(p, placedView(p, state).findings);
   };
@@ -564,13 +558,13 @@ module.exports = (ctx) => {
     const p = projectOf(projectId);
     // a join that fails leaves the packages as they are: they are still read
     try { await joinPackages(p); } catch (e) { console.error('Security packages:', e.message); }
-    const all = placedView(p, findings.readState(root(), p.id)).findings;
+    const all = placedView(p, security.readState(root(), p.id)).findings;
     const open = all.filter(isOpen);
     const fixed = fixedPackagesOf(all);
     try { finishFixedPackages(p, all); } catch (e) { console.error('Security packages:', e.message); }
     const packageOf = (members, state) => {
       const filed = members[0].filed;
-      const [one, ...more] = securityPackages.suggestPackages(members);
+      const [one, ...more] = security.suggestPackages(members);
       const alike = one && !more.length ? one : null;
       const kind = filed.packageId ? String(filed.packageId).split(':')[0] : alike?.kind || 'manual';
       return {
@@ -588,17 +582,17 @@ module.exports = (ctx) => {
       };
     };
     const prioritized = [...[...filedGroupsOf(open).values()].map((m) => packageOf(m, 'open')), ...fixed.map((m) => packageOf(m, 'fixed'))];
-    const suggested = securityPackages.suggestPackages(open.filter((f) => !f.filed || !keyOf(f.filed))).map((x) => ({ ...x, filed: null }));
-    const order = (kind) => { const i = securityPackages.KIND_ORDER.indexOf(kind); return i < 0 ? securityPackages.KIND_ORDER.length : i; };
+    const suggested = security.suggestPackages(open.filter((f) => !f.filed || !keyOf(f.filed))).map((x) => ({ ...x, filed: null }));
+    const order = (kind) => { const i = security.KIND_ORDER.indexOf(kind); return i < 0 ? security.KIND_ORDER.length : i; };
     return { packages: [...prioritized, ...suggested].sort((a, b) => order(a.kind) - order(b.kind)) };
   }
 
   // a change to one finding of the store → what the tab reads again
   function change(projectId, fn) {
     const p = projectOf(projectId);
-    const state = findings.readState(root(), p.id);
+    const state = security.readState(root(), p.id);
     try { fn(state); } catch (e) { throw clientError(e.message); }
-    findings.writeState(root(), p.id, state);
+    security.writeState(root(), p.id, state);
     return read({ projectId: p.id });
   }
 
@@ -608,8 +602,8 @@ module.exports = (ctx) => {
     const p = projectOf(projectId);
     const visibility = await visibilityOf(p);
     return change(p.id, (state) => {
-      if (!reviewGate.notes([finding]).length) throw new Error('A blocking security finding goes back to the developer, not to the Security tab.');
-      findings.applyReview(state, { findings: [finding], runId, visibility });
+      if (!security.notes([finding]).length) throw new Error('A blocking security finding goes back to the developer, not to the Security tab.');
+      security.applyReview(state, { findings: [finding], runId, visibility });
     });
   }
 
@@ -618,17 +612,17 @@ module.exports = (ctx) => {
   function onRunFinished(ev) {
     const summary = ev?.type === 'workflow.finished' ? ev.summary : null;
     if (!summary || summary.mock || !summary.project_id || !ctx.ws) return;
-    if (securityWorkflow.alreadyFixedOf(summary)) finishAlreadyFixed(summary).catch((e) => console.error('Security run already fixed:', e.message));
+    if (security.alreadyFixedOf(summary)) finishAlreadyFixed(summary).catch((e) => console.error('Security run already fixed:', e.message));
     else rescanAfterMerge(summary).catch((e) => console.error('Security scan after a merged run:', e.message));
-    const accepted = securityWorkflow.acceptedRiskOf(summary);
+    const accepted = security.acceptedRiskOf(summary);
     if (!accepted) return;
     try {
       const p = projectOf(summary.project_id);
-      const state = findings.readState(root(), p.id);
+      const state = security.readState(root(), p.id);
       const until = new Date(Date.now() + RUN_ACCEPTED_DAYS * DAY);
       const known = accepted.ids.filter((id) => state.findings[id]);
-      for (const id of known) findings.acceptRisk(state, id, { reason: accepted.reason, until });
-      if (known.length) findings.writeState(root(), p.id, state);
+      for (const id of known) security.acceptRisk(state, id, { reason: accepted.reason, until });
+      if (known.length) security.writeState(root(), p.id, state);
     } catch (e) {
       console.error('Security accepted risk:', e.message);
     }
@@ -644,15 +638,15 @@ module.exports = (ctx) => {
   }
   // the run's findings' tools run again on the default branch (after a run in progress) → run()'s answer, or null
   async function rescanFindingsOf(p, summary) {
-    const ids = securityWorkflow.listOf(summary.inputs?.findings);
-    const saved = findings.readState(root(), p.id).findings;
+    const ids = security.listOf(summary.inputs?.findings);
+    const saved = security.readState(root(), p.id).findings;
     const toolIds = [...new Set(ids.flatMap((id) => saved[id]?.tools || []))];
     if (!toolIds.length) return null;
     for (const end = Date.now() + RESCAN_WAIT_MS; running.has(p.id);) {
       if (Date.now() > end) throw new Error(`the tools of ${p.id} were still running`);
       await new Promise((r) => setTimeout(r, RESCAN_POLL_MS));
     }
-    const applying = new Set(tools.toolsFor(tools.detect(p)).filter((t) => !t.soon && !t.paused && t.applies).map((t) => t.id));
+    const applying = new Set(security.toolsFor(security.detect(p)).filter((t) => !t.soon && !t.paused && t.applies).map((t) => t.id));
     const asked = toolIds.filter((id) => applying.has(id));
     return asked.length ? run({ projectId: p.id, toolIds: asked }) : null;
   }
@@ -741,14 +735,14 @@ module.exports = (ctx) => {
         params: ON_FINDING({ reason: { type: 'string', minLength: 1, maxLength: 500, description: 'Why the risk is accepted.' }, days: { type: 'integer', minimum: 1, maximum: MAX_DAYS, description: 'For how many days.' } }, ['reason', 'days']),
         result: VIEW,
       },
-      fn: async ({ projectId, findingId, reason, days }) => change(projectId, (state) => findings.acceptRisk(state, findingId, { reason, until: new Date(Date.now() + Number(days) * DAY) })),
+      fn: async ({ projectId, findingId, reason, days }) => change(projectId, (state) => security.acceptRisk(state, findingId, { reason, until: new Date(Date.now() + Number(days) * DAY) })),
     },
     {
       channel: 'security:reopen',
       method: 'reopenSecurityFinding',
       params: ['...opts'],
       schema: { params: ON_FINDING(), result: VIEW },
-      fn: async ({ projectId, findingId }) => change(projectId, (state) => findings.reopen(state, findingId)),
+      fn: async ({ projectId, findingId }) => change(projectId, (state) => security.reopen(state, findingId)),
     },
     {
       channel: 'security:addReviewFinding',

@@ -14,7 +14,8 @@
 
 'use strict';
 
-const HEADING = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
+// a body's section title, the same rule as the dependency links' sections (#381)
+const { HEADING } = require('@craftorio/shared/issue-links');
 const EXPECTED = /^expected files\b/i;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
 

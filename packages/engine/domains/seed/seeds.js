@@ -42,7 +42,10 @@ const seedFile = (dir, id) => path.join(dir, id, SEED_FILE);
 /** The problems of a seed's text; [] when it is valid. */
 function validateSeed(text) {
   const { meta, body } = parseSkill(text);
-  const errors = validateSchema(meta, SEED_SCHEMA, 'front matter');
+  // #507: no front matter at all is one clear error, not one per missing field
+  const errors = Object.keys(meta).length
+    ? validateSchema(meta, SEED_SCHEMA, 'front matter')
+    : [`no front matter (a "---" block at the top of ${SEED_FILE} with ${SEED_SCHEMA.required.join(', ')})`];
   const at = body.search(VERIFY);
   if (at < 0) errors.push('no VERIFY section (a "## VERIFY" heading)');
   else if (!REPORT_BACK.test(body.slice(at))) errors.push('no report-back list after VERIFY (a "tell me" line followed by "- " bullets)');

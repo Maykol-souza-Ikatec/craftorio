@@ -3,7 +3,7 @@
 // code, on the real page (packages/ui-kit/test/renderer-app-harness.js), with the contract of
 // project-wizard-mockups-669.test.js's header plus:
 // - step 1: wizard-source-new is enabled (no disabled / aria-disabled, no "soon"), keeps its wizard-card-icon
-//   and three bullets; #389: no source selected when the wizard opens (a radio group); a click selects Create.
+//   and three bullets; Import stays selected when the wizard opens; a click selects Create (aria-pressed).
 // - Create, then Next (wizard-next): the create step (pill "2 Repository"; the pills read Start, Repository,
 //   Workflows, Review), heading "Create new project"; the name input data-testid="wizard-new-name"; the radios
 //   data-testid="wizard-new-starts" value="readme" (checked by default, "README and .gitignore", "A first commit
@@ -212,24 +212,19 @@ test('#632 step 1: the "Create new project" card keeps its icon and three bullet
     ['A git repository in your workspace', 'Optionally a private GitHub repository', 'Three questions pick its workflows']);
 });
 
-// #389: the sources are a radio group, none picked when the wizard opens; the picked card is `selected`
-const isSelected = (e) => /\bselected\b/.test(String(e?.attrs?.class || ''));
-
-test('#632 step 1: no source is selected when the wizard opens (#389)', { timeout: 20000 }, async () => {
+test('#632 step 1: Import is still the selected card when the wizard opens', { timeout: 20000 }, async () => {
   const app = await opened();
   const markup = wizardMarkup(app);
-  assert.equal(isSelected(byTestId(markup, 'wizard-source-import')), false);
-  assert.equal(isSelected(byTestId(markup, 'wizard-source-new')), false);
-  assert.equal(/\bchecked\b/.test(markup.match(/<fieldset[\s\S]*?<\/fieldset>/)?.[0] || ''), false, 'no radio checked');
+  assert.equal(byTestId(markup, 'wizard-source-import')?.attrs['aria-pressed'], 'true');
+  assert.equal(byTestId(markup, 'wizard-source-new')?.attrs['aria-pressed'] === 'true', false);
 });
 
-test('#632 step 1: a click on "Create new project" selects it instead of Import', { timeout: 20000 }, async () => {
+test('#632 step 1: a click on "Create new project" selects it (aria-pressed) instead of Import', { timeout: 20000 }, async () => {
   const app = await opened();
   await press(app, 'wizard-source-new');
   const markup = wizardMarkup(app);
-  assert.equal(isSelected(byTestId(markup, 'wizard-source-new')), true);
-  assert.equal(isSelected(byTestId(markup, 'wizard-source-import')), false);
-  assert.match(markup, /value="new" data-act="source-new" checked/);
+  assert.equal(byTestId(markup, 'wizard-source-new')?.attrs['aria-pressed'], 'true');
+  assert.equal(byTestId(markup, 'wizard-source-import')?.attrs['aria-pressed'] === 'true', false);
 });
 
 // ---- the create step (mock-3) -----------------------------------------------------------------------

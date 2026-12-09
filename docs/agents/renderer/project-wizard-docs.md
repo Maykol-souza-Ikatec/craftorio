@@ -3,7 +3,11 @@
 How the new-project wizard asks where a project's intents, specs and plans are written (#304) and what it saves.
 
 - Both step 1s (import and create) end with the question (`wizard-docs`, `fronts/build/views/projects/project-wizard-docs.js`):
-  `data-question="docs"` (This repository, the default | Another repository | Local only), then for another
+  `data-question="docs"` (Local only | This repository | Another repository, each with one line on what it
+  commits where, `onboarding.new_docs_<v>_text`; #475 the default is Local only on an import and This repository
+  for a project Craftorio creates, derived from `model.source`, never saved until answered; an unanswered import
+  whose repository manifest declares `docs` picks nothing, says so in `wizard-docs-manifest` and saves nothing, so
+  the manifest decides as in `docs-location.js`), then for another
   repository `docs-repo` ("Which repository": An existing one, the select `wizard-docs-repo` of the workspace's
   other projects, never the one being made; A new one, the note `wizard-docs-new-manual` (Craftorio does not create
   it yet, so the person learns it before Finish), `wizard-docs-new-name` and `docs-visibility`, Private by

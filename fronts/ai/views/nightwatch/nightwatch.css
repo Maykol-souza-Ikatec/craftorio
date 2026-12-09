@@ -9,11 +9,16 @@
 .nw-headline b { font-size: 16px; }
 .nw-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
 .nw-form input[type=datetime-local] { width: auto; }
+/* #411: the status block (the watch off): "On until" with its shortcut, the limits, the primary action */
+.nw-status .field > label { font-size: 12px; font-weight: 600; }
+.nw-status .row { align-items: center; gap: 8px; flex-wrap: wrap; }
+.nw-status-error { margin: 0; }
 .nw-perms { margin-bottom: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .nw-perms .s-row + .s-row { border-top: none; }
 .nw-perm { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border); }
 .nw-perm-text { min-width: 0; }
-.nw-perm .nw-cut { max-width: none; }
+/* #411: a permission's description and Undo wrap in full, never cut with "…" */
+.nw-perm-line { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .nw-perm input[type=checkbox] { flex: none; width: 16px; height: 16px; }
 .nw-never-list { flex-wrap: wrap; gap: 6px; }
 .nw-never { color: var(--muted); white-space: nowrap; }

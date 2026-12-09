@@ -150,6 +150,7 @@ function repeatKey(step, output, { head, answered } = {}) {
 }
 
 // [answer without its last ```handoff block, the note | null]
+/** @param {string | null | undefined} text @returns {[string, string | null]} */
 function takeHandoff(text) {
   const src = String(text || '');
   const all = [...src.matchAll(/```handoff[^\n]*\n([\s\S]*?)```/g)];

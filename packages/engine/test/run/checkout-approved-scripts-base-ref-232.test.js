@@ -5,6 +5,7 @@
 // - A local workflow (worktree.remote: false) reads the local <base>.
 // - A project in a subfolder (worktree.workDir under worktree.dir) reads <base>:<subfolder>/package.json.
 // depsCache.ensureDeps (the boundary that spawns npm) is replaced by a stub recording the allowScript it gets.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

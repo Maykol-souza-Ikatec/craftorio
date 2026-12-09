@@ -15,6 +15,7 @@
 // or from `pullRequest(number:N)` in the query); `gh pr list` answers both PRs; any other read {}.
 // fakeGh({ denied: '<gh error text>' }): every write fails with that text (the runner: exit_code 1 and the text as
 // output; the reader: rejects with it); the reads still answer.
+// #317 fakeGh({ viewer: '<login>' }): `gh api user` answers that signed-in account ({ login }; {} without it).
 const fs = require('fs');
 
 const REPO = 'https://github.com/acme/shop';
@@ -88,8 +89,9 @@ function sentOf(args) {
   return [a.join(' '), body].filter(Boolean).join('\n');
 }
 
-function read(args) {
+function read(args, viewer = null) {
   const a = args.map(String);
+  if (a[0] === 'api' && a[1] === 'user') return viewer ? { login: viewer } : {};
   if (a[0] === 'pr' && a[1] === 'view') {
     const pr = PULLS.find((p) => p.number === numberOf(a[2]));
     if (!pr) throw new Error(`GraphQL: Could not resolve to a PullRequest with the number of ${numberOf(a[2])}. (repository.pullRequest)`);
@@ -107,7 +109,7 @@ function read(args) {
 }
 
 // → { reader, runner, calls, writes() }
-function fakeGh({ denied = null } = {}) {
+function fakeGh({ denied = null, viewer = null } = {}) {
   const calls = [];
   const record = (via, cli, args) => {
     const call = { via, cli, args: (args || []).map(String), sent: sentOf(args || []), write: isWrite(args || []) };
@@ -120,12 +122,12 @@ function fakeGh({ denied = null } = {}) {
       if (denied) throw new Error(`${cli}: ${denied}`);
       return {};
     }
-    return read(args);
+    return read(args, viewer);
   };
   const runner = async (cli, args = []) => {
     const call = record('runner', cli, args);
     if (call.write) return denied ? { exit_code: 1, output: denied } : { exit_code: 0, output: '{}' };
-    try { return { exit_code: 0, output: JSON.stringify(read(args)) }; } catch (e) { return { exit_code: 1, output: e.message }; }
+    try { return { exit_code: 0, output: JSON.stringify(read(args, viewer)) }; } catch (e) { return { exit_code: 1, output: e.message }; }
   };
   return { reader, runner, calls, writes: () => calls.filter((c) => c.write) };
 }

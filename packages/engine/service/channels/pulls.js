@@ -20,6 +20,7 @@ const {
   TIMELINE_KINDS,
 } = require('../../domains/run/pull-detail');
 const { DRAFT_TARGETS } = require('../../domains/run/pull-drafts');
+const { REFUSAL_CODES } = require('../../domains/run/review-refusal');
 const {
   args,
   BOOL,
@@ -133,12 +134,25 @@ const DETAIL = shape({
   sinceReview: SINCE_REVIEW,
   changesError: ORNULL_TEXT,
   checks: CHECKS,
+  // #317: who reviews: the PR's author, the signed-in account's login (null when unread), whether it is its own PR,
+  // and the verdicts the platform lets it give (GitHub: none but a comment on one's own PR; GitLab: the project's
+  // approval rules)
+  reviewAs: shape({ author: ORNULL_TEXT, login: ORNULL_TEXT, own: BOOL, approve: BOOL, requestChanges: BOOL }, ['own', 'approve', 'requestChanges']),
 }, ['labels', 'reviewers', 'run', 'fixRounds', 'timeline']);
 const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 // #228: the review actions' answers and the draft (domains/run/pull-drafts.js)
 const WRITE_RESULT = shape({ ok: FLAG, error: STRING }, ['ok']);
 // a review with nothing to post makes no call: ok, with `nothing` (the screen says nothing was published)
-const REVIEW_RESULT = shape({ ok: FLAG, nothing: FLAG, error: STRING }, ['ok']);
+// #317: a refused review's code (GitHub's known refusals, worded by the screen), its reason (errors[]' text) and the
+// raw answer (details)
+const REVIEW_RESULT = shape({
+  ok: FLAG,
+  nothing: FLAG,
+  error: STRING,
+  code: { type: 'string', enum: REFUSAL_CODES },
+  reason: STRING,
+  details: STRING,
+}, ['ok']);
 const THREAD_ID = text(200, 'The review thread\'s node id, or a GitLab discussion\'s id (threads[].id of pulls:detail).');
 const BODY = text(65000, 'The text, in Markdown.');
 const DRAFT = shape({

@@ -34,6 +34,7 @@ function findRoot(from) {
   }
 }
 
+/** @returns {string} */
 function appRoot() {
   if (cached) return cached;
   const env = process.env.CRAFTORIO_APP_ROOT;
@@ -42,6 +43,7 @@ function appRoot() {
   return cached;
 }
 
+/** @param {string} name @returns {string} */
 const bundledDir = (name) => path.join(appRoot(), name);
 
 function appPackage() {

@@ -30,6 +30,7 @@ const path = require('path');
 const { BASELINE } = require('./redact-baseline');
 const { git } = require('./worktree');
 const { updateBase } = require('./base-update'); // #358
+const { classifyPushRefusal } = require('./push-refusal'); // #370
 
 const PUSH_TIMEOUT_MS = 120e3;
 const RULES = [
@@ -85,14 +86,14 @@ async function commitFindings(repoDir, base, files) {
 
 const firstLine = (s) => String(s || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
 
-// why git refused the push: a non-fast-forward (origin ahead) apart, the remote's own words (its `remote:` lines
-// and git's `! [remote rejected] … (reason)` line, e.g. a pre-receive hook or a protected branch)
+// why git refused the push (#370 push-refusal.js, the rule local-push.js uses too): a non-fast-forward (origin
+// ahead) apart, the remote's own words (git's `! [remote rejected] … (reason)` line and the remote's `remote:`
+// lines, e.g. a pre-receive hook or a protected branch); null when git never reached origin's answer
 function refusal(said, base) {
-  if (/non-fast-forward|fetch first|\[rejected\]/i.test(said)) return `origin/${base} has commits the local ${base} lacks (non-fast-forward); never forced`;
-  const lines = said.split('\n').map((l) => l.trim());
-  const remote = lines.filter((l) => /^remote:/i.test(l)).map((l) => l.replace(/^remote:\s*/i, '')).filter(Boolean);
-  const bang = lines.find((l) => /^!\s*\[remote rejected\]/i.test(l));
-  return [bang ? bang.replace(/^!\s*/, '') : '', ...remote].filter(Boolean).join('; ') || 'the remote rejected the push';
+  const why = classifyPushRefusal(said);
+  if (why.moved) return `origin/${base} has commits the local ${base} lacks (non-fast-forward); never forced`;
+  if (!why.refused) return null;
+  return [why.line, ...why.remote].filter(Boolean).join('; ') || 'the remote rejected the push';
 }
 
 /** @param {string} repoDir @param {{ base?: string, files?: string[], push?: boolean, update?: boolean }} [opts] */
@@ -115,9 +116,9 @@ async function pushDocs(repoDir, { base = '', files = [], push = false, update =
       await git(['push', 'origin', `refs/heads/${base}:refs/heads/${base}`], repoDir, { timeout: PUSH_TIMEOUT_MS, auth: true });
     } catch (e) {
       const said = String(e.message || e);
-      const rejected = /non-fast-forward|\[rejected\]|fetch first|\[remote rejected\]/i.test(said);
-      const why = rejected ? refusal(said, base) : firstLine(said.replace(/^git push failed:\s*/, '')) || 'git push failed';
-      return out(rejected ? 'rejected' : 'failed', `Not pushed: ${why}. The commit stays in the local ${base}.`, { reason: why });
+      const refused = refusal(said, base);
+      const why = refused || firstLine(said.replace(/^git push failed:\s*/, '')) || 'git push failed';
+      return out(refused ? 'rejected' : 'failed', `Not pushed: ${why}. The commit stays in the local ${base}.`, { reason: why });
     }
     return out('pushed', `Pushed the documents repository's ${base} to origin.`);
   } catch (e) {

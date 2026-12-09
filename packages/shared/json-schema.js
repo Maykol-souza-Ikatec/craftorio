@@ -38,6 +38,13 @@
   };
   const matches = (source, v) => regex(source)?.test(v) ?? false;
 
+  /**
+   * @param {unknown} v the value
+   * @param {Record<string, any> | null | undefined} s its JSON schema
+   * @param {string} [p] the value's path in the messages
+   * @param {string[]} [errs] the problems found so far
+   * @returns {string[]}
+   */
   function validateSchema(v, s, p = 'output', errs = []) {
     if (!s || typeof s !== 'object') return errs;
     const types = s.type == null ? null : [].concat(s.type);

@@ -378,12 +378,14 @@ label:has(> input[type=checkbox]:disabled, > input[type=radio]:disabled) { curso
 .small, .duo-switch, .sx-toggle, .ag-skill { --check-size: 16px; --check-radius: 3px; }
 
 .switch { position: relative; width: 36px; height: 20px; flex: none; cursor: pointer; }
-.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+/* #412: the invisible checkbox covers the switch, so it has a box (in view, found by its label) and takes the click */
+.switch input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; z-index: 1; cursor: inherit; }
 .switch span { position: absolute; inset: 0; border-radius: 99px; background: #2c3240; transition: background .15s; }
 .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #d6dae3; transition: transform .15s; }
 .switch input:checked + span { background: var(--accent); }
 .switch input:checked + span::after { transform: translateX(16px); background: #fff; }
 .switch input:focus-visible + span { outline: var(--focus-ring); outline-offset: 2px; }
+.switch input:disabled { cursor: not-allowed; }
 .switch input:disabled + span { opacity: .45; cursor: not-allowed; }
 /* Keep awake (#162, keep-awake.js): the Workflows header's switch with its state, Settings › Execution's line */
 .keep-awake-head { align-items: flex-start; gap: 14px; flex: none; }

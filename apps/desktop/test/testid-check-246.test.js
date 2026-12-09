@@ -14,6 +14,7 @@
 //     skipped with a note in the step's output.
 // Split by #306 (whole mock runs of a bundled workflow live in test/slow/, docs/agents/testing.md):
 // its runs are in test/slow/testid-check-246.slow.test.js.
+require('@craftorio/engine/domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

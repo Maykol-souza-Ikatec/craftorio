@@ -16,7 +16,11 @@ function readSummary(runDir) {
   try { return JSON.parse(fs.readFileSync(path.join(runDir, 'summary.json'), 'utf8')); } catch { return null; }
 }
 
-/** `{ summary, events }` of a run folder in the current shape; summary null while the run has no summary.json. */
+/**
+ * `{ summary, events }` of a run folder in the current shape; summary null while the run has no summary.json.
+ * @param {string} runDir
+ * @returns {{ summary: Record<string, any> | null, events: Record<string, any>[] }}
+ */
 function readRunRecord(runDir) {
   return upgradeRunRecord({ summary: readSummary(runDir), events: readEvents(path.join(runDir, 'events.jsonl')) });
 }
@@ -26,6 +30,10 @@ function readRunRecord(runDir) {
  * needs them (packages/shared/run-record.js summaryNeedsEvents), cached by both files' size and time.
  */
 const summaries = new Map(); // run folder → { key, summary }
+/**
+ * @param {string} runDir
+ * @returns {Record<string, any> | null}
+ */
 function readRunSummary(runDir) {
   const summary = readSummary(runDir);
   if (!summaryNeedsEvents(summary)) return summary && upgradeRunRecord({ summary }).summary;

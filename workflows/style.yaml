@@ -122,7 +122,8 @@ steps:
   - id: suite
     type: suite
     display: Test suite
-    scope: affected
+    # #175: by module; without packages/engine/modules.json, as `scope: affected`
+    scope: module
     command: "{{ inputs.test_command }}"
     transitions:
       - when: "output.status in ['pass', 'not_run']"
@@ -138,8 +139,23 @@ steps:
     message: |
       {% filter translated('engine.merge_blocked_local_failed', { base: inputs.base_branch }) %}The local merge into {{ inputs.base_branch }} failed:{% endfilter %} {{ action_error.message if action_error else 'unknown error' }}
       {% filter translated('engine.merge_blocked_local_choices', { base: inputs.base_branch }) %}Approve: try the merge again (after you resolved it, e.g. committed the changes in your checkout of {{ inputs.base_branch }}). Reject: stop the run as failed (the worktree and the branch are kept).{% endfilter %}
+  # #370: no developer here to resolve a merge: a push rejected because origin moved (the local base put back on
+  # origin/<base>) is merged again by the engine (the formatting rebased onto it), a conflict goes to the owner
   - id: push_main
     fragment: local-merge-pipeline
+    transitions:
+      - when: "output.moved"
+        merge: local
+        goto: push_main
+        on_error: merge_blocked
+        max_visits: 2
+        on_exhausted: merge_blocked
+      - when: "output.failed"
+        goto: end
+        status: failed
+        message: "{{ output.summary }}"
+      - when: "true"
+        goto: end
 
 groups:
   - name: Check

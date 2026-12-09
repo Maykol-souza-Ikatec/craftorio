@@ -2,6 +2,7 @@
 // agent-fallbacks-262): what a resume keeps, the fallback session's record, Settings' `models`
 // validation and the workflow list's `runs_on`. The run chat's fallback item is the build front's
 // (fronts/build/test/run-chat-fallback-262.test.js): no kit test depends on a front (#579).
+require('@craftorio/engine/domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

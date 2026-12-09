@@ -2,7 +2,8 @@
 // Sessions, turns and handoff notes (#250, from packages/engine/engine/workflow.js): session records and their
 // events (`openSession`, `setStatus`, `closeSession`, `snapshot`, `cacheState` #320), `sendToAgent`
 // builds one turn and `agentTurn` runs it in the agent's session (modes persistent / ephemeral /
-// handoff, `max_context` and `fresh_after_idle` rotation, the test-file and protected-file guards,
+// handoff, `max_context` and `fresh_after_idle` rotation, the test-file and protected-file guards and
+// the test conflicts a resolve_merge turn hands to the test writer (`handOverTests`, #252),
 // cuts by `max_requests` #302), the handoff notes (`saveHandoff`, `requestHandoffNote`,
 // `continueAfterCut`; `takeHandoff` reads one, packages/engine/engine/run/outputs.js), the skills a prompt
 // includes (`loadSkills`) and the repository's instructions a session starts with (`sessionInstructions`, #45; the workspace's own stay out,
@@ -39,6 +40,8 @@ const {
 } = require('../language-skills');
 const sessionCache = require('../../domains/session/session-cache');
 const { isUnder } = require('../worktree');
+const { repositoryLanguage } = require('../repository-language');
+const { editsTestsOf } = require('../refactor-contract');
 
 // #116: what a sandboxed writer (Codex) must write outside its folder to switch a branch and commit in a linked
 // worktree: the worktree's own git dir (<common>/worktrees/<run>: its HEAD, index and reflog) and, of the repository's
@@ -61,6 +64,7 @@ const {
 const { gib } = require('./turns');
 const { pausedError } = require('./resume');
 const { kTokens } = require('./costs');
+const rebaseGuard = require('./rebase-guard');
 
 // Skills bundled with the app (skills/ folder at the root). Workspace skills take precedence.
 const BUNDLED_SKILLS = bundledDir('skills');
@@ -91,6 +95,8 @@ const languagePart = (prompt, line) => (String(prompt).includes(line) ? [] : [li
 // its `tests.refused` flag, log kind and send-back prompt (edits_tests, protect_files #220, edits_code #283)
 const GUARDS = {
   tests: { what: 'test files', key: 'edits_tests: false', may: ', which it may not edit (edits_tests: false)', them: 'them', tail: ' Only the test writer edits tests.', flag: {}, kind: 'tests_refused', prompt: 'testsRefusedPrompt' },
+  // #495: `edits_tests: paths` (a move refactor): test files may only move and change their import paths
+  testsPaths: { what: 'test files beyond their paths', key: 'edits_tests: paths', may: ', which it may only move or re-point (edits_tests: paths)', them: 'them', tail: ' A move only moves tests and updates their require/import paths.', flag: {}, kind: 'tests_refused', prompt: 'testsPathsRefusedPrompt' },
   protect: { what: 'protected files', key: 'protect_files', may: ' (protect_files)', them: 'them', tail: '', flag: { protected: true }, kind: 'protected_refused', prompt: 'protectedRefusedPrompt' },
   production: { what: 'production code', key: 'edits_code: false', may: ', which it may not edit (edits_code: false)', them: 'it', tail: ' This step writes tests only.', flag: { production: true }, kind: 'production_refused', prompt: 'productionRefusedPrompt' },
 };
@@ -258,12 +264,17 @@ const methods = {
   // around, for an agent that writes tests only (workflows/test.yaml): the turn may not change a file
   // outside tests_paths (`tests.refused` with `production: true`). Opt-in: without the key, no check.
   // Stop pressed at a refusal: the refusal is still reported, but no send-back and no new check (#456).
+  // `edits_tests: paths` (#495, the Refactor workflow's `move`): the same check, but a test file moved to
+  // a path the suite runs or changed only in its require/import paths passes; the tools allow test edits.
   async sendToAgent(agentName, prompt, opts = {}) {
     const agent = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    const guarded = !!this.wf.agents[agentName] && (opts.editsTests ?? agent.edits_tests) === false;
-    const dir = guarded ? this.workingDir(agent) : null;
-    const snap = guarded ? await this.guardSnapshot(dir, this.wf.tests_paths)
-      .catch((e) => { throw new Error(`Could not snapshot the test files before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (edits_tests: false): ${e.message}`); }) : null;
+    // a delegated turn passes the step's raw `edits_tests` (a template in refactor.yaml): rendered here
+    const mode = this.wf.agents[agentName] ? editsTestsOf(opts.editsTests ?? agent.edits_tests, this.ctx) : undefined;
+    const guarded = mode === false;
+    const pathsOnly = mode === 'paths';
+    const dir = guarded || pathsOnly ? this.workingDir(agent) : null;
+    const snap = guarded || pathsOnly ? await this.guardSnapshot(dir, this.wf.tests_paths, { pathsOnly })
+      .catch((e) => { throw new Error(`Could not snapshot the test files before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (edits_tests: ${mode}): ${e.message}`); }) : null;
     const protect = this.wf.agents[agentName] ? renderFileList(opts.protectFiles ?? agent.protect_files, this.ctx) : [];
     const psnap = protect.length ? await this.guardSnapshot(this.workingDir(agent), protect)
       .catch((e) => { throw new Error(`Could not snapshot the protected files before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (protect_files): ${e.message}`); }) : null;
@@ -274,8 +285,11 @@ const methods = {
     const turnOpts = { ...opts, guarded, protect };
     let res = await this.agentTurn(agentName, prompt, { ...turnOpts });
     res = await this.serveTestRequests(agentName, prompt, res, { ...turnOpts });
-    res = await this.refusedLoop(agentName, prompt, res, snap, GUARDS.tests, turnOpts);
-    res = await this.refusedLoop(agentName, prompt, res, psnap, GUARDS.protect, turnOpts);
+    res = await this.refusedLoop(agentName, prompt, res, snap, pathsOnly ? GUARDS.testsPaths : GUARDS.tests, turnOpts);
+    // #252: a step that hands test conflicts over (resolve_merge) sends what protect_files would refuse to the test writer
+    const handover = psnap && opts.handsOverTests ? await this.handOverTests(agentName, res, psnap, turnOpts) : null;
+    if (handover) res = handover.res;
+    res = await this.refusedLoop(agentName, prompt, res, handover?.handed ? null : psnap, GUARDS.protect, turnOpts);
     return this.refusedLoop(agentName, prompt, res, csnap, GUARDS.production, turnOpts);
   },
 
@@ -297,13 +311,34 @@ const methods = {
     return res;
   },
 
+  // #252 (opts.handsOverTests, run/rebase-guard.js): the protected files the turn changed beyond a pure
+  // combination of both sides are not refused: the answer gets `test_conflict` (the files back in conflict)
+  // and the step's route takes them to the test writer. A turn that changed none ends mid-rebase with the
+  // commit being replayed in its answer (`rebase_commit`). A check that fails is left to the refusal loop.
+  // → { res, handed }
+  async handOverTests(agentName, res, snap, turnOpts) {
+    const files = await this.guardCheck(snap).catch(() => null);
+    if (!files) return { res, handed: false };
+    if (!files.length) {
+      const text = await rebaseGuard.markRebaseCommit(snap.root, res.text).catch(() => null);
+      return { res: text ? { ...res, text } : res, handed: false };
+    }
+    const handed = await rebaseGuard.handOverTestConflict(snap.root, files, res.text).catch(() => null);
+    if (!handed) return { res, handed: false };
+    const stepId = turnOpts.stepId || null;
+    this.emitEvent('tests.handed_over', { agent: agentName, step_id: stepId, files, commit: handed.commit });
+    this.emitEvent('log', { level: 'warn', kind: 'test_conflict_handed_over', agent: agentName, step_id: stepId, files, message: `[${agentName}] resolved protected test files with lines neither side has in ${stepId}: ${files.join(', ')}; the engine hands them to the test writer (test_conflict).` });
+    return { res: { ...res, text: handed.text }, handed: true };
+  },
+
   // #525: the guard's snapshot and check reuse, per run, what a turn cannot change: the repository
   // root and git dir of a working folder, and which base refs exist. HEAD, the local changes and the
   // rebase state are asked again on every snapshot and check.
   // #283 `production`: the production-code guard's snapshot (edits_code: false)
-  async guardSnapshot(dir, patterns, { production = false } = {}) {
+  // #495 `pathsOnly`: the `edits_tests: paths` guard's snapshot (kept on it for guardCheck)
+  async guardSnapshot(dir, patterns, { production = false, pathsOnly = false } = {}) {
     this.guardRepos ??= new Map();
-    const snap = await testPaths.snapshot(dir, patterns, { repo: this.guardRepos.get(dir), production });
+    const snap = await testPaths.snapshot(dir, patterns, { repo: this.guardRepos.get(dir), production, pathsOnly });
     if (snap) this.guardRepos.set(dir, { root: snap.root, gitDir: snap.gitDir });
     return snap;
   },
@@ -324,9 +359,22 @@ const methods = {
     if (runDirs.includes(tmpDir)) this.machine.runTmp(this.runDir);
   },
 
-  // #327: the settings' language ({ agents, issues }) now, or null (English); read at each turn
+  // #327: the settings' language ({ agents, issues }) now, or null (English); read at each turn.
+  // #420: plus `repository`, the run's repository's own language (.craftorio/project.yaml), read once per folder
   languageSetting() {
-    return this.language?.() || null;
+    const chosen = this.language?.() || null;
+    const repository = this.repositoryLanguageCode();
+    return repository ? { ...(chosen || {}), repository } : chosen;
+  },
+
+  // #420: the content language the run's repository (its worktree, else repo_path) sets, or null
+  repositoryLanguageCode() {
+    const folder = this.ctx?.worktree_dir || this.inputs?.repo_path;
+    if (!folder || typeof folder !== 'string') return null;
+    if (this._repositoryLanguage?.folder !== folder) {
+      this._repositoryLanguage = { folder, code: repositoryLanguage(folder) };
+    }
+    return this._repositoryLanguage.code;
   },
 
   // #327: the AI agents' language code now ('en' when unset)
@@ -470,7 +518,9 @@ const methods = {
     const agentEnv = { ...capabilities.agentEnv(this.scratchWorkspace(), this.workers, { scripts: this.ignoreInstallScripts === false }), ...buildEnv, ...(RUSTC_WRAPPER && !noNetwork ? { RUSTC_WRAPPER } : {}) };
     const shotsDir = hint?.visit ? evidence.roundDir(this.runDir, stepId, hint.visit) : null;
     const commands = capabilities.commandGuide(caps, this.runDir, agentEnv, shotsDir);
-    const guide = commands && [commands, this.depsGuide()].filter(Boolean).join('\n');
+    const commandsGuide = commands && [commands, this.depsGuide()].filter(Boolean).join('\n');
+    // #353: on Windows every agent, read-only too, is told to read files as UTF-8 in PowerShell
+    const guide = [commandsGuide, capabilities.encodingGuide()].filter(Boolean).join('\n');
     // node_modules linked from the shared cache (#198): Claude refuses `npm ci` and deleting it
     const depsLinked = !!this.deps?.worktree?.entry;
     // a skill both the agent and the step name goes in once, with the step prompt (#720)

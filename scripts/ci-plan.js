@@ -41,7 +41,7 @@ function isDocsFile(file) {
 // packaging, dependencies and CI itself).
 const MACOS_PATHS = [
   'packages/engine/engine/worktree.js', 'packages/engine/engine/processes.js', 'packages/engine/domains/machine/terminals.js',
-  'packages/engine/test/worktree.test.js', 'packages/engine/test/processes.test.js', 'packages/engine/test/machine/terminals.test.js',
+  'packages/engine/test/worktree/worktree.test.js', 'packages/engine/test/run/processes.test.js', 'packages/engine/test/platform/terminals.test.js',
   'apps/desktop/scripts/package.js', 'scripts/ci-plan.js', 'package.json', 'package-lock.json', '.nvmrc',
   '.github/workflows/', 'native/',
 ];

@@ -71,11 +71,13 @@ steps:
               line:       { type: integer }
               fix:        { type: string }
 
-  # the project's own test command (the composition writes it as the step's command)
+  # the project's own test command (the composition writes it as the step's command). #175: by module
+  # (the changed modules' tests and their direct consumers'); a project without packages/engine/modules.json
+  # selects as `scope: affected`, the whole suite once before the merge included
   suite:
     type: suite
     display: Test suite
-    scope: affected
+    scope: module
 
   # #630: the project's E2E command after the unit suite (tests unit+e2e; the composition writes the command)
   e2e:

@@ -1,5 +1,47 @@
 # @craftorio/front-build
 
+## 1.11.1
+
+No changes in this release.
+
+## 1.11.0
+
+### Minor Changes
+
+- 3c5ee61: The Refactor workflow has a contract kind (#495): `keep` (default, no test may change), `move` (test files may move to a path the suite runs and update their require/import paths; the suite checks the test file count and the tests run are the same as at the pinned tests' commit) or `change` (the test writer migrates the callers' tests along the issue's old → new contract map after the developer). Set it on the run or label the issue `refactor:move` / `refactor:change`; the run screen shows it.
+
+### Patch Changes
+
+- d5d3336: A release starts from the project's default branch, no longer from the branch the latest local run merged into (#500); the Releases screen shows that branch under "Release from" before Run checks, where a project that releases from another branch can type it.
+
+## 1.10.0
+
+### Minor Changes
+
+- 218712c: Auto-merge per project (#422): turn it on in Project Settings (or `auto_merge` in `.craftorio/project.yaml`) and Craftorio merges a run's PR/MR itself, with the project's merge method, once every required check is green and no review is pending; it never bypasses branch protection, says on the run and the PRs screen why the platform refused, sends a red check back to the CI fix path, and never merges a Fork + PR run.
+- 8e7a90d: Backlog's New issue (#403) is the screen's primary button and opens an issue form instead of the Start workflow drawer: "What needs to be done?", the type as Feature / Fix / Other, "Breaks compatibility", the workflow folded under "How the issue is created", and one "Create issue" next to "Create and write another".
+- e86b69b: Importing a project keeps its documents local by default (#475): the wizard's documents question opens with **Local only** picked, so Craftorio never commits intents, specs and plans into a repository you imported unless you choose it. Each answer now says what it commits where. A project Craftorio creates still defaults to **This repository**; existing projects keep their current location, and Project Settings › Documents still moves them at any time.
+- 0778f30: Human gates in one fixed shape (#438): what happened, the recommended option with its reason, one consequence per option and collapsed details; every bundled gate recommends an option, the supervisor's diagnosis comes in short fields, a shape check runs before a gate opens, and the gate card (run screen and run chat) pre-selects the recommended option instead of the first one, with Stop the run always last.
+- b1c0da8: Issue dependency links (#381): issues carry `## Depends on` / `## Blocks` (GitHub's native "blocked by" or GitLab's blocking links when the API answers), the Backlog shows "depends on #n · blocks #m", the roadmap fills `dependsOn` from them and holds an item that depends on or shares expected files with a running one ("waits for #413: same file settings.js"), and run prompts and the Product Owner get a short dependency map.
+- 6c22566: PR review (#421): with `pr_review` on in `.craftorio/project.yaml`, Craftorio reviews each new head commit of a pull request a person opened with its code reviewer (and, when screens changed, the UI Reviewer against the linked issue's frames), posts the score and line notes on the PR (a GitLab MR discussion), approves or requests changes per the project's threshold, never merges, and shows the review's status, score and cost against its budget on the PRs screen.
+- 3c33815: The Roadmap header reads clearly (#405): its numbers are Planned (what is left), Done, Forecast ("No planned items" when nothing is left) and Spent, always with its unit; "Ask the Product Owner for a proposal" opens a drawer whose field has a visible label; with no stage, its primary action is "Plan Backlog issues" and the Backlog's "New issue…" no longer shows there.
+- 82545bd: Run queue (#424): the Runs screen shows a Queue section (position, title, issue, why it waits and since when; runs going back to fix their PR go first) and a Waiting section (runs waiting for a merge or a person's answer, with the PR or gate link), and a sidebar indicator ("2 queued · 3 waiting", hidden at zero) opens a panel listing the queue with links to each run or roadmap item; both update live.
+- 74b086d: Run screen: one tab row (Summary · Artifacts · Sessions · Events · Chat · 3D, a run still opens on Artifacts), a breadcrumb "Runs › workflow · #issue (or short run id) › run title" back to the Runs list, and Events as a table: time, translated type with its code, step and a one-line summary, "View JSON" per row, chips by type (Steps, Sessions, Logs, Actions), a search and "showing N of M". The "Saved to issue" date follows the interface language.
+- 5515000: A run that only waits (for its pull request's merge or for a person at a gate) gives its run slot back: another run can start in its place. A red check, a merge conflict or a review fix puts it back in the queue for a free slot; the roadmap's next stage no longer waits for merges, except items that depend on one; the Roadmap and the run screen show the slots in use vs the runs waiting (#423).
+
+### Patch Changes
+
+- e9f6348: Auto-merge really merges (#439): a run started with the project's Merge automático on (feature, fix, refactor…) now merges its green PR itself, whatever inputs its workflow declares, and keeps the setting when resumed or recovered; the PRs screen says "merging" only while a live run with auto-merge on waits on the PR, otherwise the real state (waiting for checks, refused, off for this run, no run merging it).
+- c96d797: Backlog readability (#404): a row shows the issue's full title once and its state in words (Open, Closed, Archived), "Updated" is one column header, the tabs carry their counts ("Issues · 4 | Epics · 0"), and the Epics tab of a local project explains a local epic instead of GitHub's, with one "Organize into epics…" and auto-place only once an epic exists.
+- a046836: In the workflow Builder, Save is the primary button and Run stays disabled until the workflow has a name and every step a task, saying what is missing next to it ("Missing: name and step 1 task") (#408); the Builder's categories, agent sources, folder access, reviewer and effort labels are translated (the saved YAML values do not change).
+- a92532b: After the developer pushes a CI fix, the run waits for the new commit's checks without an agent (no CI pusher or supervisor session while a job still runs), and the PR card and the PRs screen say how many checks still run next to a failed one (#447).
+- 0f5b32c: A release of a project without products follows the repository's own tag convention (#314): where the tags are v0.1.0, v0.2.0, a release named 0.3.0 (or v0.3.0) is tagged v0.3.0, where they are 1.4.0, 1.5.0 it is tagged 1.6.0, and with no tags yet the name is used as typed. The new release form shows "Tag: v0.3.0" as you type, and the Ship gate says which tag Ship creates.
+- b2cee23: PRs screen (#317): on a pull request your own account opened, Approve and Request changes are disabled with a line saying why and a Merge link next to it, and a review GitHub refuses shows a plain sentence in the app's language instead of its raw JSON, with that answer behind Details.
+- 4c999df: The Roadmap's live refresh (every 5 s while a run is active) no longer takes the keyboard focus away from a stage's ⋮ button or "Disabled" badge, and the Ship gate's Details open on the release summary again, before the gate's facts (#481).
+- 75bd28f: Runs and Artifacts: in Simulation mode simulated runs are listed (and counted in the Runs summary) by default; with Simulation mode off they stay hidden. When they are hidden, Runs shows "N simulated runs hidden · Show" under its toolbar, and Artifacts' "Show N more" is translated.
+- 0c32092: The new-project wizard's step 3 follows the way of working the repository declares in `.craftorio/project.yaml` (`kinds.feature` / `kinds.fix` `mode`) before the one guessed from the git history, says "from .craftorio/project.yaml" beside it, and shows the manifest's errors when they void it (#315). A repository you can't push to still keeps your fork choice.
+- 48fd4c8: The Feature cards of the new-project wizard's step 3 and of the project's Workflows settings say what the run does: "tests first" (the acceptance tests from the issue before the code) and "code first", with "· with E2E" only when the project has an E2E suite; a project without one gets one Fix card per mode instead of an "…, then E2E" card that runs the same, and its reason line says code first writes the acceptance tests after the code (#316). Saved projects and runs keep their variants.
+
 ## 1.9.0
 
 ### Minor Changes

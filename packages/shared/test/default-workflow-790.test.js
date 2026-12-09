@@ -3,7 +3,7 @@
 // Seams: DefaultWorkflow.projectDefault(project, manifestDefault) -> a name without .yaml: the project's
 // defaultWorkflow, the manifest's default, the first build workflow of project.workflows, `feature`;
 // DefaultWorkflow.current() in the renderer, run in a vm with window.CurrentProject and state (as
-// packages/engine/test/default-workflow-project-486.test.js does).
+// packages/engine/test/shared/default-workflow-project-486.test.js does).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

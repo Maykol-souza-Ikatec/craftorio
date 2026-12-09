@@ -284,6 +284,8 @@ body:has(.drawer.open) .onboarding-tray:not([hidden]) { z-index: 4; }
 .wizard-question .wizard-chip[disabled]:not([aria-pressed="true"]) { opacity: .5; }
 .wizard-tile-icon { grid-row: span 2; align-self: start; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
 .wizard-chip[aria-pressed="true"] .wizard-tile-icon { color: var(--accent); }
+/* #475 a label-only chip (no icon, e.g. the documents' answers): its title and line take the whole width */
+.wizard-question .wizard-chip:not(:has(.wizard-tile-icon)) > * { grid-column: 1 / -1; }
 .wizard-tile-title { font-size: 13px; font-weight: 600; }
 .wizard-tile-text { font-size: 12px; line-height: 16px; color: var(--muted); }
 /* a question's title leads its tiles */

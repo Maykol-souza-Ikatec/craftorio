@@ -96,6 +96,13 @@ const jobs = new Map();
 const jobKey = (dir, id) => path.resolve(metaFile(dir, id));
 const INTERRUPTED = 'The clone was interrupted before it ended.';
 
+/**
+ * A saved project (its <id>.json) with its id, its status and whether its folder exists and is a git checkout.
+ * @param {string} dir the workspace's projects folder
+ * @param {string} id
+ * The record is free-form (every field the onboarding and the settings saved), so the type stays loose.
+ * @returns {any} the record plus { id: string, status: string, exists: boolean, isGit: boolean }
+ */
 function readProject(dir, id) {
   const p = JSON.parse(fs.readFileSync(metaFile(dir, id), 'utf8'));
   const orphan = p.status === 'cloning' && !jobs.has(jobKey(dir, id));
@@ -169,6 +176,11 @@ const cloneState = (cloned, cloneError) => (!cloned ? { status: 'ready' } : clon
 /** #640: the clone job this process runs for the project (a promise that never rejects), null when none runs. */
 const cloneJob = (dir, id) => jobs.get(jobKey(dir, id)) || null;
 
+/**
+ * Every saved project, sorted by name; a record that cannot be read is { id, name, error }.
+ * @param {string} dir the workspace's projects folder
+ * @returns {any[]}
+ */
 function listProjects(dir) {
   if (!isDir(dir)) return [];
   return fs.readdirSync(dir)
@@ -543,8 +555,8 @@ function cleanWorkflows(list) {
 async function withDetectedReleaseFlow(folder, workflows) {
   if (workflows.some((w) => w.name === 'release' && w.variant) || !folder || !isDir(path.join(folder, '.git'))) return workflows;
   try {
-    const { flow } = await require('../releases/release-analysis').analyzeReleaseProcess(folder);
-    const { projectAfterFlowSwitch, RELEASE_FLOWS } = require('../releases/release-flow-templates');
+    const { analyzeReleaseProcess, projectAfterFlowSwitch, RELEASE_FLOWS } = require('../releases');
+    const { flow } = await analyzeReleaseProcess(folder);
     if (flow === 'milestone' || !RELEASE_FLOWS.includes(flow)) return workflows;
     return cleanWorkflows(projectAfterFlowSwitch({ workflows }, flow).workflows.map((w) => (w.name === 'release' && !w.origin ? { ...w, origin: 'detected' } : w)));
   } catch {
@@ -621,10 +633,14 @@ function workflowForKind(project, kind) {
  * when its repository declares either, so DefaultWorkflow.current and kindEntry follow the engine's order.
  */
 // #422: and its `auto_merge` when the manifest turns it on (Project Settings show it as the starting value)
+// #420: and its `language` when the manifest sets one (the project page says the repository's content language)
 function withManifest(project) {
   const m = manifestOf(project);
   const autoMerge = m?.auto_merge?.enabled ? { auto_merge: m.auto_merge } : {};
-  return m?.default || Object.keys(m?.kinds || {}).length || autoMerge.auto_merge ? { ...project, manifest: { default: m.default, kinds: m.kinds, ...autoMerge } } : project;
+  const language = m?.language ? { language: m.language } : {};
+  return m?.default || Object.keys(m?.kinds || {}).length || autoMerge.auto_merge || language.language
+    ? { ...project, manifest: { default: m.default, kinds: m.kinds, ...autoMerge, ...language } }
+    : project;
 }
 
 const AFTER_CLONE = 'The repository could not be read without credentials: its workflows manifest will be read after cloning.';
@@ -634,15 +650,16 @@ const AFTER_CLONE = 'The repository could not be read without credentials: its w
  * project exists: from a local folder, or from a remote repository through its provider's contents
  * API (gh api / glab api), else an unauthenticated raw read for a public one. Never clones.
  * @param {{ url?: string, folder?: string }} target
- * @returns {Promise<{ workflows: object[], default: string|null, kinds: object, errors?: string[], pending?: true, message?: string }|null>}
+ * @returns {Promise<{ workflows: object[], default: string|null, kinds: object, docs?: { repo: string|null, folder: string }, errors?: string[], pending?: true, message?: string }|null>}
  *   null: no manifest; errors: the manifest's own (invalid YAML, an unknown category), shown by the block;
  *   #790 / #791: `default` and `kinds` as the manifest declares them (what the wizard and the project page read)
  */
 async function projectManifest(target, { exec, fetch = globalThis.fetch } = {}) {
   const { LEGACY_MANIFEST_FILE, MANIFEST_FILE, parseManifest } = require('./project-manifest');
   const entries = (text) => {
-    const { workflows, default: def, kinds, errors, release_flow: releaseFlow } = parseManifest(text);
-    return { workflows, default: def, kinds, ...(releaseFlow ? { release_flow: releaseFlow } : {}), ...(errors.length ? { errors } : {}) };
+    const { workflows, default: def, kinds, errors, release_flow: releaseFlow, docs } = parseManifest(text);
+    // #475 and its `docs` when it declares one: the wizard's unanswered documents question then leaves it to the manifest
+    return { workflows, default: def, kinds, ...(releaseFlow ? { release_flow: releaseFlow } : {}), ...(docs ? { docs } : {}), ...(errors.length ? { errors } : {}) };
   };
   if (target?.folder) {
     const file = [MANIFEST_FILE, LEGACY_MANIFEST_FILE].map((f) => path.join(String(target.folder), ...f.split('/'))).find((f) => fs.existsSync(f));

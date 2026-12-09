@@ -16,7 +16,7 @@ module.exports = [
   { channel: 'clipboard:write', reason: 'desktop only (apps/desktop/host/main.js): the system clipboard' },
   { channel: 'clipboard:writeFile', reason: 'desktop only (apps/desktop/host/main.js): the system clipboard' },
   { channel: 'clipboard:writeImage', reason: 'desktop only (apps/desktop/host/main.js): the system clipboard' },
-  { channel: 'control:state', reason: 'desktop only (apps/desktop/host/main.js): the control channel endpoint (packages/engine/test/control-channel-336.test.js)' },
+  { channel: 'control:state', reason: 'desktop only (apps/desktop/host/main.js): the control channel endpoint (packages/engine/test/transport/control-channel-336.test.js)' },
   { channel: 'dialog:pickFolder', reason: 'desktop only (apps/desktop/host/main.js): a native dialog' },
   { channel: 'engine:openConnection', reason: 'desktop only (apps/desktop/host/main.js): opens the engine connection window (test/engine-connection-window.test.js)' },
   { channel: 'keepAwake:state', reason: 'desktop only (apps/desktop/host/main.js): the power save blocker' },

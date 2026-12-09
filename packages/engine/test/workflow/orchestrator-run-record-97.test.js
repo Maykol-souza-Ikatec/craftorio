@@ -3,6 +3,7 @@
 // never the current setting (packages/engine/engine/run/orchestrator-choice.js, supervisor.js
 // resumeSpec / supervisorConfig, WorkflowRun.startChildRun); the loader's non-enumerable fields survive
 // applyOrchestrator's clone; the E2E hook ids are empty outside simulation (engine/simulation.js).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

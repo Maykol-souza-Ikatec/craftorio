@@ -53,6 +53,8 @@ function renderRunTitle(r) {
     + `${r.mock ? ` <span class="badge p-mock">${t('run.simulated')}</span>` : ''}`
     // #288: a breaking run (its input or a breaking issue): migration notes and a human gate before it lands
     + `${r.breaking ? ` <span class="badge p-breaking" data-testid="run-breaking-badge" title="${esc(t('issue_types.breaking_meaning'))}">${esc(t('issue_types.breaking'))}</span>` : ''}`
+    // #495: a Refactor run's contract kind (move or change: what its tests may do); keep shows nothing
+    + `${r.contract === 'move' || r.contract === 'change' ? ` <span class="badge" data-testid="run-contract-badge" title="${esc(t('workflow_texts.refactor_contract_desc'))}">${esc(t(`workflow_texts.refactor_contract_opt_${r.contract}`))}</span>` : ''}`
     + `${!past && runOnlyWaits(r, selectedView()) ? ` <span class="badge" data-testid="run-queue-state" title="${esc(t('run_slots.hint'))}">${esc(t('run_slots.queue_state'))}</span>` : ''}`
     + `${past ? ` <span class="small muted" title="${t('run.opened_from_its_recorded_events_nothing')}">${t('run.read_only')}</span>` : ''}`;
   if (box._html === html) return;

@@ -10,8 +10,9 @@
 // `the wizard asks {string} with {string} chosen` / `I answer {string} to {string} in the wizard`):
 // - on step 1 (create and import alike, once the repository and the name are entered) a question group
 //   data-testid="wizard-question" (data-question="docs" suggested) titled "Where the documents live", its answers
-//   buttons whose accessible name (aria-label, else their text) is exactly "This repository" (aria-pressed="true"
-//   by default, the only one pressed), "Another repository", "Local only";
+//   buttons whose accessible name (aria-label, else their text) is exactly "This repository", "Another repository",
+//   "Local only" (#475: "Local only" pressed by default on an import, "This repository" on a create; each answer
+//   shows one line saying what it commits where);
 // - after "Another repository", its own question group "Which repository" (data-question="docs-repo"): "An existing
 //   one" / "A new one";
 // - with "An existing one", a select data-testid="wizard-docs-repo" offering the other workspace projects (value:
@@ -174,10 +175,63 @@ function savedByEngine(t, docs) {
   return loadLocation().docsLocation(projectsDir, W.PID);
 }
 
-test('#304 step 1 asks where the documents live, this repository chosen by default', { timeout: 30000 }, async () => {
+// #475 (owner, 2026-12-08): an import defaults to "Local only", so Craftorio never commits its documents into a
+// repository that is not its own unless the person picks it; a project Craftorio creates keeps "This repository".
+// Each answer carries one line (its visible text past the title) saying what it commits where; its accessible name
+// (aria-label) stays the answer's title, so the order may change and the labels below hold.
+test('#304 #475 an import asks where the documents live, local only chosen by default', { timeout: 30000 }, async () => {
   const app = await atStepOne();
-  assert.deepEqual(answerLabels(app, DOCS_QUESTION), ['This repository', 'Another repository', 'Local only']);
+  assert.deepEqual([...answerLabels(app, DOCS_QUESTION)].sort(), ['Another repository', 'Local only', 'This repository']);
+  assert.deepEqual(pressedLabels(app, DOCS_QUESTION), ['Local only']);
+});
+
+// an answer's visible line past its title
+const lineOf = (app, label) => {
+  const found = answersOf(app, DOCS_QUESTION).find((a) => a.label === label);
+  assert.ok(found, `the answer "${label}"`);
+  return textOf(found.el).replace(label, '').trim();
+};
+
+test('#475 "Local only" says its documents stay on this machine and are never committed', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  const line = lineOf(app, 'Local only');
+  assert.equal(/never committed/i.test(line) && /this machine/i.test(line), true, `the line under "Local only" (${line})`);
+});
+
+test('#475 "This repository" says its documents are committed to docs/work in the repository', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  const line = lineOf(app, 'This repository');
+  assert.equal(/commit/i.test(line) && line.includes('docs/work'), true, `the line under "This repository" (${line})`);
+});
+
+test('#475 "Another repository" says where its documents are committed', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  const line = lineOf(app, 'Another repository');
+  assert.equal(/commit/i.test(line), true, `the line under "Another repository" (${line})`);
+});
+
+test('#475 a project Craftorio creates keeps "This repository" as the documents\' default', { timeout: 30000 }, async () => {
+  const app = page();
+  await app.boot();
+  W.wizard(app).open();
+  await app.settle(10);
+  await W.press(app, 'wizard-source-new');
+  await W.press(app, 'wizard-next');
+  assert.ok(question(app, DOCS_QUESTION), `the create step asks "${DOCS_QUESTION}"`);
   assert.deepEqual(pressedLabels(app, DOCS_QUESTION), ['This repository']);
+});
+
+// #475 a project saved before this change has no `docs` setting: it keeps resolving to its own repository (no
+// migration, nothing moves)
+test('#475 an existing project with no documents setting keeps its documents in its own repository', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wizard-475-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const projectsDir = path.join(dir, 'projects');
+  fs.mkdirSync(projectsDir);
+  fs.writeFileSync(path.join(projectsDir, `${W.PID}.json`), JSON.stringify(PROJECT, null, 2));
+  const loc = loadLocation().docsLocation(projectsDir, W.PID);
+  assert.equal(loc.mode, 'project');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(projectsDir, `${W.PID}.json`), 'utf8')).docs === undefined, true, 'the record is not migrated');
 });
 
 test('#304 the wizard offers the workspace\'s other projects as the documents repository', { timeout: 30000 }, async () => {
@@ -189,8 +243,24 @@ test('#304 the wizard offers the workspace\'s other projects as the documents re
   assert.deepEqual(values, ['shop-docs']);
 });
 
-test('#304 Finish with the choice untouched keeps the documents in the project\'s own repository', { timeout: 30000 }, async (t) => {
+test('#475 Finish of an import with the choice untouched saves the local mode', { timeout: 30000 }, async (t) => {
   const app = await atStepOne();
+  await finish(app);
+  const docs = savedDocs(app);
+  assert.deepEqual([docs, savedByEngine(t, docs).mode], [{ mode: 'local' }, 'local']);
+});
+
+test('#475 the review\'s project card of an import says local only by default', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  await toReview(app);
+  const card = control(app, 'wizard-review-project');
+  assert.ok(card, 'the review shows data-testid="wizard-review-project"');
+  assert.equal(textOf(card).includes('Local only'), true, `the project card says "Local only" (${textOf(card)})`);
+});
+
+test('#304 #475 choosing this repository on an import keeps the documents in the project\'s own repository', { timeout: 30000 }, async (t) => {
+  const app = await atStepOne();
+  await answer(app, DOCS_QUESTION, 'This repository');
   await finish(app);
   const docs = savedDocs(app);
   assert.deepEqual([docs?.mode ?? 'project', savedByEngine(t, docs).mode], ['project', 'project']);

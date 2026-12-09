@@ -28,7 +28,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const night = require('../night/night-watch');
-const { approvedScriptSpecs } = require('../security/allow-scripts');
+const { approvedScriptSpecs } = require('../security');
 const roadmapModel = require('../roadmap/roadmap');
 
 const AFTER_MS = 2 * 60 * 1000;

@@ -350,7 +350,8 @@ function resumeSpec(runDir, fromStep) {
   const events = readEvents(runDir);
   const started = events.find((e) => e.type === 'workflow.started');
   if (!started) throw new Error('Not a run folder.');
-  const steps = {};
+  // #446: the outputs the run carried in from the run it resumed, then the steps it finished itself
+  const steps = carriedSteps(runDir, started);
   const sessions = {};
   const handoffs = {};
   const cliTotals = {};
@@ -380,6 +381,23 @@ function resumeSpec(runDir, fromStep) {
     // runs recorded before groups have a single `issue`
     issues: started.issues || (started.issue ? [started.issue] : null), personas: started.personas || null, fromStep, stoppedAt: stoppedStep(events), steps, sessions, sessionAccounts, cliTotals, handoffs, worktree,
     childRuns: [...childRuns.values()], lightPath: lightPathOf(events), agentOverrides: Object.keys(agentOverrides).length ? agentOverrides : null };
+}
+
+// #446: the earlier steps' outputs a resumed run carried in ({ id: { output, visits } }): its
+// workflow.started's carried_steps; a run recorded before them, the steps the run it resumed gives
+// (its resumeSpec at the resumed step, that step's own left out as seedResume does), while its folder is
+// there. A run that was not resumed carried none.
+function carriedSteps(runDir, started, depth = 0) {
+  if (started.carried_steps) return structuredClone(started.carried_steps);
+  const from = started.resumed_from;
+  if (!from?.run_id || depth > 20) return {};
+  const prevDir = path.join(path.dirname(runDir), path.basename(String(from.run_id)));
+  const prevStarted = readEvents(prevDir).find((e) => e.type === 'workflow.started');
+  if (!prevStarted) return {};
+  const steps = carriedSteps(prevDir, prevStarted, depth + 1);
+  for (const ev of readEvents(prevDir)) if (ev.type === 'step.finished' && !ev.error) steps[ev.step_id] = { output: ev.output, visits: ev.visit };
+  delete steps[from.step];
+  return steps;
 }
 
 // #148: 'full' once the run gave up the light path (run/setup.js decideAfterStep records it on a log

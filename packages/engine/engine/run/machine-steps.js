@@ -10,7 +10,8 @@
 // (`runPushDocsStep`, a separate documents repository pushed after sdlc-record's merge, #290), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
 // screenshots step emits step.log { step_id, path, command } when its command's log starts (its live
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
-// `type: record_release` (#304) is run/record-release-step.js, its own WorkflowRun methods module.
+// `type: record_release` (#304) is run/record-release-step.js, its own WorkflowRun methods module; push_base's output
+// helpers are run/push-base-output.js.
 // A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; a round's log
 // name, what it tested and the red round the next one narrows from, run/suite-round-state.js.
 // The steps' own logic is packages/engine/engine/suite-step.js, screenshot-step.js, test-ids.js, check-step.js and workflow-step.js;
@@ -34,24 +35,23 @@ const suiteStep = require('../suite-step');
 const { routedStatus } = require('../suite-no-command'); // #71
 const { blockedScriptsOf } = require('../suite-environment'); // #232
 const { changedFiles, selectionLines } = require('../affected-tests');
-const { machineSlotDir } = require('../machine-slot');
 const { runWorkflowStep } = require('../workflow-step');
 const testIds = require('../test-ids');
+const { sameTestFilesStep } = require('../suite-test-files'); // #495
+const { suiteSlotOption } = require('../suite-slot');
 const visualBaselines = require('../visual-baselines');
 const { render } = require('./templates');
 
-// `push` on a push_base step (a template; "no" keeps the merge local, the owner's choice): the local base
-// stays unpushed and the run ends merged, the owner pushes it when they want (feature.yaml push_after_merge).
-// Plain functions, not methods: the push_base tests run runPushBaseStep on a run without them.
-const keepsMergeLocal = (step, ctx) => step.push !== undefined && /^(no|false|off)$/i.test(render(String(step.push), ctx).trim());
-// #290 its sibling for push_docs, off by default: only "yes" (true/on) pushes the documents repository
+// push_base's output, its `push: no`, #370's rejected push and #467's issues left open: run/push-base-output.js
+const {
+  closeLeftOpenIssues,
+  keepsMergeLocal,
+  keptLocal,
+  pushOutput,
+  pushRejected,
+} = require('./push-base-output');
+// #290 keepsMergeLocal's sibling for push_docs, off by default: only "yes" (true/on) pushes the documents repository
 const pushesOn = (step, ctx) => step.push !== undefined && /^(yes|true|on)$/i.test(render(String(step.push), ctx).trim());
-function keptLocal(run, step, output) {
-  run.ctx.local_push = { pushed: false, target: null, how: null, reason: output.reason };
-  run.emitEvent('action.executed', { command: 'push: local base', skipped: true, output: output.summary });
-  run.emitEvent('log', { level: 'info', kind: 'push_base', step_id: step.id, message: output.summary });
-  return output;
-}
 const { parseDuration, renderFileList } = require('./load');
 const { pausedError } = require('./resume');
 const {
@@ -170,6 +170,9 @@ const methods = {
     return cmd || suiteStep.detectTestCommand(this.ctx.worktree_dir) || '';
   },
 
+  // #455: one whole suite at a time on the machine (suite-slot.js); also #495's whole suite on the base
+  suiteSlot(stepId) { return suiteSlotOption(this, stepId); },
+
   // #527: the failures a base check confirmed red alone (the only ones red on the base too that a
   // suite round counts as pre-existing); null without a project: the #211 rule unchanged.
   confirmedOnBase(root) {
@@ -206,7 +209,9 @@ const methods = {
   // MAX_ENV_RERUNS times: only the last result is routed. mockSequences.suite.<step> is indexed by
   // execution (a visit plus its environment reruns).
   async runSuiteStep(step, st) {
-    return this.withLiveCommand(step.command ? render(String(step.command), this.ctx).trim() : step.id, () => this.suiteRounds(step, st));
+    const command = step.command ? render(String(step.command), this.ctx).trim() : '';
+    const output = await this.withLiveCommand(command || step.id, () => this.suiteRounds(step, st));
+    return sameTestFilesStep(this, step, output, command, st.visits); // #495 `same_test_files` (a move refactor)
   },
 
   // The command a pause waits for while fn runs (#368, pauseState: a suite, the screenshots, a
@@ -353,14 +358,7 @@ const methods = {
           // #390: what the suite leaves running in the run's own worktree is stopped (never in a folder it does not own)
           sweep: !!this.worktree?.dir,
           ...(sync?.base_commit ? { baseCommit: sync.base_commit } : {}),
-          // #455: one whole suite at a time on the machine; another run's round holds it: wait and say whose
-          ...(this.machine.simulated ? {} : {
-            slot: {
-              dir: machineSlotDir(),
-              holder: this.runId,
-              onWait: (holder) => this.emitEvent('log', { level: 'info', kind: 'suite_slot', step_id: step.id, message: `${step.id}: waiting for the suite slot (run ${holder?.holder || '?'}, pid ${holder?.pid ?? '?'})` }),
-            },
-          }),
+          ...this.suiteSlot(step.id),
           ...extra,
           ...(env && extra.logName ? { logName: `${extra.logName}${env}` } : {}),
         });
@@ -373,8 +371,8 @@ const methods = {
     let output;
     if (step.files !== undefined) {
       output = await this.listedFilesRound(step, st, once, mockResult, execution);
-    } else if (scope === 'affected') {
-      output = await this.affectedRound(step, st, once, tested);
+    } else if (scope === 'affected' || scope === 'module') {
+      output = await this.affectedRound(step, st, once, tested, scope);
     } else if (scope === 'failed') {
       output = await this.failedFirstRound(step, st, once, tested);
     } else {
@@ -413,16 +411,18 @@ const methods = {
   // whole suite): the next round runs its failed files plus the files the commits since its commit reach;
   // the whole suite still runs once before the merge when they pass and it has not run yet. A red round
   // without a file list (a runner crash, a timeout) or a green one clears it: the next round selects as before.
-  async affectedRound(step, st, once, tested) {
+  // #175 `scope: module`: mode 'module' rounds never run the whole suite after them (its fallback: as affected)
+  async affectedRound(step, st, once, tested, scope = 'affected') {
     const whole = this.wholeSuiteRun?.commit ? this.wholeSuiteRun : null;
     const red = this.suiteRedRound?.commit && (!whole || this.suiteRedRound.round > whole.round) ? this.suiteRedRound : null;
-    const selection = this.affectedRoundSelection(whole, red);
+    const selection = this.affectedRoundSelection(whole, red, scope);
     this.emitEvent('log', { level: 'info', kind: 'suite', step_id: step.id, message: `${step.id}: ${selectionLines(selection).slice(0, 6).join('\n')}` });
-    const crates = selection.mode === 'affected' ? null : await this.cratesFirstRound(step, st, once, selection); // #200
+    const listed = selection.mode !== 'all';
+    const crates = listed ? null : await this.cratesFirstRound(step, st, once, selection); // #200
     if (crates && !crates.affected) return crates;
-    let output = crates || await once(selection.mode === 'affected' ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
+    let output = crates || await once(listed ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
     if (output.scope === 'files') this.suiteRuns.affected = (this.suiteRuns.affected || 0) + 1;
-    if (output.scope === 'files' && output.status === 'pass' && !this.fullSuitePassed && !whole) {
+    if (output.scope === 'files' && output.status === 'pass' && !this.fullSuitePassed && !whole && selection.mode !== 'module') {
       const affected = { command: output.command, log: output.log, passed: output.passed, failed: output.failed, duration_ms: output.duration_ms, files: selection.files };
       if (output.log) this.emitEvent('file.saved', { step_id: step.id, path: path.join(this.runDir, output.log) });
       const wholeCmd = this.wholeCommand(step);
@@ -525,10 +525,13 @@ const methods = {
   // `type: push_base` (#861, a Local run's push_main): the engine pushes the local base the run merged
   // (`merge: local`, ctx.local_merge) through the machine adapter (packages/engine/domains/local/local-push.js
   // pushBase: a normal push, or a fast-forward of the person's own repository when origin is a local folder
-  // with the base checked out); no model call. Never fails the run: a push that cannot go (origin moved,
+  // with the base checked out); no model call. The step itself never fails: a push that cannot go (origin moved,
   // uncommitted changes or a diverged base there, an error) leaves it merged locally, with the reason and the
   // commands in the output and the run's chat (a warn log; #73 a repository with no origin: an info one). → { kind, pushed, summary, target, how, reason,
-  // commands }: pushed and summary as the agent's output had them.
+  // commands }: pushed and summary as the agent's output had them. #370: `cause` moved | error; `moved` (with `onto`)
+  // when origin moved and the local base went back on it (pushRejected: the workflow sends it to resolve_merge),
+  // `failed` when the push did not land and no retry can fix it (the workflow ends the run as failed); once
+  // pushed after such a rebase, `rebased_onto` and a summary that starts "<base> had moved: rebased onto <sha> and pushed".
   async runPushBaseStep(step) {
     const wt = this.worktree;
     const out = (pushed, summary, extra = {}) => ({ kind: 'push_base', pushed, summary, target: null, how: null, reason: summary, commands: [], ...extra });
@@ -540,22 +543,22 @@ const methods = {
     if (keepsMergeLocal(step, this.ctx)) return keptLocal(this, step, out(false, `Merged into the local ${wt.base}, not pushed (push after the merge: no): push it when you want.`));
     let output;
     let noRemote = false;
+    // #370: the origin/<base> commit an earlier visit's rejected push rebased the run onto (resolve_merge)
+    const rebasedOnto = this.ctx.local_push?.moved_onto || null;
     try {
       const r = await this.machine.pushBase({ repo: wt.repo, base: wt.base });
-      const n = (r.commits || []).length;
-      const where = r.target ? ` to ${r.target}` : '';
-      const said = r.noRemote ? 'Merged locally, this project has no remote.' : r.pushed
-        ? `${r.how === 'fast-forward' ? 'Fast-forwarded' : 'Pushed'} ${n} commit${n === 1 ? '' : 's'} of ${wt.base}${where}.`
-        : r.reason || (n ? `Nothing pushed${where}.` : `Nothing to push: origin/${wt.base} already has the local ${wt.base}.`);
-      const commands = r.commands || [];
-      // the run's summary carries the commands once; the reason stays short (the chat shows each log line apart)
-      const summary = commands.length ? `${said}\nTo bring the commits over:\n${commands.join('\n')}` : said;
-      output = out(!!r.pushed, summary, { target: r.target || null, how: r.how || null, reason: r.noRemote ? said : r.reason || said, commands, rejected: !!r.rejected, issues: r.issues || [] });
+      output = pushOutput(r, wt.base, rebasedOnto, out);
       noRemote = !!r.noRemote;
+      if (r.rejected) output = await pushRejected(this, wt, output);
+      // #467: the run's issues the push should have closed and that are still open get closed
+      output = await closeLeftOpenIssues(this, step, wt, r, output);
     } catch (e) {
-      output = out(false, `Could not push ${wt.base}: ${e.message.split('\n')[0].replace(/\.+$/, '')}. The run is merged locally; push it from the Backlog.`);
+      // #370: auth, network, a protected branch: no rebase fixes it; `failed` ends the run as failed, never success
+      output = out(false, `Could not push ${wt.base}: ${e.message.split('\n')[0].replace(/\.+$/, '')}. The run is merged locally; push it from the Backlog.`, { cause: 'error', failed: true });
     }
-    this.ctx.local_push = { pushed: output.pushed, target: output.target, how: output.how, reason: output.reason };
+    // #370 moved_onto: kept until a push lands, so the push after resolve_merge says it needed a rebase
+    const movedOnto = output.moved ? output.onto : output.pushed ? null : rebasedOnto;
+    this.ctx.local_push = { pushed: output.pushed, target: output.target, how: output.how, reason: output.reason, ...(movedOnto ? { moved_onto: movedOnto } : {}) };
     // the reason, then each command in a log line of its own: the run's chat clips a warning at 400 characters,
     // and a long macOS path must not cut a command
     // (#73: no remote is no warning, there is nothing to push to)

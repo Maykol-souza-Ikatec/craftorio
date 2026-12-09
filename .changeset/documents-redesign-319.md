@@ -1,5 +1,4 @@
 ---
-"@craftorio/front-plan": minor
 "@craftorio/shared": minor
 ---
 

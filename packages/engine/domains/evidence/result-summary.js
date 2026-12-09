@@ -1,7 +1,7 @@
 // The run's result summary (#225): <run_dir>/result.md, written by the engine when a run ends
 // (WorkflowRun.finish, before workflow.finished) from the run's summary (the event's `summary`):
 // the status, what was done per issue (the last step output with an `issues` list), the commits
-// (the worktree branch and head, the local merge), the tests (each suite step: pass/fail and
+// (the worktree branch and head, the local merge and its push, #370), the tests (each suite step: pass/fail and
 // counts; the coverage summary), a secret scan that did not pass (#49), the screenshots (the final evidence set, new elements #185; #80: a run without UI folders says the screenshots and the UI review were skipped; #57: a change with UI files and none says "Screen not reviewed: <reason>") and
 // links to the key artifacts. It is the first artifact of the run (category `result`,
 // packages/engine/domains/evidence/artifact-categories.js) and what the owner opens. No model call.
@@ -51,6 +51,9 @@ function commitsSection(summary) {
   const lines = [];
   if (wt?.branch) lines.push(`- Branch \`${wt.branch}\`${wt.base ? ` (base \`${wt.base}\`)` : ''}${wt.commit ? ` at \`${String(wt.commit).slice(0, 12)}\`` : ''}`);
   if (lm?.commit) lines.push(`- Merged into the local \`${lm.base || 'base'}\`: \`${String(lm.commit).slice(0, 12)}\``);
+  // #370: whether the merged base reached origin (push_main), and when it needed a rebase onto a moved origin
+  const push = outputs(summary).filter((s) => s.output.kind === 'push_base').pop();
+  if (push && lm?.commit) lines.push(`- Push: ${oneLine(String(push.output.summary || '').split('\n')[0])}`);
   const developer = outputs(summary).filter((s) => s.output.commit_sha).pop();
   if (developer) lines.push(`- Last commit reported by \`${developer.id}\`: \`${String(developer.output.commit_sha).slice(0, 12)}\``);
   return lines.length ? ['## Commits', '', ...lines, ''] : [];

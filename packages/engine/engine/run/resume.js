@@ -11,7 +11,8 @@
 // at its last finished turn. `recoveryStateFromEvents` adds what that needs to the resume state (each
 // step's last output, each session's last snapshot, the turn the crash cut); `seedRecovery`
 // (constructor) puts it back in the engine, the gate clock included (`gateClockFromEvents`, #10),
-// `startRecovered` (start) records the recovery and the lost turn. The service's start-up picks the runs (packages/engine/service/areas/recover.js). The worktree
+// `startRecovered` (start) records the recovery and the lost turn, after reopening the gate the run waited at
+// as it was (#451, gates.js restoreGate). The service's start-up picks the runs (packages/engine/service/areas/recover.js). The worktree
 // reuse is in packages/engine/engine/run/checkout.js (setupWorktree); the dialog and its channels in packages/engine/domains/supervisor/supervisor.js.
 
 'use strict';
@@ -82,10 +83,11 @@ const RUN_STATE_REDUCERS = {
   // requestedAt (ms): when it was asked, for the gate clock (gateClockFromEvents, #10)
   'approval.requested': (acc, ev) => { acc.gates.set(ev.approval_id, { step: ev.step_id, approval_id: ev.approval_id, requestedAt: Date.parse(ev.ts) }); },
   'approval.resolved': (acc, ev) => { acc.gates.delete(ev.approval_id); },
-  // #607: a recovery never answers the gate the crash left open, it asks it again under a new id:
-  // the gates opened before it are over, and the run continues at the step it recovered at
+  // #607: a recovery never answers the gate the crash left open: the gates opened before it are over,
+  // and the run continues at the step it recovered at. #451: except the one it kept open as it was
+  // (`kept_gate`, its approval id): still open, the same gate (a log written before #451 has none)
   'run.recovered': (acc, ev) => {
-    acc.gates.clear();
+    for (const id of [...acc.gates.keys()]) if (id !== ev.kept_gate) acc.gates.delete(id);
     if (ev.step_id) acc.cursor = ev.step_id;
   },
   'workflow.finished': (acc, ev) => { acc.finished = ev; },
@@ -141,7 +143,8 @@ function gateClockFromEvents(events) {
     if (!GATE_CLOCK_EVENTS.includes(ev.type)) continue;
     const at = Date.parse(ev.ts);
     if (!Number.isFinite(at)) continue;
-    if (ev.type === 'run.recovered') carried = ev.gate ? [...acc.gates.values()].pop() || carried : null;
+    // #451: a gate the recovery kept stays open in `gates` (its clock runs on): nothing to carry
+    if (ev.type === 'run.recovered') carried = ev.gate && !ev.kept_gate ? [...acc.gates.values()].pop() || carried : null;
     if (ev.type === 'approval.resolved' && !ev.withdrawn && !ev.confirmed_at_resume && typeof ev.wait_ms === 'number' && ev.step_id) {
       const w = (gateWaits[ev.step_id] ??= { waits: 0, wait_ms: 0 });
       w.waits++;
@@ -175,6 +178,7 @@ function gateClockFromEvents(events) {
 // - seq, nSession, nApproval: the highest event seq, session (sN) and gate (aN) numbers, so the
 //   recovered run's ids follow on; startedAt: the run's workflow.started time; lastFinished: the step
 //   that finished last (the recovered run's previous step)
+// - openGateEvent: the approval.requested of openGate as recorded (#451), or null
 function recoveryStateFromEvents(events) {
   const outputs = {};
   const snapshots = {};
@@ -198,10 +202,22 @@ function recoveryStateFromEvents(events) {
     noteTurnEvent(turns, ev);
   }
   const lostTurns = [...turns.values()].map((t) => ({ ...t, calls: [...t.calls.values()] }));
+  const state = runStateFromEvents(events);
+  // #451: the approval.requested of the gate left open, as it was recorded (the recovery keeps it)
+  const id = state.openGate?.approval_id;
+  const openGateEvent = id ? (events || []).findLast((e) => e.type === 'approval.requested' && e.approval_id === id) || null : null;
   return {
-    ...runStateFromEvents(events), outputs, snapshots, lostTurns, seq, nSession, nApproval, lastFinished,
+    ...state, outputs, snapshots, lostTurns, seq, nSession, nApproval, lastFinished, openGateEvent,
     startedAt: started?.ts ? Date.parse(started.ts) : null,
   };
+}
+
+// #451: the gate a recovered run keeps as it was (its approval.requested, recoveryStateFromEvents' openGateEvent)
+// when it waited at a workflow gate it recovers at, else null: an agent's question or an engine gate is
+// asked again (their step does not open a gate by itself)
+function keptGateOf(wf, state) {
+  const gateStep = wf.steps.find((s) => s.id === state.openGate?.step);
+  return gateStep && GATE.includes(gateStep.type) && state.nextStep === gateStep.id ? state.openGateEvent : null;
 }
 
 // the turns still open after one event (`${session}\n${turn}` -> the turn): a message_sent opens one,
@@ -268,8 +284,13 @@ const methods = {
   // here, copied at start, given to the first agent step).
   seedResume(resume) {
     if (!this.wf.steps.some((x) => x.id === resume.fromStep)) throw new Error(`Cannot resume: step "${resume.fromStep}" does not exist in this workflow.`);
+    // #446: what it carried goes on its workflow.started (carried_steps), so a resume of this run
+    // carries it again: its own events never finish the steps it did not run
+    this.carriedSteps = {};
     for (const [id, v] of Object.entries(resume.steps || {})) {
-      if (this.ctx.steps[id] && (resume.paused || id !== resume.fromStep)) Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
+      if (!this.ctx.steps[id] || (!resume.paused && id === resume.fromStep)) continue;
+      Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
+      this.carriedSteps[id] = { output: v.output ?? null, visits: v.visits || 1 };
     }
     // #148: the light path the previous run gave up stays given up (resumeSpec's `lightPath`)
     if (resume.lightPath === 'full') this.ctx.vars.light_path = 'full';
@@ -277,6 +298,12 @@ const methods = {
     if (resume.instruction) this.ctx.steps[resume.fromStep].supervisorNote = resume.instruction;
     // images pasted into the instruction (#130): checked here, copied at start, given to the first agent step
     this.resumeImages = checkAttachments(resume.images || []);
+  },
+
+  // #446: workflow.started's carried_steps, the earlier steps' outputs the resume carried in
+  // ({ id: { output, visits } }), which resumeSpec gives back; undefined for a run that carried none
+  carriedStepsField() {
+    return this.carriedSteps && Object.keys(this.carriedSteps).length ? this.carriedSteps : undefined;
   },
 
   // #607: a recovered run's engine state from its log (recover: { events, worktree }), as the process
@@ -314,7 +341,7 @@ const methods = {
     for (const ev of events) if (ev.type !== 'session.stream') this.trail.apply(ev);
     Object.assign(this, { seq: state.seq, nSession: state.nSession, nApproval: state.nApproval, prevStepId: state.lastFinished });
     this.attachments = events.find((e) => e.type === 'workflow.started')?.attachments || {};
-    this.recovered = { nextStep: state.nextStep, lostTurns: state.lostTurns, startedAt: state.startedAt, worktree: recover.worktree || null, from: state.seq, openGate: clock.openGate };
+    this.recovered = { nextStep: state.nextStep, lostTurns: state.lostTurns, startedAt: state.startedAt, worktree: recover.worktree || null, from: state.seq, openGate: clock.openGate, keptGate: keptGateOf(this.wf, state) };
     // #809: recovered in its PR monitor: it holds no run slot from the start (another recovered run may
     // start before its first read), with its last card and when it last changed
     if (this.wf.steps.find((s) => s.id === state.nextStep)?.type === 'pr_monitor') Object.assign(this, prMonitorSeed(events, state.nextStep));
@@ -322,10 +349,14 @@ const methods = {
 
   // #607: the start of a recovered run: `run.recovered` (never a second workflow.started: the run is
   // the same one), then each turn the crash cut (recordLostTurn).
+  // #451: the gate the run waited at is open again before run.recovered (restoreGate: same id, message and
+  // requested_at, no approval.requested), so the index and runs:active list it from that event on.
   startRecovered() {
     const r = this.recovered;
+    const kept = r.keptGate ? this.restoreGate(this.stepById(r.keptGate.step_id), r.keptGate) : null;
     this.emitEvent('run.recovered', {
       step_id: r.nextStep, after_seq: r.from, gate: !!r.nextStep && GATE.includes(this.wf.steps.find((s) => s.id === r.nextStep)?.type),
+      ...(kept ? { kept_gate: kept } : {}),
       lost_turns: r.lostTurns.map((t) => ({ session_id: t.session_id, step_id: t.step_id, turn: t.turn })),
     });
     // #10: the gates open before the recovery are over (gateClockFromEvents): the time waited at them

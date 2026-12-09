@@ -103,6 +103,7 @@ module.exports = (ctx) => {
       // as po:ask: its own and the Oracle's calls count in the monthly budget (a blocking one refuses)
       budget: simulated ? null : usage.budgetBaseline({ runsDir: ws.runs, settings, extraRuns: ctx.agentUsageRuns() }),
       timeZone: settings.timeZone, // #273
+      contextGuardRail: settings.contextGuardRail, // #309
       runDefaults: runDefaultsNow(ctx, p), // #785
       mock: simulated,
       mode: 'plan',

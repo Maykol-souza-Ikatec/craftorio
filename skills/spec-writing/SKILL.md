@@ -3,6 +3,7 @@ name: spec-writing
 description: Writes and scores the spec of a work item (docs/work/<item>/spec.md and its pt-BR translation) - numbered testable requirements, the design, the areas of concern and the open questions with a recommended answer, plus the rubric the reviewer scores it with. Use in the write-doc workflow for the spec stage, once the intent is accepted.
 summary: "Spec structure (requirements R1…, design, areas of concern, open questions) and scoring rubric"
 used_by: "write-doc (`document: spec`)"
+uses: [human-writing]
 ---
 
 # Spec

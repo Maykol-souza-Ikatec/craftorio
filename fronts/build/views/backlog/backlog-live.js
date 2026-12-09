@@ -32,18 +32,44 @@
     }
     after.forEach((fresh, k) => {
       const row = before[k];
-      for (const a of [...row.attributes]) if (!fresh.hasAttribute(a.name)) row.removeAttribute(a.name);
-      for (const a of [...fresh.attributes]) if (row.getAttribute(a.name) !== a.value) row.setAttribute(a.name, a.value);
+      setAttributes(row, fresh);
       if (row.innerHTML !== fresh.innerHTML) row.innerHTML = fresh.innerHTML;
     });
-    // a stage (or the bar) drawn the same also keeps its element: its header and its menu button are
-    // not replaced under the owner's pointer by a refresh that changed nothing there
-    const olds = [...list.childNodes];
-    const nodes = [...tpl.content.childNodes].map((fresh, k) => (olds[k]?.isEqualNode?.(fresh) ? olds[k] : fresh));
-    const kept = nodes.filter((n, k) => n === olds[k]);
-    after.forEach((fresh, k) => { if (!kept.some((n) => n.contains(before[k]))) fresh.replaceWith(before[k]); });
-    list.replaceChildren(...nodes);
+    // the rest of the list is reconciled down from it (#481): a stage (or the bar) drawn the same keeps its
+    // element, and so does every part around it, so a stage's header and its ⋮ button are not replaced
+    // under the owner's pointer and keyboard by a refresh that changed only the bar or another stage (the
+    // list's one child, div.rm, holds them all)
+    reconcile(list, tpl.content);
+    // a row inside a part drawn again: its own element goes back in place of the fresh one
+    after.forEach((fresh, k) => { if (list.contains(fresh)) fresh.replaceWith(before[k]); });
     return true;
+  }
+
+  function setAttributes(el, fresh) {
+    for (const a of [...el.attributes]) if (!fresh.hasAttribute(a.name)) el.removeAttribute(a.name);
+    for (const a of [...fresh.attributes]) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
+  }
+
+  // `parent`'s children made like `freshParent`'s, keeping each element that has the same tag (its
+  // attributes set, its children reconciled in turn) and never taking a kept one out of the page: an
+  // element taken out loses the keyboard focus, even when put back. A form field that changed is replaced
+  // (its value is a property); a different number of children replaces them all.
+  const FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
+  function reconcile(parent, freshParent) {
+    const olds = [...parent.childNodes];
+    const news = [...freshParent.childNodes];
+    if (olds.length !== news.length) {
+      parent.replaceChildren(...news);
+      return;
+    }
+    olds.forEach((old, k) => {
+      const fresh = news[k];
+      if (old.isEqualNode(fresh)) return;
+      if (old.nodeType === 1 && old.nodeName === fresh.nodeName && !FIELD.test(old.nodeName)) {
+        setAttributes(old, fresh);
+        reconcile(old, fresh);
+      } else old.replaceWith(fresh);
+    });
   }
 
   // each item's status, runs and live run, the stages' pauses, the roadmap's state, the

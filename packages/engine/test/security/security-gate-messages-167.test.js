@@ -2,6 +2,7 @@
 // in pt-BR the catalog's text with the rendered message_params): major_gate names the version on the branch and,
 // on a retake for another major, why it asks again (the `retake` and `version` params); still_reported lists each
 // `still` and `new` entry on its own line, with its next paragraphs starting a line.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

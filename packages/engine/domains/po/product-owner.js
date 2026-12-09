@@ -114,7 +114,7 @@ const poFileIssues = require('./po-file-issues');
 const { decongestIssue } = poFileIssues;
 const { draftCommand } = require('./po-draft-command');
 const { separateSharedFiles } = require('./po-hot-files');
-const { mockSteps, partialText } = require('../chat/chat-progress');
+const { mockSteps, partialText } = require('../chat');
 const {
   hotSpots,
   readConflictMap,
@@ -253,7 +253,7 @@ const ANSWER_SCHEMA = {
     spec: {
       type: 'object',
       properties: {
-        issues: { type: 'array', items: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string' }, body: { type: 'string' } } } },
+        issues: { type: 'array', items: { type: 'object', required: ['title', 'body'], properties: { title: { type: 'string' }, body: { type: 'string' }, dependsOn: { type: 'array', items: { type: 'integer' } } } } }, // #381: filed as `## Depends on`
       },
     },
     reviews: poOutside.REVIEWS_SCHEMA, // #90: one per outside issue (well written, injection suspected, reasons, lines)
@@ -262,7 +262,7 @@ const ANSWER_SCHEMA = {
 
 const RULES = [
   'You are the Product Owner of this project\'s backlog, inside the orchestrator\'s Backlog screen. The owner asks you a question; answer it from the backlog report below and, when you need to, from the project\'s code (your working directory, read-only: docs/agents/code-map.md, grep).',
-  'Propose groups of issues to implement in one run (same files, same feature, one reuses the other), pairs or sets that must not run in parallel (overlapping files, a repo-wide refactor or reformat), the order to run the groups in (`stage`: 1 first; groups of one stage may run in parallel), and the issues too vague to implement that should be enriched first.',
+  'Propose groups of issues to implement in one run (same files, same feature, one reuses the other), pairs or sets that must not run in parallel (overlapping files, a repo-wide refactor or reformat), the order to run the groups in (`stage`: 1 first; groups of one stage may run in parallel), and the issues too vague to implement that should be enriched first. The report\'s Dependencies section (the issues\' `## Depends on` links) is the order: an issue goes to a later stage than what it depends on, or into its group; a spec issue that needs another one names its number in `dependsOn`.',
   'Use only issue numbers and workflow files listed in the report. Leave a list empty when the question is not about it.',
   'Classify each issue (`issue_kinds`: one of the kinds the section "The project\'s workflow of each kind of issue" lists, with a one-line reason; a `type:<t>` label names the kind, a `bug` label suggests fix and a `refactor` label suggests refactor, the content decides when a label is missing or wrong) and never put two kinds in one group: a Fix and a Feature never share a run. A group gets its kind\'s workflow and inputs (the section "The project\'s workflow of each kind of issue"), else the default workflow (marked "(default)" in the report\'s Workflows), unless an issue needs another one; then say why in the group\'s `reason`.',
   'A group\'s `inputs` hold only what it needs different from the project\'s run defaults and the workflow\'s defaults: never repeat a default, never an empty string. Give each decision that matters a one-line reason in `input_reasons` ({ input: reason }), also for a default worth saying. When the workflow has a `validation` input, set `validated` for a change the owner can try in the app (a screen, a dialog, a visible behaviour) and say why in `mode_reason`; the engine, refactors, docs and tests stay at `auto`, its default.',
@@ -344,8 +344,8 @@ function runHistory(runs, issues) {
 // `workflow` (#235): the workflow the owner chose in the drawer: every group gets it (never another
 // one), with `inputs` (the owner's choices for its options) in its inputs; the Cost step is skipped
 // when it does not apply to that workflow (poCalibration.costApplies: tests first, or no such inputs). `runDefaults`: #785.
-// `workflowKinds` (#791): the project's { feature, fix: { name, inputs } }: one group per kind (po-kinds.js).
-function normalizeAnswer(answer, { issues, history, workflows, epics: epicList = [], selection = [], mock = false, calibration = null, defaultWorkflow = null, cost = null, runs = null, prices = {}, workflow = null, inputs = null, spec = null, runDefaults = null, workflowKinds = null }) {
+// `workflowKinds` (#791): the project's { feature, fix: { name, inputs } }: one group per kind (po-kinds.js). `contextGuardRail`: #309.
+function normalizeAnswer(answer, { issues, history, workflows, epics: epicList = [], selection = [], mock = false, calibration = null, defaultWorkflow = null, cost = null, runs = null, prices = {}, workflow = null, inputs = null, spec = null, runDefaults = null, workflowKinds = null, contextGuardRail = null }) {
   // #207: issues by their issueKey ("L-<n>" a local one); an answer's bare number resolves against the backlog
   const keyOf = (v) => RoadmapModel.issueKeyOf(v, { issues });
   const numbers = new Set((issues || []).map(RoadmapModel.issueKey));
@@ -362,12 +362,12 @@ function normalizeAnswer(answer, { issues, history, workflows, epics: epicList =
   const isOpen = (n) => byNumber.get(n)?.state === 'open';
   const attached = new Set(keep(selection));
   const closed = [...attached].filter((n) => !isOpen(n));
-  const plan = { attached, byNumber, chosen, chosenInputs, fallback, files, inputsOf, isOpen, keep, keyOf, mock, runDefaults, sizeOf: (part, { estimates, workflow: wf } = {}) => sizeGroup(part, issues, history, { estimates, contextLimit: contextLimitOf(workflows, wf) }), workflowKinds };
+  const plan = { attached, byNumber, chosen, chosenInputs, fallback, files, inputsOf, isOpen, keep, keyOf, mock, runDefaults, sizeOf: (part, { estimates, workflow: wf } = {}) => sizeGroup(part, issues, history, { estimates, contextLimit: contextLimitOf(workflows, wf, contextGuardRail) }), workflowKinds };
   const groups = (answer.groups || []).flatMap((g, n) => kindGroups(g, n, plan));
   const level = calibration == null ? null : poCalibration.clamp(calibration);
   const costOff = !!chosen && !poCalibration.costApplies((workflows || []).find((w) => w.file === chosen));
   const costLevel = cost == null || costOff ? null : poCalibration.cost.clamp(cost);
-  const planned = costedGroups(groups, { level, costLevel, issues, history, workflows, runs, prices });
+  const planned = costedGroups(groups, { level, costLevel, issues, history, workflows, runs, prices, contextGuardRail });
   const known = planned.map((g) => g.costEstimate?.usd ?? g.estimate?.costUsd).filter((x) => x != null);
   return {
     summary: String(answer.summary || ''),
@@ -451,17 +451,17 @@ function calibrateGroups(groups, step) {
 // #205: the groups planned with both steps: packed at Economy, given the Cost step's inputs, kept to
 // the calibration's runs per stage and to the combined group cap (cost wins), then a test-backfill stage
 // after each stage with untested issues; each with its estimate from the past runs (#206).
-function costedGroups(groups, { level, costLevel, issues, history, workflows, runs, prices }) {
+function costedGroups(groups, { level, costLevel, issues, history, workflows, runs, prices, contextGuardRail = null }) {
   let out = groups;
   const costStep = costLevel ? poCalibration.cost.step(costLevel) : null;
   if (costStep) {
     const cap = poCalibration.groupCap(level ?? poCalibration.DEFAULT, costLevel);
-    if (costStep.pack) out = packGroups(out, cap, { issues, history, workflows });
+    if (costStep.pack) out = packGroups(out, cap, { issues, history, workflows, contextGuardRail });
     // #235: a tests-first workflow's test inputs are not the Cost step's to set
     out = out.map((g) => (poCalibration.testsFirst((workflows || []).find((w) => w.file === g.workflow) || { file: g.workflow }) ? g : { ...g, ...costInputs(g, costStep, workflows) }));
     const base = level ? poCalibration.step(level) : { maxRuns: null };
     out = calibrateGroups(out, { ...base, maxComplexity: cap, name: poCalibration.plannedFor(level ?? poCalibration.DEFAULT, costLevel) });
-    if (costStep.testBatch) out = testBatchStages(out, { issues, history, workflows });
+    if (costStep.testBatch) out = testBatchStages(out, { issues, history, workflows, contextGuardRail });
   } else if (level) {
     out = calibrateGroups(out, { ...poCalibration.step(level), name: poCalibration.nameOf(level) });
   }
@@ -492,7 +492,7 @@ const PACKED = 'Grouped to pay the run overhead once (same area or files).';
  * the sum of their complexity stays within `cap`; the packed group's reason says so (PACKED).
  * #791: never two kinds in one run, even on one workflow.
  */
-function packGroups(groups, cap, { issues, history, workflows = null }) {
+function packGroups(groups, cap, { issues, history, workflows = null, contextGuardRail = null }) {
   const byNumber = new Map((issues || []).map((i) => [RoadmapModel.issueKey(i), i])); // #207: a group's issues are issueKeys
   const out = [];
   for (const g of groups) {
@@ -502,7 +502,7 @@ function packGroups(groups, cap, { issues, history, workflows = null }) {
     if (!into) { out.push(g); continue; }
     const nums = [...into.issues, ...g.issues];
     // #162: the PO's estimates of both groups; a group's own warnings are those its size did not give
-    const sizeOf = (list, of) => sizeGroup(list, issues, history, { estimates: of.flatMap((x) => x.estimated || []), contextLimit: contextLimitOf(workflows, into.workflow) });
+    const sizeOf = (list, of) => sizeGroup(list, issues, history, { estimates: of.flatMap((x) => x.estimated || []), contextLimit: contextLimitOf(workflows, into.workflow, contextGuardRail) });
     const size = sizeOf(nums, [into, g]);
     const own = (x) => { const sized = sizeOf(x.issues, [x]).warnings; return (x.warnings || []).filter((w) => !sized.includes(w)); };
     Object.assign(into, {
@@ -561,7 +561,7 @@ const TEST_BACKFILL = 'test-backfill.yaml';
  * #205 (Economy): after each stage with untested issues, a stage with one test-backfill item for them
  * (the stages after move down). Without the test-backfill workflow the groups stay as they are.
  */
-function testBatchStages(groups, { issues, history, workflows }) {
+function testBatchStages(groups, { issues, history, workflows, contextGuardRail = null }) {
   if (!(workflows || []).some((w) => w.file === TEST_BACKFILL)) return groups;
   const stages = [...new Set(groups.map((g) => g.stage))].sort((a, b) => a - b);
   const out = [];
@@ -572,7 +572,7 @@ function testBatchStages(groups, { issues, history, workflows }) {
     const nums = [...new Set(of.filter(untested).flatMap((g) => g.issues))];
     next += 1;
     if (!nums.length) continue;
-    const size = sizeGroup(nums, issues, history, { estimates: of.flatMap((g) => g.estimated || []), contextLimit: contextLimitOf(workflows, TEST_BACKFILL) });
+    const size = sizeGroup(nums, issues, history, { estimates: of.flatMap((g) => g.estimated || []), contextLimit: contextLimitOf(workflows, TEST_BACKFILL, contextGuardRail) });
     out.push({
       name: `Test backfill (stage ${next - 1})`, issues: nums, workflow: TEST_BACKFILL, inputs: {},
       reason: 'Economy: these issues ran with their existing tests only; one test writer session writes their unit tests together, after their stage.',
@@ -660,6 +660,7 @@ function backlogReport({ data, activeRuns = [], history = [], workflows = [], qu
   const local = data?.local;
   const queue = data?.queue?.items || [];
   const stages = data?.roadmap?.stages || [];
+  const dependencies = backlog.dependencyNote([...attached, ...issues].filter((i) => !RoadmapModel.isLocalRef(i))); // #381: '' without links; "#n" names platform issues only (groupTask)
   const sections = [
     `# Backlog of ${data?.projectId || 'the project'} (${issues.length} open issues, ${issues.filter(plannable).length} to do)`,
     `## Workflows\n${workflows.map((w) => `- ${w.file}${mark(w.file)}: ${w.name}${w.inputs ? ` (inputs: ${poChosen.inputsLine(w.inputs)})` : ''}`).join('\n') || '(none)'}`,
@@ -670,8 +671,8 @@ function backlogReport({ data, activeRuns = [], history = [], workflows = [], qu
     // #555: a release entry is a line of its own; the stages keep their numbers (the issues' `roadmap stage`, roadmap.move)
     `## Roadmap\n${stages.map((s, n) => (RoadmapModel.isRelease(s) ? `- release ${s.name}${s.status ? ` (${s.status})` : ''}` : `- stage ${RoadmapModel.stageNumber(data.roadmap, n)}${s.name ? ` ${s.name}` : ''}: ${s.items.map((x) => `${(x.issues || []).map(refLabel).join(' + ')} ${x.status}`).join('; ')}`)).join('\n') || '(empty)'}`,
     `## Finished runs (newest first; agent time without gate waits)\n${history.map((h) => `- ${h.runId} ${h.workflow || ''} ${h.status} · issues ${h.issues.map((n) => RoadmapModel.keyLabel(n)).join(', ') || '-'} · complexity ${h.complexity ?? '?'} · ${h.agentMinutes} min · $${h.costUsd.toFixed(2)} · ${Math.round(h.tokens / 1e3)}k tokens${h.conflicts.count ? ` · ${h.conflicts.count} merge conflict(s)${h.conflicts.files.length ? ` in ${h.conflicts.files.join(', ')}` : ''}` : ''}`).join('\n') || '(none)'}`,
-    // the conflict map (#150): parallel runs that edit the same file conflict when they merge
-    ...[conflictMapSection(conflictMap)].filter(Boolean),
+    // the conflict map (#150): parallel runs that edit the same file conflict when they merge; #381: the issues' links
+    ...[conflictMapSection(conflictMap), dependencies && `## Dependencies (the issues' "Depends on" links)\n${dependencies}`].filter(Boolean),
   ];
   const whole = attached.length ? `## Attached issues (the owner's selection, in full)\n\n${attached.map((i) => issueText(i, true)).join('\n\n')}` : '';
   const head = [...sections, ...(whole ? [whole] : [])].join('\n\n');
@@ -1386,8 +1387,8 @@ function checkBudget(budget) {
 // group gets them (recorded on the messages: lastWorkflow); no Cost step where it does not apply.
 // `timeZone` (#273): the owner's zone (settings.timeZone): the turn's prompt names it and the local time.
 // `workflowKinds` (#791): the project's workflow and inputs of a Feature and a Fix (already resolved):
-// the prompt names them, and the answer's groups get their kind's (normalizeAnswer).
-async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, runsDir, question, data, activeRuns, runs, workflows, folder, agent, skillsDirs, resolveCommand, budget, mock, mode = 'plan', attachments = [], selection = [], scenario = null, onItem = null, signal = null, calibration = null, defaultWorkflow = null, cost = null, prices = {}, workflow = null, inputs = null, request = null, timeZone = null, language = null, runDefaults = null, workflowKinds = null }) {
+// the prompt names them, and the answer's groups get their kind's (normalizeAnswer). `contextGuardRail`: #309.
+async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, runsDir, question, data, activeRuns, runs, workflows, folder, agent, skillsDirs, resolveCommand, budget, mock, mode = 'plan', attachments = [], selection = [], scenario = null, onItem = null, signal = null, calibration = null, defaultWorkflow = null, cost = null, prices = {}, workflow = null, inputs = null, request = null, timeZone = null, language = null, runDefaults = null, workflowKinds = null, contextGuardRail = null }) {
   const q = String(question || '').trim();
   if (!q) throw new Error('Ask a question.');
   const byDefault = DefaultWorkflow.resolve(defaultWorkflow, (workflows || []).map((w) => w.file)).file;
@@ -1489,7 +1490,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   } else {
     // #670: a question naming a spec: its issues (the model's, or one per phase when simulated) and their mockup coverage
     const spec = poMockups.specProposal({ folder, question: q, issues: raw?.spec?.issues, mock: !!mock });
-    const answer = normalizeAnswer(raw, { issues: data?.issues, history, workflows, epics: data?.epics, selection: selected, mock: !!mock, calibration: level, defaultWorkflow: byDefault, cost: costLevel, runs: (runs || []).filter((r) => !r.mock), prices, workflow: chosen, inputs, spec, runDefaults, workflowKinds });
+    const answer = normalizeAnswer(raw, { issues: data?.issues, history, workflows, epics: data?.epics, selection: selected, mock: !!mock, calibration: level, defaultWorkflow: byDefault, cost: costLevel, runs: (runs || []).filter((r) => !r.mock), prices, workflow: chosen, inputs, spec, runDefaults, workflowKinds, contextGuardRail });
     backlog.recordReviews(backlogDir, projectId, answer.reviews); // #90: the verdicts the Backlog shows
     message = appendMessage(backlogDir, projectId, {
       role: 'po', ...tag, text: answer.summary, answer, model, costUsd, ...calib, ...(invalid ? { invalid } : {}),

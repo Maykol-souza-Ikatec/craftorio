@@ -9,7 +9,7 @@
 //   stays).
 // - The old names are aliases, as in #630 (packages/engine/domains/workflow/workflows.js resolveWorkflow,
 //   packages/shared/default-workflow.js aliasOf / resolve); the old files are no longer bundled.
-// - The bundled set is 14 Code & Build workflows since #284 and #282 (write-doc, a Planning tool, is not part of the count).
+// - The bundled set is the Code & Build workflows of CODE_AND_BUILD (write-doc, a Planning tool, is not part of it).
 // - Pipelines 6 -> 5: develop-to-retrospective is removed (feature gets a "retrospective after" option);
 //   release-then-refactors chains release -> analyze-project -> the roadmap.
 // - The README documents each of the 11 in its own `workflows/<file>.yaml` section and no workflow that
@@ -43,13 +43,38 @@ const bundledIds = () => fs.readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/i.tes
 // #285: ci, a CI or release-process change proved on the platform through a pull request
 // #421: pr-review, the review of a PR a person opened (score, line notes, approve / request changes)
 const CODE_AND_BUILD = [
-  'analyze-project', 'backlog-refresh', 'chore', 'ci', 'deps', 'feature', 'fix', 'issue', 'perf',
-  'pr-review', 'refactor', 'release', 'retrospective', 'revert', 'security', 'style', 'sync-fork', 'test', 'test-backfill',
+  'analyze-project',
+  'backlog-refresh',
+  'chore',
+  'ci',
+  'deps',
+  'feature',
+  'fix',
+  'issue',
+  'perf',
+  'pr-review',
+  'refactor',
+  'release',
+  'retrospective',
+  'revert',
+  'security',
+  'style',
+  'sync-fork',
+  'test',
+  'test-backfill',
 ];
 // #633: the SDLC flows are not Code & Build
 // #625: the Mockups screen's workflows (a new screen, the visual kit) are Plan & Design tools too
 // #837: the export of the mockups by PR
-const PLANNING_TOOLS = ['mockup-generate', 'mockups-export', 'sdlc-record', 'sdlc-release', 'sdlc-test', 'ui-kit-map', 'write-doc'];
+const PLANNING_TOOLS = [
+  'mockup-generate',
+  'mockups-export',
+  'sdlc-record',
+  'sdlc-release',
+  'sdlc-test',
+  'ui-kit-map',
+  'write-doc',
+];
 
 const ALIASES = [
   ['project-map', 'analyze-project.yaml'],
@@ -82,10 +107,11 @@ function offered(input) {
 
 // ---- the bundled set -------------------------------------------------------------------------------
 
-test('#631 the bundled Code & Build set is the workflows of the spec (19 since #284, #282, #283, #287, #281, #285 and #421)', () => {
+// #252: the count is the list's, never written out, so two runs that each add a workflow only add a line each
+test(`#631 the bundled Code & Build set is the workflows of the spec (${CODE_AND_BUILD.length})`, () => {
   const ids = bundledIds().filter((id) => !PLANNING_TOOLS.includes(id));
   assert.deepEqual(ids, CODE_AND_BUILD);
-  assert.equal(ids.length, 19);
+  assert.equal(ids.length, CODE_AND_BUILD.length);
 });
 
 for (const name of ['analyze-project', 'test-backfill', 'retrospective']) {

@@ -52,6 +52,10 @@
           "done": 1,
           "total": 2
         },
+        "links": {
+          "dependsOn": [],
+          "blocks": []
+        },
         "outside": true
       }
     ]
@@ -129,6 +133,10 @@
           "done": 0,
           "total": 1
         },
+        "links": {
+          "dependsOn": [],
+          "blocks": []
+        },
         "outside": true
       }
     ]
@@ -199,6 +207,10 @@
       "tasks": {
         "done": 1,
         "total": 2
+      },
+      "links": {
+        "dependsOn": [],
+        "blocks": []
       }
     }
   },
@@ -247,6 +259,10 @@
       "tasks": {
         "done": 0,
         "total": 1
+      },
+      "links": {
+        "dependsOn": [],
+        "blocks": []
       }
     }
   },
@@ -958,6 +974,10 @@
             "done": 0,
             "total": 1
           },
+          "links": {
+            "dependsOn": [],
+            "blocks": []
+          },
           "outside": true,
           "epic": "&3"
         },
@@ -987,6 +1007,10 @@
           "tasks": {
             "done": 0,
             "total": 1
+          },
+          "links": {
+            "dependsOn": [],
+            "blocks": []
           },
           "outside": true,
           "isEpic": true

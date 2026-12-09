@@ -240,17 +240,25 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
   # planned items (#1001…) gives the page room to scroll; an issue appended to one of them outside the
   # app (as #287) makes the screen refresh. The refreshed card is the same element on the page (updated
   # in place, not drawn again) and the page does not jump back to the top.
+  # #481: the refresh keeps the keyboard focus too. A stage drawn the same keeps its element, and it is
+  # never taken out of the page meanwhile (an element taken out loses the focus, even when put back):
+  # the roadmap's ⋮ button, focused when its menu closes, still has the focus after a refresh that
+  # changed a stage.
 
-  @issue-491
-  Scenario: While a run is active, a refresh updates a row in place and keeps my scroll position
+  @issue-491 @issue-481
+  Scenario: While a run is active, a refresh updates a row in place and keeps my scroll position and keyboard focus
     Given the app is open
     And the roadmap has a stage of 40 planned items
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     Then the roadmap item "Keyboard focus is lost after closing a dialog" shows a run chip reading "Running"
+    When I open the roadmap's ⋮ menu with the keyboard
+    And I press Escape
+    Then the roadmap's menu is closed, its ⋮ button focused
     When I scroll the roadmap down to the item "Planned item 1030"
     And I note where the roadmap item "Planned item 1030" is on the screen
     And the issue "Appended from elsewhere" is added to the roadmap item "Planned item 1030" outside the app
     Then the roadmap item "Planned item 1030" shows "Appended from elsewhere"
     And the roadmap item "Planned item 1030" was updated in place
     And the roadmap item "Planned item 1030" has not moved on the screen
+    And the roadmap's menu is closed, its ⋮ button focused

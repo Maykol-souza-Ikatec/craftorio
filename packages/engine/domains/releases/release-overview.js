@@ -305,9 +305,10 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
  * What the redesigned Releases screen draws (fronts/build/views/releases/releases.js).
  * ahead: the commits on the base since the newest shipped tag (readCommitsSinceTag), null when unknown.
  * intent (#280): { commits, changesets } since that tag (releases.js intentSince), read by the version suggestion.
- * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number, ahead?: number | null, intent?: { commits?: any[], changesets?: any[] } | null }} [o]
+ * base (#500): the branch the release starts from (the project's default branch), shown before Run checks.
+ * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number, ahead?: number | null, intent?: { commits?: any[], changesets?: any[] } | null, base?: string | null }} [o]
  */
-function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now(), ahead = null, intent = null } = {}) {
+function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now(), ahead = null, intent = null, base = null } = {}) {
   // every release, newest first; the main product's ones (#46) make the latest, the indicators and the flows
   const all = (list?.releases || []).map((r) => releaseOf(r, code));
   // #274: a pre-release (v2.0.0-beta.1, v0.3.0-build.69) is never the latest while a stable release exists
@@ -323,6 +324,7 @@ function buildOverview({ list, project = null, roadmap = null, code = {}, now = 
   if (next) next.version = versionOf(next, String(shipped[0]?.name || ''), list.next?.version || list.line?.name || '', intent);
   // #280: the same intent for the screen's Suggest version button (release-name.js suggest)
   if (next) next.intent = { commits: intent?.commits || [], changesets: intent?.changesets || [] };
+  if (next) next.base = base;
   return {
     projectId: list?.projectId || null,
     flow: flowOf(project),

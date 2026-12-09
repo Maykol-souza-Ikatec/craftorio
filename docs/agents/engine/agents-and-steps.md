@@ -92,6 +92,7 @@ fields (references between steps, agents, transitions, groups) are the named rul
 
 - `orchestrator.limits.max_total_context` (e.g. `20M`): the context the run's agents read (input + cache, summed over every turn). Past it, `contextGate` pauses the run before the next agent turn with a `<step>:context_limit` gate (choices `continue` = allow another block of the same size, `stop` = cancel; the worktree is kept). A turn is never cut; `limit.exceeded` is emitted with `paused: true`.
 - The context allowance scales with the run's complexity (#147, `packages/engine/engine/run/context-allowance.js`, `contextAllowanceOf` in `costs.js`): without a fixed `max_total_context`, `orchestrator.limits.context_per_point` × the sum of the run's issues' `complexity:n` labels (3 for an issue without one or a run without issues), never below `context_floor` nor above `context_ceiling`; a fixed `max_total_context` always wins. The run's start logs it ("Context allowance: complexity 8 → 64M"). The service gives a new run's issues their complexity label from the synced backlog (`backlog.withComplexityLabels`); `workflow.started` records it for a resume. The Product Owner's size warning and the Night watch's day reference read the same rule.
+- The context guard rail (#309, `guardRailOf` in `context-allowance.js`): a workflow without context keys (every bundled one; `max_total_context: 0` counts as unset) gets `settings.contextGuardRail` (Settings › Execution, 200M by default), passed to the run as its `contextGuardRail` option (`run-settings.js`; a `type: workflow` child gets its parent's). The start says "Context allowance: 200M (the context guard rail, Settings › Execution)"; past it the gate's card names the guard rail and recommends nothing (check the step is not looping before Continue). The Product Owner (`ask`'s `contextGuardRail`, po-size.js `contextLimitOf`) and the Night watch read the same value.
 - `orchestrator.limits.max_total_duration` measures the work (#416, `checkLimits`, `gateClockMs` in `packages/engine/engine/run/costs.js`): the run's elapsed time minus the time it waited for the owner at gates (every open approval, engine-made gates included, an open gate too; gates open together count once). A resumed run (an interrupted or paused gate asked again) starts its own clock and its gate does not count either. Past the limit the message says `Maximum duration exceeded (worked 9h of 8h).` and `limit.exceeded` carries `worked_ms` and `gate_wait_ms`; the summary keeps the wall-clock `duration_ms` and `timing.gate_wait_ms`. An answer given while the run is over a limit (e.g. the cost) is not taken: `resolveApproval` stops the run at the gate with the reason and emits no `approval.resolved`, so Resume asks the gate again once the limit is raised. Tonight's duration (#337) is measured the same way.
 - Effective limits at night (#337, `packages/engine/domains/night/night-limits.js`, `effectiveLimits` in `packages/engine/engine/run/costs.js`): the run reads its limits at each check, never once at start: context and cost before each agent turn (`contextGate`, `checkLimits`), duration at its check, the turn timeout when a turn starts (`turnTimeout` × `turns`). The limit in force is the workflow's value (templates rendered, after the #262 per-model lift) × tonight's multiplier (1.5, 2 or 3), or tonight's custom value; never below the day value nor below the highest limit this run was granted (the morning never cuts a run: a run keeps it until it ends; runs started after the watch get the day limits). The settings come from the `nightLimits` option (the service passes `tonightLimits` of the Oracle's folder): only a Night watch with an end time has them, never Self-healing's standing watch. Each new grant is a `limits.expanded` event `{ day, limits }` (the morning summary's runs past a day limit). Never relaxed: a limit the workflow does not set (`max_total_cost_usd: 0` stays no limit), the provider monthly budgets (`checkBudget`), the memory guard (#276). A raise never answers a gate: an open `context_limit` gate stays open with a `note` (`noteLimitsRaised`, in `pendingGates()`).
 - `groups: [{ name, steps }]` (optional, top level): progress views only, the graph ignores it;
@@ -132,7 +133,11 @@ fields (references between steps, agents, transitions, groups) are the named rul
   without `effort_args` is never silent (#286): `loadWorkflow` returns it in its non-enumerable
   `warnings` (the Workflows card and the Start drawer show it; a test fails for a bundled workflow)
   and the run logs it as a `warn` at start (resolved providers, so templated ones are checked too).
-  `max_visits` / `loop.max_iterations` accept templates. `agents.<name>.enabled` (bool or template)
+  `max_visits` / `loop.max_iterations` accept templates; `visits_per` (a template over the output)
+  counts `max_visits` per value (#252). A step whose transitions route `output.test_conflict` to a
+  delegate (resolve_merge) hands over what protect_files would refuse, the files back in conflict
+  (run/rebase-guard.js, from sessions.js sendToAgent), and never leaves a rebase it started in
+  progress when it fails or is left (`git rebase --abort`, workflow.js runStep). `agents.<name>.enabled` (bool or template)
   drops an agent from the run (`dropDisabledAgents`: removed from fan-outs, `min_success` capped;
   a single-agent step on it throws). ai-arena's five contender slots use it (`provider: none`).
 - `persona: random` (agent): one of the user's agents (Agents menu, `personas` option from the service)
@@ -156,6 +161,24 @@ fields (references between steps, agents, transitions, groups) are the named rul
   untracked files, only those still different from the snapshot). Any → `tests.refused` event + warn, the turn
   is sent back with the list (`testsRefusedPrompt`), twice at most, then it throws (supervisor / `on_error`).
   Not a git work tree → no check. Claude also gets `--disallowedTools Edit(<glob>)`.
+- `edits_tests: paths` (#495, agent or step; a step may set it by template, e.g. Refactor's
+  `"{{ 'paths' if contract == 'move' else 'false' }}"`, rendered with the run's context): the same guard in
+  "paths only" mode (`testPaths.changedTestFiles(snap, { pathsOnly })`). A changed test file passes when it was
+  moved or renamed (paired by content, not `git -M`) to a path `tests_paths` matches, with its text equal apart
+  from the module strings of its `require(...)` / `import … from` lines, or when it changed in place only in
+  those module strings (the specifiers are neutralized in the whole text, so a multi-line `import {…} from`
+  counts; one rule, `engine/import-specifiers.js`, shared with affected-tests.js). JS/TS only: another
+  language's import lines are compared as they are. A suite step's `same_test_files: <commit>` (Refactor's
+  `suite` in `move`, from the pin commit) fails a green round whose test file count differs from that commit,
+  a moved file the runner did not collect (per-file counts; without them, the whole round's tests against the
+  base's whole suite plus the pinned tests), or moved files that run fewer tests (only when the command takes
+  single files; else the counts stay null with a `reason`) (`suite-test-files.js`). A new, deleted or `.skip`ped test, an assertion, a renamed import binding or a move out
+  of `tests_paths` is refused (`tests.refused`, `testsPathsRefusedPrompt` says what `move` allows). No `Edit`
+  deny rule: the agent has to move files. `protect_files` stays untouchable. Refactor's input `contract`
+  (`keep` | `move` | `change`, `packages/engine/engine/refactor-contract.js`) is the template context's
+  `contract`; without the input it is read from an issue labelled `refactor:move` / `refactor:change`, else
+  `keep`. `change` keeps `edits_tests: false` on the developer and routes the dependency check to
+  `migrate_tests` (the test writer migrates the callers' tests along the issue's old → new contract map).
 - `edits_code: false` (#283, agent or step; the test writer of `workflows/test.yaml`): the same guard turned
   around, on the files outside `tests_paths` (`testPaths.snapshot(..., { production: true })`): `tests.refused`
   with `production: true`, `productionRefusedPrompt`, twice at most, then it throws. No tool rule: the engine

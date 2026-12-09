@@ -111,6 +111,7 @@
     {"type":"log"},
     {"type":"log"},
     {"type":"log"},
+    {"type":"log"},
     {"type":"session.opened","session.provider":"mock","session.simulates":"claude"},
     {"type":"log","kind":"capabilities"},
     {"type":"session.message_sent","step_id":"code_review"},

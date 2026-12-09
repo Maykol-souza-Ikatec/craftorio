@@ -25,6 +25,7 @@ const { evalExpr, render, transitionEnd } = require('./templates');
 const { stackedGate } = require('./gate-shape'); // #438: the stacked-run gates in the fixed shape
 const { isLooping, loopConfig, parseDuration } = require('./load');
 const { decisionKey } = require('./outputs');
+const { mergeClosingIssues } = require('./closing-issues');
 const { prFixMethods } = require('./pr-fix');
 const { prAutoMergeMethods } = require('./pr-auto-merge');
 const { waitProbeMethods } = require('./wait-probe');
@@ -100,8 +101,8 @@ const methods = {
         // simulation: mockSequences.action_errors: { step: n } fails the first n actions/merges of that step
         if (action || t.merge === 'local' || t.ship) this.machine.transitionFault({ stepId: step.id, action, merge: t.merge === 'local' });
         if (action) await this.runAction(action);
-        // `merge: local`: the engine merges the run's branch into the local base (no push, no PR)
-        if (t.merge === 'local') await this.mergeWorktreeLocally({ keepMerges: t.keep_merges === true });
+        // `merge: local`: the run's branch into the local base (no push, no PR); #467 this `set: { issue_stays_open }` counts
+        if (t.merge === 'local') await this.mergeWorktreeLocally({ keepMerges: t.keep_merges === true, staysOpen: t.set?.issue_stays_open ? render(String(t.set.issue_stays_open), scope).trim() : null });
         // `ship: { tag }` (#260): the local base is pushed and tagged, after the merge when there is one
         if (t.ship) await this.shipRelease(step, t.ship, scope);
       };
@@ -123,7 +124,7 @@ const methods = {
       Object.assign(this.ctx.vars, set || {});
       // limits first: once max_visits / loop.max_iterations is reached the flow goes to
       // on_exhausted and the delegation is skipped (nothing would check that fix any more)
-      let target = this.applyCounters(step, t);
+      let target = this.applyCounters(step, t, scope);
       const delegated = t.delegate && target === t.goto ? await this.delegateTurn(step, t.delegate, scope) : null;
       // another agent acted: the next check is a fresh start; #447: its push starts the wait's "no check yet" grace
       // again (ci-triggers.js noCheckYet), not the step's last turn from before the delegation
@@ -149,7 +150,7 @@ const methods = {
     const agent = render(delegate.agent, scope).trim();
     scope = { ...scope, run_branch: (await this.prepareRunBranch?.(delegate.prompt)) ?? scope.run_branch }; // pr-fix.js hosts lack it
     this.emitEvent('log', { level: 'info', message: `${step.id} delegated to ${agent}` });
-    const res = await this.sendToAgent(agent, render(delegate.prompt, scope), { stepId: `${step.id}:delegate`, attachments: this.stepAttachments(delegate.prompt) })
+    const res = await this.sendToAgent(agent, render(delegate.prompt, scope), { stepId: `${step.id}:delegate`, attachments: this.stepAttachments(delegate.prompt), editsTests: delegate.edits_tests })
       .finally(() => this.stopWorktreeProcesses(`${step.id} delegation to ${agent}`));
     this.lastDelegation = { agent, text: res.text, usage: res.usage || null }; // #811: what a PR-monitor fix spent (pr-fix.js runPrFix)
     return { agent, text: res.text };
@@ -308,6 +309,7 @@ const methods = {
     const detail = target ? '' : (s.pr_open?.output?.detail || s.ci?.output?.detail || '');
     if (!target) { this.prMonitor = null; throw new Error(`${step.id}: no pull/merge request to wait for (no PR/MR URL${detail ? `: ${detail}` : ''}).`); }
     this.prMonitor = step.id;
+    this.prMonitorSince = t0; // #424: when this wait for the merge began (the run queue's "since")
     this.prMonitorUrl = target; // #810: what a merge or close from the app acts on
     this.sayPrMonitorWorktreeKept(step);
     const base = { step_id: step.id, url: target, number: parseTarget(target)?.id ?? null, fork: this.ctx.inputs?.mode === 'fork', ...this.prActionErrors() };
@@ -585,12 +587,15 @@ const methods = {
     return target;
   },
 
-  applyCounters(step, t) {
+  applyCounters(step, t, scope = this.ctx) {
     let target = t.goto;
     // limits can be templates over the inputs (max_iterations: "{{ inputs.max_rounds }}")
     const limit = (v) => +render(String(v), this.ctx);
     if (t.max_visits) {
-      const key = `${step.id}->${t.goto}`;
+      // #252 `visits_per`: the visits are counted per value of this template (resolve_merge's test_conflict
+      // route: per commit the rebase replays, so a branch whose commits keep touching one test file goes on)
+      const per = t.visits_per ? render(String(t.visits_per), scope).trim() : '';
+      const key = `${step.id}->${t.goto}${per ? `@${per}` : ''}`;
       this.counters[key] = (this.counters[key] || 0) + 1;
       if (this.counters[key] > limit(t.max_visits)) {
         target = t.on_exhausted || 'fail';
@@ -718,14 +723,15 @@ const methods = {
   // A failure (conflict, uncommitted changes where the base is checked out) fails the run with
   // the reason; its branch keeps the work, so the run can be resumed after fixing it.
   // #197: the transition's `keep_merges: true` merges a moved base into the branch instead of rebasing it.
-  async mergeWorktreeLocally({ keepMerges = false } = {}) {
+  // #467: the run's issues no commit closes get `Closes #<n>` on the last commit (closing-issues.js mergeClosingIssues).
+  async mergeWorktreeLocally({ keepMerges = false, staysOpen = null } = {}) {
     const wt = this.worktree;
     const log = (level, message) => this.emitEvent('log', { level, message });
     // base_commit (#289): the base's tip before the merge, so run:diff can list the run's commits once
     // its branch is deleted, even after a rebase (ready.commit is then below the base's own commits)
     // #425: WIP commits are refused only where a clean_history step (squash_history) can clean them
     const refuseWip = this.wf.steps.some((s) => s.squash_history);
-    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges, refuseWip });
+    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges, refuseWip, issues: await mergeClosingIssues(this, staysOpen) });
     if (r.skipped) {
       this.emitEvent('action.executed', { command: 'merge: local', skipped: true, output: r.output });
       return;

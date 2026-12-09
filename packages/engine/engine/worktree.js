@@ -33,6 +33,7 @@ const {
 } = require('./git-exec');
 const { WIP_SUBJECT, cleanHistory, wipCommits } = require('./history-clean');
 const { baseRefCandidates, validBranchName } = require('./base-ref');
+const { ensureClosingTrailer } = require('./closing-trailer');
 const { ownerAlive, readOwner } = require('../domains/run/run-owner');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
 
@@ -573,14 +574,24 @@ async function prepareBaseWorktree({ repo, base, dir, log = () => {}, remote = t
   return info;
 }
 
-// A rebase stopped half-way (a conflict) leaves one of these folders in the worktree's git dir
-async function rebaseInProgress(dir) {
+// A rebase stopped half-way (a conflict) leaves one of these folders in the worktree's own git dir
+// (`gitDir`, absolute: a linked worktree's, not the main checkout's) → its path, or null. The one
+// rule for "a rebase is in progress" (rebaseInProgress, run/rebase-guard.js, test-paths.js #252).
+// The path keeps gitDir's spelling: git writes C:/Users/... on Windows, and path.join would turn it
+// into C:\Users\..., so the same folder would have two spellings (#501).
+function rebaseDirIn(gitDir) {
+  if (!gitDir) return null;
+  const sep = gitDir.includes('/') ? '/' : path.sep;
+  const base = gitDir.replace(/[\\/]+$/, '');
   for (const name of ['rebase-merge', 'rebase-apply']) {
-    const p = await tryGit(['rev-parse', '--git-path', name], dir);
-    if (p && fs.existsSync(path.resolve(dir, p))) return true;
+    const dir = `${base}${sep}${name}`;
+    if (fs.existsSync(dir)) return dir;
   }
-  return false;
+  return null;
 }
+// the same for the work tree at `dir` → the rebase folder, or null (none, or not a git folder)
+const rebaseDir = async (dir) => rebaseDirIn(await tryGit(['rev-parse', '--absolute-git-dir'], dir));
+const rebaseInProgress = async (dir) => !!(await rebaseDir(dir));
 
 // Rebases the worktree's HEAD onto <ref> (mergeLocally, syncWithBase #403). A failure lists the
 // unmerged files (none: not a conflict) and aborts a rebase left in progress → { ok, files, error
@@ -628,9 +639,12 @@ async function mergeInto(dir, ref, root) {
  * keeps it; a rebase would replay the merged commits as copies and drop its conflict resolutions.
  * #425 refuseWip (default on): a branch that still has a work-in-progress commit is refused (error code
  * wip_commits); off for a workflow with no clean_history step to clean it (run/transitions.js mergeWorktreeLocally).
- * @returns {Promise<{ branch, base, commit, checkout, rebased, merged? }>} merged: only with keepMerges
+ * #467 issues: the run's issue numbers; the last commit gets `Closes #<n>` for each one no commit of the branch
+ * closes (closing-trailer.js ensureClosingTrailer), before the base moves.
+ * @returns {Promise<{ branch, base, commit, checkout, rebased, merged?, closes_added? }>} merged: only with keepMerges;
+ *   closes_added: the issue numbers whose line the engine added
  */
-async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = false, refuseWip = true }) {
+async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = false, refuseWip = true, issues = [] }) {
   const root = await repoRoot(repo);
   if (!root) throw new Error(`local merge: ${repo} is not a git repository.`);
   // #394 code: base_missing: the workflow's merge_blocked gate says Approve fails again until the base exists
@@ -669,6 +683,10 @@ async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = fals
     }
     rebased = true;
   }
+  // #467: the run's issues close when the base is pushed only if a commit says so: the last commit gets the
+  // `Closes #<n>` lines no commit carries (after the history cleanup and the rebase, before the base moves)
+  const closes = await ensureClosingTrailer({ dir, base, issues, root });
+  if (closes.length) log('info', `local merge: no commit of ${branch} closed ${closes.map((n) => `#${n}`).join(', ')}; added ${closes.map((n) => `"Closes #${n}"`).join(', ')} to its last commit`);
   const commit = await git(['rev-parse', `refs/heads/${branch}`], root);
   const checkout = (await listWorktrees(root)).find((w) => w.branch === base);
   if (checkout) {
@@ -681,7 +699,7 @@ async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = fals
     await git(['update-ref', `refs/heads/${base}`, commit, old], root);
   }
   log('info', `local merge: ${base} fast-forwarded to ${branch} (${commit.slice(0, 8)})${checkout ? ` in ${checkout.dir}` : ''}; nothing pushed`);
-  return { branch, base, commit, checkout: checkout?.dir || null, rebased, ...(keepMerges ? { merged } : {}) };
+  return { branch, base, commit, checkout: checkout?.dir || null, rebased, ...(keepMerges ? { merged } : {}), ...(closes.length ? { closes_added: closes } : {}) };
 }
 
 /**
@@ -929,6 +947,8 @@ module.exports = {
   isUnder,
   localOrigin,
   prepareBaseWorktree,
+  rebaseDir,
+  rebaseDirIn,
   removeRunTmp,
   removeScratch,
   resolveBaseRef,
