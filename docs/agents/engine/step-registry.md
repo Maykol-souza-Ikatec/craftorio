@@ -17,10 +17,10 @@ hands them to the run.
   the run's own); `machineOperations(kind, helpers)` gives the operations those modules add to the
   real or the simulated machine adapter (`machine-actions.js` merges them). It reads the
   composition lazily, the first time it is asked, so a WorkflowRun built without the server (the
-  CLI, the tests) knows the same steps. `service(name)` gives the functions of those modules the
-  run's own steps call: `dependencyGuard` (security's dependency guard, in `run/checkout.js`,
-  `run/gates.js` and `run/dependency-check-step.js`, #166) and `nightLimits` (the night's limits,
-  in `run/costs.js`, #337).
+  CLI, the tests) knows the same steps. `dependencyGuard()` and `nightLimits()` give the functions
+  of those modules the run's own steps call, typed by ports the run declares (`DependencyGuardPort`,
+  `NightLimitsPort`): security's dependency guard (in `run/checkout.js`, `run/gates.js` and
+  `run/dependency-check-step.js`, #166) and the night's limits (in `run/costs.js`, #337).
 - `packages/engine/domains/run/run-steps.js`: the composition's list: each module's step methods
   (`domains/security/security-rerun-step.js`, `domains/releases/release-steps.js`,
   `domains/refactor/refactor-proposals-steps.js`) and machine operations

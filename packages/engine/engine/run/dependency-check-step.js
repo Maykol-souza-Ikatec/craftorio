@@ -9,8 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { service } = require('./step-registry');
-const dependencyGuard = () => service('dependencyGuard');
+const { dependencyGuard } = require('./step-registry');
 const { render } = require('./templates');
 
 const keyOf = (p) => `${p.name}@${p.version}`;

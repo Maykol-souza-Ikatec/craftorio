@@ -16,7 +16,7 @@
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
 const { gateStatusOf } = require('@craftorio/shared/gate-facts');
-const { service } = require('./step-registry');
+const { dependencyGuard } = require('./step-registry');
 const { checkAttachments } = require('../providers');
 const gateSummary = require('../gate-summary');
 const {
@@ -630,7 +630,7 @@ const methods = {
     if (!scripts.length || this.machine?.simulated) return;
     const root = path.dirname(path.dirname(this.runDir));
     for (const p of scripts) {
-      try { service('dependencyGuard').allowInstallScript(root, p.name, p.version); } catch (e) {
+      try { dependencyGuard().allowInstallScript(root, p.name, p.version); } catch (e) {
         this.emitEvent('log', { level: 'warn', message: `could not remember the install script of ${p.name}@${p.version}: ${e.message}` });
       }
     }

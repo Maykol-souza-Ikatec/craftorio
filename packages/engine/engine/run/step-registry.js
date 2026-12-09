@@ -7,13 +7,29 @@
 //   and their methods: field-rules.js MACHINE_STEP_TYPES and plain-machine-steps.js);
 // - machineOperations(kind, helpers): the operations those modules add to the real or the simulated adapter
 //   (machine-actions.js; helpers: the real adapter's runCommand, the simulated one's { sequences });
-// - service(name): the functions of those modules the run's own steps call (security's dependency guard in
-//   checkout.js, gates.js and dependency-check-step.js; the night's limits in costs.js).
+// - dependencyGuard() / nightLimits(): the functions of those modules the run's own steps call (security's
+//   dependency guard in checkout.js, gates.js and dependency-check-step.js; the night's limits in costs.js), typed by
+//   the ports below: the run declares what it calls, the modules above it provide it.
 // The template filters those modules own come the same way (domains/run/run-filters.js, read by templates.js).
 
 'use strict';
 
-/** @type {{ methods: Record<string, Function>[], machine: { real: Function, simulated: Function }[], services: Record<string, any> } | null} */
+/**
+ * What the run calls of security's dependency guard (#166, #232: packages/engine/domains/security/dependency-guard.js).
+ * @typedef {object} DependencyGuardPort
+ * @property {(text: any) => string} oneLine
+ * @property {(what: { base: any, head: any, lookups?: any, now?: Date, allowedScript?: (name: string, version: string) => boolean, approved?: Iterable<string>, registries?: string[], signal?: AbortSignal }) => Promise<any>} checkDependencies
+ * @property {(dir: string, name: string, version: string) => boolean} installScriptAllowed
+ * @property {(dir: string, name: string, version: string) => void} allowInstallScript
+ * @property {(where: { repo: string, base: string, dir?: string }) => string[]} projectApprovedScripts
+ */
+/**
+ * What the run calls of the night's limits (#337: packages/engine/domains/night/night-limits.js).
+ * @typedef {object} NightLimitsPort
+ * @property {(day: any, tonight: any, granted?: any) => { context?: number, cost?: number, duration?: number, turns: number }} effectiveLimits
+ */
+
+/** @type {{ methods: Record<string, Function>[], machine: { real: Function, simulated: Function }[], services: { dependencyGuard: DependencyGuardPort, nightLimits: NightLimitsPort } } | null} */
 let composition = null;
 const modules = () => (composition ||= require('../../domains/run/run-steps'));
 
@@ -31,18 +47,19 @@ function machineOperations(kind, helpers) {
   return Object.assign({}, ...modules().machine.map((m) => m[kind](helpers)));
 }
 
-/**
- * The run's own steps call these functions of the modules above it: 'dependencyGuard' (security, #166) and
- * 'nightLimits' (night, #337).
- * @param {'dependencyGuard' | 'nightLimits'} name
- * @returns {any}
- */
-function service(name) {
-  return modules().services[name];
+/** @returns {DependencyGuardPort} security's dependency guard (#166), for the run's own steps */
+function dependencyGuard() {
+  return modules().services.dependencyGuard;
+}
+
+/** @returns {NightLimitsPort} the night's limits (#337), for the run's cost limits */
+function nightLimits() {
+  return modules().services.nightLimits;
 }
 
 module.exports = {
+  dependencyGuard,
   machineOperations,
-  service,
+  nightLimits,
   stepMethods,
 };
