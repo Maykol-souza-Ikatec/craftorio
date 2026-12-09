@@ -52,7 +52,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { globToRegExp } = require('@craftorio/shared/globs');
+const { globListMatcher } = require('@craftorio/shared/globs');
 
 const posix = (p) => p.split(path.sep).join('/');
 const cache = new Map();
@@ -248,19 +248,17 @@ function frontModules(root) {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 }
 
-const globCache = new Map();
-const globRe = (glob) => {
-  if (!globCache.has(glob)) globCache.set(glob, globToRegExp(glob));
-  return globCache.get(glob);
+// a module's `files` (globs, a `!glob` takes files out) as one matcher, per list (packages/shared/globs.js)
+const matcherCache = new Map();
+const filesMatcher = (globs = []) => {
+  const key = JSON.stringify(globs);
+  if (!matcherCache.has(key)) matcherCache.set(key, globListMatcher(globs));
+  return matcherCache.get(key);
 };
 
 function frontModulesOf(map, file) {
   const f = posix(file);
-  return Object.entries(map.modules).filter(([, m]) => {
-    const globs = m.files || [];
-    const holds = globs.some((g) => !g.startsWith('!') && globRe(g).test(f));
-    return holds && !globs.some((g) => g.startsWith('!') && globRe(g.slice(1)).test(f));
-  }).map(([name]) => name);
+  return Object.entries(map.modules).filter(([, m]) => filesMatcher(m.files).test(f)).map(([name]) => name);
 }
 
 module.exports = {

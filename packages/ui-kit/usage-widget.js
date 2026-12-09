@@ -116,7 +116,7 @@ function renderUsageAll() {
   renderUsageWidget();
   if (!$('#usage-pop').classList.contains('hidden')) renderUsagePopover();
   if (state.view === 'usage') window.renderUsage?.(); // the Usage screen's, when its front is shipped (#579)
-  if (state.view === 'dashboard') paintHome(); // Home's "Cost today"
+  if (state.view === 'dashboard' && typeof paintHome === 'function') paintHome(); // Home's "Cost today", when Home is on the page (#242)
 }
 
 function renderUsageWidget() {

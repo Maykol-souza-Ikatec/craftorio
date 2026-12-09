@@ -1,5 +1,6 @@
 {
-  "about": "The front's modules (#239): every front source file in exactly one module (a `!glob` takes a file out); layer 0 the models and the catalogs, 1 the design kit and the page API, 2 the shell's frame, 3 the run kit, 4 the screens (one per E2E suite of e2e-suites.json), 5 the apps' pages. globals and channels are written by node scripts/front-modules.js --write; npm run check fails when a front file is in no module or in two, or when they no longer match the code. docs/agents/renderer/loading-and-composition.md says where a new file goes.",
+  "about": "The front's modules (#239): every front source file in exactly one module (a `!glob` takes a file out); layer 0 the models and the catalogs, 1 the design kit and the page API, 2 the shell's frame, 3 the run kit, 4 the screens (one per E2E suite of e2e-suites.json), 5 the apps' pages. globals and channels are written by node scripts/front-modules.js --write; npm run check fails when a front file is in no module or in two, or when they no longer match the code. docs/agents/renderer/loading-and-composition.md says where a new file goes. screen_layer: the first layer of the screens; the layers below it are the base every page test loads (#242).",
+  "screen_layer": 4,
   "modules": {
     "base/i18n": {
       "layer": 0,

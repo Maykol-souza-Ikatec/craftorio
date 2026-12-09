@@ -58,7 +58,7 @@ const RULES = [
   ['file-size', (root) => checkFileSizes({ root }).map((p) => p.message)],
   ['code-health', (root) => [...checkComplexity({ root }), ...checkDuplication({ root })].map((p) => p.message)],
   ['decisions', (root) => checkDecisions(root).map((p) => p.message)],
-  ['docs', (root) => checkDocs(root)],
+  ['docs', (root) => checkDocs(root, { pages: false })], // the pages: the `generated` rule (#242)
   ['oracle-capabilities', (root) => checkOracleCapabilities(root).map((p) => p.message)],
   ['workflows', (root) => checkWorkflows(root)],
   ['test-fixtures', (root) => checkTestFixtures(root).map((p) => p.message)],

@@ -11,6 +11,12 @@
 // a file after the ones it needs as it loads (a file of the same layer, else of the kit). A reason may
 // follow in parentheses. Vendor files (node_modules) stay hand-kept outside the markers. Paths are
 // relative to the page.
+// #242 the set of files still comes from the composition's folders above; the module map
+// (fronts/modules.json) must hold each of them in exactly one module, else the generator throws naming
+// the file (a file the map leaves out never reaches the page unseen), and a file the map lists outside
+// those folders is not added. The order above is kept byte for byte. `npm run check`'s `generated` rule (scripts/generated-files.js)
+// fails when a committed page differs from the generated one; renderer-app-harness.js loads a page test's
+// modules from the same map.
 // scripts/docs.js re-exports pageApps, pageLayers, loadRule, rendererAssets and renderIndexHtml; the
 // header reader and the marker rewriter stay there (required as each call runs: docs.js requires this file).
 
@@ -19,6 +25,8 @@ const path = require('path');
 const {
   appPages,
   composition,
+  frontModules,
+  frontModulesOf,
   uiKit,
   viewsOf,
   workspaces,
@@ -127,7 +135,21 @@ function rendererAssets(root, ext, app = DEFAULT_APP) {
   const pageDir = composition(root, app).page;
   const sharedRel = sharedDir(root);
   const shared = ext === '.js' && sharedRel && fs.existsSync(path.join(root, sharedRel)) ? sharedScripts(path.join(root, sharedRel), ext, posix(path.relative(path.join(root, pageDir), path.join(root, sharedRel)))) : [];
-  return [...shared, ...placed];
+  const assets = [...shared, ...placed];
+  checkInModules(root, pageDir, assets);
+  return assets;
+}
+
+// #242 every file of the page belongs to exactly one module of fronts/modules.json (the page is written
+// from the map): a file in none or in two throws, naming it. No map (a scratch root): no check.
+function checkInModules(root, pageDir, assets) {
+  const map = frontModules(root);
+  if (!map) return;
+  for (const src of assets) {
+    const file = path.posix.normalize(path.posix.join(posix(pageDir), src));
+    const owners = frontModulesOf(map, file);
+    if (owners.length !== 1) throw new Error(`${file} is in ${owners.length ? `${owners.length} modules (${owners.join(', ')})` : 'no module'} of fronts/modules.json: the page loads only the modules' files; put it in one module (docs/agents/renderer/loading-and-composition.md), then run \`npm run docs\`.`);
+  }
 }
 
 // The scripts of the shared package, as `<prefix>/<file>` paths relative to index.html: its subfolders
@@ -153,7 +175,8 @@ function renderIndexHtml(text, root = ROOT, app = DEFAULT_APP) {
   return docs().renderSections(text, sections, indexHtmlOf(root, app));
 }
 
-// The problems of the committed pages (scripts/docs.js checkDocs): one per app whose lists are stale
+// The problems of the committed pages (scripts/generated-files.js checkGenerated; scripts/docs.js
+// checkDocs for `npm run docs -- --check`): one per app whose lists are stale
 // or whose `load:` rules fail.
 function checkPages(root = ROOT) {
   const problems = [];

@@ -490,8 +490,9 @@ function channelReference() {
   return `${lines.join('\n')}\n`;
 }
 
-// the problems `--check` reports (also run by npm run check, scripts/check.js)
-function checkDocs(root = ROOT) {
+// the problems `--check` reports (also run by npm run check, scripts/check.js, with `pages: false`: its
+// `generated` rule reports a stale page, scripts/generated-files.js, #242)
+function checkDocs(root = ROOT, { pages = true } = {}) {
   const problems = [];
   const current = (rel) => (fs.existsSync(path.join(root, rel)) ? read(root, rel) : null);
   if (buildReadme(root) !== current('README.md')) problems.push('README.md is out of date with docs/readme/: run `npm run docs` and commit it.');
@@ -499,7 +500,7 @@ function checkDocs(root = ROOT) {
     if (topicIndex(root, topic) !== current(path.join(AGENTS_DOCS, `${topic}.md`))) problems.push(`docs/agents/${topic}.md is out of date with docs/agents/${topic}/: run \`npm run docs\` and commit it.`);
     for (const t of topics(root, topic)) if (!t.heading || !t.summary) problems.push(`docs/agents/${topic}/${t.file} has no first heading and summary line (its index lists them): start it with \`# <Title>\` and a one-line summary.`);
   }
-  problems.push(...checkPages(root));
+  if (pages) problems.push(...checkPages(root));
   for (const f of missingHeaders(root)) problems.push(`${f} has no header comment (the code map is built from it).`);
   return problems;
 }

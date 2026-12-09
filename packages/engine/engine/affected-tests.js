@@ -11,6 +11,12 @@
 // it reads, or a file under a folder it lists (`readdirSync(path.join(ROOT, dir, 'views'))` is
 // reached by `fronts/plan/views/docs/docs.js`), whether or not other files import the changed one;
 // a read that cannot be resolved adds nothing.
+// #242 page tests: a page loader (a helper declaring loadApp / loadPage) runs the page's scripts, which
+// no require() shows. A script a page (an index.html of the map) lists from the base layers
+// (fronts/modules.json, layer < screen_layer), a JSON under its folder (the i18n catalogs), the page
+// itself and the map count as imported by every loader, so they reach every page test; a screen module's file is
+// read by the page tests that load that module (`loadApp({ modules: ['build/backlog'] })`), or by every
+// page test that loads the whole page (pageEdges; the reason says `loads`).
 // A test file the change deleted is never selected (there is nothing to run: the runner would fail
 // on the missing file), while the tests that still reach a deleted source stay selected.
 // A change to a shared root (package.json, a lockfile, the suite's runner scripts/test.js) selects
@@ -51,7 +57,13 @@ const {
   escapeRegExp,
   withoutComments,
 } = require('./source-text');
-const { readPattern, readsOf } = require('./test-reads');
+const {
+  functionBodies,
+  pageLoadsOf,
+  readPattern,
+  readsOf,
+} = require('./test-reads');
+const { globListMatcher } = require('@craftorio/shared/globs');
 // #444: the base's refs in the order of worktree.js resolveBaseRef (base-ref.js: no other module, scripts/test.js loads this file)
 const { baseRefCandidates } = require('./base-ref');
 
@@ -73,6 +85,10 @@ const MODULE_MAP = `${ENGINE}/modules.json`;
 // #178: the modules' contract hashes (scripts/contract.js MODULES_FILE) and a module's contract test
 const MODULE_HASHES = 'packages/contract/module-contracts.json';
 const CONTRACT_TEST = 'contract.test.js';
+// #242: the front's module map (its screen_layer: the first layer of the screens, below it the base
+// layers) and the page loaders' functions (renderer-app-harness.js loadApp, agent-chat-page-harness.js loadPage)
+const FRONT_MODULES = 'fronts/modules.json';
+const PAGE_LOADERS = ['loadApp', 'loadPage'];
 const EXTENSIONS = ['', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '/index.js', '/index.ts'];
 const MAX_BYTES = 2e6;
 
@@ -199,7 +215,8 @@ function testReads(texts) {
   }
   return out;
 }
-const readersOf = (graph, file) => new Set(graph.reads.filter((r) => r.test !== file && r.re.test(file)).map((r) => r.test));
+// #242 `page`: only the page tests loading the file's module (pageEdges)
+const readersOf = (graph, file, { page = false } = {}) => new Set(graph.reads.filter((r) => r.test !== file && (!page || r.page) && r.re.test(file)).map((r) => r.test));
 
 // The project's import graph: { files, code (its JS/TS files), texts (code without comments),
 // importers (file → the files that import it), baseCount (basename → how many files have it),
@@ -219,7 +236,114 @@ function importGraph(root, files, extra = []) {
   }
   const baseCount = new Map();
   for (const f of known) { const b = f.split('/').pop(); baseCount.set(b, (baseCount.get(b) || 0) + 1); }
-  return { files, code, known, texts, importers, baseCount, packages, reads: testReads(texts) };
+  const graph = { files, code, known, texts, importers, baseCount, packages, reads: testReads(texts), pageImporters: new Map() };
+  pageEdges(root, graph);
+  return graph;
+}
+
+// #242 the front's module map (fronts/modules.json) → { moduleOf (file → { name, layer } of its module, or
+// null; one lookup per file), screenLayer }; null without a readable map or its screen_layer. A module's
+// `files` are globs, a `!glob` takes files out (globListMatcher, as scripts/source-tree.js frontModulesOf).
+function frontModuleOf(root) {
+  let map;
+  try { map = JSON.parse(fs.readFileSync(path.join(root, FRONT_MODULES), 'utf8')); } catch { return null; }
+  const modules = map?.modules;
+  if (!modules || typeof modules !== 'object' || !Number.isInteger(map.screen_layer)) return null;
+  const list = Object.entries(modules).map(([name, m]) => ({ name, layer: Number(m?.layer), files: globListMatcher(m?.files) }));
+  const seen = new Map();
+  const moduleOf = (f) => {
+    if (!seen.has(f)) seen.set(f, list.find((m) => m.files.test(f)) || null);
+    return seen.get(f);
+  };
+  return { moduleOf, screenLayer: map.screen_layer };
+}
+
+// #242 the page tests: the page loaders (helpers, not tests, declaring a PAGE_LOADERS function) run the
+// page's scripts in a sandbox, which no require() shows. Two kinds of edges:
+// - the base (baseEdges: what every page test loads) counts as imported by every loader (pageImporters),
+//   so a change reaches every file importing a loader, transitively;
+// - a screen module's files are read by the tests that load it: each test reaching a loader reads the
+//   files of the modules its loader calls name (`loadApp({ modules: ['build/backlog'] })`, in the test
+//   or a helper it imports), or every screen's when a call names none (the whole page) or it calls a
+//   loader's function that loads the whole page (openOracle, …).
+function pageEdges(root, graph) {
+  const front = root ? frontModuleOf(root) : null;
+  if (!front) return;
+  const { moduleOf, screenLayer } = front;
+  const declares = new RegExp(`\\bfunction\\s+(${PAGE_LOADERS.join('|')})\\s*\\(`);
+  const loaders = [...graph.texts].filter(([f, text]) => !isTest(f) && declares.test(text)).map(([f]) => f);
+  if (!loaders.length) return;
+  for (const f of baseFiles(root, graph, front)) graph.pageImporters.set(f, new Set(loaders));
+  const { users, imports } = loaderUsers(graph, loaders);
+  const loads = new Map();
+  const options = { loaders: PAGE_LOADERS, wrappers: [...wholePageWrappers(graph, loaders)] };
+  const loadsOf = (f) => loads.get(f) || loads.set(f, pageLoadsOf(graph.texts.get(f) || '', options)).get(f);
+  for (const test of [...users].filter(isTest)) {
+    const { whole, modules } = testLoads(test, loadsOf, imports, loaders);
+    if (!whole && !modules.size) continue;
+    const loaded = (f) => {
+      const m = moduleOf(f);
+      return !!m && m.layer >= screenLayer && (whole || modules.has(m.name));
+    };
+    graph.reads.push({ re: { test: loaded }, test, page: true });
+  }
+}
+
+// #242 what every page test loads: the pages (the index.html files of the map's modules, which the
+// loaders parse), the base-layer scripts they list (`<script src>`), the JSON under those scripts'
+// folders (the i18n catalogs i18n.js fetches) and fronts/modules.json. A base module's file no page
+// lists (packages/contract/**) is not loaded.
+function baseFiles(root, graph, { moduleOf, screenLayer }) {
+  const base = (f) => { const m = moduleOf(f); return !!m && m.layer < screenLayer; };
+  const pages = [...graph.known].filter((f) => path.posix.basename(f) === 'index.html' && moduleOf(f));
+  const out = new Set([FRONT_MODULES, ...pages]);
+  const dirs = new Set();
+  for (const page of pages) {
+    for (const m of read(root, page).matchAll(/<script src="([^"]+)"/g)) {
+      const f = path.posix.normalize(path.posix.join(path.posix.dirname(page), m[1]));
+      if (graph.known.has(f) && base(f)) { out.add(f); dirs.add(`${path.posix.dirname(f)}/`); }
+    }
+  }
+  const data = (f) => f.endsWith('.json') && !/(^|\/)(test|node_modules)\//.test(f) && !/(^|\/)package\.json$/.test(f);
+  for (const f of graph.known) if (data(f) && [...dirs].some((d) => f.startsWith(d)) && base(f)) out.add(f);
+  return out;
+}
+
+// #242 the loaders' own functions that load the whole page (a call of a loader with no `modules`)
+function wholePageWrappers(graph, loaders) {
+  const wrappers = new Set();
+  for (const f of loaders) {
+    for (const [name, body] of functionBodies(graph.texts.get(f))) {
+      if (!PAGE_LOADERS.includes(name) && pageLoadsOf(body, { loaders: PAGE_LOADERS }).whole) wrappers.add(name);
+    }
+  }
+  return wrappers;
+}
+
+// #242 the files reaching a loader by their imports (users), and each user's imports among them
+function loaderUsers(graph, loaders) {
+  const users = new Set(loaders);
+  const queue = [...loaders];
+  while (queue.length) for (const g of graph.importers.get(queue.shift()) || []) if (!users.has(g)) { users.add(g); queue.push(g); }
+  const imports = new Map();
+  for (const [dep, by] of graph.importers) for (const g of by) if (users.has(g) && users.has(dep)) (imports.get(g) || imports.set(g, []).get(g)).push(dep);
+  return { users, imports };
+}
+
+// #242 what a test loads: the modules its calls and its helpers' calls name, or the whole page
+function testLoads(test, loadsOf, imports, loaders) {
+  const seen = new Set([test]);
+  const todo = [test];
+  let whole = false;
+  const modules = new Set();
+  while (todo.length) {
+    const f = todo.shift();
+    const l = loadsOf(f);
+    whole = whole || l.whole;
+    for (const m of l.modules) modules.add(m);
+    for (const dep of imports.get(f) || []) if (!seen.has(dep) && !loaders.includes(dep)) { seen.add(dep); todo.push(dep); }
+  }
+  return { whole, modules };
 }
 
 // Breadth-first from `seeds` through the files that import them → Map(file → { seed, via, named, read });
@@ -239,21 +363,26 @@ function reach(graph, seeds) {
       const unique = baseCount.get(f.split('/').pop()) === 1;
       next = new Set([...texts.keys()].filter((g) => g !== f && isTest(g) && names(texts.get(g), f, unique)));
     }
+    // #242: a base layer's file is loaded by every page loader
+    const loaders = graph.pageImporters?.get(f);
+    if (loaders) next = new Set([...next, ...loaders]);
     // #695: a seed is also reached by the tests that read it (or list a folder holding it)
     const readers = isSeed ? readersOf(graph, f) : new Set();
     if (readers.size) next = new Set([...next, ...readers]);
+    const pageReaders = readers.size ? readersOf(graph, f, { page: true }) : readers;
     for (const g of next) {
       if (from.has(g)) continue;
-      const { seed, via, named } = from.get(f);
+      const { seed, via, named, loaded } = from.get(f);
       const imported = importers.get(f)?.has(g);
-      from.set(g, { seed, via: via || (f === seed ? null : f), named: named || !imported, read: !imported && readers.has(g) });
+      const loads = !imported && !!(loaders?.has(g) || pageReaders.has(g));
+      from.set(g, { seed, via: via || (f === seed ? null : f), named: named || (!imported && !loads), loaded: loaded || loads, read: !imported && !loads && readers.has(g) });
       queue.push(g);
     }
   }
   return from;
 }
 
-const verbOf = (r) => (r.read ? 'reads' : r.named ? 'names' : 'imports');
+const verbOf = (r) => (r.read ? 'reads' : r.named ? 'names' : r.loaded ? 'loads' : 'imports');
 const reasonOf = (r, f) => (r.seed === f ? 'changed' : `${verbOf(r)} ${r.seed}${r.via ? ` (through ${r.via})` : ''}`);
 
 // #175: the module map → (file → its module's name, or null); null when the project has no valid map.

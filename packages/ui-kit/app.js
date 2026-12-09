@@ -258,7 +258,7 @@ async function init() {
   await loadActiveRuns();
   initCodeBanner();
   initKeepAwake();
-  renderDashboard();
+  if (typeof renderDashboard === 'function') renderDashboard(); // Home's (shell/shell-and-home), when on the page (#242)
   askSlowReads();
   // a Run App copy opens on the screen the change is about (#119)
   // (#215: a lab screen while Developer mode is off opens Home and says why, showView)
@@ -437,7 +437,7 @@ function applyDeveloperMode() {
   if (!on && window.ViewRegistry?.isLabView(state.view)) showView('dashboard');
   // Home's stages and rows that lead to a lab screen follow the switch (ViewRegistry.available):
   // the cards read again, since their reads filter by it (the error row, ai-home.js)
-  else if (changed && state.view === 'dashboard') renderDashboard({ reload: true });
+  else if (changed && state.view === 'dashboard' && typeof renderDashboard === 'function') renderDashboard({ reload: true });
 }
 /** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
 function labScreenBlocked(view) {
@@ -470,12 +470,14 @@ function confirmDialog(title, message, yes = t('common.confirm'), { tone = 'dang
   });
 }
 
+// the screens that show each folder may be left out of the page (#579, a page test's modules #242)
 function renderWorkspacePaths() {
   const ws = state.ws;
-  $('#projects-dir').textContent = ws.projects;
-  $('#skills-dir').textContent = ws.skills;
-  $('#agents-dir').textContent = ws.agents || '';
-  $('#workflows-dir').textContent = ws.workflows;
+  const put = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+  put('#projects-dir', ws.projects);
+  put('#skills-dir', ws.skills);
+  put('#agents-dir', ws.agents || '');
+  put('#workflows-dir', ws.workflows);
 }
 
 const runSessionStatus = (st) => ({ running: 'active', success: 'success', failed: 'failed', interrupted: 'failed', cancelled: 'cancelled', paused: 'cancelled' })[st] || 'idle';
@@ -490,6 +492,7 @@ async function refreshUnpushed() {
   try { list = await api.listUnpushed(); } catch { /* no workspace yet */ }
   const total = list.reduce((a, x) => a + x.ahead, 0);
   const badge = $('#nav-backlog-unpushed');
+  if (!badge) return; // the Backlog (which adds the badge) is not on the page
   badge.textContent = String(total);
   badge.classList.toggle('hidden', !total);
   badge.title = list.map((x) => t('app.commits_not_pushed_on', { name: x.name, count: x.ahead, base: x.base })).join('\n');
@@ -951,7 +954,7 @@ function renderHeader() {
   const blocked = oneRunAtATime();
   setStartDisabled(blocked || !state.wf || !!state.wf.error);
   $('#btn-start').textContent = blocked ? t('app.a_workflow_is_already_running') : state.pipeline ? t('app.start_pipeline') : t('app.start_workflow');
-  if (state.view === 'dashboard') renderDashboard();
+  if (state.view === 'dashboard' && typeof renderDashboard === 'function') renderDashboard();
 }
 
 // runId: the run it is about (a click shows it); gate: an approval.requested event to open.

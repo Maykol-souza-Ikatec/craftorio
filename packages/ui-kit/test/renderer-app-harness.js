@@ -14,6 +14,9 @@
 // Nothing is parsed: a test reads the markup strings the views produce.
 // registerView mounts each view as it registers, like the page; `boot()` then fires DOMContentLoaded
 // (app.js's init: the top bar, the sidebar's listeners, the first data from the fake api).
+// #242 `loadApp({ modules: ['build/backlog'] })` runs only the base layers (fronts/modules.json, layer < screen_layer)
+// and the named modules (moduleScripts); the test selection (packages/engine/engine/affected-tests.js)
+// then runs the test for a change to those modules only. No `modules`: the whole page.
 const fs = require('fs');
 const path = require('path');
 // a page file by its page-relative name, in whichever layer holds it (the UI kit, a front, the page folder)
@@ -61,6 +64,35 @@ function pageScripts() {
   return pageEntries().map((e) => e.name).filter((name) => name !== 'api-http.js');
 }
 
+// #242 the module of fronts/modules.json each page script belongs to (scripts/source-tree.js frontModulesOf)
+const ROOT = path.join(__dirname, '..', '..', '..');
+let moduleMap = null;
+function frontMap() {
+  if (!moduleMap) {
+    const { frontModules, frontModulesOf } = require('../../../scripts/source-tree');
+    const map = frontModules(ROOT);
+    const moduleOf = new Map(pageEntries().map((e) => [e.name, frontModulesOf(map, path.relative(ROOT, e.file))[0] || null]));
+    // map.screen_layer: below it, the base layers every page test loads (models, i18n, design kit, page
+    // API, frame, run kit); the test selection (affected-tests.js) reads the same field
+    moduleMap = { modules: map.modules, moduleOf, screenLayer: map.screen_layer };
+  }
+  return moduleMap;
+}
+
+/**
+ * The page scripts a page test runs (#242): with `modules` (names of fronts/modules.json), the base
+ * layers' scripts and the named modules', in the page's order; without, every page script. An unknown
+ * module name throws.
+ */
+function moduleScripts(modules) {
+  const scripts = pageScripts();
+  if (!modules) return scripts;
+  const { modules: all, moduleOf, screenLayer } = frontMap();
+  for (const name of modules) if (!all[name]) throw new Error(`unknown module ${name}: fronts/modules.json has no such module`);
+  const keep = (m) => !!m && (all[m].layer < screenLayer || modules.includes(m));
+  return scripts.filter((name) => keep(moduleOf.get(name)));
+}
+
 // #330 a view's markup, modals and panel are functions (drawn again in a new language): the tests read
 // them as the string they draw in the current language; everything else is the view's own definition
 function drawnDef(def) {
@@ -94,8 +126,11 @@ function makeStorage(initial = {}) {
  * - fronts: the ids of the fronts to load (default: every front of the page): the page of a composition
  *   of those fronts, the kit's, the shared package's and the page's own scripts kept (#579).
  * - only: a filter over the script list (default: every script).
+ * - modules: the modules of fronts/modules.json to load (#242): the base layers' scripts and theirs, in
+ *   the page's order (default: the whole page). The test selection runs a page test for a change to
+ *   its modules' files only when it names them here.
  */
-function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: stateFields = {}, only, fronts } = {}) {
+function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: stateFields = {}, only, fronts, modules } = {}) {
   const elements = new Map(); // selector → fake element
   const created = []; // elements made by document.createElement
   const docListeners = {};
@@ -353,7 +388,7 @@ function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: st
   sandbox.innerHeight = 1000;
   vm.createContext(sandbox);
 
-  let scripts = pageScripts();
+  let scripts = moduleScripts(modules);
   if (fronts) scripts = scripts.filter((name) => !frontOfScript.get(name) || fronts.includes(frontOfScript.get(name)));
   if (only) scripts = scripts.filter(only);
   for (const src of scripts) {
@@ -449,4 +484,4 @@ function navEntries(defs) {
 const text = (html) => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
-module.exports = { loadApp, makeStorage, navEntries, pageScripts, scriptFile, text, RENDERER };
+module.exports = { loadApp, makeStorage, moduleScripts, navEntries, pageScripts, scriptFile, text, RENDERER };

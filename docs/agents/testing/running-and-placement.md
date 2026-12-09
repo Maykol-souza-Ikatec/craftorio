@@ -37,6 +37,17 @@ What `npm test` runs, CI, and the folder and file a new test belongs in.
   `test/` keeps the repository's own tests (scripts, docs, packaging, the test runner), the renderer's
   and the host's until phase 2's desktop package, and their helpers (`mini-dom.js`, …), required as
   `../<helper>`.
+- **A page test names its modules** (#242): `loadApp({ modules: ['build/backlog'] })`
+  (`packages/ui-kit/test/renderer-app-harness.js`) and `loadPage({ modules })`
+  (`agent-chat-page-harness.js`) run the base layers (`fronts/modules.json`, below its
+  `screen_layer`) plus the named modules, in the page's order; an unknown name throws.
+
+  Name the screen under test and the screens it calls at run time, as literals in the call (the
+  discovery board: `plan/discovery`, `plan/documents`, `plan/inbox`). The test selection
+  (`packages/engine/engine/affected-tests.js`) reads those names.
+
+  A change to a module's script selects the page tests that load it; a base-layer change (`toast.js`)
+  or a change to `index.html` selects every page test. A call with no `modules` loads the whole page.
 - Tests never read live documents (#695): a document under `docs/work/` is edited by people and
   docs PRs that run no test, so a test copies it into its `test/fixtures/` and reads the copy.
   `npm run check`'s `test-fixtures` rule (`scripts/test-fixture-rule.js`) names each test file and

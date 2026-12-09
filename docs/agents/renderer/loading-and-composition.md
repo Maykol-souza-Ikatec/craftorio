@@ -16,6 +16,14 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   of the UI kit (which loads before every front); a CSS file that overrides another's rules too
   (`load: after <file>.css`). The vendor files (`node_modules`) stay hand-kept outside the markers.
   The CSP and the packaged app are unchanged: the page still lists plain files.
+  **The page is checked against the module map** (#242): the set of files still comes from the
+  composition's folders (`scripts/front-page.js`), and `fronts/modules.json` must hold each one: a
+  page file in no module, or in two, makes the generator throw, naming the file (add it to a
+  module's `files`). A file the map lists outside those folders is not added. The order stays the
+  one above.
+  The page is a generated file: `npm run check`'s `generated` rule (`scripts/generated-files.js`)
+  fails when the committed page differs from the generated one (`npm run docs` rewrites it). The page
+  tests load only the modules they name (`docs/agents/testing/running-and-placement.md`).
 - **Composition** (the reorganisation study, #558; phase 3, #579): a **front** is a workspace
   `fronts/<id>/` of `views/` folders, each calling `registerView` as today, plus its stylesheets, its
   `features/` and its `test/`; it registers its screens, its menu entries and its Home cards itself,

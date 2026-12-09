@@ -153,6 +153,7 @@ function checkFrontModules(root = ROOT) {
   for (const file of facts.unmapped) out.push({ file, message: `${file} is in no module of ${FRONT_MODULES_FILE}: add it to the \`files\` of the module that holds its screen or part (docs/agents/renderer/loading-and-composition.md)` });
   for (const { file, names } of facts.twice) out.push({ file, message: `${file} is in ${names.length} modules of ${FRONT_MODULES_FILE} (${names.join(', ')}): keep it in one (a \`!glob\` takes it out of a module)` });
   const suites = new Set(readSuites(root).map((s) => `${s.front}/${s.suite}`));
+  if (!Number.isInteger(map.screen_layer) || map.screen_layer < 1 || map.screen_layer > TOP_LAYER) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: screen_layer (the first layer of the screens, #242) is not a layer from 1 to ${TOP_LAYER}` });
   for (const [name, m] of Object.entries(map.modules)) {
     if (!Number.isInteger(m.layer) || m.layer < 0 || m.layer > TOP_LAYER) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the module ${name} has no layer from 0 to ${TOP_LAYER}` });
     for (const s of m.suites || []) if (!suites.has(s)) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the module ${name} names the suite ${s}, which e2e-suites.json lacks` });
