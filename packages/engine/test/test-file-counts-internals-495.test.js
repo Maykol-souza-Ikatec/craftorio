@@ -106,9 +106,77 @@ test('#495 sameTestFiles: a moved file the suite did not collect, or that runs f
   const lost = await sameTestFiles(engine, { id: 'suite' }, { status: 'pass', file_counts: { 'test/b.test.js': {} } }, { from: 'main' });
   assert.equal(lost.status, 'fail');
   assert.match(lost.message, /did not collect the moved test file\(s\) src\/a\.test\.js/);
-  const runFiles = async (files, cwd) => ({ status: 'pass', passed: cwd === '/base' ? 3 : 2, failed: 0 });
-  const fewer = await sameTestFiles(engine, { id: 'suite' }, { status: 'pass' }, { from: 'main', runFiles });
+  const runFiles = async (files, cwd) => ({ status: 'pass', scope: 'files', passed: cwd === '/base' ? 3 : 2, failed: 0 });
+  const fewer = await sameTestFiles(engine, { id: 'suite' }, { status: 'pass', file_counts: { 'src/a.test.js': {} } }, { from: 'main', runFiles, command: 'npm test' });
   assert.equal(fewer.status, 'fail');
   assert.match(fewer.message, /ran 3 test\(s\) at their old paths and 2 at their new paths/);
   assert.deepEqual([fewer.moved_tests.before, fewer.moved_tests.after], [3, 2]);
+});
+
+test('#495 sameTestFiles: a command that cannot take single files runs nothing more; a round that ran the whole suite is not counted', async (t) => {
+  const dir = repo(t);
+  git(dir, 'mv', 'test/a.test.js', 'src/a.test.js');
+  commit(dir);
+  const events = [];
+  const engine = { ctx: { worktree_dir: dir }, wf: { tests_paths: PATTERNS }, emitEvent: (type, data) => events.push(data), suiteBase: () => ({ dir: '/base' }) };
+  const calls = [];
+  const runFiles = async (files, cwd) => { calls.push([files, cwd]); return { status: 'pass', scope: 'full', passed: cwd === '/base' ? 9 : 5, failed: 0 }; };
+  const green = { status: 'pass', file_counts: { 'src/a.test.js': {} } };
+  const go = await sameTestFiles(engine, { id: 'suite' }, green, { from: 'main', runFiles, command: 'go test ./...' });
+  assert.equal(go.status, 'pass');
+  assert.equal(calls.length, 0, 'no extra round when the command cannot run single files');
+  assert.match(go.moved_tests.reason, /cannot run single test files/);
+  const full = await sameTestFiles(engine, { id: 'suite' }, green, { from: 'main', runFiles, command: 'npm test' });
+  assert.equal(full.status, 'pass', 'rounds that ran the whole suite are not compared');
+  assert.deepEqual([full.moved_tests.before, full.moved_tests.after], [null, null]);
+  assert.ok(events.some((e) => e.kind === 'suite_test_files' && /not compared/.test(e.message)));
+});
+
+test('#495 sameTestFiles: without per-file counts, the whole round must run the base suite plus the pinned tests', async (t) => {
+  const dir = repo(t);
+  write(dir, 'test/pinned.test.js');
+  commit(dir);
+  const pin = git(dir, 'rev-parse', 'HEAD');
+  git(dir, 'mv', 'test/a.test.js', 'src/a.test.js');
+  commit(dir);
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'counts-495-base-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  write(base, 'test/a.test.js');
+  write(base, 'test/b.test.js');
+  const engine = { ctx: { worktree_dir: dir }, wf: { tests_paths: PATTERNS }, emitEvent() {}, suiteBase: () => ({ dir: base }) };
+  const runs = [];
+  const runFiles = async (files, cwd) => {
+    runs.push(files);
+    if (files == null) return { status: 'pass', scope: 'full', passed: 10, failed: 0 };
+    return { status: 'pass', scope: 'files', passed: files.includes('test/pinned.test.js') ? 2 : 4, failed: 0 };
+  };
+  const ok = await sameTestFiles(engine, { id: 'suite' }, { status: 'pass', scope: 'full', passed: 12, failed: 0 }, { from: pin, runFiles, command: 'npm test' });
+  assert.equal(ok.status, 'pass');
+  assert.deepEqual([ok.whole_tests.base, ok.whole_tests.pinned, ok.whole_tests.before, ok.whole_tests.after], [10, 2, 12, 12]);
+  assert.deepEqual(ok.whole_tests.pinned_files, ['test/pinned.test.js']);
+  assert.equal(ok.test_files.collection, 'whole_count');
+  assert.ok(runs.some((f) => f == null), 'the whole suite ran on the base');
+  const lost = await sameTestFiles(engine, { id: 'suite' }, { status: 'pass', scope: 'full', passed: 8, failed: 0 }, { from: pin, runFiles, command: 'npm test' });
+  assert.equal(lost.status, 'fail');
+  assert.match(lost.message, /the whole suite ran 8 test\(s\), the base's whole suite 10 plus 2 pinned .*src\/a\.test\.js/);
+});
+
+test('#495 sameTestFiles: a pin commit that does not resolve is logged, not silently passed', async (t) => {
+  const dir = repo(t);
+  const events = [];
+  const engine = { ctx: { worktree_dir: dir }, wf: { tests_paths: PATTERNS }, emitEvent: (type, data) => events.push(data) };
+  const out = await sameTestFiles(engine, { id: 'suite' }, { status: 'pass' }, { from: 'deadbeef' });
+  assert.equal(out.status, 'pass');
+  assert.match(out.test_files.reason, /not a commit/);
+  assert.equal(events[0].level, 'warn');
+  assert.equal(events[0].kind, 'suite_test_files');
+});
+
+test('#495 parseAgentReport: several reports keep every per-file count, or none when one lacks them', () => {
+  const { parseAgentReport } = require('../engine/agent-test-report');
+  const line = (files) => JSON.stringify({ reporter: 'craftorio-agent', passed: 1, failed: 0, failures: [], ...(files ? { files } : {}) });
+  const both = parseAgentReport([line({ 'a/x.test.js': { pass: 1 } }), line({ 'b/y.test.js': { pass: 1 } })].join('\n'));
+  assert.deepEqual(Object.keys(both.files), ['a/x.test.js', 'b/y.test.js']);
+  const partial = parseAgentReport([line({ 'a/x.test.js': { pass: 1 } }), line(null)].join('\n'));
+  assert.equal(partial.files, undefined);
 });

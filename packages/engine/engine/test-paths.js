@@ -161,7 +161,7 @@ async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false,
   const guarded = guardedMatcher(patterns, production);
   // inside a rebase HEAD sits on the base: keep the branch's side, the turn may finish the rebase
   const rebaseHead = await rebaseOrigHead(root, gitDir);
-  return { root, gitDir, head, rebaseHead, patterns, production, pathsOnly, dirty:await workingBlobs(root, local.changed.filter(guarded)) };
+  return { root, gitDir, head, rebaseHead, patterns, production, pathsOnly, dirty: await workingBlobs(root, local.changed.filter(guarded)) };
 }
 
 // #283: the files a snapshot guards: the tests, or (production) everything else but the tests and
@@ -353,7 +353,8 @@ async function combinesBothSides(root, head, bases, file) {
 // #495 `contract: move`: the committed test files at `from` (the Refactor workflow: the pinned tests'
 // commit, so the tests pinned before the move are on both sides) and at HEAD. Same count = the move
 // kept every test file where the suite finds it (tests_paths); `missing` / `added`: the paths only one
-// side has (a moved file is both). null: not a git work tree, or `from` is not a commit.
+// side has (a moved file is both); `at_from`: the test files at `from`. null: not a git work tree, or
+// `from` is not a commit.
 async function testFileCounts(root, from, patterns = TESTS_PATHS) {
   try {
     if (!from) return null;
@@ -363,7 +364,7 @@ async function testFileCounts(root, from, patterns = TESTS_PATHS) {
     const tests = async (rev) => lines(await git([...G, 'ls-tree', '-r', '--name-only', '--full-tree', rev], root)).filter(isTest);
     const [before, after] = await Promise.all([tests(fork), tests('HEAD')]);
     const [had, has] = [new Set(before), new Set(after)];
-    return { base_commit: fork, before: before.length, after: after.length, missing: before.filter((f) => !has.has(f)), added: after.filter((f) => !had.has(f)) };
+    return { base_commit: fork, at_from: before, before: before.length, after: after.length, missing: before.filter((f) => !has.has(f)), added: after.filter((f) => !had.has(f)) };
   } catch { return null; }
 }
 

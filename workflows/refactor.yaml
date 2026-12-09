@@ -491,10 +491,16 @@ steps:
       {% elif contract == 'change' %}This is a CONTRACT CHANGE refactor (#495): follow the issue's old → new contract map (the
       exports, endpoints or signatures it names, nothing else). You still never edit a test: after your turn the
       test writer migrates the callers' tests to the new contract. List each map entry you applied in `summary`.
-      {% endif %}Change the structure only: every test (pinned or existing) passes {% if contract == 'keep' %}unchanged {% endif %}before and after
+      Only the pinned tests must pass before and after each commit: the callers' tests written against the old
+      contract fail until that migration, expected; never keep the old exports alive to keep them green.
+      Commit with a message that says the contract change ("refactor: ..."). End your turn with a ```run-tests
+      block listing the pinned test files (the orchestrator runs them and resumes you with a short summary);
+      never the whole suite.
+      {% endif %}{% if contract != 'change' %}Change the structure only: every test (pinned or existing) passes {% if contract == 'keep' %}unchanged {% endif %}before and after
       each commit. Commit with a message that says the structural move ("refactor: ..."). End your
       turn with a ```run-tests block listing the pinned and affected test files (the orchestrator
       runs them and resumes you with a short summary); never the whole suite.
+      {% endif %}
       In `files_changed`, list the files you changed; in `summary`, the moves you made and anything
       you left (a bug you saw, a rename the issue did not name) with the reason.
     stall:

@@ -32,9 +32,9 @@ mix structural and behavioural changes in one commit):
      another language a changed import line is refused, so a move there only moves test files
      whose content stays the same. The suite then checks the same number of test files and
      tests as at the pinned tests' commit, each moved file still collected (`same_test_files`).
-     The pinned tests are written above the contract in `change` (a channel, CLI or screen).
    - **change**: an export, an endpoint or a signature changes shape while the behaviour seen from
-     outside stays the same. The issue carries the old → new contract map; the developer still edits
+     outside stays the same. The pinned tests are written above the contract (a channel, CLI or
+     screen). The issue carries the old → new contract map; the developer still edits
      no test, and after it the test writer migrates the callers' tests (`migrate_tests`). The
      reviewer checks every map entry and that the pinned tests stayed untouched and green.
      `breaking` (#288) stays a separate modifier.

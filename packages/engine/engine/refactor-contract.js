@@ -34,7 +34,7 @@ function refactorContract({ inputs, issues } = {}) {
 
 // a run's kind: only a workflow with a `contract` input has one (the others stay keep)
 /** @param {any} wf @param {Record<string, any>|null|undefined} inputs @param {any[]|null|undefined} issues */
-const runContract = (wf, inputs, issues) => (wf?.inputs?.contract ? refactorContract({ inputs, issues }) : 'keep');
+const workflowContract = (wf, inputs, issues) => (wf?.inputs?.contract ? refactorContract({ inputs, issues }) : 'keep');
 
 // what the run screens and summary.json record: undefined for keep (nothing to show)
 /** @param {string|undefined} contract */
@@ -53,6 +53,6 @@ module.exports = {
   CONTRACT_KINDS,
   editsTestsOf,
   refactorContract,
-  runContract,
   shownContract,
+  workflowContract,
 };

@@ -170,7 +170,9 @@ fields (references between steps, agents, transitions, groups) are the named rul
   counts; one rule, `engine/import-specifiers.js`, shared with affected-tests.js). JS/TS only: another
   language's import lines are compared as they are. A suite step's `same_test_files: <commit>` (Refactor's
   `suite` in `move`, from the pin commit) fails a green round whose test file count differs from that commit,
-  a moved file the runner did not collect, or moved files that run fewer tests (`suite-test-files.js`). A new, deleted or `.skip`ped test, an assertion, a renamed import binding or a move out
+  a moved file the runner did not collect (per-file counts; without them, the whole round's tests against the
+  base's whole suite plus the pinned tests), or moved files that run fewer tests (only when the command takes
+  single files; else the counts stay null with a `reason`) (`suite-test-files.js`). A new, deleted or `.skip`ped test, an assertion, a renamed import binding or a move out
   of `tests_paths` is refused (`tests.refused`, `testsPathsRefusedPrompt` says what `move` allows). No `Edit`
   deny rule: the agent has to move files. `protect_files` stays untouchable. Refactor's input `contract`
   (`keep` | `move` | `change`, `packages/engine/engine/refactor-contract.js`) is the template context's

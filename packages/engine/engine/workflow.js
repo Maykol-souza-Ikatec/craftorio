@@ -41,7 +41,7 @@ const { ending } = require('@craftorio/shared/default-workflow');
 const chain = require('@craftorio/shared/chain-model');
 const { DOCS_FOLDER } = require('./work-item'); // #290
 const { breakingRun, commitPrefix } = require('./conventional-commits'); // #279, #288
-const { editsTestsOf, runContract, shownContract } = require('./refactor-contract'); // #495
+const { editsTestsOf, shownContract, workflowContract } = require('./refactor-contract'); // #495
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
 const { BUNDLED_SKILLS, methods: sessionsMethods } = require('./run/sessions');
@@ -312,7 +312,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       local_preview: null,
       run_branch: '', breaking: breakingRun({ inputs: this.inputs, issues: this.issues }), // #188 the PR steps' branch; #288 a breaking run (input or issue)
       // #495: a workflow with a `contract` input (refactor.yaml): keep, move or change (input or issue label)
-      contract: runContract(this.wf, this.inputs, this.issues),
+      contract: workflowContract(this.wf, this.inputs, this.issues),
       auto_merge: this.runSettings.auto_merge || null, // #439: the project's auto-merge (run/pr-auto-merge.js), null when off
       // #427: the PR/MR body's Craftorio footer (fragments/pr-pipeline.yaml): the project's choice, the workflow, the run's cost
       pr_footer: prFooterOf(this.runSettings),
