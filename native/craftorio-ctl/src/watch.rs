@@ -359,7 +359,7 @@ fn running_runs(roadmap: &Value) -> Vec<Run> {
 mod tests {
     use super::*;
 
-    // the cases scripts/ctl.js passes too (packages/engine/test/ctl-watch-42.test.js)
+    // the cases scripts/ctl.js passes too (packages/engine/test/checks/ctl-watch-42.test.js)
     #[test]
     fn the_reasons_are_the_javascript_clients() {
         let cases: Value = serde_json::from_str(include_str!(

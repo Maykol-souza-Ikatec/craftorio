@@ -3,7 +3,7 @@
 //   data-testid="issue-breaking-badge", for an issue IssueTypes.isBreakingIssue reads as breaking (Backlog rows
 //   and roadmap items already draw typeChip, #277); none for another issue.
 // The New issue form's "Breaking change" checkbox is the issue workflow's input `breaking` (checked in
-// packages/engine/test/breaking-change-288.test.js and the backlog-local E2E scenario).
+// packages/engine/test/po/breaking-change-288.test.js and the backlog-local E2E scenario).
 // backlog-issue-type.js runs alone in a vm with the real IssueTypes (as renderer-issue-type-277.test.js does).
 const test = require('node:test');
 const assert = require('node:assert/strict');

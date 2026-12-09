@@ -14,7 +14,7 @@
 //   changes" mark goes there too; while a review note is open the sign-off waits, off with "1 open note", and "Apply 1
 //   note" is a ghost beside it (#384), so the sign-off tests below use a review with no note;
 // - #384 the bar names the intent's sign-off by where it goes: "Go to the Spec" (the gate's choice keeps its label).
-// The whole simulated runs are in packages/engine/test/slow/write-doc-review-first-366.slow.test.js.
+// The whole simulated runs are in packages/engine/test/slow/run/write-doc-review-first-366.slow.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

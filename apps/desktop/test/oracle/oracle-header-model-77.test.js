@@ -8,7 +8,7 @@
 // the only mock), the Agents window mounted on the Oracle (window.AgentsWindow.mount, the way
 // packages/ui-kit/test/renderer-agents-window-263.test.js mounts it); header().model is read where the
 // window shows it, the header's .aw-model (agents-window.js headerHtml prints it only when non-empty).
-// Type side: packages/engine/test/typecheck-edges-52.test.js runs the typecheck on scratch trees only,
+// Type side: packages/engine/test/checks/typecheck-edges-52.test.js runs the typecheck on scratch trees only,
 // so the page-globals declaration is checked here by its source.
 const test = require('node:test');
 const assert = require('node:assert/strict');

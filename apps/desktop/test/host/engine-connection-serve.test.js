@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const conn = require('../../host/engine-connection');
-const { startEngine } = require('@craftorio/engine/test/contract/harness');
+const { startEngine } = require('@craftorio/engine/test/service/contract/harness');
 const PKG = require('../../../../package.json');
 
 test('the connection test and the remote window\'s first load against npm run serve', async (t) => {

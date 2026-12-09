@@ -1,7 +1,7 @@
 // Type checking ratchet (issue #346): TypeScript's checker on JavaScript with JSDoc types, file by
 // file. jsconfig.json keeps checkJs off; a file opts in with `// @ts-check` in its leading comments
 // and imports the shared shapes from packages/shared/types.js. jsconfig.pages.json is the same for the
-// page scripts (ui-kit, fronts, renderers), with the browser's types and the page globals (#52). test/typecheck-346.test.js runs the
+// page scripts (ui-kit, fronts, renderers), with the browser's types and the page globals (#52). test/checks/typecheck-346.test.js runs the
 // checker (so `npm test` runs it on every OS) and the ratchet:
 //   - CHECKED lists the files that opted in: a file that opted in is recorded here and can't opt out;
 //   - NEXT is the owner's list of files to check next: a file leaves it when it opts in;

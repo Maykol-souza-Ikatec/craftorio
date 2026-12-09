@@ -9,7 +9,7 @@ service still loads a front's channels and areas only when the composition serve
 (`packages/engine/service/fronts.js` looks in `packages/engine/fronts/<id>/` first, then in the
 front package's `craftorio.engine` folder, kept for a front from outside this repository). Their
 layer is still `front-engine:<id>` (`scripts/layers.js`), their tests are in
-`packages/engine/test/fronts/`, and a front's own tests reach them as `@craftorio/engine/fronts/<id>/...`.
+`packages/engine/test/service/`, and a front's own tests reach them as `@craftorio/engine/fronts/<id>/...`.
 
 Read this before adding a channel, an area or a domain module, before moving one between the engine
 kernel (`packages/engine`) and a front (`fronts/<id>`), and before changing how the service loads

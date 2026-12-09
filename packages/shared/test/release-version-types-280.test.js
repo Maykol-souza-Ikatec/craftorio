@@ -10,7 +10,7 @@
 //     bump: 'major' | 'minor' | 'patch', and 'none' (or null) when only docs / test / chore / ci shipped;
 //     mismatch: { changesets, types } (the two bumps) when the changesets and the types disagree, else null.
 // - reasonText(reason): the reason's text cites the issues that decided the bump (#n).
-// The Releases screen's use of it (decidedBy) and the notes: packages/engine/test/release-notes-types-280.test.js.
+// The Releases screen's use of it (decidedBy) and the notes: packages/engine/test/releases/release-notes-types-280.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

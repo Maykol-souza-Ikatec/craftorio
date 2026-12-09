@@ -49,14 +49,14 @@ validated (no runtime cost).
 
 ## Contract tests over HTTP and the version handshake (#339)
 
-The same contract, seen from outside as a client sees it: `packages/engine/test/contract/contract.test.js` calls
-each channel of `packages/engine/test/contract/fixtures.js` with `POST /api/<channel>` and checks the status, the
+The same contract, seen from outside as a client sees it: `packages/engine/test/service/contract/contract.test.js` calls
+each channel of `packages/engine/test/service/contract/fixtures.js` with `POST /api/<channel>` and checks the status, the
 result against the engine's own `schema.result` (from `GET /api/manifest`) and a 400 for one invalid
 argument. The JS engine's answers are the reference a second engine (the Rust phases) must match.
 
 - **Which engine**: `ENGINE_URL` (+ `ENGINE_TOKEN`, the server's token) names one, e.g.
   `npm run serve -- --port 7300` with `CRAFTORIO_SERVER_TOKEN` set, then
-  `ENGINE_URL=http://127.0.0.1:7300 ENGINE_TOKEN=<token> node --test packages/engine/test/contract/`. Without it the
+  `ENGINE_URL=http://127.0.0.1:7300 ENGINE_TOKEN=<token> node --test packages/engine/test/service/contract/`. Without it the
   suite starts `node packages/engine/bin/craftorio-engine.js` itself on a scratch workspace in simulation, with no account,
   and stops it after; that is how it runs in `npm test` (about 10 s). Never point it at a workspace
   you use: fixtures create projects, cards, agents, skills and simulated runs.
@@ -65,8 +65,8 @@ argument. The JS engine's answers are the reference a second engine (the Rust ph
   suite runs in any order and twice in a row against the same engine. Desktop-only channels are
   skipped, as the browser skips them.
 - **Coverage ratchet**: the suite prints `contract tests: N of M channels with a schema`;
-  `packages/engine/test/contract-harness-339.test.js` fails on a channel with a schema and no fixture unless
-  `packages/engine/test/contract/channels-without-fixture.js` lists it with its reason. The list only shrinks.
+  `packages/engine/test/workspace/contract-harness-339.test.js` fails on a channel with a schema and no fixture unless
+  `packages/engine/test/service/contract/channels-without-fixture.js` lists it with its reason. The list only shrinks.
 - **The handshake**: `GET /api/version` (and the `app:version` channel over IPC) answers
   `{ app, contract }`, `contract` being `contractHash` of the manifest (`packages/engine/service/contract.js`):
   any change to a channel, its params or its schemas changes it. `GET /api/manifest` carries the

@@ -202,7 +202,7 @@ test('#438 checkGateShape: the same English text in an English gate is not a wro
 
 // { name, before, after } per pair; a clear failure (not a crash at load) when the folder is missing
 function pairs() {
-  assert.equal(fs.existsSync(FIXTURES), true, `the fixtures folder ${path.relative(path.join(__dirname, '..', '..'), FIXTURES)} is missing: add the 11 real before/after gate pairs (<name>.before.json, <name>.after.json)`);
+  assert.equal(fs.existsSync(FIXTURES), true, `the fixtures folder ${path.relative(path.join(__dirname, '..', '..', '..'), FIXTURES)} is missing: add the 11 real before/after gate pairs (<name>.before.json, <name>.after.json)`);
   const files = fs.readdirSync(FIXTURES);
   const names = [...new Set(files.filter((f) => /\.(before|after)\.json$/.test(f)).map((f) => f.replace(/\.(before|after)\.json$/, '')))].sort();
   const read = (f) => JSON.parse(fs.readFileSync(path.join(FIXTURES, f), 'utf8'));

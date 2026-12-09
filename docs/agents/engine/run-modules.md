@@ -11,7 +11,7 @@ Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps 
   `templates.js` and `load.js` export helpers only (no methods, not in `mixin(...)`).
 - The public API does not change with the split: `new WorkflowRun(...)`, `loadWorkflow`, `evalExpr`,
   `render` and the helpers `module.exports` lists are re-exported from the modules; the events are the
-  same, in the same order (test/slow/engine-run-split-250.slow.test.js compares a mock run of
+  same, in the same order (test/slow/run/engine-run-split-250.slow.test.js compares a mock run of
   ai-development-local-hero with the recorded baseline).
 - Where to make a change (the module's header comment lists its methods):
   - `templates.js`: `render`, `evalExpr`, the nunjucks filters, `testsPlan`.
@@ -49,4 +49,4 @@ Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps 
   modules call each other's methods through `this`, never by importing them. `mixin` throws when two
   modules define the same method. The provider call goes through `providers.runTurn` at call time
   (tests fake it on the module's exports). Each module stays under 800 lines and workflow.js under
-  1,000 (test/engine-run-split-250.test.js); a new area gets its own file, listed in `mixin(...)`.
+  1,000 (test/run/engine-run-split-250.test.js); a new area gets its own file, listed in `mixin(...)`.
