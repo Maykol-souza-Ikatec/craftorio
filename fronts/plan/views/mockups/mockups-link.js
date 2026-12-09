@@ -187,7 +187,7 @@
           <div class="row mockups-drawer-head">
             <h2 class="mockups-panel-title">${icon('link')}<span>${esc(title)}</span></h2>
             <span class="spacer"></span>
-            <button type="button" class="btn sm ghost" data-testid="mockups-link-close" data-mockups-link-close>${icon('close')}<span>${esc(t('common.close'))}</span></button>
+            <button type="button" class="btn sm ghost btn-icon" data-testid="mockups-link-close" data-mockups-link-close>${icon('close')}<span>${esc(t('common.close'))}</span></button>
           </div>
           <div class="mockups-link-cols">
             <div class="mockups-link-docs">

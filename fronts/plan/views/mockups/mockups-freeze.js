@@ -156,7 +156,7 @@
       const card = ed.card
         ? [t('mockups.issues_card', { title: ed.card.title || ed.card.id }), ed.card.column ? columnTitle(ed.card.column) : '', t('mockups.issues_card_attached')].filter(Boolean).join(' · ')
         : t('mockups.issues_no_card');
-      const skipBtn = ed.issuesSkipped ? '' : `<button type="button" class="btn sm" data-testid="mockups-freeze-skip" data-mockups-freeze-skip>${icon('lock')}<span>${esc(t('mockups.freeze_skip'))}</span></button>`;
+      const skipBtn = ed.issuesSkipped ? '' : `<button type="button" class="btn sm btn-icon" data-testid="mockups-freeze-skip" data-mockups-freeze-skip>${icon('lock')}<span>${esc(t('mockups.freeze_skip'))}</span></button>`;
       // the head is a section of its own: the rows follow it in the drawer, one article each
       return `<section class="mockups-drawer mockups-issues-drawer" data-testid="mockups-issues-drawer" aria-label="${esc(t('mockups.issues_drawer'))}">
           <section class="row mockups-drawer-head">
@@ -166,7 +166,7 @@
             </div>
             <span class="spacer"></span>
             ${skipBtn}
-            <button type="button" class="btn sm ghost" data-testid="mockups-issues-close" data-mockups-issues-close>${icon('close')}<span>${esc(t('common.close'))}</span></button>
+            <button type="button" class="btn sm ghost btn-icon" data-testid="mockups-issues-close" data-mockups-issues-close>${icon('close')}<span>${esc(t('common.close'))}</span></button>
           </section>
           <p class="small mockups-issues-repo" data-testid="mockups-issues-repo"><span class="mono">${esc(repo || t('mockups.issues_no_repo'))}</span> · <span>${esc(card)}</span></p>
           ${rowsHtml()}

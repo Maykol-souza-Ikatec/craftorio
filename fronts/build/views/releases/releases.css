@@ -13,7 +13,10 @@
 .rl-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .rl-body h2 { margin: 0; font-size: 17px; text-transform: none; letter-spacing: normal; color: var(--text); }
 .rl-body h3 { margin: 0; font-size: 15px; }
-.rl-head { align-items: flex-end; gap: 10px; margin-bottom: 0; }
+/* #518 the chips and buttons move to a line of their own, on the right, before a label breaks or the row overflows */
+.rl-head { align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-bottom: 0; }
+.rl-head > :first-child { margin-right: auto; }
+.rl-head .btn { white-space: nowrap; }
 .rl-head h1 { margin: 0; }
 .rl-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
 .rl-pad { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }

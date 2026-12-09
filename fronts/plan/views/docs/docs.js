@@ -598,7 +598,7 @@
     const box = $('#docs-diff');
     if (!o || !box) return;
     const c = openChange(o);
-    if (!c) { box.innerHTML = `<p class="muted small">${t('docs.no_change_yet')}</p>`; return; }
+    if (!c) { box.innerHTML = ''; return; } // #518 the changes list (DocsDiff.cards) says "No change yet", once
     o.diffs = o.diffs || {};
     if (o.tab === 'diff') loadDiff(o, c);
     const v = liveChanges(o).indexOf(c) + 2;

@@ -138,12 +138,13 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 /* #261 the current document's status, out of the steps: pushed right with the version, a long one cut (full on hover) */
 .docs-head-status { margin-left: auto; max-width: 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
 .docs-version { white-space: nowrap; }
-.docs-itemhead { display: flex; align-items: center; gap: 16px; min-width: 0; }
-/* #671 living-doc.jpg: a long item name is cut so the six steps stay on one line */
-.docs-itemhead-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 0 1 240px; }
+/* #518 the item's name and its six steps share the line while both fit whole; a long name takes the first line and
+   the steps the next one (each step's name and file, "maintain.md" included, needs ~860 px for the six) */
+.docs-itemhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+.docs-itemhead-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .docs-itemhead-name b, .docs-itemhead-name span { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .docs-itemhead-name span { font-size: 12px; }
-.docs-stepper { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; }
+.docs-stepper { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; flex: 1 1 860px; min-width: 0; overflow-x: auto; }
 /* #261 the six steps share one width (they shrink equally on a narrow window): the current one is marked by its border and colour, never by growing */
 .docs-step { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); font-size: 12px; white-space: nowrap; flex: 1 1 0; min-width: 0; overflow: hidden; }
 .docs-step.done { color: var(--green); }
