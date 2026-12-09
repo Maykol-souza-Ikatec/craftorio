@@ -44,8 +44,8 @@ function tree(t, files) {
   return dir;
 }
 
-test('#239 pin: dep-map exports report and area only', () => {
-  assert.deepEqual(Object.keys(depMap()).sort(), ['area', 'report']);
+test('#239 pin: dep-map exports report, area and the global-use edges (#240) only', () => {
+  assert.deepEqual(Object.keys(depMap()).sort(), ['area', 'globalUseEdges', 'report']);
 });
 
 test('#239 pin: area() of the front source files', () => {
