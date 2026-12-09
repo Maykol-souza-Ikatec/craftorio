@@ -57,7 +57,10 @@
       "layer": 3,
       "paths": [
         "domains/evidence/",
-        "domains/mockup/"
+        "domains/mockup/",
+        "engine/redact-baseline.js",
+        "engine/source-text.js",
+        "engine/ui-review-checks.js"
       ]
     },
     "insights": {
@@ -90,7 +93,11 @@
       "paths": [
         "domains/cli/",
         "domains/machine/",
-        "domains/platform/"
+        "domains/platform/",
+        "domains/workspace/app-root.js",
+        "domains/workspace/worker-client.js",
+        "engine/push-access.js",
+        "engine/simulation.js"
       ]
     },
     "po": {
@@ -187,6 +194,7 @@
       "layer": 3,
       "paths": [
         "domains/account/",
+        "domains/cli/cli-trust.js",
         "domains/session/",
         "domains/workspace/"
       ]
@@ -196,7 +204,6 @@
       "paths": [
         "engine/pr-review.js",
         "engine/push-refusal.js",
-        "engine/redact-baseline.js",
         "engine/worktree.js"
       ]
     }

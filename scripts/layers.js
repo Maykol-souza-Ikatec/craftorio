@@ -348,17 +348,34 @@ const MODULE_PATHS = {
     'engine/test-reads.js',
     'engine/test-timeouts.js',
   ],
-  evidence: ['domains/mockup/'],
+  // #177: the UI review's checks and the text helpers they read, and the secret redaction of the findings,
+  // move down to evidence (domains/evidence/ui-review-checks.js re-exports the engine's file)
+  evidence: [
+    'domains/mockup/',
+    'engine/redact-baseline.js',
+    'engine/source-text.js',
+    'engine/ui-review-checks.js',
+  ],
   insights: ['domains/analytics/', 'domains/usage/'],
-  platform: ['domains/cli/', 'domains/machine/'],
+  // #177: the leaves the base modules share (the app's folder, the simulation switches, the push URL rules,
+  // the worker thread client) sit in platform, the lowest of them, so no base module requires upward
+  platform: [
+    'domains/cli/',
+    'domains/machine/',
+    'domains/workspace/app-root.js',
+    'domains/workspace/worker-client.js',
+    'engine/push-access.js',
+    'engine/simulation.js',
+  ],
   project: ['domains/discovery/', 'domains/local/', 'domains/seed/'],
   providers: ['engine/mock-interview.js', 'engine/providers.js'],
   run: ['domains/supervisor/', 'domains/writing/', 'engine/', 'engine/run/'],
   service: ['fronts/', 'service/'],
   shared: ['../shared/'],
   transport: ['bin/', 'control/', 'server/'],
-  workspace: ['domains/account/', 'domains/session/'],
-  worktree: ['engine/pr-review.js', 'engine/push-refusal.js', 'engine/redact-baseline.js', 'engine/worktree.js'],
+  // #177: cli-trust.js trusts the workspace's own folders (its layout): a workspace rule, not a platform one
+  workspace: ['domains/account/', 'domains/cli/cli-trust.js', 'domains/session/'],
+  worktree: ['engine/pr-review.js', 'engine/push-refusal.js', 'engine/worktree.js'],
 };
 
 // the area of a map path (relative to packages/engine): a package's, a front's engine side, or its folder's
