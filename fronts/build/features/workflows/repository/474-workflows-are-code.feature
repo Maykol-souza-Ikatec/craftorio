@@ -34,8 +34,7 @@ Feature: Workflows, skills and seeds are code
   Scenario: Saving a workflow that is not bundled warns once that it is code, confirming saves it, and saving it again does not warn again
     Given the app is open
     And the workspace's workflows folder has a workflow "shared-retrospective.yaml" that is not bundled
-    When I open "Workflows" in the sidebar
-    And I open the "Builder" tab of the Workflows screen
+    When I open "Workflows" in the sidebar, then its "Builder" tab
     And I open the workflow "shared-retrospective.yaml" in the builder
     Then "Save" is the builder's primary button and "Run" a secondary one
     When I set the builder's description to "Reviews a finished run, shared by a colleague"
@@ -52,10 +51,11 @@ Feature: Workflows, skills and seeds are code
   # #408: the Builder opens on a new workflow (no name, one desk "step_1" with no task). Run stays disabled
   # until the workflow has a name and every step a task, the reason written next to it
   # (data-testid="wb-run-reason"); a desk added with "+ Desk" is step 2 and has no task yet.
-  @issue-408
+  # #386: the Builder left the menu; the Catalog's "New workflow" opens it on a new workflow
+  @issue-408 @issue-386
   Scenario: A new workflow's Run waits for its name and every step's task, saying what is missing
     Given the app is open
-    When I open "Builder" in the sidebar
+    When I open "Workflows" in the sidebar, then its "New workflow" button
     Then the Workflows screen is on its "Builder" tab
     And "Save" is the builder's primary button and "Run" a secondary one
     And the builder's "Run" button is disabled, saying "Missing: name and step 1 task"
@@ -78,7 +78,7 @@ Feature: Workflows, skills and seeds are code
     When I open "Settings" in the sidebar
     And I open the "General" settings tab
     And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Construtor" in the sidebar
+    And I open "Workflows" in the sidebar, then its "Construtor" tab
     Then the builder shows "Importar agente, Somente leitura, Pode editar arquivos e rodar comandos, Padrão, Baixo, Médio, Alto, Muito alto"
     And the builder does not show "Plan & Design, Code & Build, Monitor & Improve, Custom, Import an agent, Random agent, Read-only, Can edit files and run commands"
     And "Salvar" is the builder's primary button and "Executar" a secondary one

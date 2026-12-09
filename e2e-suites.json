@@ -517,9 +517,8 @@
       ],
       "budget": {
         "scenarios": 14,
-        "stepDefinitions": 82
-      },
-      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries)"
+        "stepDefinitions": 81
+      }
     },
     {
       "front": "build",
@@ -548,9 +547,8 @@
       ],
       "budget": {
         "scenarios": 17,
-        "stepDefinitions": 92
-      },
-      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries)"
+        "stepDefinitions": 91
+      }
     },
     {
       "front": "plan",
@@ -563,9 +561,8 @@
       ],
       "budget": {
         "scenarios": 18,
-        "stepDefinitions": 74
-      },
-      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries)"
+        "stepDefinitions": 73
+      }
     },
     {
       "front": "plan",
@@ -720,9 +717,8 @@
       ],
       "budget": {
         "scenarios": 24,
-        "stepDefinitions": 135
-      },
-      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries); \"I start a new workflow from the Catalog\" (#386: the Builder opens from New workflow in the Catalog); \"{string} is pinned at the bottom of the sidebar, in view without scrolling the menu\" (#386: Settings pinned out of the scrolling menu)"
+        "stepDefinitions": 132
+      }
     }
   ]
 }

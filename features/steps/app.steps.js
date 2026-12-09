@@ -27,7 +27,8 @@ const header = (page) => page.getByRole('banner');
 // a sidebar entry by its label; a count badge may follow it ("Backlog 2", or "Night watch ☾ 0" while a watch is on),
 // and a lab screen's LAB flag (#215, Developer mode on: "Errors LAB")
 const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+LAB)?(\\s+(☾\\s+)?\\d+)?(\\s+LAB)?$`);
-const navItem = (page, name) => sidebar(page).getByRole('button', { name: entryName(name) });
+// #386: Settings is pinned at the sidebar's bottom (data-testid="sidebar-pinned"), out of the scrolling menu
+const navItem = (page, name) => sidebar(page).or(page.getByTestId('sidebar-pinned')).getByRole('button', { name: entryName(name) });
 const menuGroup = (page, name) => sidebar(page).getByRole('group', { name, exact: true });
 // a collapsed group's title may carry a count too (#794: "Workflows 1"), so the toggle matches like an entry
 const groupToggle = (page, name) => menuGroup(page, name).getByRole('button', { name: entryName(name) });
@@ -49,9 +50,25 @@ async function revealEntry(page, name) {
   if (!(await navItem(page, name).first().isVisible())) await openMenuGroups(page);
 }
 
-When('I open {string} in the sidebar', async ({ e2e }, name) => {
-  await revealEntry(e2e.window, name);
-  await navItem(e2e.window, name).click();
+// #386: Pipelines and Builder left the menu: they are tabs of the Workflows screen, and the Catalog's
+// "New workflow" button opens the Builder. One definition (the e2e budget, #219) opens an entry and,
+// optionally, a tab of the screen it opens (its tablist is named like the entry) or a button on it:
+//   I open "Workflows" in the sidebar
+//   I open "Workflows" in the sidebar, then its "Pipelines" tab
+//   I open "Workflows" in the sidebar, then its "New workflow" button
+When(/^I open "([^"]*)" in the sidebar(?:, then its "([^"]*)" (tab|button))?$/, async ({ e2e }, name, control, kind) => {
+  const page = e2e.window;
+  await revealEntry(page, name);
+  await navItem(page, name).click();
+  if (!control) return;
+  if (kind === 'tab') {
+    const tab = page.getByRole('tablist', { name, exact: true }).getByRole('tab', { name: control, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+  } else {
+    // the shown screen (a view is a section.view, hidden while another one shows)
+    await page.locator('section.view:not(.hidden)').getByRole('button', { name: control, exact: true }).click();
+  }
 });
 
 When('I reload the app', async ({ e2e }) => {
@@ -210,18 +227,6 @@ Then('the {string} menu group is collapsed, hiding {string}', async ({ e2e }, na
 
 Then('the Workflows screen is on its {string} tab', async ({ e2e }, name) => {
   await expect(workflowsTabs(e2e.window).getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
-});
-
-// #386: Pipelines and Builder left the menu; they are tabs of the Workflows screen (opened from its entry)
-When('I open the {string} tab of the Workflows screen', async ({ e2e }, name) => {
-  const tab = workflowsTabs(e2e.window).getByRole('tab', { name, exact: true });
-  await tab.click();
-  await expect(tab).toHaveAttribute('aria-selected', 'true');
-});
-
-// #386: "New workflow" in the Catalog opens the Builder
-When('I start a new workflow from the Catalog', async ({ e2e }) => {
-  await e2e.window.getByTestId('workflow-new').click();
 });
 
 // ---- the Pipelines tab's cards (#378: the bundled release-then-refactors pipeline) ---------------------

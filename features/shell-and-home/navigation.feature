@@ -25,7 +25,7 @@ Feature: Menu by the flow
     And the sidebar does not offer "Pipelines"
     When I open "Workflows" in the sidebar
     Then the Workflows screen is on its "Catalog" tab
-    When I open the "Pipelines" tab of the Workflows screen
+    When I open "Workflows" in the sidebar, then its "Pipelines" tab
     Then the Workflows screen is on its "Pipelines" tab
     When I collapse the "Automation" menu group
     And I reload the app
@@ -86,7 +86,7 @@ Feature: Menu by the flow
     When I open the Supervisor from its round button
     Then the Supervisor chat opens as a drawer on the right
     When I close the Supervisor chat
-    And I start a new workflow from the Catalog
+    And I open "Workflows" in the sidebar, then its "New workflow" button
     Then the Workflows screen is on its "Builder" tab
     And the Workflows screen shows the Supervisor's round button in its bottom-right corner
     When I open the Supervisor from its round button
@@ -114,7 +114,7 @@ Feature: Menu by the flow
     And the sidebar menu is taller than its space and scrolls
     And the runs in the sidebar are in view without scrolling
     And the runs footer is pinned to the bottom of the sidebar
-    And "Settings" is pinned at the bottom of the sidebar, in view without scrolling the menu
+    And "Settings" in the sidebar is in view below the runs, without scrolling the menu
     When I scroll the sidebar menu to its end
     Then "Mockups" in the sidebar is in view above the runs
     And the runs in the sidebar have not moved

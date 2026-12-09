@@ -15,8 +15,7 @@ Feature: The Planning workflows are write-doc and issue
   @issue-648
   Scenario: The Pipelines tab lists the Planning pipelines under their new names
     Given the app is open
-    When I open "Workflows" in the sidebar
-    And I open the "Pipelines" tab of the Workflows screen
+    When I open "Workflows" in the sidebar, then its "Pipelines" tab
     Then the Pipelines tab lists the pipeline "spec-to-issues.yaml"
     And the Pipelines tab lists the pipeline "enrich-issue.yaml"
     And the Pipelines tab does not list the pipeline "rfc-to-issues.yaml"

@@ -7,7 +7,8 @@
 //   backlog-board / backlog-list   the Backlog screen
 //   usage-widget         the top bar's usage button ("<tokens> tok" then "$<cost> today" once loaded,
 //                        on one line with a "·" or on two lines)
-//   occupancy-chip       the top bar's 24/7 chip ("24/7 · …" once loaded)
+//   occupancy-chip       the top bar's 24/7 chip (#386: labelled, "Night watch 24/7: …" while loading, then
+//                        "Night watch 24/7: 87%", or "…: off" before any run)
 // While a widget is loading it is visible with aria-busy="true"; loaded, aria-busy is absent or "false".
 
 const { expect } = require('@playwright/test');
@@ -17,7 +18,9 @@ const WIDGETS = {
   // #143: costs show in tokens unless Settings says dollars, so the loaded widget is "<n> tok" and its
   // "today" part (a "$" amount or a token figure) only shows when something was spent
   'usage widget': { testId: 'usage-widget', loaded: /\d+(\.\d+)?[kKMB]?\s*tok/ },
-  '24/7 chip': { testId: 'occupancy-chip', loaded: /24\/7\s*·\s*\S/ },
+  // #386: the chip's label "Night watch 24/7:" then its figure (a percentage, "off" before any run, or
+  // the "…" it keeps when the first read fails, as the old "24/7 · …" did); never the unread "—"
+  '24/7 chip': { testId: 'occupancy-chip', loaded: /Night watch 24\/7:\s*(\d+%|off|…)/ },
 };
 const widget = (name) => {
   const found = WIDGETS[name];

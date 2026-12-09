@@ -13,8 +13,7 @@ Feature: Bundled pipelines and their workflows
   @issue-378 @issue-631
   Scenario: The Pipelines tab lists the bundled release-then-refactors pipeline, which warns of its real model call, and no longer offers Develop then retrospective
     Given the app is open
-    When I open "Workflows" in the sidebar
-    And I open the "Pipelines" tab of the Workflows screen
+    When I open "Workflows" in the sidebar, then its "Pipelines" tab
     Then the Workflows screen is on its "Pipelines" tab
     And the Pipelines tab lists the pipeline "release-then-refactors.yaml"
     And the pipeline "release-then-refactors.yaml" runs "release.yaml", then "analyze-project.yaml", then the Product Owner

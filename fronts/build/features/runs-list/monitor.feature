@@ -1,27 +1,29 @@
 @screen-runs-list
 Feature: Production errors become intents
-  The Monitor group's Errors screen lists the selected project's production errors, grouped, with the
-  sources they are read from and the automation that handles them. A new group gets a diagnosis and
-  becomes an intent in the Inbox; a fix run starts only when the owner says so, and it stops at the
-  gate (docs/work/first-project-onboarding/images/mock-8.jpg).
+  The Errors screen (#386: in the menu's More group; Night watch is under Automation) lists the
+  selected project's production errors, grouped, with the sources they are read from and the
+  automation that handles them. A new group gets a diagnosis and becomes an intent in the Inbox; a
+  fix run starts only when the owner says so, and it stops at the gate
+  (docs/work/first-project-onboarding/images/mock-8.jpg).
 
   # The production errors are simulated: a step writes a log file of JSON lines (one line per error:
   # id, time, status, method, path, message, file, line) in the scenario's scratch folder, then saves it
   # as the demo project's log-file source and polls it through the app's page API (window.api's
   # monitorSaveSource and monitorPoll, the channels monitor:save-source and monitor:poll), as the
   # "Sources…" dialog and the source's timer would. The three lines of the same 500 make one group.
-  @issue-634 @smoke
-  Scenario: The Monitor group holds Errors and Night watch, and Errors lists a simulated 500 grouped, with its sources and automation
+  # #386: the Monitor group of #634 left with the groups by kind of work: Night watch is under
+  # Automation, Errors under More (folded until opened: opening Errors unfolds it)
+  @issue-634 @issue-386 @smoke
+  Scenario: The menu holds Night watch under Automation and Errors under More, and Errors lists a simulated 500 grouped, with its sources and automation
     Given the app is open
     And the demo project's production log records a 500 on "POST /api/checkout" 3 times, from "checkout.js:412"
     And the app watches that log as an error source
-    Then the sidebar reads, top to bottom:
-      | entry    | items                 |
-      | AI       | Agents, Skills, Usage |
-      | Monitor  | Errors, Night watch   |
-      | Settings |                       |
     When I open "Errors" in the sidebar
-    Then the Errors screen describes the production errors of "demo-app"
+    Then the sidebar reads, top to bottom:
+      | entry      | items                                  |
+      | Automation | Workflows, Agents, Skills, Night watch |
+      | More       | Errors                                 |
+    And the Errors screen describes the production errors of "demo-app"
     And the Errors screen lists 1 error group
     And the error "POST /api/checkout" shows the status "500" and "TypeError: cannot read 'total' of undefined" at "checkout.js:412"
     And the error "POST /api/checkout" counts 3 occurrences

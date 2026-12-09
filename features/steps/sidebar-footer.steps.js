@@ -119,18 +119,6 @@ Then('the runs in the sidebar have not moved', async ({ e2e }) => {
   await expect(runRows(e2e.window).first()).toBeInViewport({ ratio: 1 });
 });
 
-// #386: Settings sits in the pinned block, fully in view while the menu is not scrolled
-Then('{string} is pinned at the bottom of the sidebar, in view without scrolling the menu', async ({ e2e }, name) => {
-  const page = e2e.window;
-  expect(await menu(page).evaluate((el) => el.scrollTop), 'the menu is not scrolled').toBe(0);
-  await expect(menu(page).getByRole('button', { name: entryName(name) })).toHaveCount(0);
-  const item = pinned(page).getByRole('button', { name: entryName(name) });
-  await expect(item).toBeInViewport({ ratio: 1 });
-  const box = await item.boundingBox();
-  const foot = await footer(page).boundingBox();
-  expect(box.y, `"${name}" under the runs footer`).toBeGreaterThanOrEqual(foot.y + foot.height - 0.5);
-});
-
 // ---- #424: the run queue's indicator next to the Run item --------------------------------------------
 // What the sidebar exposes (new for #424, the renderer's contract for these steps):
 // - data-testid="sidebar-queue-indicator": in the sidebar footer, next to the Run item (#nav-run), a
@@ -176,9 +164,20 @@ When('I click {string} in the run queue panel', async ({ e2e }, title) => {
   else await item.click();
 });
 
-// in view, inside the menu's visible part: not hidden under the footer
-Then('{string} in the sidebar is in view above the runs', async ({ e2e }, name) => {
+// in view, inside the menu's visible part: not hidden under the footer; or (#386: Settings) pinned
+// under the runs footer, out of the scrolling menu, in view while the menu is not scrolled
+Then(/^"([^"]*)" in the sidebar is in view (above the runs|below the runs, without scrolling the menu)$/, async ({ e2e }, name, where) => {
   const page = e2e.window;
+  if (where !== 'above the runs') {
+    expect(await menu(page).evaluate((el) => el.scrollTop), 'the menu is not scrolled').toBe(0);
+    await expect(menu(page).getByRole('button', { name: entryName(name) })).toHaveCount(0);
+    const pinnedItem = pinned(page).getByRole('button', { name: entryName(name) });
+    await expect(pinnedItem).toBeInViewport({ ratio: 1 });
+    const pinnedBox = await pinnedItem.boundingBox();
+    const runsFooter = await footer(page).boundingBox();
+    expect(pinnedBox.y, `"${name}" under the runs footer`).toBeGreaterThanOrEqual(runsFooter.y + runsFooter.height - 0.5);
+    return;
+  }
   const item = menu(page).getByRole('button', { name: entryName(name) });
   await expect(item).toBeInViewport({ ratio: 1 });
   const box = await item.boundingBox();
