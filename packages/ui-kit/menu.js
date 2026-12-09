@@ -143,7 +143,9 @@
     if (!menu || !anchor?.getBoundingClientRect) return;
     const doc = menu.ownerDocument || root.document;
     const win = doc.defaultView || root;
-    Object.assign(menu.style, { position: 'fixed', right: 'auto', bottom: 'auto', maxHeight: '', overflowY: '' });
+    // #514: measured at the window's left edge (placePopover's rule): at its static place, near the right edge, a fixed
+    // menu shrinks to the room left there, then widens up to the window's edge once moved
+    Object.assign(menu.style, { position: 'fixed', left: '0px', top: '0px', right: 'auto', bottom: 'auto', maxHeight: '', overflowY: '' });
     const a = anchor.getBoundingClientRect();
     const h = menu.scrollHeight || menu.getBoundingClientRect().height;
     const w = menu.offsetWidth || menu.getBoundingClientRect().width;

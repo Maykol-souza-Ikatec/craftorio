@@ -202,8 +202,18 @@ function styleSheet(files) {
       case 'width': st.width = v; break;
       case 'flex-wrap': st.flexWrap = v; break;
       // #214: may a flex item shrink below its content? (flex: none / 0 0 auto / flex-shrink: 0 → 0)
-      case 'flex': { const p = v.split(/\s+/); st.flexShrink = v === 'none' ? 0 : v === 'auto' || v === 'initial' ? 1 : p.length > 1 && /^[\d.]+$/.test(p[1]) ? Number(p[1]) : 1; break; }
+      case 'flex': {
+        const p = v.split(/\s+/);
+        st.flexShrink = v === 'none' ? 0 : v === 'auto' || v === 'initial' ? 1 : p.length > 1 && /^[\d.]+$/.test(p[1]) ? Number(p[1]) : 1;
+        // #514: its grow and basis too (`flex: 1` is 1 1 0; none / initial grow 0; a lone length is the basis)
+        st.flexGrow = v === 'auto' ? 1 : v === 'none' || v === 'initial' ? 0 : /^[\d.]+$/.test(p[0]) ? Number(p[0]) : 1;
+        st.flexBasis = v === 'none' || v === 'auto' || v === 'initial' ? 'auto' : p.find((x, k) => k > 0 && !/^[\d.]+$/.test(x)) ?? (/^[\d.]+$/.test(p[0]) ? (p.length > 2 ? p[2] : '0') : p[0]);
+        break;
+      }
       case 'flex-shrink': st.flexShrink = Number(v); break;
+      case 'flex-grow': st.flexGrow = Number(v); break;
+      case 'flex-basis': st.flexBasis = v; break;
+      case 'order': st.order = Number(v) || 0; break;
       case 'flex-direction': st.flexDirection = v; break;
       case 'flex-flow': for (const x of v.split(/\s+/)) { if (/wrap/.test(x)) st.flexWrap = x; else if (/row|column/.test(x)) st.flexDirection = x; } break;
       case 'grid-template-columns': st.gridTemplateColumns = v; break;
@@ -220,7 +230,7 @@ function styleSheet(files) {
     if (!isEl(el)) return { display: 'block', wrap: 'wrap', overflowX: 'visible', overflowWrap: 'normal', wordBreak: 'normal', fontFamily: '' };
     if (cache.has(el)) return cache.get(el);
     const parent = computed(el.parent);
-    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexShrink: 1, flexDirection: 'row', gridTemplateColumns: 'none', padL: '0', padR: '0', lineClamp: 'none' };
+    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexShrink: 1, flexGrow: 0, flexBasis: 'auto', order: 0, flexDirection: 'row', gridTemplateColumns: 'none', padL: '0', padR: '0', lineClamp: 'none' };
     for (const k of INHERITED) st[k] = parent[k];
     if (el.tag === 'button') st.padL = st.padR = '6px';
     if (el.tag === 'ul' || el.tag === 'ol') st.padL = '40px';
@@ -400,4 +410,4 @@ function layoutOf(sheet) {
   return { overflows, truncates, canShrink, minContent, computed: cs };
 }
 
-module.exports = { parseHtml, styleSheet, layoutOf, elements, textOf, describe, CH };
+module.exports = { parseHtml, styleSheet, layoutOf, elements, textOf, describe, px, CH };
