@@ -39,8 +39,6 @@ ask a sub-agent for the summary instead of bringing the material into your own c
   (from the log file you wrote it to) and return only the failures with their file and line.
 - **An unmapped finding**: a review, verifier or test finding that points to code you have not
   mapped yet.
-- Several independent questions go to sub-agents **started together**, in one message.
-- A small question about one or two known files stays a plain `Grep`/`Read`.
 
 Never through a sub-agent: sub-agents are read-only exploration (e.g. the `Explore` type).
 **Edits**, the **test runs or builds whose result decides your step**, commits, and anything that
@@ -82,9 +80,3 @@ lives, or say you searched and found nothing to reuse.
 
 Back after a review, a failed test or build: read only the files and lines the findings name (plus
 your handoff note), fix them, and stop; a sub-agent reads what you have not mapped.
-
-## Leave a good handoff note
-
-Your next turn may start fresh with only your handoff note: write it in the Language line's
-language, with the branch, the commits, what is left, your decisions, the key files and line
-ranges, and what failed and why. Point to files and commits; never paste code.

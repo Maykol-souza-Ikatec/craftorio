@@ -1366,11 +1366,10 @@ steps:
       {# #301: the first implementation starts from the Warm Up step's map (none after a failed or timed-out Warm Up) #}
       {% set wmap = steps.warm_up.output.map if not steps.develop.output and steps.warm_up.output and steps.warm_up.output.map else '' %}
       {% if wmap %}
-      The Warm Up step mapped the code for you (read-only, before your turn). Start from this map:
-      read only the files the map names, at the lines it points to; start an exploration sub-agent
-      only for something the map lacks; never re-map the code yourself. Tests to run before
-      committing: the map's run-tests blocks (the acceptance tests and the tests that reach each
-      file it names), focused, never the whole suite.
+      The Warm Up step mapped the code for you. Start from this map: read only the files the map
+      names, at its lines; an exploration sub-agent only for what the map lacks; never re-map the
+      code yourself. Tests to run before committing: the map's run-tests blocks, focused, never the
+      whole suite.
       <warm_up_map>
       {{ wmap }}
       </warm_up_map>
@@ -1401,12 +1400,11 @@ steps:
       Criteria and their tests: {{ (acc.criteria or []) | to_yaml }}
       {% if (acc.not_testable or []) | length %}Not testable automatically (say in `summary` how you checked them): {{ acc.not_testable | join('; ') }}{% endif %}
       Implement until they pass. NEVER edit, delete, skip or weaken an acceptance test file: the
-      orchestrator refuses a turn that changes one. If one contradicts the task, say why in
-      `summary` and leave it (the reviewer decides). You may add your own tests for internal
-      details, in new test files: write them with the code, so your own tests go into the
+      orchestrator refuses the turn. One that contradicts the task: say why in `summary` and leave
+      it (the reviewer decides). Your own tests for internal details go in new test files, in the
       implementation commit. To check, end your turn with a ```run-tests block listing the
-      acceptance and related test files (the orchestrator runs them and resumes you with a short
-      summary); never the whole suite (the orchestrator runs it after the review).
+      acceptance and related test files (the orchestrator runs them and resumes you with a
+      summary); never the whole suite.
       {% elif acc %}
       The test writer wrote no acceptance test: {{ acc.summary }}
       {% endif %}
