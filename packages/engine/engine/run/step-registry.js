@@ -7,8 +7,10 @@
 // - useComposition(composition): installs it, once per process (a second call is ignored); the parts of the run
 //   that read it when they load (workflow.js mixes the step methods into the class, templates.js adds the filters to
 //   its environment) register with onComposition(fn), called at once when the composition is already there;
-// - stepMethods(): the WorkflowRun methods of those steps (the step types and their methods: field-rules.js
-//   MACHINE_STEP_TYPES and plain-machine-steps.js);
+// - stepMethods(): the WorkflowRun methods of the steps (the step types and their methods: field-rules.js
+//   MACHINE_STEP_TYPES and plain-machine-steps.js); since #179 the run's own machine steps (run/steps.js) join the
+//   run here too, first, so the kernel (workflow.js and the kernel files of engine/run/) requires no step file;
+// - plainMachineSteps(): the plain machine steps' type → method table (run/plain-machine-steps.js, #179);
 // - machineOperations(kind, helpers): the operations those modules add to the real or the simulated adapter
 //   (machine-actions.js; helpers: the real adapter's runCommand, the simulated one's { sequences });
 // - dependencyGuard() / nightLimits(): the functions of those modules the run's own steps call (security's
@@ -34,7 +36,8 @@
 /**
  * What the run is handed at start (#499).
  * @typedef {object} RunComposition
- * @property {Record<string, Function>[]} methods the WorkflowRun methods of the module-owned steps
+ * @property {Record<string, Function>[]} methods the WorkflowRun methods of the steps: the run's own (run/steps.js), then the module-owned ones
+ * @property {Record<string, string>} machineSteps the plain machine steps: step type → WorkflowRun method (#179)
  * @property {{ real: Function, simulated: Function }[]} machine the machine adapter's operations of those modules
  * @property {{ dependencyGuard: DependencyGuardPort, nightLimits: NightLimitsPort }} services what the run's own steps call
  * @property {Record<string, Function>} filters the template filters of those modules ({ <filter name>: fn })
@@ -45,8 +48,8 @@ let composition = null;
 /** @type {((composition: RunComposition) => void)[]} */
 const listeners = [];
 
-// what the run knows before it is handed a composition: no module-owned step, operation or filter
-const NONE = { methods: [], machine: [], filters: {} };
+// what the run knows before it is handed a composition: no step, operation or filter
+const NONE = { methods: [], machineSteps: {}, machine: [], filters: {} };
 const modules = () => composition || NONE;
 // a service of the modules, which a run without its composition cannot call
 const service = (/** @type {'dependencyGuard' | 'nightLimits'} */ name) => {
@@ -70,6 +73,11 @@ function onComposition(fn) {
 /** @returns {Record<string, Function>[]} */
 function stepMethods() {
   return modules().methods;
+}
+
+/** @returns {Record<string, string>} the plain machine steps: step type → WorkflowRun method */
+function plainMachineSteps() {
+  return modules().machineSteps || {};
 }
 
 /**
@@ -96,6 +104,7 @@ module.exports = {
   machineOperations,
   nightLimits,
   onComposition,
+  plainMachineSteps,
   stepMethods,
   useComposition,
 };

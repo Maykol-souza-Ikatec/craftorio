@@ -19,7 +19,8 @@
 // (the run's worktree, deps, scratch, processes) · machine-steps (screenshots, suite, test_ids, child workflows,
 // evidence) · test-requests (run-tests requests, the test map, refused test edits) · resume (what a resumed run
 // reuses). A change touches the module of its area; this file only changes with the run loop.
-// The machine steps' modules join through one entry, run/steps.js (#179): this file requires no step module.
+// The machine steps' modules join through one entry, run/steps.js (#179), which the run's composition hands the run
+// (run/step-registry.js, packages/engine/domains/run/run-steps.js): the kernel requires no step module.
 
 const fs = require('fs');
 const path = require('path');
@@ -86,8 +87,8 @@ const rebaseGuard = require('./run/rebase-guard');
 const { methods: resumeMethods, pausedError, runIdFor } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
-// the run's machine steps (#179): their methods and the type → method table, through one entry
-const { PLAIN_MACHINE_STEPS, STEP_METHODS } = require('./run/steps');
+// the run's machine steps (#179): their methods and the type → method table come with the run's composition
+const stepRegistry = require('./run/step-registry');
 const { schemaText } = require('./run/schema-text');
 
 // The run's machine actions (#353): the given ones, else real() or simulated() by `mock`; one that does
@@ -614,10 +615,10 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       if (this.abort.signal.aborted) throw new Error('Cancelled');
       st.output = output;
       scope = { ...this.ctx, output, iteration: st.iteration };
-    } else if (PLAIN_MACHINE_STEPS[step.type]) {
+    } else if (stepRegistry.plainMachineSteps()[step.type]) {
       // no agent, no model call: the output is the step's result, the transitions route it
       await this.depsBeforeStep(step); // #778: a check runs the project's scripts on a usable tree
-      output = await this[PLAIN_MACHINE_STEPS[step.type]](step, st);
+      output = await this[stepRegistry.plainMachineSteps()[step.type]](step, st);
       st.output = output;
       scope = { ...this.ctx, output, iteration: st.iteration };
     } else if (step.type === 'workflow') {
@@ -946,12 +947,10 @@ mixin(WorkflowRun.prototype,
   checkoutMethods,
   resumeMethods,
   setupMethods,
-  // the run's own machine steps (run/steps.js, #179)
-  ...STEP_METHODS,
 );
-// the steps the modules above the run own (security, releases, refactor), from the composition the run is handed
-// at start (#177, #499: run/step-registry.js)
-require('./run/step-registry').onComposition(({ methods }) => mixin(WorkflowRun.prototype, ...methods));
+// the steps, from the composition the run is handed at start (#177, #499: run/step-registry.js): the run's own
+// machine steps (run/steps.js, #179), then the ones the modules above the run own (security, releases, refactor)
+stepRegistry.onComposition(({ methods }) => mixin(WorkflowRun.prototype, ...methods));
 
 module.exports = {
   answeredKey,

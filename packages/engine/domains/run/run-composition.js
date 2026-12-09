@@ -14,6 +14,7 @@ const { templateFilters } = require('./run-filters');
 function useRunComposition() {
   useComposition({
     methods: runSteps.methods,
+    machineSteps: runSteps.machineSteps,
     machine: runSteps.machine,
     services: runSteps.services,
     filters: templateFilters(),

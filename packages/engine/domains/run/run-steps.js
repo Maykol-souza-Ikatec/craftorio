@@ -9,14 +9,21 @@
 
 'use strict';
 
+// #179: the run's own machine steps (engine/run/steps.js) join the run through this composition too, first, so the
+// run kernel (engine/workflow.js and the kernel files of engine/run/) requires no step file.
 module.exports = {
-  // the WorkflowRun methods of the module-owned steps (mixed into the class like the run's own, workflow.js)
+  // the WorkflowRun methods of the steps, mixed into the class (workflow.js): the run's own, then the module-owned ones
   get methods() {
     return [
+      ...require('../../engine/run/steps').STEP_METHODS,
       require('../security/security-rerun-step').methods,
       require('../releases/release-steps').methods,
       require('../refactor/refactor-proposals-steps').methods,
     ];
+  },
+  // the run's plain machine steps: step type → WorkflowRun method (#179)
+  get machineSteps() {
+    return require('../../engine/run/steps').PLAIN_MACHINE_STEPS;
   },
   // the machine adapter's operations of those modules: { real(helpers), simulated({ sequences }) } each
   get machine() {
