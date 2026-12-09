@@ -126,7 +126,7 @@ test('develop prompt (#123): stays under 36K characters (10% margin under 40K) w
 // canonical prompt 280 characters longer than Linux and macOS did (36253 against 35973) and only the
 // Windows build of a release went red. The prompt is measured as on Windows, on every platform.
 test('develop prompt (#497): stays under 36K characters on a Windows host too (its encoding guide line included), measured on every platform', { timeout: 120000 }, async (t) => {
-  const capabilities = require('../../engine/capabilities');
+  const capabilities = require('../../../engine/capabilities');
   const encodingGuide = capabilities.encodingGuide;
   t.mock.method(capabilities, 'encodingGuide', () => encodingGuide('win32'));
   const { finished, turns, runsDir } = await mockRun(t, { runsPrefix: `dev-prompt-runs-${'long-folder-name-'.repeat(4)}` });
