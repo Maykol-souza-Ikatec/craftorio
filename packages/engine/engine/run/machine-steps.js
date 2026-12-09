@@ -372,8 +372,8 @@ const methods = {
     let output;
     if (step.files !== undefined) {
       output = await this.listedFilesRound(step, st, once, mockResult, execution);
-    } else if (scope === 'affected') {
-      output = await this.affectedRound(step, st, once, tested);
+    } else if (scope === 'affected' || scope === 'module') {
+      output = await this.affectedRound(step, st, once, tested, scope);
     } else if (scope === 'failed') {
       output = await this.failedFirstRound(step, st, once, tested);
     } else {
@@ -412,16 +412,18 @@ const methods = {
   // whole suite): the next round runs its failed files plus the files the commits since its commit reach;
   // the whole suite still runs once before the merge when they pass and it has not run yet. A red round
   // without a file list (a runner crash, a timeout) or a green one clears it: the next round selects as before.
-  async affectedRound(step, st, once, tested) {
+  // #175 `scope: module`: mode 'module' rounds never run the whole suite after them (its fallback: as affected)
+  async affectedRound(step, st, once, tested, scope = 'affected') {
     const whole = this.wholeSuiteRun?.commit ? this.wholeSuiteRun : null;
     const red = this.suiteRedRound?.commit && (!whole || this.suiteRedRound.round > whole.round) ? this.suiteRedRound : null;
-    const selection = this.affectedRoundSelection(whole, red);
+    const selection = this.affectedRoundSelection(whole, red, scope);
     this.emitEvent('log', { level: 'info', kind: 'suite', step_id: step.id, message: `${step.id}: ${selectionLines(selection).slice(0, 6).join('\n')}` });
-    const crates = selection.mode === 'affected' ? null : await this.cratesFirstRound(step, st, once, selection); // #200
+    const listed = selection.mode !== 'all';
+    const crates = listed ? null : await this.cratesFirstRound(step, st, once, selection); // #200
     if (crates && !crates.affected) return crates;
-    let output = crates || await once(selection.mode === 'affected' ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
+    let output = crates || await once(listed ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
     if (output.scope === 'files') this.suiteRuns.affected = (this.suiteRuns.affected || 0) + 1;
-    if (output.scope === 'files' && output.status === 'pass' && !this.fullSuitePassed && !whole) {
+    if (output.scope === 'files' && output.status === 'pass' && !this.fullSuitePassed && !whole && selection.mode !== 'module') {
       const affected = { command: output.command, log: output.log, passed: output.passed, failed: output.failed, duration_ms: output.duration_ms, files: selection.files };
       if (output.log) this.emitEvent('file.saved', { step_id: step.id, path: path.join(this.runDir, output.log) });
       const wholeCmd = this.wholeCommand(step);

@@ -19,8 +19,14 @@
 // `files`; `slow` lists those the change reaches (#736: the suite step's affected rounds run them too).
 // A rename counts as a deletion and an addition (#736, `--no-renames`): the tests that read the old
 // path are reached. guardFiles (#736): the project's repository-wide guard tests (test/guards.json).
-// → { mode: affected | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why }
-// Used by the suite step's `scope: affected` and by agents' test requests (packages/engine/engine/suite-step.js,
+// #175 `scope: 'module'` (step 3 of #172): with the engine's module map (packages/engine/modules.json,
+// { modules: { <name>: { layer, paths } } }, paths relative to packages/engine), a run tests the changed
+// modules' own tests (packages/engine/test/<module>/) and their direct consumers' tests, the changed test
+// files, the tests reading a changed path, and the tests outside packages/engine by the import graph
+// (`mode: 'module'`, moduleSelection). The map itself is a shared root; no map, or a changed engine source
+// file in no module: today's selection. The whole suite runs at release (release.yaml's unit step).
+// → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why }
+// Used by the suite step's `scope: affected` / `module` and by agents' test requests (packages/engine/engine/suite-step.js,
 // packages/engine/engine/workflow.js); scripts/affected-tests.js prints it.
 // The same graph gives the static code → tests map (#219, `testMap` / `testMapMarkdown`: every source
 // file and the tests that reach it; docs/agents/test-map.md and a step's `test_map: true`) and the
@@ -48,7 +54,11 @@ const SHARED = [
   /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/,
   /^scripts\/test\.js$/,
   /^\.nvmrc$/,
+  /^packages\/engine\/modules\.json$/, // #175: the module map the module scope selects with
 ];
+// #175: the engine's module map (#173) and the folder its paths are relative to
+const ENGINE = 'packages/engine';
+const MODULE_MAP = `${ENGINE}/modules.json`;
 const IMPORT = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s+['"]([^'"]+)['"]/g;
 const EXTENSIONS = ['', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '/index.js', '/index.ts'];
 const MAX_BYTES = 2e6;
@@ -219,9 +229,87 @@ function reach(graph, seeds) {
 const verbOf = (r) => (r.read ? 'reads' : r.named ? 'names' : 'imports');
 const reasonOf = (r, f) => (r.seed === f ? 'changed' : `${verbOf(r)} ${r.seed}${r.via ? ` (through ${r.via})` : ''}`);
 
+// #175: the module map → (file → its module's name, or null); null when the project has no valid map.
+// A path ending in "/" is a folder, else a file; the longest matching path wins.
+function moduleOfFile(root) {
+  let modules;
+  try { modules = JSON.parse(fs.readFileSync(path.join(root, MODULE_MAP), 'utf8'))?.modules; } catch { return null; }
+  if (!modules || typeof modules !== 'object') return null;
+  const prefixes = [];
+  for (const [name, m] of Object.entries(modules)) {
+    for (const p of Array.isArray(m?.paths) ? m.paths : []) {
+      const full = path.posix.normalize(path.posix.join(ENGINE, slash(p)));
+      prefixes.push({ name, folder: String(p).endsWith('/'), prefix: full.replace(/\/$/, '') + (String(p).endsWith('/') ? '/' : '') });
+    }
+  }
+  if (!prefixes.length) return null;
+  prefixes.sort((a, b) => b.prefix.length - a.prefix.length);
+  return (f) => prefixes.find(({ folder, prefix }) => (folder ? f.startsWith(prefix) : f === prefix))?.name || null;
+}
+
+// #175: the module whose tests an engine test file is (packages/engine/test/<module>/, test/slow/<module>/)
+function ownerOf(f) {
+  const parts = f.slice(ENGINE.length + '/test/'.length).split('/');
+  return parts[0] === 'slow' ? parts[1] : parts[0];
+}
+
+// #175 `scope: 'module'`: the test files owned by each changed module (packages/engine/test/<module>/,
+// "module backlog") and by the modules whose source files require one of its files directly ("consumer of
+// backlog: po"; not the consumers' consumers), the changed test files ("changed"), the tests that read a
+// changed path (#695, "reads …"), and the tests outside packages/engine by the import graph, as today. A
+// changed file in no module that is not engine source (a doc, a workflow, an app's file) adds what the import
+// graph reaches from it, engine tests included. The service's dynamic loading (its areas and channels,
+// service/index.js, manifest.js) stays inside the service module, whose files require the others statically.
+// → the selection, or { fallback: why } when it cannot be told by module: no map, or a changed engine source
+// file in no module (never fewer than asked: today's selection for the whole change).
+function moduleSelection(root, graph, changed) {
+  const moduleOf = moduleOfFile(root);
+  if (!moduleOf) return { fallback: `no module map (${MODULE_MAP})` };
+  const isSource = (f) => !isTest(f) && !SUPPORT.test(f);
+  const loose = changed.filter((f) => isSource(f) && !moduleOf(f));
+  const orphan = loose.find((f) => CODE.test(f) && f.startsWith(`${ENGINE}/`));
+  if (orphan) return { fallback: `${orphan} is in no module` };
+  const modules = [...new Set(changed.filter(isSource).map(moduleOf).filter(Boolean))].sort();
+  // module → the modules whose source files require one of its files directly
+  const consumers = new Map();
+  for (const [dep, by] of graph.importers) {
+    const m = moduleOf(dep);
+    if (!m) continue;
+    for (const g of by) {
+      const n = isSource(g) ? moduleOf(g) : null;
+      if (!n || n === m) continue;
+      if (!consumers.has(m)) consumers.set(m, new Set());
+      consumers.get(m).add(n);
+    }
+  }
+  const reasons = new Map();
+  const add = (f, reason) => { if (!reasons.has(f) && isTest(f) && fs.existsSync(path.join(root, f))) reasons.set(f, reason); };
+  for (const f of changed) add(f, 'changed');
+  const engineTests = graph.files.filter((f) => f.startsWith(`${ENGINE}/test/`) && isTest(f));
+  const testsOf = (m) => engineTests.filter((f) => ownerOf(f) === m);
+  for (const m of modules) for (const f of testsOf(m)) add(f, `module ${m}`);
+  for (const m of modules) for (const n of [...(consumers.get(m) || [])].sort()) for (const f of testsOf(n)) add(f, `consumer of ${m}: ${n}`);
+  const owned = changed.filter((f) => isSource(f) && moduleOf(f));
+  for (const f of owned) for (const t of readersOf(graph, f)) add(t, `reads ${f}`);
+  const looseFrom = reach(graph, loose);
+  for (const [f, r] of looseFrom) add(f, reasonOf(r, f));
+  const ownedFrom = reach(graph, owned);
+  for (const [f, r] of ownedFrom) if (!f.startsWith(`${ENGINE}/`)) add(f, reasonOf(r, f));
+  const all = [...reasons.keys()].sort();
+  const files = all.filter((f) => !isSlow(f));
+  return {
+    mode: 'module',
+    files,
+    slow: all.filter(isSlow),
+    reasons: Object.fromEntries(files.map((f) => [f, reasons.get(f)])),
+    why: `${files.length} test file(s) of the ${modules.length} changed module(s)${modules.length ? ` (${modules.join(', ')})` : ''} and their direct consumers, for the ${changed.length} changed file(s)`,
+  };
+}
+
 // root: the project folder (a git checkout); base: the ref to compare with; changed: the changed
 // files when already known (else from git); remote: the run's worktree.remote (changedFiles).
-function affectedTests({ root, base, changed, remote = true } = {}) {
+// scope 'module' (#175): moduleSelection, or today's selection when it falls back.
+function affectedTests({ root, base, changed, remote = true, scope = 'affected' } = {}) {
   const out = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: '' };
   let files;
   try {
@@ -236,7 +324,10 @@ function affectedTests({ root, base, changed, remote = true } = {}) {
   const shared = out.changed.filter((f) => SHARED.some((re) => re.test(f)));
   if (shared.length) { out.why = `a shared root changed (${shared.join(', ')}): the whole suite`; return out; }
 
-  const from = reach(importGraph(root, files, out.changed), out.changed);
+  const graph = importGraph(root, files, out.changed);
+  const byModule = scope === 'module' ? moduleSelection(root, graph, out.changed) : null;
+  if (byModule && !byModule.fallback) return { ...out, ...byModule };
+  const from = reach(graph, out.changed);
   const reached = [...from.keys()].filter((f) => isTest(f) && fs.existsSync(path.join(root, f))).sort();
   out.slow = reached.filter(isSlow);
   out.files = reached.filter((f) => !isSlow(f));
@@ -245,6 +336,7 @@ function affectedTests({ root, base, changed, remote = true } = {}) {
   out.why = out.files.length
     ? `${out.files.length} test file(s) reach the ${out.changed.length} changed file(s)${out.slow.length ? `; ${out.slow.length} slow file(s) reach it too` : ''}`
     : `no test file reaches the ${out.changed.length} changed file(s)`;
+  if (byModule) out.why += ` (by import graph: ${byModule.fallback})`;
   return out;
 }
 

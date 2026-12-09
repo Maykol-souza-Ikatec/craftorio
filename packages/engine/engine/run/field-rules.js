@@ -181,8 +181,9 @@
     text('compare', ['measure']),
     entry('steps[].timeout', ['check', 'suite'], 'duration', 'timeout must be a duration such as 30m.', { template: true, elsewhere: 'skip' }),
     // #212: affected = the affected test files each visit, the whole suite once when they pass;
-    // #324: failed = whole first, then the files that failed in the previous round and the whole suite
-    entry('steps[].scope', ['suite'], 'one of', 'scope must be affected, failed or full.', { values: ['affected', 'failed', 'full'], template: true, elsewhere: 'skip' }),
+    // #324: failed = whole first, then the files that failed in the previous round and the whole suite;
+    // #175: module = the changed modules' tests and their direct consumers', never the whole suite after them
+    entry('steps[].scope', ['suite'], 'one of', 'scope must be affected, failed, module or full.', { values: ['affected', 'failed', 'module', 'full'], template: true, elsewhere: 'skip' }),
     // #197: the moved local base is merged into the branch before the round instead of rebasing it (sync-fork.yaml)
     entry('steps[].keep_merges', ['suite'], 'boolean', 'keep_merges must be true or false.', { elsewhere: 'skip' }),
     // #220: given test files only, and `expect: red` for tests written before the code (the red check);

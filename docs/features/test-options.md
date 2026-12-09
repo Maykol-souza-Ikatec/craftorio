@@ -29,6 +29,13 @@ first lines of the error) and the log's path: at most 2 rounds, then the `test_f
 that also fail on the base (the test writer's pre-existing failures) are reported, never chased.
 The test writer runs only focused tests; a whole-suite command it starts anyway is noted in the
 run as a warning. The summary counts the suite runs (`suite_runs: { engine, agents }`).
+**Suite scope** (#175, input `suite_scope`): **By module** (default) runs, every round, the tests of
+the modules the change touches and of the modules that use them directly (from
+`packages/engine/modules.json`), plus the changed tests, the tests reading a changed file, the
+repository guards and the other workspaces' tests the change reaches; the whole suite runs at release.
+A project without that map, or a change in no module, selects as **Affected** (the tests the change
+reaches through imports, then the whole suite once before the merge). **Whole suite** runs it all in
+this run.
 A round cut by its timeout is checked like a failure (#396): each test file still running reruns
 alone on the branch and, when it hangs there too, alone on the base (each with its own timeout, at
 least 2 min); a file that passes alone, or hangs or fails on the base too, is reported outside the

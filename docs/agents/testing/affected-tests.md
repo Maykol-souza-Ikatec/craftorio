@@ -65,6 +65,18 @@ The affected tests, the slow suite and who runs what (#212); reading a session s
   (its npm script is not `node <file>` naming the variable) runs the whole suite, and the message
   says why; a runner whose own counts show it ignored the list (files outside it, or as many tests
   as the run's whole suite) is reported as a whole run (`list_ignored`). Without `scope` (test-batch, E2E release) a suite step runs the whole suite.
+- **`scope: module`** (#175, step 3 of #172; feature.yaml's default through the `suite_scope` input):
+  with the engine's module map (`packages/engine/modules.json`, `{ modules: { <name>: { layer, paths } } }`,
+  paths relative to `packages/engine`), each round runs the test files owned by each changed module
+  (`packages/engine/test/<module>/`, reason `module backlog`) and by the modules whose source files
+  require one of its files directly (`consumer of backlog: po`; never the consumers' consumers), the
+  changed test files (`changed`), the tests that read a changed path (#695) and the guards, plus the
+  tests outside `packages/engine` by the import graph, as `scope: affected`. Base modules (`shared`,
+  `platform`, `workspace`) follow the same rule. No whole suite follows (nor `whole_command`): the
+  whole suite runs at release (release.yaml's `unit` step) or in a run whose `suite_scope` is `full`.
+  Never fewer than asked: a shared root (the map included) selects the whole suite; a project without
+  the map, or a changed engine source file in no module, selects as `scope: affected` for the whole
+  change (its whole round included). `node scripts/affected-tests.js --scope module` prints it.
   Inside `scripts/test.js` no test file is on a child's command line (#597): the whole suite, a
   selection in its arguments, a `CRAFTORIO_TEST_FILES` list and `--workspace` alike, each time-budget
   group's files, concurrency, timeout and reporters go to a JSON file in its temp folder, and the
