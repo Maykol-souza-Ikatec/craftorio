@@ -370,7 +370,8 @@
   function go(delta) {
     setup.step = Math.max(0, Math.min(STEPS.length - 1, setup.step + delta));
     render();
-    // #389: the First project step shows its empty state and New project button: the wizard opens only on a click
+    // the wizard opened over the Setup keeps the focus, so Enter never reaches Finish under it
+    if (STEPS[setup.step].id === 'first-project' && !(state.projects || []).length && delta > 0 && newProject()) return;
     $s('#btn-setup-next').focus({ preventScroll: true });
   }
 

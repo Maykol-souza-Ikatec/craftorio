@@ -10,8 +10,8 @@
 //   craftorio-docs intents/2026-10-31-first-project-onboarding/images/mock-1, -2, -4, -6.jpg): the numbered pills over a divider
 //   (wizard-steps, one wizard-step-pill data-step="<id>" per step reading "<n> <label>", the current one
 //   aria-current="step", the done ones a check), the step with its own heading (#project-wizard-title), and
-//   the footer over a divider (wizard-footer). The steps: start ("Add a project": wizard-source-import,
-//   #389: a fieldset of radios (each card a label), none picked when the wizard opens, and wizard-source-new (#632: Create new project, below), each with its
+//   the footer over a divider (wizard-footer). The steps: start ("Add a project": wizard-source-import, selected
+//   when the wizard opens, and wizard-source-new (#632: Create new project, below), each with its
 //   wizard-card-icon and three points; wizard-other-sources with wizard-source-git-url, step 2's URL field,
 //   and wizard-source-folder, api.pickFolder() then step 2 with the folder's file:// URL and #98 wizard-folder-state
 //   data-state, project-wizard-folder.js: any folder, a plain one gets a new repository from a copy), repository (the
@@ -167,14 +167,21 @@
 
   function startStep() {
     // the folder card is an import too (its file:// URL): cur.fromFolder tells the two cards apart
-    // #389: a radio group (arrow keys, one choice), each card the label of its radio; none picked when the wizard opens
-    const source = !cur.model.source ? null : cur.model.source === 'new' ? 'new' : cur.fromFolder ? 'folder' : 'import';
-    const radio = (id, icon) => `<label class="card wizard-source${source === id ? ' selected' : ''}" data-act="source-${id}" data-testid="wizard-source-${id}">
-          <input type="radio" class="sr-only" name="wizard-source" value="${id}" data-act="source-${id}"${source === id ? ' checked' : ''}>${sourceCard(id, icon, '')}</label>`;
+    const source = cur.model.source === 'new' ? 'new' : cur.fromFolder ? 'folder' : 'import';
+    const picked = (s) => (source === s ? ' selected' : '');
     return `<h2 id="project-wizard-title">${esc(t('onboarding.start_title'))}</h2>
       <p class="muted">${esc(t('onboarding.start_line'))}</p>
-      <fieldset class="wizard-sources" data-testid="wizard-sources"><legend class="sr-only">${esc(t('onboarding.start_title'))}</legend>
-        ${radio('new', ICON.plus)}${radio('import', ICON.download)}${radio('folder', ICON.folder)}</fieldset>
+      <div class="wizard-sources">
+        <button type="button" class="card wizard-source${picked('new')}" data-act="source-new" data-testid="wizard-source-new" aria-pressed="${source === 'new'}">
+          ${sourceCard('new', ICON.plus, '')}
+        </button>
+        <button type="button" class="card wizard-source${picked('import')}" data-act="source-import" data-testid="wizard-source-import" aria-pressed="${source === 'import'}">
+          ${sourceCard('import', ICON.download, '')}
+        </button>
+        <button type="button" class="card wizard-source${picked('folder')}" data-act="source-folder" data-testid="wizard-source-folder" aria-pressed="${source === 'folder'}">
+          ${sourceCard('folder', ICON.folder, '')}
+        </button>
+      </div>
       <p class="wizard-other muted" data-testid="wizard-other-sources">${esc(t('onboarding.other_sources'))}
         <button type="button" class="link-btn" data-act="source-git-url" data-testid="wizard-source-git-url">${esc(t('onboarding.source_git_url'))}</button></p>`;
   }
@@ -720,16 +727,9 @@
     toRepository({ repository: url, name: cur.model.name || slashed.split('/').filter(Boolean).pop() || '' });
   }
 
-  const focusSource = (id) => root?.querySelector?.(`input[name="wizard-source"][value="${id}"]`)?.focus?.({ preventScroll: true }); // #389: kept across the redraw
-  // #389: a radio picked with the arrows goes the way of a click on its card
-  function onSourceInput(e) {
-    if (e.target?.name !== 'wizard-source') return false;
-    if (e.type === 'change' && e.target.checked !== false) onClick(e);
-    return true;
-  }
   // #632: the Create card and the chips of the create step's questions; true when it was one of them
   function onCreateClick(act, e) {
-    if (act === 'source-new') { cur.model = { ...cur.model, source: 'new' }; cur.fromFolder = false; render(); focusSource('new'); return true; }
+    if (act === 'source-new') { cur.model = { ...cur.model, source: 'new' }; cur.fromFolder = false; }
     else if (act === 'answer' && !cur.projectId) {
       const chip = e.target.closest('[data-question]');
       cur.answers = { ...cur.answers, [chip.dataset.question]: chip.dataset.value };
@@ -826,11 +826,11 @@
     const act = e.target?.closest?.('[data-act]')?.dataset.act;
     if (!act || !cur) return;
     if (act === 'close' || act === 'cancel') close();
-    else if (act === 'source-import') { cur.model = { ...cur.model, source: 'import' }; cur.fromFolder = false; render(); focusSource('import'); }
+    else if (act === 'source-import') { cur.model = { ...cur.model, source: 'import' }; cur.fromFolder = false; render(); }
     else if ([onCreateClick, docs.onClick, onRepoClick, onLeaveClick, onTileClick].some((handled) => handled(act, e))) return;
     else if (act === 'pick-folder') await fromFolder();
     else if (act === 'source-git-url') { cur.fromFolder = false; toRepository(); }
-    else if (act === 'source-folder') { cur.model = { ...cur.model, source: 'import' }; cur.fromFolder = true; render(); focusSource('folder'); }
+    else if (act === 'source-folder') { cur.model = { ...cur.model, source: 'import' }; cur.fromFolder = true; render(); }
     else if (act === 'create-issue') {
       const button = e.target.closest('[data-act]');
       await createIssue(Number(button.dataset.finding), button.dataset.prioritize !== undefined);
@@ -866,7 +866,6 @@
   function onInput(e) {
     const id = e.target?.id || e.target?.dataset?.testid;
     if (!cur) return;
-    if (onSourceInput(e)) return;
     if (id === 'wizard-review-idea') { cur.idea = String(e.target.value || ''); return; }
     if (e.target?.dataset?.testid === 'wizard-kind-select') { pickKind(String(e.target.value || '')); render(); root.querySelector('[data-testid="wizard-kind-select"]')?.focus?.(); return; } // #735; #781: "Detected" goes at once
     // #630: the owner's pick of a suggested workflow's variant (kept across renders)
