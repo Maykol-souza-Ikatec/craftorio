@@ -32,8 +32,7 @@ function renderUsage() {
   renderUsageRuns();
 }
 
-const shortDate = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TimeZone.current() });
-
+const shortDate = (iso) => new Date(iso).toLocaleString(window.I18n?.getLanguage?.() || 'en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TimeZone.current() });
 function planBlock(p, u) {
   const pl = p.plan;
   if (!pl) {
@@ -41,7 +40,7 @@ function planBlock(p, u) {
       ? `<p class="muted small u-note">${t('usage.switch_to')} <b>${t('usage.this_machine')}</b> ${t('usage.to_see_the_plan_s_rate')}</p>` : '';
   }
   const c = pl.credits;
-  const credits = !c ? '' : c.unlimited ? 'unlimited credits' : c.balance != null ? `credit balance ${fmtNum(c.balance)}` : c.hasCredits ? 'has credits' : 'no credits';
+  const credits = !c ? '' : c.unlimited ? t('usage.credits_unlimited') : c.balance != null ? t('usage.credits_balance', { balance: fmtNum(c.balance) }) : c.hasCredits ? t('usage.credits_some') : t('usage.credits_none');
   return `<div class="u-plan">
     <div class="u-plan-head"><b>${t('usage.plan')}</b>${pl.planType ? `<span class="badge">${esc(pl.planType)}</span>` : ''}${credits ? `<span class="muted small">${esc(credits)}</span>` : ''}
       <span class="spacer"></span>${pl.updatedAt ? `<span class="muted small">${t('usage.as_of')} ${esc(shortDate(pl.updatedAt))}</span>` : ''}</div>
@@ -156,8 +155,10 @@ function actionsCard() {
     </div>`;
   }
   if (a.error) {
+    // #519: the engine's "needs the gh user scope" (packages/engine/domains/usage/actions-usage.js) in the interface language
+    const error = typeof window !== 'undefined' && window.I18n?.keyed ? window.I18n.keyed('usage.gh_user_scope_needed', a.error) : a.error;
     return `<div class="card usage-card" data-provider="actions">${head()}
-      <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(a.error) })}</p>
+      <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(error) })}</p>
       ${a.hint ? `<div class="u-install"><span class="muted small">${t('usage.allow_gh_to_read_billing_usage')}</span>${commandHint(a.hint)}</div>` : ''}
     </div>`;
   }

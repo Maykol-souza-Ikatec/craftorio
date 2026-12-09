@@ -126,6 +126,7 @@ const CHECKED = [
   'packages/engine/domains/roadmap/roadmap-reorganize.js',
   'packages/engine/domains/roadmap/roadmap-schedule.js',
   'packages/engine/domains/roadmap/roadmap-status.js',
+  'packages/engine/domains/roadmap/roadmap-text.js',
   'packages/engine/domains/roadmap/roadmap.js',
   'packages/engine/domains/run/index.js',
   'packages/engine/domains/run/paged.js',

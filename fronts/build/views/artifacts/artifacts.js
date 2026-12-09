@@ -231,7 +231,7 @@ function paintArtToggleAll(runs, searching) {
   if (!b) return;
   b.classList.toggle('hidden', !runs.length);
   const anyOpen = runs.some((r, i) => artGroupOpen(r.runId, i === 0));
-  const label = anyOpen ? 'Collapse all' : 'Expand all';
+  const label = t(anyOpen ? 'artifacts.collapse_all' : 'artifacts.expand_all'); // #519
   b.disabled = searching;
   b.title = searching ? t('artifacts.groups_are_open_while_searching') : anyOpen ? t('artifacts.close_every_run_group') : t('artifacts.open_every_run_group');
   b.setAttribute('aria-label', t('artifacts.label_run_groups', { label }));

@@ -328,7 +328,8 @@
   // #28: a bundled workflow's own texts (an unmodified copy, origin default) in the interface language, for the Start
   // drawer: its description (projects.workflows_desc_<name>, the wizard's #23 keys), its stations
   // (workflow_texts.<name>_step_<id>) and its inputs (workflow_texts.<name>_<key>_label|_desc|_opt_<value>), names
-  // snake_cased; the file's text in English or where the catalog lacks a key. A modified or custom one stays as it is.
+  // snake_cased; the file's text in English or where the catalog lacks a key. A custom one stays as it is; a modified copy (#519) translates only the texts
+  // still equal to the English catalog's (the ones the owner left as shipped).
   // #36: any workflow (a repository's own too) may name catalog keys: an input's `label_key`, `help_key` and
   // `options_key` (a prefix: <prefix>_<value>), a step's `display_key`; they win over the bundled copy's own keys, and
   // the file's text stays the English and the fallback. A workflow without bundled origin or keys stays as it is.
@@ -339,13 +340,18 @@
   function localized(wf) {
     const I18n = i18n();
     const bundled = ['bundled', 'default'].includes(wf?.origin);
-    if (!wf || wf.error || !I18n?.translated || !(bundled || namesKeys(wf))) return wf;
+    // #519: a bundled workflow's workspace copy the owner changed: the texts still as shipped (the English
+    // catalog's text) read in the interface language, the ones the owner wrote stay as they are
+    const edited = wf?.origin === 'modified';
+    if (!wf || wf.error || !I18n?.translated || !(bundled || edited || namesKeys(wf))) return wf;
     const name = snake(wf.file || wf.name);
-    const tr = (own, key, suffix) => (key ? I18n.translated(String(key), own) : bundled ? I18n.translated(`workflow_texts.${name}_${snake(suffix)}`, own) : own);
+    const shipped = (key, own) => bundled || (edited && I18n.t(key, null, 'en') === String(own ?? ''));
+    const ours = (key, own) => (shipped(key, own) ? I18n.translated(key, own) : own);
+    const tr = (own, key, suffix) => (key ? I18n.translated(String(key), own) : ours(`workflow_texts.${name}_${snake(suffix)}`, own));
     const options = (key, def) => Object.fromEntries([...new Set([...(def.enum || []).map(String), ...Object.keys(def.options || {})])].map((v) => [v, tr(optionLabel(def, v), def.options_key && `${def.options_key}_${snake(v)}`, `${key}_opt_${v}`)]));
     return {
       ...wf,
-      description: wf.description_key ? I18n.translated(String(wf.description_key), wf.description || '') : bundled ? I18n.translated(`projects.workflows_desc_${name}`, wf.description || '') : wf.description,
+      description: wf.description_key ? I18n.translated(String(wf.description_key), wf.description || '') : bundled || edited ? ours(`projects.workflows_desc_${name}`, wf.description || '') : wf.description,
       steps: (wf.steps || []).map((s) => ({ ...s, display: tr(s.display || '', s.display_key, `step_${s.id}`) || s.display })),
       inputs: Object.fromEntries(Object.entries(wf.inputs || {}).map(([key, def]) => [key, {
         ...def,

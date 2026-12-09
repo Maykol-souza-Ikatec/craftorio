@@ -38,6 +38,9 @@
   const source = () => window.ReleasesSource;
   const dash = '—';
   const BUMPS = ['patch', 'minor', 'major'];
+  // #519: a release-process finding's title and suggestion (packages/engine/domains/releases/release-analysis.js, in
+  // English) in the interface language while they are still the catalog's English
+  const findingText = (id, part, text) => (window.I18n?.keyed ? window.I18n.keyed(`releases_screen.finding_${String(id).replace(/[^a-z0-9]+/gi, '_')}_${part}`, text) : text);
   // a version as shown: one leading "v" (a recorded "v1.6.0" never becomes "vv1.6.0")
   const vname = (s) => `v${String(s || '').replace(/^v/i, '')}`;
   // the version the release checks start with: the owner's (typed or picked), else the roadmap's name, else the suggestion
@@ -556,7 +559,7 @@
       const act = filed ? `<span class="badge" data-testid="release-process-filed" title="${esc(t('releases_screen.process_filed', { number: filed }))}">#${esc(String(filed))}</span>`
         : actBtn(t('releases_screen.process_apply'), 'apply-suggestion', '', f.id, lab.applying[f.id] ? t('releases_screen.process_applying') : '');
       return `<div class="rl-row rl-process-finding" data-testid="release-process-finding" data-finding="${esc(f.id)}">
-          <div class="rl-grow1"><b>${esc(f.title || f.id)}</b><div class="muted small rl-ellipsis" title="${esc(f.suggestion?.title || '')}">${esc(f.suggestion?.title || '')}</div></div>${act}</div>`;
+          <div class="rl-grow1"><b>${esc(findingText(f.id, 'title', f.title) || f.id)}</b><div class="muted small rl-ellipsis" title="${esc(findingText(f.id, 'suggestion', f.suggestion?.title || ''))}">${esc(findingText(f.id, 'suggestion', f.suggestion?.title || ''))}</div></div>${act}</div>`;
     };
     const findings = (p.findings || []).length ? p.findings.map(finding).join('') : `<div class="muted small">${t('releases_screen.process_none')}</div>`;
     return `<article class="rl-card rl-pad" data-testid="release-process">

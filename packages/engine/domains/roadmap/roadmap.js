@@ -103,6 +103,7 @@ const { workflowFallbackField } = require('./roadmap-fallback');
 const { findingsField } = require('./roadmap-findings');
 const { reorganized } = require('./roadmap-reorganize');
 const { withoutRelease } = require('./roadmap-release-remove');
+const { said } = require('./roadmap-text'); // #519: an English `error`'s catalog key
 const {
   stackBase,
   stackOn,
@@ -641,7 +642,7 @@ function itemAction(dir, projectId, itemId, action, /** @type {{ alive?: ((runId
     return {
       ...r, ...(unblocked ? { pausedBy: null, error: null, state: goesOn ? 'running' : r.state } : {}),
       // a retried item runs again from its stage: it is no longer parked (#395)
-      stages: r.stages.map((s) => ({ ...s, items: s.items.map((x) => (x.id === itemId ? { ...(action === 'retry' ? unparked(x) : x), status, runId: action === 'retry' ? null : x.runId, error: action === 'skip' ? 'Skipped by the owner.' : null } : x)) })),
+      stages: r.stages.map((s) => ({ ...s, items: s.items.map((x) => (x.id === itemId ? { ...(action === 'retry' ? unparked(x) : x), status, runId: action === 'retry' ? null : x.runId, error: action === 'skip' ? 'Skipped by the owner.' : null, ...(action === 'skip' ? said('skipped_by_the_owner') : {}) } : x)) })),
     };
   });
 }
@@ -800,14 +801,14 @@ function stageStep(r, at, { closed, canStart, open, now }) {
   const stage = r.stages[at];
   for (const item of stage.items) {
     if (item.status === 'planned' && !testsLater(item) && itemIssues(item).every((i) => closed(issueKey(i), item))) {
-      Object.assign(item, { status: 'skipped', error: 'Every issue is closed.' });
+      Object.assign(item, { status: 'skipped', error: 'Every issue is closed.', ...said('every_issue_is_closed') });
     }
   }
   // a parked item that failed later (#395) never pauses the roadmap: it counts as finished
   const failed = stage.items.find((x) => x.status === 'failed' && !isFinished(x));
   if (failed) {
     return {
-      roadmap: { ...r, state: 'paused', pausedBy: failed.id, error: `${stageName(r, at)}: ${refs(failed)} failed. Resume its run, retry or skip the item, or stop the roadmap. ${failed.error || ''}`.trim() },
+      roadmap: { ...r, state: 'paused', pausedBy: failed.id, error: `${stageName(r, at)}: ${refs(failed)} failed. Resume its run, retry or skip the item, or stop the roadmap. ${failed.error || ''}`.trim(), ...said(failed.error ? 'paused_failed_error' : 'paused_failed', { stage: stageName(r, at), items: refs(failed), ...(failed.error ? { error: failed.error } : {}) }) },
       start: [],
     };
   }
@@ -913,13 +914,13 @@ function itemsToStart(r, { stage = null, runOf }) {
 
 // An item whose issues were all found closed right before its start (#168: read again from the platform).
 function skipClosed(dir, projectId, itemId) {
-  return skipItem(dir, projectId, itemId, 'Every issue is closed.');
+  return skipItem(dir, projectId, itemId, 'Every issue is closed.', 'every_issue_is_closed');
 }
 
-// An item skipped at its start, `why` kept as its error (#527: a base-health fix item whose issue a live run has).
-function skipItem(dir, projectId, itemId, why) {
+// An item skipped at its start, `why` kept as its error (#527: a base-health fix item whose issue a live run has), `key` its catalog key (#519)
+function skipItem(dir, projectId, itemId, why, key) {
   return updateRoadmap(dir, projectId, (r) => ({
-    ...r, stages: r.stages.map((s) => ({ ...s, items: s.items.map((x) => (x.id === itemId ? { ...x, status: 'skipped', error: String(why || '') || null } : x)) })),
+    ...r, stages: r.stages.map((s) => ({ ...s, items: s.items.map((x) => (x.id === itemId ? { ...x, status: 'skipped', error: String(why || '') || null, ...(key ? said(key) : {}) } : x)) })),
   }));
 }
 

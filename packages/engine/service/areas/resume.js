@@ -9,6 +9,7 @@ const { loadWorkflow } = require('../../engine/workflow');
 const { inputsRead } = require('../../engine/run/templates');
 const { isAnyQuotaError } = require('../../engine/providers');
 const { displayName } = require('@craftorio/shared/display-name');
+const I18n = require('@craftorio/shared/i18n');
 const runs = require('../../domains/run/runs');
 const { startStep } = require('@craftorio/shared/run-progress-model');
 const sessionCache = require('@craftorio/shared/session-cache');
@@ -176,40 +177,44 @@ module.exports = (ctx) => {
     const stop = runStop(r.runId);
     let wfSteps = [];
     try { if (r.file) wfSteps = loadWorkflow(ctx.projectWorkflowFile(r.projectId, r.file)).steps; } catch { /* the workflow is gone: the facts without its steps */ }
-    const stepName = (id) => wfSteps.find((s) => s.id === id)?.name || displayName(id, null, 'en');
-    const at = stepName(stop.stoppedAt) || 'its first step';
+    // #519: the dialog in the interface language (interface-language.js sets it), its step names too (a bundled
+    // workflow's workflow_texts.<file>_step_<id>; English, or a step the catalog lacks, keeps the workflow's name)
+    const wfName = String(r.file || '').replace(/\.ya?ml$/, '').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const english = (id) => wfSteps.find((s) => s.id === id)?.name || displayName(id, null, 'en');
+    const stepName = (id) => { const own = english(id); return own && wfName ? I18n.translated(`workflow_texts.${wfName}_step_${id}`, own) : own; };
+    const at = stepName(stop.stoppedAt) || I18n.t('kept_work.its_first_step');
     const firstLine = String(r.error || '').split('\n')[0].trim();
-    const reason = stop.limit ? `Stopped by a limit (${stop.limit}) at ${at}${r.status === 'interrupted' ? ', then the app closed' : ''}.`
-      : r.status === 'interrupted' ? (stop.gate ? `Stopped at a human gate (${stepName(stop.gate.step)}) when the app closed.` : `The app closed while it ran ${at}.`)
-        : r.status === 'cancelled' ? `Cancelled by the owner at ${at}.`
-          : r.status === 'failed' ? `Failed at ${at}${firstLine ? `: ${firstLine.replace(/\.$/, '')}` : ''}.`
-            : `Ended (${r.status}) at ${at}.`;
+    const reason = stop.limit ? I18n.t(r.status === 'interrupted' ? 'kept_work.reason_limit_closed' : 'kept_work.reason_limit', { limit: stop.limit, at })
+      : r.status === 'interrupted' ? (stop.gate ? I18n.t('kept_work.reason_gate_closed', { gate: stepName(stop.gate.step) }) : I18n.t('kept_work.reason_app_closed', { at }))
+        : r.status === 'cancelled' ? I18n.t('kept_work.reason_cancelled', { at })
+          : r.status === 'failed' ? (firstLine ? I18n.t('kept_work.reason_failed_error', { at, error: firstLine.replace(/\.$/, '') }) : I18n.t('kept_work.reason_failed', { at }))
+            : I18n.t('kept_work.reason_ended', { status: r.status, at });
     const stoppedIdx = wfSteps.findIndex((s) => s.id === stop.stoppedAt);
     const doneSteps = wfSteps.filter((s) => stop.done.has(s.id) && s.id !== stop.stoppedAt).map((s) => stepName(s.id));
     const left = stoppedIdx >= 0 ? wfSteps.slice(stoppedIdx).map((s) => stepName(s.id)) : [];
     const message = [
       reason,
-      doneSteps.length ? `Done: ${doneSteps.join(', ')}.` : 'Done: nothing yet.',
-      left.length ? `Left: ${left.join(', ')}.` : '',
-      `Spent ${money(r.costUsd)} in ${spentTime(stop.spanMs)}.`,
-      behind ? `${base} moved ${behind} commit${behind === 1 ? '' : 's'} since: the run merges it at the end.` : '',
-      missing.length && covered.length ? `The old run only covers ${names(covered)}: resuming it leaves ${names(missing)} out.` : '',
+      doneSteps.length ? I18n.t('kept_work.done_steps', { steps: doneSteps.join(', ') }) : I18n.t('kept_work.done_nothing'),
+      left.length ? I18n.t('kept_work.left_steps', { steps: left.join(', ') }) : '',
+      I18n.t('kept_work.spent', { cost: money(r.costUsd), time: spentTime(stop.spanMs) }),
+      behind ? I18n.t('kept_work.base_moved', { base, count: behind }) : '',
+      missing.length && covered.length ? I18n.t('kept_work.only_covers', { covered: names(covered), missing: names(missing) }) : '',
     ].filter(Boolean).join(' ');
-    const list = (files) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, +${files.length - 5} more` : ''}`;
+    const list = (files) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? I18n.t('kept_work.more_files', { count: files.length - 5 }) : ''}`;
     const details = [
-      `${commits} commit${commits === 1 ? '' : 's'} of its own on its branch (run ${r.runId}${when ? `, ${when}` : ''})`,
-      behind ? `Based on ${base}${when ? ` from ${when}` : ''}, ${behind} commit${behind === 1 ? '' : 's'} behind today's ${base}` : `Based on today's ${base}`,
-      changed.length ? `Files it changed: ${list(changed)}` : '',
-      conflicts.length ? `${conflicts.length} of them changed on ${base} too (${list(conflicts)}): the merge at the end may need a fix` : '',
+      I18n.t('kept_work.own_commits', { count: commits, run: r.runId, when: when ? `, ${when}` : '' }),
+      behind ? I18n.t(when ? 'kept_work.based_on_behind_when' : 'kept_work.based_on_behind', { base, when, count: behind }) : I18n.t('kept_work.based_on_today', { base }),
+      changed.length ? I18n.t('kept_work.files_changed', { files: list(changed) }) : '',
+      conflicts.length ? I18n.t('kept_work.conflicts', { count: conflicts.length, base, files: list(conflicts) }) : '',
     ].filter(Boolean);
     const recommended = commits > 0 ? 'resume' : 'scratch';
     const choices = [
-      { id: 'scratch', label: 'Start over', line: `Start over: a new run from today's ${base}; spends about $${(Number(r.costUsd) || 0).toFixed(2)} again.`, title: 'The old commits stay in their branch' },
-      { id: 'resume', label: 'Resume', line: `Resume: goes on at ${at} with the old commits.` },
+      { id: 'scratch', label: I18n.t('kept_work.start_over'), line: I18n.t('kept_work.start_over_line', { base, cost: (Number(r.costUsd) || 0).toFixed(2) }), title: I18n.t('kept_work.start_over_title') },
+      { id: 'resume', label: I18n.t('kept_work.resume'), line: I18n.t('kept_work.resume_line', { at }) },
     ].map((c) => ({ ...c, primary: c.id === recommended }));
     return {
       runId: r.runId, stoppedAt: stop.stoppedAt, commits, issues: r.issues, recommended, choices, message, details,
-      title: `${names(numbers)}: a run stopped at ${at}`,
+      title: I18n.t('kept_work.title', { issues: names(numbers), at }),
       // the one-line form (a roadmap item's error, a confirm without the dialog): with the commit count
       text: [message, `${details[0]}.`, ...choices.map((c) => c.line)].join(' '),
     };

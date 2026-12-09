@@ -692,11 +692,11 @@ function progressChip(c, names, workflow, stepNames) {
     running: `${current}…`,
     waiting: StatusPill.statusLabel('waiting'),
     failed: `✕ ${current}`,
-    stopped: `Stopped at ${current}`,
+    stopped: t('run_list.stopped_at_step', { step: current }),
   }[c.status];
   const agents = c.agents.length ? c.agents : [{ agent: 'orchestrator', steps: c.steps.map((e) => e.step), cost: 0, durationMs: 0 }];
   const avs = agents.slice(0, 4).map((a) => progressAvatar(a, c, names, workflow, stepNames)).join('') + (agents.length > 4 ? (() => {
-    const more = `Also: ${agents.slice(4).map((a) => agentLabel(a.agent, names)).join(', ')}`;
+    const more = t('run_list.also_agents', { agents: agents.slice(4).map((a) => agentLabel(a.agent, names)).join(', ') });
     return `<span class="rp-av rp-more" tabindex="0" aria-label="${esc(more)}">+${agents.length - 4}${foldCard(more)}</span>`;
   })() : '');
   return `<div class="rp-chip st-${c.status}${c.status === 'done' ? ' still' : ''}">
