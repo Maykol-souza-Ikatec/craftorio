@@ -1,0 +1,130 @@
+{
+  "modules": {
+    "agents": {
+      "layer": 3,
+      "paths": [
+        "domains/agents/"
+      ]
+    },
+    "backlog": {
+      "layer": 3,
+      "paths": [
+        "domains/backlog/"
+      ]
+    },
+    "chat": {
+      "layer": 3,
+      "paths": [
+        "domains/chat/"
+      ]
+    },
+    "evidence": {
+      "layer": 3,
+      "paths": [
+        "domains/evidence/"
+      ]
+    },
+    "monitor": {
+      "layer": 3,
+      "paths": [
+        "domains/monitor/"
+      ]
+    },
+    "night": {
+      "layer": 3,
+      "paths": [
+        "domains/night/"
+      ]
+    },
+    "oracle": {
+      "layer": 3,
+      "paths": [
+        "domains/oracle/"
+      ]
+    },
+    "platform": {
+      "layer": 3,
+      "paths": [
+        "domains/platform/"
+      ]
+    },
+    "po": {
+      "layer": 3,
+      "paths": [
+        "domains/po/"
+      ]
+    },
+    "project": {
+      "layer": 3,
+      "paths": [
+        "domains/project/"
+      ]
+    },
+    "providers": {
+      "layer": 3,
+      "paths": [
+        "domains/providers/"
+      ]
+    },
+    "refactor": {
+      "layer": 3,
+      "paths": [
+        "domains/refactor/"
+      ]
+    },
+    "releases": {
+      "layer": 3,
+      "paths": [
+        "domains/releases/"
+      ]
+    },
+    "roadmap": {
+      "layer": 3,
+      "paths": [
+        "domains/roadmap/"
+      ]
+    },
+    "run": {
+      "layer": 3,
+      "paths": [
+        "domains/run/"
+      ]
+    },
+    "security": {
+      "layer": 3,
+      "paths": [
+        "domains/security/"
+      ]
+    },
+    "service": {
+      "layer": 4,
+      "paths": [
+        "service/"
+      ]
+    },
+    "shared": {
+      "layer": 0,
+      "paths": [
+        "../shared/"
+      ]
+    },
+    "triggers": {
+      "layer": 3,
+      "paths": [
+        "domains/triggers/"
+      ]
+    },
+    "workflow": {
+      "layer": 3,
+      "paths": [
+        "domains/workflow/"
+      ]
+    },
+    "workspace": {
+      "layer": 3,
+      "paths": [
+        "domains/workspace/"
+      ]
+    }
+  }
+}

@@ -67,9 +67,12 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   as the run's whole suite) is reported as a whole run (`list_ignored`). Without `scope` (test-batch, E2E release) a suite step runs the whole suite.
 - **`scope: module`** (#175, step 3 of #172; feature.yaml's default through the `suite_scope` input):
   with the engine's module map (`packages/engine/modules.json`, `{ modules: { <name>: { layer, paths } } }`,
-  paths relative to `packages/engine`), each round runs the test files owned by each changed module
+  paths relative to `packages/engine`; #520: generated from the layer rule by `node scripts/layers.js
+  --write-map`, `npm run check` keeps it in sync, and it holds only the modules that own a test folder),
+  each round runs the test files owned by each changed module
   (`packages/engine/test/<module>/`, reason `module backlog`) and by the modules whose source files
-  require one of its files directly (`consumer of backlog: po`; never the consumers' consumers), the
+  require one of its files directly (`consumer of backlog: po`; never the consumers' consumers; a direct
+  consumer in no module adds the tests that import it, `imports <file>, in no module, which requires …`), the
   changed test files (`changed`), the tests that read a changed path (#695) and the guards, plus the
   tests outside `packages/engine` by the import graph, as `scope: affected`. Base modules (`shared`,
   `platform`, `workspace`) follow the same rule. No whole suite follows (nor `whole_command`): the

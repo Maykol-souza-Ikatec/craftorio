@@ -25,6 +25,9 @@
 // files, the tests reading a changed path, and the tests outside packages/engine by the import graph
 // (`mode: 'module'`, moduleSelection). The map itself is a shared root; no map, or a changed engine source
 // file in no module: today's selection. The whole suite runs at release (release.yaml's unit step).
+// #520: the map is generated from the layer rule's (scripts/layers.js moduleMap, `npm run check` keeps it in
+// sync); an engine source file in no module that requires a changed module's file adds what the import
+// graph reaches from it.
 // #178 (step 6 of #172): a changed module whose contract hash (packages/contract/module-contracts.json,
 // `npm run contract`: its entry's exported names and types) is the same on the base and on the branch
 // selects only test/<n>/contract.test.js of its consumers and of the modules it consumes; a changed hash,
@@ -304,6 +307,20 @@ function moduleEdges(graph, moduleOf, isSource) {
   return { consumers, consumes, deep };
 }
 
+// #520: the direct consumers in no module of the changed module files `owned` (an engine source file of the
+// engine, the server, a front's engine side or a domain without a test folder): the map has no tests for
+// them, so the import graph names them, the test files that import such a consumer directly (a direct
+// consumer's tests, not its consumers'). → [[test file, reason]]
+function unmappedConsumerTests(graph, owned, moduleOf, isSource) {
+  const unmapped = new Map();
+  for (const f of owned) {
+    for (const g of graph.importers.get(f) || []) {
+      if (!unmapped.has(g) && isSource(g) && !moduleOf(g) && g.startsWith(`${ENGINE}/`)) unmapped.set(g, f);
+    }
+  }
+  return [...unmapped].flatMap(([g, f]) => [...(graph.importers.get(g) || [])].map((t) => [t, `imports ${g}, in no module, which requires ${f}`]));
+}
+
 // #175 `scope: 'module'`: the test files owned by each changed module (packages/engine/test/<module>/,
 // "module backlog") and by the modules whose source files require one of its files directly ("consumer of
 // backlog: po"; not the consumers' consumers), the changed test files ("changed"), the tests that read a
@@ -348,6 +365,7 @@ function moduleSelection(root, graph, changed, hashes = null) {
   for (const m of modules) for (const n of [...(consumes.get(m) || [])].sort()) add(contractOf(n), `contract of ${m}: consumes ${n}`);
   const owned = changed.filter((f) => isSource(f) && moduleOf(f));
   for (const f of owned) for (const t of readersOf(graph, f)) add(t, `reads ${f}`);
+  for (const [t, reason] of unmappedConsumerTests(graph, owned, moduleOf, isSource)) add(t, reason);
   const looseFrom = reach(graph, loose);
   for (const [f, r] of looseFrom) add(f, reasonOf(r, f));
   const ownedFrom = reach(graph, owned);

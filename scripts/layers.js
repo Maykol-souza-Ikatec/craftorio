@@ -15,10 +15,12 @@
 // too, however its requires are written. Where a new module goes: docs/agents/code-map.md
 // ("Where a new module goes"). Checked by test/layers-345.test.js.
 //
-// The module entries and the deep-import ratchet (issue #176): see DEEP_IMPORTS_FILE below.
+// The module entries and the deep-import ratchet (issue #176): see DEEP_IMPORTS_FILE below. The suite's
+// module map (#520, packages/engine/modules.json) is generated from this file: see MODULE_MAP_FILE.
 //
 //   node scripts/layers.js             report, exit 1 when a require breaks the rules
 //   node scripts/layers.js --modules   each engine module's entry, deep imports in and checked files
+//   node scripts/layers.js --write-map writes packages/engine/modules.json (npm run check: in sync)
 
 const fs = require('fs');
 const path = require('path');
@@ -296,6 +298,43 @@ function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
   ];
 }
 
+// The module map of the suite's `scope: module` (#520, #175): MODULE_MAP_FILE, generated from moduleOf
+// so the test selection and the layer rule share one map. A module enters it only when its tests can be
+// found, i.e. it owns a test folder (packages/engine/test/<module>/, the owner rule of #174): each domain
+// module with one (path `domains/<name>/`) and each area with one (the area's folders of packages/engine
+// and its whole packages, as `../shared/`). The rest (the engine, the server, a front's engine side, a
+// domain module whose tests sit elsewhere) stays out: the import graph selects for it.
+// → { modules: { <name>: { layer, paths } } }, paths relative to packages/engine; layer: how many other
+// areas the module's area may require.
+const MODULE_MAP_FILE = 'packages/engine/modules.json';
+const ENGINE_DIR = 'packages/engine';
+
+function moduleMap(root = ROOT) {
+  const testDir = path.join(root, ENGINE_DIR, 'test');
+  const owners = new Set(fs.existsSync(testDir) ? fs.readdirSync(testDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
+  const layer = (area) => AREAS[area].may.filter((a) => a !== area).length;
+  const modules = {};
+  for (const name of domainModules(root).filter((m) => owners.has(m))) modules[name] = { layer: layer('root'), paths: [`domains/${name}/`] };
+  for (const area of Object.keys(AREAS).filter((a) => owners.has(a) && !(a in modules)).sort()) {
+    const folders = Object.keys(FOLDERS).filter((f) => FOLDERS[f] === area && fs.existsSync(path.join(root, ENGINE_DIR, f))).map((f) => `${f}/`);
+    const packages = Object.keys(PACKAGES).filter((p) => PACKAGES[p] === area).map((p) => `${path.posix.relative(ENGINE_DIR, p)}/`);
+    const paths = [...folders, ...packages].sort();
+    if (paths.length) modules[area] = { layer: layer(area), paths };
+  }
+  return { modules: Object.fromEntries(Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) };
+}
+
+const renderModuleMap = (map) => `${JSON.stringify(map, null, 2)}\n`;
+
+// null when MODULE_MAP_FILE holds moduleMap(root), else what to do (only where packages/engine/domains exists)
+function checkModuleMap(root = ROOT) {
+  if (!fs.existsSync(path.join(root, DOMAINS_DIR))) return null;
+  let have = '';
+  try { have = fs.readFileSync(path.join(root, MODULE_MAP_FILE), 'utf8').replace(/\r\n/g, '\n'); } catch { /* missing */ }
+  if (have === renderModuleMap(moduleMap(root))) return null;
+  return `${MODULE_MAP_FILE} is ${have ? 'not' : 'missing, it should be'} the module map of scripts/layers.js (moduleMap): run node scripts/layers.js --write-map`;
+}
+
 // The modules report (--modules): per engine module, its entry, the deep imports into it from other
 // modules, and its files with `// @ts-check`; a module is converted when it has an entry, no other
 // module deep-imports it and all its files are checked.
@@ -321,6 +360,7 @@ module.exports = {
   areaOf,
   AREAS,
   checkLayers,
+  checkModuleMap,
   DEEP_IMPORTS_FILE,
   domainModules,
   DOMAINS_DIR,
@@ -328,13 +368,21 @@ module.exports = {
   entryOf,
   EXCEPTIONS,
   FOLDERS,
+  MODULE_MAP_FILE,
+  moduleMap,
   moduleOf,
   moduleReport,
   PACKAGES,
+  renderModuleMap,
   requireGraph,
 };
 
 if (require.main === module) {
+  if (process.argv.includes('--write-map')) {
+    fs.writeFileSync(path.join(ROOT, MODULE_MAP_FILE), renderModuleMap(moduleMap()));
+    console.log(`wrote ${MODULE_MAP_FILE}: ${Object.keys(moduleMap().modules).length} modules`);
+    process.exit(0);
+  }
   if (process.argv.includes('--modules')) {
     const { modules, deepImports: total } = moduleReport();
     for (const m of modules) {
