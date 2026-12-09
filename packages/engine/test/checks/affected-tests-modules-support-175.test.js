@@ -17,6 +17,7 @@ const MAP = {
     monitor: { layer: 9, paths: ['fronts/ai/'] },
     service: { layer: 12, paths: ['service/'] },
     roadmap: { layer: 8, paths: ['domains/roadmap/'] },
+    plan: { layer: 9, paths: ['fronts/plan/'] },
   },
 };
 const FILES = {
@@ -27,6 +28,10 @@ const FILES = {
   [`${E}/domains/roadmap/map.js`]: 'module.exports = 1;\n',
   [`${E}/fronts/ai/channels/watch.js`]: 'module.exports = 1;\n',
   [`${E}/service/index.js`]: 'module.exports = 1;\n',
+  [`${E}/service/areas/health.js`]: 'module.exports = 1;\n',
+  [`${E}/domains/roadmap/areas/board.js`]: 'module.exports = 1;\n',
+  [`${E}/fronts/plan/areas/board.js`]: 'module.exports = 1;\n',
+  [`${E}/test/plan/board.test.js`]: "require('../../fronts/plan/areas/board');\n",
   [`${E}/test/helpers/fixture.js`]: 'module.exports = 1;\n',
   [`${E}/test/backlog/store.test.js`]: "require('../../domains/backlog/store');\n",
   [`${E}/test/roadmap/map.test.js`]: "require('../../domains/roadmap/map');\nrequire('../helpers/fixture');\n",
@@ -57,6 +62,27 @@ test('#175 a module holding a file the service loads by listing a folder has the
   assert.equal(r.mode, 'module');
   assert.deepEqual(r.files, [`${E}/test/monitor/watch.test.js`, `${E}/test/service/index.test.js`]);
   assert.equal(r.reasons[`${E}/test/service/index.test.js`], 'consumer of monitor: service');
+});
+
+test('#175 a front\'s areas folder (fronts/<id>/areas) is loaded by the service too: the service is its module\'s consumer', (t) => {
+  const r = affectedTests({ root: repo(t), changed: [`${E}/fronts/plan/areas/board.js`], scope: 'module' });
+  assert.equal(r.mode, 'module');
+  assert.deepEqual(r.files, [`${E}/test/plan/board.test.js`, `${E}/test/service/index.test.js`]);
+  assert.equal(r.reasons[`${E}/test/plan/board.test.js`], 'module plan');
+  assert.equal(r.reasons[`${E}/test/service/index.test.js`], 'consumer of plan: service');
+});
+
+test('#175 a changed service/areas file selects the service\'s own tests, never as its own consumer', (t) => {
+  const r = affectedTests({ root: repo(t), changed: [`${E}/service/areas/health.js`], scope: 'module' });
+  assert.equal(r.mode, 'module');
+  assert.deepEqual(r.files, [`${E}/test/service/index.test.js`]);
+  assert.equal(r.reasons[`${E}/test/service/index.test.js`], 'module service');
+});
+
+test('#175 an areas folder outside service/ and fronts/<id>/ is not loaded by the service: no service consumer', (t) => {
+  const r = affectedTests({ root: repo(t), changed: [`${E}/domains/roadmap/areas/board.js`], scope: 'module' });
+  assert.equal(r.mode, 'module');
+  assert.deepEqual(r.files, [`${E}/test/roadmap/map.test.js`]);
 });
 
 test('#175 ownerOf: test/<module>/ and test/slow/<module>/', () => {

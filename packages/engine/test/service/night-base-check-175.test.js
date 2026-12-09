@@ -55,6 +55,21 @@ test('#175 the Night watch\'s end runs the whole suite on each git project\'s ba
   assert.equal(pushes.filter((x) => x.channel === 'baseCheck:changed' && x.payload?.projectId === project.id && x.payload?.status === 'running').length, 1, 'the suite ran once');
 });
 
+test('#175 without a base_branch the Night watch checks the repository\'s default branch (origin/HEAD), not the checked-out one', async (t) => {
+  const { area, gitIn } = await setup(t, 'issue');
+  gitIn('branch', '-m', 'main', 'master');
+  const masterTip = gitIn('rev-parse', 'HEAD');
+  gitIn('update-ref', 'refs/remotes/origin/master', masterTip);
+  gitIn('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master');
+  gitIn('checkout', '-q', '-b', 'feature');
+  gitIn('commit', '-q', '--allow-empty', '-m', 'on feature');
+  assert.notEqual(gitIn('rev-parse', 'HEAD'), masterTip);
+  const checks = area.afterNightEnded();
+  assert.equal(checks.length, 1, 'one check per git project');
+  const r = await checks[0];
+  assert.equal(r.commit, masterTip, `on master's tip, the default branch: ${JSON.stringify({ commit: r.commit, status: r.status, error: r.error })}`);
+});
+
 test('#175 mergedSince names the runs whose local merge is a commit since the last green one', async (t) => {
   const { repo, gitIn } = await setup(t);
   const green = gitIn('rev-parse', 'HEAD');
