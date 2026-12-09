@@ -93,22 +93,14 @@ async function wholeTests(run, output, counts, runFiles, command) {
 
 const list = (/** @type {string[]} */ files) => (files.length ? files.join(', ') : 'none');
 
-// `run`: the engine (ctx.worktree_dir, wf.tests_paths, worktree.base, mock, suiteBase(), emitEvent()); `from`: the commit
-// to compare with; runFiles(files | null, cwd, logName) → a suite output for those files alone (null: the
-// whole suite); `command`: the step's command (empty: the one found in the checkout)
-/** @param {any} run @param {{ id: string }} step @param {any} output @param {{ from: string, runFiles?: Function|null, command?: string }} opts */
-async function sameTestFiles(run, step, output, { from, runFiles = null, command = '' }) {
-  if (output?.status !== 'pass' || !run.ctx?.worktree_dir) return output;
-  const log = (/** @type {string} */ level, /** @type {string} */ message, /** @type {any} */ extra = {}) => run.emitEvent('log', { level, kind: 'suite_test_files', step_id: step.id, ...extra, message: `${step.id}: ${message}` });
-  // the base under the branch: the round's own (a local run brought it in), else the run's base branch
-  const wt = run.worktree;
-  const baseRefs = output.base_commit ? [output.base_commit] : baseRefCandidates(wt?.base, { remote: wt?.remote !== false });
-  const counts = await testFileCounts(run.ctx.worktree_dir, from, run.wf?.tests_paths, { base: baseRefs });
-  if (!counts) {
-    const reason = `the test files were not compared: \`${from}\` is not a commit of this checkout (or git failed)`;
-    log('warn', reason);
-    return { ...output, test_files: { base_commit: null, reason } };
-  }
+// the refs of the base under the branch: the round's own (a local run brought it in), else the run's base branch
+/** @param {any} run @param {any} output @returns {string[]} */
+const baseRefsOf = (run, output) => (output.base_commit ? [output.base_commit] : baseRefCandidates(run.worktree?.base, { remote: run.worktree?.remote !== false }));
+
+// the comparisons of a green round against `counts` (testFileCounts): the problems found, the files the
+// round's per-file counts do not name (lost), the moved files' tests (tests) and the whole suite's (whole)
+/** @param {any} run @param {any} output @param {any} counts @param {Function|null} runFiles @param {string} command @param {Function} log */
+async function compareTests(run, output, counts, runFiles, command, log) {
   const problems = [];
   if (counts.before !== counts.after) problems.push(`the number of test files the suite runs (tests_paths) changed: ${counts.before} at ${String(counts.base_commit).slice(0, 8)}, ${counts.after} now (only before: ${list(counts.missing)}; only now: ${list(counts.added)})`);
   const lost = uncollected(output.file_counts, counts.added);
@@ -120,6 +112,23 @@ async function sameTestFiles(run, step, output, { from, runFiles = null, command
   if (whole) log('info', `the round gave no per-file counts: the moved files' collection is checked by the whole suite's test count (${whole.reason || `${whole.after} now, ${whole.before} expected`})`);
   if (whole?.before != null && whole.after != null && whole.before !== whole.after) problems.push(`the whole suite ran ${whole.after} test(s), the base's whole suite ${whole.base} plus ${whole.pinned} pinned (a moved test file the suite no longer finds? moved: ${list(counts.added)})`);
   for (const r of [tests?.reason, whole?.reason].filter(Boolean)) log('info', `not compared: ${r}`);
+  return { problems, lost, tests, whole };
+}
+
+// `run`: the engine (ctx.worktree_dir, wf.tests_paths, worktree.base, mock, suiteBase(), emitEvent()); `from`: the commit
+// to compare with; runFiles(files | null, cwd, logName) → a suite output for those files alone (null: the
+// whole suite); `command`: the step's command (empty: the one found in the checkout)
+/** @param {any} run @param {{ id: string }} step @param {any} output @param {{ from: string, runFiles?: Function|null, command?: string }} opts */
+async function sameTestFiles(run, step, output, { from, runFiles = null, command = '' }) {
+  if (output?.status !== 'pass' || !run.ctx?.worktree_dir) return output;
+  const log = (/** @type {string} */ level, /** @type {string} */ message, /** @type {any} */ extra = {}) => run.emitEvent('log', { level, kind: 'suite_test_files', step_id: step.id, ...extra, message: `${step.id}: ${message}` });
+  const counts = await testFileCounts(run.ctx.worktree_dir, from, run.wf?.tests_paths, { base: baseRefsOf(run, output) });
+  if (!counts) {
+    const reason = `the test files were not compared: \`${from}\` is not a commit of this checkout (or git failed)`;
+    log('warn', reason);
+    return { ...output, test_files: { base_commit: null, reason } };
+  }
+  const { problems, lost, tests, whole } = await compareTests(run, output, counts, runFiles, command, log);
   const theirs = counts.base_moved?.paths || [];
   if (theirs.length) log('info', `left out of the comparison, the base's own test file changes since the pin: ${list(theirs)}`);
   const result = {

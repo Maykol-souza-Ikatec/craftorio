@@ -360,6 +360,7 @@ async function combinesBothSides(root, head, bases, file) {
 // Its HEAD-side commit B = merge-base(HEAD, base), F = merge-base(from, B): the test paths only F or only
 // B has are the base's own changes, left out of both sides and listed in `base_moved` ({ from: F, to: B,
 // paths }, paths [] when the base did not move); null when the base cannot be resolved (nothing left out).
+/** @param {string} root @param {string} from @param {string[]} [patterns] @param {{ base?: string[] }} [opts] */
 async function testFileCounts(root, from, patterns = TESTS_PATHS, { base = [] } = {}) {
   try {
     if (!from) return null;

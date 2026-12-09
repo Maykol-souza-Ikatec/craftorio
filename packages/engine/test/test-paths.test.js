@@ -198,8 +198,8 @@ test('loadWorkflow validates edits_tests and tests_paths', (t) => {
     return () => loadWorkflow(file);
   };
   assert.doesNotThrow(load('tests_paths: ["qa/**"]\n', ', edits_tests: false', '    edits_tests: true\n'));
-  assert.throws(load('', ', edits_tests: "no"'), /Agent "a": edits_tests must be true or false/);
-  assert.throws(load('', '', '    edits_tests: 1\n'), /Step "s1": edits_tests must be true or false/);
+  assert.throws(load('', ', edits_tests: "no"'), /Agent "a": edits_tests must be true, false or "paths"/);
+  assert.throws(load('', '', '    edits_tests: 1\n'), /Step "s1": edits_tests must be true, false or "paths"/);
   assert.throws(load('tests_paths: "qa/**"\n'), /tests_paths must be a non-empty list/);
   assert.throws(load('tests_paths: []\n'), /tests_paths must be a non-empty list/);
 });
