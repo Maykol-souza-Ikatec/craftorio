@@ -193,6 +193,10 @@
     })),
     // t: parseTargetUrl's { host, repo, id }
     requestViewCommand: (t) => cmd(['mr', 'view', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--output', 'json']),
+    // #467: the description of an MR (read, then saved again: glab takes it as an argument) → its text
+    requestBodyCommand: (t) => gitlab.requestViewCommand(t),
+    parseRequestBody: (out) => String(JSON.parse(out || '{}').description ?? ''),
+    requestBodySaveCommand: (t, { text }) => cmd(['mr', 'update', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--description', text]),
     // #810: the merge from the app is a merge commit (no --squash / --rebase); GitLab has no merge that ignores
     // the approval rules (admin → null)
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => (admin ? null
@@ -261,6 +265,9 @@
     groupEpicCreateCommand: (api, groupId, title, body) => cmd(['api', ...api.hostArgs, '--method', 'POST', `groups/${groupId}/epics`, '-f', `title=${title}`, '-f', `description=${body}`]),
     projectIssueCommand: (api, n) => cmd(['api', ...api.hostArgs, `projects/${encodeURIComponent(api.path)}/issues/${n}`]),
     groupEpicAddIssueCommand: (api, groupId, iid, id) => cmd(['api', ...api.hostArgs, '--method', 'POST', `groups/${groupId}/epics/${iid}/issues/${id}`]),
+    // #381: issue `n` is blocked by issue `iid` of the same project (an issue link; `is_blocked_by` needs a paid tier)
+    issueBlockedByCommand: (api, n, iid) => cmd(['api', ...api.hostArgs, '--method', 'POST', `projects/${encodeURIComponent(api.path)}/issues/${n}/links`,
+      '-f', `target_project_id=${api.path}`, '-F', `target_issue_iid=${iid}`, '-f', 'link_type=is_blocked_by']),
 
     // ---- the Oracle's read tools (packages/engine/domains/oracle/oracle-platform.js)
     searchCommand: ({ target, query, state, limit }) => cmd(['issue', 'list', '--repo', target, ...(query ? ['--search', query] : []), ...(state === 'open' ? [] : [`--${state}`]), '--per-page', String(limit), '--output', 'json']),

@@ -247,6 +247,10 @@
     })),
     // t: parseTargetUrl's { host, repo, id }; fields: gh's --json list
     requestViewCommand: (t, fields) => cmd(['pr', 'view', String(t.id), '--repo', `${t.host}/${t.repo}`, '--json', fields]),
+    // #467: the description of a PR (read, then saved again from a file) → its text
+    requestBodyCommand: (t) => github.requestViewCommand(t, 'body'),
+    parseRequestBody: (out) => String(JSON.parse(out || '{}').body ?? ''),
+    requestBodySaveCommand: (t, { file }) => cmd(['pr', 'edit', String(t.id), '--repo', `${t.host}/${t.repo}`, '--body-file', file]),
     // #810: the merge from the app is always a merge commit (never --squash / --rebase / --auto); admin ignores
     // the branch protection (the account's permission is checked before), deleteBranch the project's setting
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => cmd(['pr', 'merge', String(t.id), '--repo', `${t.host}/${t.repo}`, '--merge', ...(admin ? ['--admin'] : []), ...(deleteBranch ? ['--delete-branch'] : [])]),
@@ -317,6 +321,8 @@
     },
     issueIdCommand: (api, n) => cmd(['api', ...api.hostArgs, `repos/${api.path}/issues/${n}`, '--jq', '.id']),
     addSubIssueCommand: (api, epic, id) => cmd(['api', ...api.hostArgs, '--method', 'POST', `repos/${api.path}/issues/${epic}/sub_issues`, '-F', `sub_issue_id=${id}`, '-F', 'replace_parent=true']),
+    // #381: issue `n` is blocked by the issue with id `id` (GitHub's issue dependencies; the id from issueIdCommand)
+    issueBlockedByCommand: (api, n, id) => cmd(['api', ...api.hostArgs, '--method', 'POST', `repos/${api.path}/issues/${n}/dependencies/blocked_by`, '-F', `issue_id=${id}`]),
 
     // ---- the Oracle's read tools (packages/engine/domains/oracle/oracle-platform.js)
     searchCommand: ({ target, query, state, limit }) => cmd(['issue', 'list', '--repo', target, ...(query ? ['--search', query] : []), '--state', state, '--limit', String(limit), '--json', 'number,title,state,labels,url,updatedAt']),

@@ -31,6 +31,7 @@ const simulation = require('@craftorio/engine/engine/simulation');
 const Language = require('@craftorio/shared/language');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const { clientError } = require('@craftorio/engine/service/common');
+const { repositoryLanguage } = require('@craftorio/engine/domains/project/project-manifest');
 const schemas = require('@craftorio/engine/service/schemas');
 
 const { args, nullable, OBJECT, PROJECT_ID, RUN_ID, shape, text } = schemas;
@@ -51,6 +52,11 @@ module.exports = (ctx) => {
   const projectOf = (projectId) => { try { return projects.readProject(ctx.ws.projects, projectId); } catch { return null; } };
   const synced = (projectId) => runFiles.syncedBacklog(ctx, projectId);
   const workflowOf = (projectId) => projects.projectDefaultWorkflow(projectOf(projectId) || {});
+  // #420: the language the project's repository sets for what goes into it (one of Language's codes), or null
+  const repositoryLanguageOf = (projectId) => {
+    const repository = repositoryLanguage(projectOf(projectId)?.folder);
+    return repository ? Language.issuesLanguage({ language: { repository } }) : null;
+  };
 
   // the item's latest placed record (run ids start with their time): the done state outlives the session; a newer
   // record with no result (chosen, never filed) is skipped, the screen shows nothing for it
@@ -87,7 +93,8 @@ module.exports = (ctx) => {
         : await signoff.placePlanIssues({
           roadmapDir: ctx.ws.backlog, projectId, platform: to.platform, repo: to.repo, issues: filed, epic: record.epicChoice,
           epics: to.epics, stage: choices.stage, workflow: workflowOf(projectId), epicDir: runDir(runId), execution: executionOf(choices),
-          issuesLanguage: choices.language || Language.issuesLanguage(workspace.readSettings(ctx.ws)), ...(to.exec ? { exec: to.exec } : {}),
+          // #420: the project's repository language wins over the screen's choice
+          issuesLanguage: repositoryLanguageOf(projectId) || choices.language || Language.issuesLanguage(workspace.readSettings(ctx.ws)), ...(to.exec ? { exec: to.exec } : {}),
         });
       const { error, ...kept } = record;
       return write(runId, { ...kept, result: { created: brief(filed), epic: res.epic, stage: res.stage } });

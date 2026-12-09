@@ -19,6 +19,14 @@
 #      test (the existing ones included) and `protect_files` locks the pinned tests (#220's guard).
 #      Never: a behaviour change, a dependency upgrade, a rename of a public interface the issue does
 #      not name.
+#      #495 the contract kind (input `contract`, or an issue labelled refactor:move / refactor:change):
+#        keep   (default) same contract: no test may change (above);
+#        move   same contract at a new path: `edits_tests: paths`, a test file may move to a path the suite
+#               runs and change only the module paths of its require/import lines (test-paths.js checks it);
+#        change the contract changes (the issue's old → new contract map): the developer still edits no
+#               test; after the dependency check, migrate_tests (the test writer) migrates the callers'
+#               tests, the pinned tests untouched; the reviewer checks every map entry.
+#      `breaking` (#288) stays a separate modifier: a change that breaks users still waits at the gate.
 #      rule_check (no agent, #50): the project's rule checks after each commit, as feature's: the
 #      check_command, the `check` script, else its own linter and type checker, only for what the change
 #      added. Back to refactor at most twice, then check_failed; an environment failure (#30) stops at
@@ -32,7 +40,7 @@
 #      Local: the branch merges into the local base (merge: local, never pushed). Remote: the CI pusher
 #      pushes it, opens the pull request and waits for its CI (fragments/pr-pipeline.yaml), the team
 #      merges it. Fork + PR: the same, the branch pushed to the fork and the PR opened against upstream.
-#      The characterization, the "no test may change" rule and the review are the same in every mode.
+#      The characterization, the contract kind's test rule and the review are the same in every mode.
 # Measured: the figures are the run's outputs (`before`, `after`), recorded in summary.json with the
 # run's cost, so a month of refactor runs can be compared through run_analysis (#184).
 # Commits end with "Closes #<n>" for the run's issues: GitHub closes them when <base> is pushed (Local)
@@ -45,7 +53,7 @@ kind: Workflow
 metadata:
   name: refactor
   version: 0.1.0
-  description: "One refactor, done safely, in any language: the test writer pins the current behaviour (characterization tests), the developer changes structure only (no test may change), then the suite, the build audit and a before/after review. Local mode: merged into the local base branch. Remote mode: a pull request and its CI. Fork + PR: a pull request from your fork."
+  description: "One refactor, done safely, in any language: the test writer pins the current behaviour (characterization tests), the developer changes structure only, then the suite, the build audit and a before/after review. Local mode: merged into the local base branch. Remote mode: a pull request and its CI. Fork + PR: a pull request from your fork. By contract kind: keep (no test may change), move (tests may move and update their import paths) or change (the test writer migrates the callers' tests to the new contract)."
   tags: [dev, refactor, test, build, local, remote, worktree]
   # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
   category: build
@@ -75,6 +83,15 @@ inputs:
     type: boolean
     default: false
     description: "The change breaks what users rely on: the run writes migration notes (deprecation, docs, the commit's ! and BREAKING CHANGE: footer) and waits for your approval before it lands. On by itself for an issue labelled breaking."
+  # #495: what the refactor does to the code's contract, and so what its tests may do (the template context's
+  # `contract`, packages/engine/engine/refactor-contract.js); also read from an issue labelled refactor:move / refactor:change
+  contract:
+    label: "Contract"
+    type: string
+    enum: [keep, move, change]
+    default: keep
+    options: { keep: "Keep (no test changes)", move: "Move (tests may move)", change: "Change (tests migrate)" }
+    description: "Keep: same contract, no test may change. Move: files and modules change place with the same exports; tests may move to a path the suite runs and update their require/import paths, nothing else. Change: an export, endpoint or signature changes shape (the issue's old → new contract map); the developer still edits no test and the test writer migrates the callers' tests after it. Set by itself from an issue labelled refactor:move or refactor:change."
   repo_path:
     label: "Repository"
     type: string
@@ -205,7 +222,7 @@ orchestrator:
   limits:
     max_total_duration: 6h
     max_total_cost_usd: 60
-    max_total_context: 100M
+    # #309: no context keys, so the run gets the context guard rail (Settings › Execution, 200M)
 
 # -----------------------------------------------------------------------------
 agents:
@@ -245,7 +262,8 @@ agents:
       You are a senior software engineer doing a REFACTOR: you change the structure of the code,
       never its behaviour. The behaviour is pinned by characterization tests written before you
       and by the existing tests; you never create, edit, delete or skip a test (the orchestrator
-      refuses a turn that changes one). Never: a behaviour change (outputs, errors, side effects,
+      refuses a turn that changes one{% if contract == 'move' %}; in this move refactor a test file may only move and
+      have its require/import paths updated{% endif %}). Never: a behaviour change (outputs, errors, side effects,
       timing the callers rely on), a dependency upgrade, a rename of a public interface (exported
       names, CLI flags, file formats, API routes) the issue does not name. Prefer a few cohesive
       moves (extract, inline, split by responsibility, remove duplication) over renames and type
@@ -312,7 +330,7 @@ groups:
   - name: Pin
     steps: [pin_behaviour, green_check, pin_failed]
   - name: Refactor
-    steps: [refactor, rule_check]
+    steps: [refactor, rule_check, migrate_tests]
   - name: Gates
     steps: [dependency_check, dependency_found, dependency_gate, suite, build, check_failed, check_environment, tests_failed, build_failed]
   - name: Review
@@ -346,8 +364,14 @@ steps:
       Pin the CURRENT behaviour of the target before anyone changes its structure:
       1. Create the run's branch where the worktree starts ({% if inputs.mode == 'local' %}the local {{ inputs.base_branch }}{% else %}origin/{{ inputs.base_branch }}, already fetched{% endif %}):
          `git switch -c <branch>` (a short name, e.g. refactor-<target>). Never fetch, pull or push.
-      2. Find the target's public seams (exported functions, the module's entry points, a CLI or
-         a screen's rendered output) and its callers. The code → tests map of this checkout is
+      {% if contract == 'change' %}2. This refactor CHANGES a contract (#495): read the issue's old → new contract map. Pin the
+         behaviour ABOVE that contract, at a level the change does not reach (a channel or endpoint the
+         map does not name, a CLI, a screen's rendered output, a caller's own entry point). Never test
+         through an export, endpoint or signature the map names: those tests would break on a correct
+         change and nobody may edit them. Find those seams and the target's callers.
+      {% else %}2. Find the target's public seams (exported functions, the module's entry points, a CLI or
+         a screen's rendered output) and its callers.
+      {% endif %}   The code → tests map of this checkout is
          {{ test_map }} (search it for the target's files, do not read it whole): list in
          `affected_tests` the existing tests that already reach the target.
       3. Write characterization tests through those seams for what the code does today: the main
@@ -426,6 +450,8 @@ steps:
     display: Refactor
     agent: developer
     test_map: true
+    # #495: a move may move tests and update their require/import paths (test-paths.js); keep and change: none
+    edits_tests: "{{ 'paths' if contract == 'move' else 'false' }}"
     prompt: |
       Refactor task: {{ inputs.task }}
       {% if inputs.target %}Target: {{ inputs.target }}
@@ -457,10 +483,24 @@ steps:
       for the other files you change, search the code → tests map: {{ test_map }} (do not read it whole).
       Stay on that branch; do not create another.
       {% endif %}
-      Change the structure only: every test (pinned or existing) passes unchanged before and after
+      {% if contract == 'move' %}This is a MOVE refactor (#495): files and modules change place, their exports stay the same.
+      You may move or rename a test file (content unchanged apart from its require/import lines) to a path the
+      suite runs, next to its module, and update the module paths of `require(...)` / `import ... from` lines in
+      the tests that import a moved file. Nothing else in a test: no assertion, no new or deleted test, no `.skip`,
+      no changed imported names (the orchestrator checks it). The pinned tests never change.
+      {% elif contract == 'change' %}This is a CONTRACT CHANGE refactor (#495): follow the issue's old → new contract map (the
+      exports, endpoints or signatures it names, nothing else). You still never edit a test: after your turn the
+      test writer migrates the callers' tests to the new contract. List each map entry you applied in `summary`.
+      Only the pinned tests must pass before and after each commit: the callers' tests written against the old
+      contract fail until that migration, expected; never keep the old exports alive to keep them green.
+      Commit with a message that says the contract change ("refactor: ..."). End your turn with a ```run-tests
+      block listing the pinned test files (the orchestrator runs them and resumes you with a short summary);
+      never the whole suite.
+      {% endif %}{% if contract != 'change' %}Change the structure only: every test (pinned or existing) passes {% if contract == 'keep' %}unchanged {% endif %}before and after
       each commit. Commit with a message that says the structural move ("refactor: ..."). End your
       turn with a ```run-tests block listing the pinned and affected test files (the orchestrator
       runs them and resumes you with a short summary); never the whole suite.
+      {% endif %}
       In `files_changed`, list the files you changed; in `summary`, the moves you made and anything
       you left (a bug you saw, a rename the issue did not name) with the reason.
     stall:
@@ -515,6 +555,10 @@ steps:
       - when: "output.status == 'gate'"
         goto: dependency_gate
         set: { dependency_returns: "0" }
+      # #495: a contract change: the test writer migrates the callers' tests first
+      - when: "contract == 'change'"
+        goto: migrate_tests
+        set: { dependency_returns: "0" }
       - when: "true"
         goto: suite
         set: { dependency_returns: "0" }
@@ -537,6 +581,47 @@ steps:
     transitions:
       - when: "choice == 'refuse'"
         goto: refactor
+      - when: "contract == 'change'"
+        goto: migrate_tests
+      - when: "true"
+        goto: suite
+
+  # #495 `contract: change`: the callers' tests migrate to the new contract, by the test writer (the developer
+  # still may not edit tests); the pinned tests stay untouched (protect_files). Then the whole suite.
+  - id: migrate_tests
+    display: Migrate the tests
+    agent: test_writer
+    skills: ["unit-test-writer-{{ inputs.language }}", context-economy]
+    test_map: true
+    protect_files: ["{{ steps.pin_behaviour.output.tests_added }}"]
+    # #283: the engine refuses a turn that changes a file outside tests_paths
+    edits_code: false
+    prompt: |
+      Refactor task: {{ inputs.task }}
+      {% if inputs.issue %}Issue: {{ inputs.issue }}
+      {% endif %}{% if inputs.issues | length %}Issues: {{ inputs.issues | join(', ') }}
+      {% endif %}This refactor CHANGES a contract (exports, an endpoint or a signature) while the behaviour seen from
+      outside stays the same. The developer changed the production code on branch `{{ steps.refactor.output.branch }}`
+      and never touched a test: {{ steps.refactor.output.summary }}
+      Migrate the callers' tests to the new contract, following the issue's old → new contract map (read it from the
+      issue; none: from the developer's diff, `git diff {{ steps.pin_behaviour.output.commit }} HEAD`):
+      - change only what the new contract asks (an import, a name, a call's shape); never weaken, drop or skip an
+        assertion, and never add a test for new behaviour;
+      - never change the pinned tests ({{ steps.pin_behaviour.output.tests_added | join(', ') }}): they guard the
+        behaviour at a level the contract change does not reach;
+      - never change production code.
+      Search the code → tests map for the callers' tests: {{ test_map }} (do not read it whole). Run the tests you
+      migrated, focused, in the foreground; commit them on the same branch (message: "test: migrate the tests to
+      the new contract (#<n>)", commit-message skill) and report the hash in `commit`.
+    output_schema:
+      type: object
+      required: [tests_changed, committed, summary]
+      properties:
+        tests_changed: { type: array, items: { type: string } }
+        commit:        { type: string }
+        committed:     { type: boolean }
+        summary:       { type: string }
+    transitions:
       - when: "true"
         goto: suite
 
@@ -546,6 +631,9 @@ steps:
     display: Run suite
     type: suite
     command: "{{ inputs.test_command }}"
+    # #495 move: the same test files and tests as at the pin commit (the pinned tests already in), each moved file
+    # collected by the suite (packages/engine/engine/suite-test-files.js); keep and change: no check
+    same_test_files: "{{ steps.pin_behaviour.output.commit if contract == 'move' else '' }}"
     transitions:
       - when: "output.status == 'pass'"
         goto: build
@@ -557,13 +645,24 @@ steps:
       - when: "output.status == 'fail'"
         delegate:
           agent: developer
+          # #495 move: a stale require path or a moved test the suite no longer collects is fixed in the tests' paths
+          edits_tests: "{{ 'paths' if contract == 'move' else 'false' }}"
           prompt: |
             The project's test suite fails after the refactor on branch `{{ steps.refactor.output.branch }}`:
-            {{ output | suite_failures }}
+            {{ output | suite_failures }}{% if output.message %}
+            {{ output.message }}{% endif %}
             The whole log: {{ run_dir }}/{{ output.log }} (read only the failing tests' part).
-            The tests pin the behaviour: a failure means the refactor changed it. Fix the production
-            code only, structurally (never a test), run only the failing tests, commit and report
-            the commit hash.
+            {% if contract == 'move' %}This is a MOVE refactor: a test may only move to a path the suite runs or change its
+            require/import paths (JS/TS), nothing else; fix a stale path or a test file the suite no longer finds
+            that way, and the production code structurally.
+            {% elif contract == 'change' %}This is a CONTRACT CHANGE refactor: only a failing pinned test ({{ steps.pin_behaviour.output.tests_added | join(', ') }})
+            means the refactor changed the behaviour: fix the production code for it, structurally (never a test).
+            A caller's test that still uses the old contract (an old export, endpoint or signature of the issue's
+            map) is not yours to fix: never bring the old contract back for it; list it in `test_notes` (file, test,
+            the map entry) and leave it to the test writer.
+            {% else %}The tests pin the behaviour: a failure means the refactor changed it. Fix the production
+            code only, structurally (never a test).
+            {% endif %}Run only the failing tests, commit and report the commit hash.
         goto: suite
         max_visits: 2
         on_exhausted: tests_failed
@@ -703,8 +802,20 @@ steps:
          correctness axis. A changed output, error, side effect or public interface the task does
          not name is a behaviour change, and so is any change to a test (check
          `git diff {{ pin.commit }} {{ steps.refactor.output.branch }} -- <the test files>`) or to a
-         dependency manifest or lockfile.
+         dependency manifest or lockfile, except what the run's contract kind allows below.
          {{ steps.dependency_check.output | dependency_review }}
+         The tests, by the run's contract kind (#495; this run: `{{ contract }}`):
+         {% if contract == 'move' %}- move (same contract at a new path): a test file may only have moved or been renamed to a
+           path the suite runs, and changed only in the module paths of its require/import lines; the
+           same test files and tests before and after. Any other test change is a finding.
+         {% elif contract == 'change' %}- change (the contract changes): check every entry of the issue's old → new contract map
+           (each old export, endpoint or signature has its new form, and nothing outside the map
+           changed); the callers' tests were migrated by the test writer
+           ({{ steps.migrate_tests.output.commit if steps.migrate_tests.output else 'no migration recorded' }}) to the new
+           contract only, without a weakened assertion; the pinned tests ({{ pin.tests_added | join(', ') }})
+           are untouched and green.
+         {% else %}- keep (same contract): no test file changed at all.
+         {% endif %}
       2. Simpler structure (`simpler_structure`): measure the target ({{ (pin.target_files or []) | join(', ') or 'the files the task names' }})
          at `{{ pin.commit }}` (`before`) and at the branch's head (`after`):
          - `lines`: the target's non-blank lines;

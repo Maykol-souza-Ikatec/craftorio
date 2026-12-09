@@ -1,7 +1,7 @@
 // Service area: the runs the app (or `npm run serve`) died in continue by themselves at start-up
 // (#607). A run the workspace's active-run marker names, without summary.json and with a stale
 // owner.json, continues in its own folder, with its own id, at its last finished turn (WorkflowRun
-// `recover`, packages/engine/engine/run/resume.js seedRecovery): the gate it waited at asks again, the
+// `recover`, packages/engine/engine/run/resume.js seedRecovery): the gate it waited at stays the same gate (#451), the
 // turn the crash cut is recorded as a stopped attempt. Never a second copy: a run another live process
 // owns is left alone (#112), and this process takes its owner.json over in the same tick as that
 // check, so a process started next on the workspace sees it alive. Simulation-only

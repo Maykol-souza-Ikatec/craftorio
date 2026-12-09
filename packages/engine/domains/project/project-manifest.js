@@ -47,6 +47,11 @@
 // #427: an optional `pr_footer`: the Craftorio footer of the PRs/MRs a run opens (fragments/pr-pipeline.yaml). On by
 // default; `false` or `{ enabled: false }` turns it off, `{ text }` adds the project's own line to it. Normalised by
 // parsePrFooter, never an error.
+// #420: an optional `language: <BCP-47>` (en, pt-BR): the language Craftorio writes into the repository in
+// (issues, PR/MR titles and bodies, commit messages, branch names, the documents' source file), whatever the
+// person's interface language. Absent: null, the person's choice as before; not a language tag (any case), or a
+// language Craftorio does not write in (shared/language.js LANGUAGES, by primary subtag): null and an error
+// naming language. repositoryLanguage(folder) reads it for the runs and the channels (settings.language.repository).
 
 const fs = require('fs');
 const path = require('path');
@@ -138,7 +143,7 @@ function requiresProblem(appVersion, range) {
 
 // #791: the kinds a manifest may map (packages/shared/default-workflow.js KIND_ENTRIES; #278: one per issue type)
 const { KIND_ENTRIES, label } = require('@craftorio/shared/default-workflow');
-const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, docs: null, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [], auto_merge: parseAutoMerge(null), pr_review: parsePrReview(null), pr_footer: parsePrFooter(null) });
+const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, docs: null, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [], auto_merge: parseAutoMerge(null), pr_review: parsePrReview(null), pr_footer: parsePrFooter(null), language: null });
 
 // #422: the merge methods of auto_merge (the first is the default)
 const AUTO_MERGE_METHODS = ['squash', 'merge', 'rebase'];
@@ -187,7 +192,33 @@ const { parsePrFooter } = require('../../engine/run/pr-footer');
 function parseMergeMethod(v) {
   return AUTO_MERGE_METHODS.includes(v) ? v : null;
 }
-const { validateTriggers } = require('../triggers/triggers');
+
+// #420: the content language's tag check and reader live in the engine layer (a run reads its worktree's)
+const {
+  languageTag,
+  repositoryLanguage,
+  supportedLanguage,
+} = require('../../engine/repository-language');
+const Language = require('@craftorio/shared/language');
+/**
+ * #420: the manifest's `language`, the repository's content language as written; null when absent, or
+ * refused with an error naming language: not a string language tag, or a language Craftorio does not write in.
+ * @param {object} doc
+ * @param {string[]} errors
+ * @returns {string|null}
+ */
+function parseLanguage(doc, errors) {
+  if (doc.language == null) return null;
+  const given = languageTag(doc.language);
+  if (!given) {
+    errors.push(`${MANIFEST_FILE}: language must be a BCP-47 language tag (e.g. en, pt-BR).`);
+    return null;
+  }
+  if (supportedLanguage(given)) return given;
+  errors.push(`${MANIFEST_FILE}: language ${given} is not one Craftorio writes in (${Language.LANGUAGES.map((l) => l.code).join(', ')}).`);
+  return null;
+}
+const { validateTriggers } = require('../triggers');
 
 // #46: a folder of the repository as a relative path with /, or null when it is outside it
 function repoFolder(v) {
@@ -329,7 +360,7 @@ function parseKinds(doc, list, errors) {
 /**
  * Parses a manifest's text. A manifest with errors declares no workflows, default or kinds: the
  * project runs on the workspace's workflows as without one.
- * @returns {{ version: *, requires: string|null, workflows: object[], default: string|null, kinds: object, docs: { repo: string|null, folder: string }|null, errors: string[], products: object[], productErrors: string[], auto_merge: object, pr_review: object, pr_footer: object }}
+ * @returns {{ version: *, requires: string|null, workflows: object[], default: string|null, kinds: object, docs: { repo: string|null, folder: string }|null, errors: string[], products: object[], productErrors: string[], auto_merge: object, pr_review: object, pr_footer: object, language: string|null }}
  */
 function parseManifest(text, { appVersion } = {}) {
   const out = EMPTY();
@@ -357,6 +388,7 @@ function parseManifest(text, { appVersion } = {}) {
   out.auto_merge = parseAutoMerge(doc.auto_merge, out.merge_method);
   out.pr_review = parsePrReview(doc.pr_review);
   out.pr_footer = parsePrFooter(doc.pr_footer);
+  out.language = parseLanguage(doc, out.errors);
   if (doc.release_flow != null) {
     if (Object.hasOwn(FLOW_OF, String(doc.release_flow))) out.release_flow = String(doc.release_flow);
     else out.errors.push(`${MANIFEST_FILE}: release_flow must be one of ${Object.keys(FLOW_OF).join(', ')}.`);
@@ -382,7 +414,12 @@ function parseManifest(text, { appVersion } = {}) {
   return out.errors.length ? { ...out, workflows: [], default: null, kinds: {} } : { ...out, workflows: list, ...parseTriggers(doc, list) };
 }
 
-/** The manifest of a project's folder; none: no workflows, no default, no kinds and no error. */
+/**
+ * The manifest of a project's folder; none: no workflows, no default, no kinds and no error.
+ * @param {string} projectDir
+ * @param {{ appVersion?: string }} [opts]
+ * @returns {ReturnType<typeof parseManifest>}
+ */
 function readManifest(projectDir, opts = {}) {
   let text;
   let from;
@@ -425,6 +462,18 @@ function projectPrFooter(project) {
   return project?.folder ? readManifest(project.folder).pr_footer : parsePrFooter(null);
 }
 
+/**
+ * #420: the settings with the repository's language as `language.repository` (what Language.issuesLanguage
+ * and languageLine follow); the same settings when the repository sets none.
+ * @param {object|null|undefined} settings
+ * @param {string|null|undefined} folder
+ * @returns {Record<string, any>|null|undefined}
+ */
+function withRepositoryLanguage(settings, folder) {
+  const repository = repositoryLanguage(folder);
+  return repository ? { ...(settings || {}), language: { ...(settings?.language || {}), repository } } : settings;
+}
+
 module.exports = {
   BUNDLED_CATEGORIES,
   CATEGORIES,
@@ -441,6 +490,8 @@ module.exports = {
   projectPrFooter,
   projectPrReview,
   readManifest,
+  repositoryLanguage,
   requiresProblem,
   satisfies,
+  withRepositoryLanguage,
 };

@@ -4,7 +4,7 @@
 // project-architecture-facts-386.test.js; the facts are the service's answer (architecture:facts) built by hand.
 // The contract this file pins (assumptions, the developer implements them):
 // - facts.model.complexity.unmeasured_code = { count, extensions, languages, lizard_installed, install, files }
-//   (packages/engine/test/architecture-lizard-prompt-202.test.js pins how the engine fills it);
+//   (packages/engine/test/project/architecture-lizard-prompt-202.test.js pins how the engine fills it);
 // - the prompt (data-testid "architecture-lizard-prompt", visible without opening "Git numbers") shows when count > 0,
 //   lizard_installed is false and the machine setting askInstallLizard is not false (state.settings, or api.getSettings());
 //   its text has the count and the languages ("3 arquivos de código ficam sem medição de complexidade (TSX, Rust…).

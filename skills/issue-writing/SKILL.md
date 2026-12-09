@@ -3,6 +3,7 @@ name: issue-writing
 description: Writes a GitHub/GitLab issue that someone else (a person or an agent) can pick up and finish without asking - a concrete context with evidence, the decisions already taken, and a checklist of verifiable acceptance criteria. Use when filing a bug, an enhancement or a follow-up.
 summary: "Issue structure: concrete context with evidence, decisions taken, a checklist of verifiable acceptance criteria, related issues"
 used_by: "via `uses`; Write & Review (`document_skill`); issue (issue_writer); the Product Owner (Register an issue)"
+uses: [human-writing]
 ---
 
 # Issue writing
@@ -54,6 +55,14 @@ prefixes, no trailing period.
 - [ ] **Tests**: <what proves it: unit/integration test, the scenario, what it asserts>.
 - [ ] **Docs**: <README/docs sections that change>, when user-facing or architectural.
       With a product-wide decision line: "record the decision in `docs/agents/decisions.md`".
+
+## Depends on   ← only when it must wait for another issue
+
+- #<n>
+
+## Blocks   ← only when another issue waits for this one
+
+- #<n>
 
 Related: #<n> (<why>), #<n>.
 ```
@@ -111,11 +120,17 @@ form with proper controls and Save/Cancel).
 - Write in the issues language the Language line names (Settings › Language; the interface language when unset).
   An addition to an existing issue is in that language too; never rewrite existing text only to
   translate it. `- [ ]`, `#n`, closing keywords (`Closes #n`) and label names never change.
-- Concrete over general: names, numbers, paths, ids. No filler, no marketing tone.
+- Style: the `human-writing` skill (#432): concrete names, numbers, paths, ids; no filler.
 - `## Expected files` lists only the files the change is expected to modify or create, one
   repository-relative path per line in backticks, a file to create marked `(new)`; files read as
   evidence or context stay in the context. It is an estimate: the project city's impact preview
   reads it first and measures it against the run's diff (#429). Omit it when no file can be named.
+- `## Depends on` / `## Blocks` (#381) are the issue's dependency links, read by the Backlog, the
+  roadmap's schedule and the agents: one `- #n` line per issue, nothing else in the section. Write
+  `## Depends on` when the issue cannot start before another one (an order of work's "after step n",
+  the same files changed in an order that matters); infer it from the order or the expected files,
+  and record the assumption. Independent issues get neither section; a "Related:" line links
+  without ordering. When you add a `## Depends on #n`, add `## Blocks` with this issue to #n.
 - No secrets, tokens, personal data or internal URLs that are not already in the repository.
 - Don't blame people or agents; describe what happened and why.
 - Unattended agents record assumptions instead of asking; say which ones in the context.

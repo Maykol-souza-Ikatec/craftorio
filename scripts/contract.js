@@ -7,13 +7,25 @@
 // packages/engine/test/service/one-front-composition-590.test.js (MAIN_CONTRACT): `npm run contract`
 // rewrites both, and `npm run check` (its `generated` rule, scripts/generated-files.js) says when
 // either is behind, before the suite.
-//   npm run contract            rewrites contract.json and the pin
-//   node scripts/contract.js --check   exit 1 when contract.json or the pin is not the engine's current contract
+// The engine modules' contracts (#178, step 6 of #172): the contract of a module is the JSDoc types of
+// its entry (packages/engine/domains/<module>/index.js, #176; scripts/layers.js entryOf). moduleHash
+// hashes each export's name and its type, resolved through `typeof import('./file').fn` to the
+// implementation's signature by the TypeScript checker (readEntries, shared with the contract tests'
+// harness packages/engine/test/helpers/module-contract.js): a body or a description does not change it,
+// a parameter, a return type or an export does. packages/contract/module-contracts.json (MODULES_FILE)
+// holds one hash per module; the suite's `scope: module` (packages/engine/engine/affected-tests.js) runs
+// only the consumers' contract tests when a changed module's hash is the base's.
+//   npm run contract            rewrites contract.json, the pin and module-contracts.json
+//   node scripts/contract.js --check   exit 1 when contract.json, the pin or the module hashes are not current
 require('@craftorio/engine/domains/workspace/legacy-env'); // MULTIAGENT_* → CRAFTORIO_* for scripts and shells written before the rename (T2b)
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { domainModules, entryOf } = require('./layers');
 
+const ROOT = path.join(__dirname, '..');
 const FILE = path.join(__dirname, '..', 'packages', 'contract', 'contract.json');
+const MODULES_FILE = path.join(path.dirname(FILE), 'module-contracts.json');
 const PIN_FILE = path.join(__dirname, '..', 'packages', 'engine', 'test', 'service', 'one-front-composition-590.test.js');
 const PIN = /^const MAIN_CONTRACT = '([0-9a-f]+)';$/m;
 const NAME = (e) => e.channel || e.send || e.event || '';
@@ -69,27 +81,148 @@ function writePin(hash, file = PIN_FILE) {
   return true;
 }
 
+// #178: the engine modules with an entry → { <module>: <entry path relative to root> }, in name order
+function moduleEntries(root = ROOT) {
+  return Object.fromEntries(domainModules(root).map((m) => [m, entryOf(root, m)]).filter(([, entry]) => entry));
+}
+
+// The compiler options of the repository's jsconfig.json, fixed whatever folder the entry is in (the same
+// code gives the same types anywhere); the type roots are the repository's.
+function compilerOptions(ts) {
+  const parsed = ts.convertCompilerOptionsFromJson(JSON.parse(fs.readFileSync(path.join(ROOT, 'jsconfig.json'), 'utf8')).compilerOptions, ROOT);
+  return { ...parsed.options, noEmit: true, checkJs: false, typeRoots: [path.join(ROOT, 'node_modules', '@types')] };
+}
+
+// The object literal an entry assigns to module.exports, or null
+function exportsLiteral(ts, source) {
+  for (const s of source.statements) {
+    if (!ts.isExpressionStatement(s) || !ts.isBinaryExpression(s.expression)) continue;
+    const { left, right, operatorToken } = s.expression;
+    if (operatorToken.kind === ts.SyntaxKind.EqualsToken && left.getText(source) === 'module.exports' && ts.isObjectLiteralExpression(right)) return right;
+  }
+  return null;
+}
+
+// #178: the declared type of each export of the entries, read by the TypeScript checker (one program for
+// all of them) → { ts, checker, program, entries: Map(<absolute entry file> → [{ name, type }]) }, the
+// exports in their order in the entry. A getter's type is its @returns (`typeof import('./file').fn`).
+function readEntries(files) {
+  const ts = require('typescript');
+  const abs = files.map((f) => path.resolve(f));
+  const program = ts.createProgram({ rootNames: abs, options: compilerOptions(ts) });
+  const checker = program.getTypeChecker();
+  const entries = new Map();
+  for (const file of abs) {
+    const source = program.getSourceFile(file);
+    const literal = source && exportsLiteral(ts, source);
+    const list = [];
+    if (literal) {
+      for (const prop of checker.getTypeAtLocation(literal).getProperties()) {
+        list.push({ name: prop.getName(), type: checker.getTypeOfSymbolAtLocation(prop, literal) });
+      }
+    }
+    entries.set(file, list);
+  }
+  return { ts, checker, program, entries };
+}
+
+const MAX_DEPTH = 6;
+
+// A type as text, its structure spelled out: a named typedef or interface of the repository is expanded to
+// its properties (a change inside DocsLocation changes the text, not only its name), signatures to their
+// parameters and return, unions sorted; a type of the platform's libraries (Promise, Map, Buffer…) by its
+// name and type arguments; never the absolute paths of the files that declare it (`import("/tmp/x/read").Run`).
+function typeText(ctx, type, depth = 0, seen = new Set()) {
+  const { ts, checker, program } = ctx;
+  const plain = () => checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseFullyQualifiedType).replace(/import\("[^"]*"\)\./g, '');
+  if (depth > MAX_DEPTH) return plain();
+  const inner = new Set(seen).add(type);
+  const shape = (t) => typeText(ctx, t, depth + 1, inner);
+  if (type.isUnion()) return [...new Set(type.types.map(shape))].sort().join(' | ');
+  if (type.isIntersection()) return type.types.map(shape).sort().join(' & ');
+  if (!(type.flags & ts.TypeFlags.Object) || seen.has(type)) return plain();
+  if (checker.isTupleType(type)) return `[${checker.getTypeArguments(type).map(shape).join(', ')}]`;
+  if (checker.isArrayType(type)) return `${shape(checker.getTypeArguments(type)[0])}[]`;
+  const declared = type.getSymbol()?.getDeclarations()?.[0]?.getSourceFile();
+  if (declared && (program.isSourceFileDefaultLibrary(declared) || /[\\/]node_modules[\\/]/.test(declared.fileName))) {
+    const args = type.objectFlags & ts.ObjectFlags.Reference ? checker.getTypeArguments(type) : [];
+    return args.length ? `${type.getSymbol().getName()}<${args.map(shape).join(', ')}>` : plain();
+  }
+  const param = (p) => {
+    const d = p.valueDeclaration;
+    const rest = d && ts.isParameter(d) && d.dotDotDotToken ? '...' : '';
+    const optional = d && ts.isParameter(d) && checker.isOptionalParameter(d) ? '?' : '';
+    return `${rest}${p.getName()}${optional}: ${shape(checker.getTypeOfSymbol(p))}`;
+  };
+  const calls = checker.getSignaturesOfType(type, ts.SignatureKind.Call)
+    .map((s) => `(${s.getParameters().map(param).join(', ')}) => ${shape(checker.getReturnTypeOfSignature(s))}`);
+  const props = type.getProperties()
+    .map((p) => `${p.getName()}${p.flags & ts.SymbolFlags.Optional ? '?' : ''}: ${shape(checker.getTypeOfSymbol(p))}`)
+    .sort();
+  const index = checker.getIndexInfosOfType(type).map((i) => `[k: ${shape(i.keyType)}]: ${shape(i.type)}`);
+  const members = [...index, ...props];
+  if (calls.length && !members.length) return calls.join(' & ');
+  return [...calls, `{ ${members.join('; ')} }`].join(' & ');
+}
+
+// The hash of one entry's exports: their names and types, in name order (never paths, bodies or prose)
+function hashOf(ctx, list) {
+  const lines = list.map(({ name, type }) => `${name}: ${typeText(ctx, type)}`).sort();
+  return crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
+}
+
+// #178: the contract hash of one entry file
+function moduleHash(entryFile) {
+  const ctx = readEntries([entryFile]);
+  return hashOf(ctx, ctx.entries.get(path.resolve(entryFile)));
+}
+
+// #178: { <module>: its contract hash } for every module of moduleEntries
+function moduleHashes(root = ROOT) {
+  const mods = moduleEntries(root);
+  const ctx = readEntries(Object.values(mods).map((e) => path.join(root, e)));
+  return Object.fromEntries(Object.entries(mods).map(([m, e]) => [m, hashOf(ctx, ctx.entries.get(path.resolve(root, e)))]));
+}
+
+// #178: null when `file` holds these module hashes, else what to do (naming the stale modules only)
+function checkModuleHashes(file = MODULES_FILE, hashes = moduleHashes()) {
+  const name = path.relative(ROOT, file).split(path.sep).join('/');
+  let have;
+  try { have = JSON.parse(fs.readFileSync(file, 'utf8')).modules || {}; } catch { return `${name} is missing or unreadable: run npm run contract`; }
+  const stale = [...new Set([...Object.keys(hashes), ...Object.keys(have)])].filter((m) => have[m] !== hashes[m]).sort();
+  if (!stale.length) return null;
+  return `${name} is not the engine modules' contract (${stale.join(', ')}): run npm run contract`;
+}
+
 if (require.main === module) {
   const contract = currentContract();
+  const hashes = moduleHashes();
   if (process.argv.includes('--check')) {
-    const problems = [checkContract(FILE, contract), checkPin(contract.hash)].filter(Boolean);
+    const problems = [checkContract(FILE, contract), checkPin(contract.hash), checkModuleHashes(MODULES_FILE, hashes)].filter(Boolean);
     for (const p of problems) console.error(p);
     if (problems.length) process.exit(1);
     console.log('contract: current');
   } else {
     fs.writeFileSync(FILE, render(contract));
     const pinned = writePin(contract.hash);
-    console.log(`contract: ${contract.entries.length} entries, hash ${contract.hash}${pinned ? '' : ' (no pin found in the #590 test)'}`);
+    fs.writeFileSync(MODULES_FILE, render({ modules: hashes }));
+    console.log(`contract: ${contract.entries.length} entries, hash ${contract.hash}${pinned ? '' : ' (no pin found in the #590 test)'}; ${Object.keys(hashes).length} module hashes`);
   }
   process.exit(0);
 }
 
 module.exports = {
   checkContract,
+  checkModuleHashes,
   checkPin,
   currentContract,
   FILE,
+  moduleEntries,
+  moduleHash,
+  moduleHashes,
+  MODULES_FILE,
   PIN_FILE,
   pinnedHash,
+  readEntries,
   writePin,
 };

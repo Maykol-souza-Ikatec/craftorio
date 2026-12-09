@@ -26,6 +26,22 @@
 .rnb-attention-text { flex: 1; min-width: 0; font-size: 13px; }
 .rnb-attention .btn { flex: none; }
 
+/* #424: the run queue and the runs that only wait, above the runs */
+.rnb-queue { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; min-width: 0; }
+.rnb-queue-head { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; }
+.rnb-queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rnb-queue-item { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 28px; font-size: 12px; }
+.rnb-queue-item.returning { border-left: 2px solid var(--accent); padding-left: 8px; }
+.rnb-queue-pos { flex: none; min-width: 22px; padding: 1px 6px; border-radius: 99px; background: var(--panel-2); color: var(--muted); font-family: var(--mono); font-size: 11px; text-align: center; }
+.rnb-queue-title { flex: 0 1 auto; max-width: 40%; padding: 2px 4px; border: 0; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.rnb-queue-title:hover { text-decoration: underline; }
+.rnb-queue-title:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.rnb-queue-issue { flex: none; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.rnb-queue-why { flex: 1 1 auto; }
+.rnb-queue-since { flex: none; font-size: 11px; }
+.rnb-queue-item .btn { flex: none; }
+.rnb-waiting .rnb-queue-item .badge { flex: none; }
+
 /* toolbar */
 .rnb-toolbar { display: flex; flex-direction: column; gap: 10px; }
 .rnb-toolbar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }

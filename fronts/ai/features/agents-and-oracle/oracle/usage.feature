@@ -46,3 +46,21 @@ Feature: The Usage screen
     When I click "Cancel" in the confirm dialog
     Then no terminal tab opens in the dock
     And no toast says "Run this on the computer where the app runs"
+
+  # #410. Not merged with #783's: gh is not signed in here (another faked answer of /api/usage:actions,
+  # what getActionsUsage returns when `gh api user` fails), so the card points to Settings › Agents & CLIs
+  # instead of suggesting a command. The labels of the cards and of the price table are checked on the way
+  # (the served engine lists every CLI's card, and the price table always has its new-model row).
+  @issue-410
+  Scenario: In a browser tab, Usage labels tokens and prices plainly and sends a signed-out gh to Agents & CLIs
+    Given the engine is served on this machine
+    And the served engine has a project "demo-app"
+    And the served engine's first-run Setup is done
+    And gh on the served engine is not signed in
+    When I open the served UI in the browser
+    And I open "Usage" in the sidebar
+    Then the "Claude Code" card on Usage labels its stats "Tokens this month" and "Tokens today"
+    And the model prices table labels its inputs "Model", "Input", "Output" and "Cache read"
+    And the GitHub Actions card says "Unavailable: GitHub CLI is not signed in", links to "Agents & CLIs" and keeps gh's raw error out of sight
+    When I follow "Agents & CLIs" on the GitHub Actions card
+    Then Agents & CLIs lists Claude Code, Codex CLI, Grok Build, GitHub CLI, GitLab CLI and Git, each with a status

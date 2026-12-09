@@ -16,8 +16,8 @@ module.exports = (ctx) => {
   let store = null;
   let storeError = null;
 
-  // recovering: the ids of the runs the start-up recovers (#607): their old gate closes too (the run
-  // asks it again under a new id), without an "interrupted" notice
+  // recovering: the ids of the runs the start-up recovers (#607): their old gate closes too, without an
+  // "interrupted" notice; #451: the gate a recovered run keeps open opens again with its run.recovered
   function openIndex({ recovering = [] } = {}) {
     closeIndex();
     storeError = null;
@@ -25,8 +25,9 @@ module.exports = (ctx) => {
     // gates still open from the last time are of runs that did not survive: interrupted, never phantom
     // gates; a run alive here or in another process (#112, ctx.runAlive) keeps its own
     try {
-      const alive = store.gates({ state: 'open', limit: 1000 }).map((g) => g.runId).filter((id) => ctx.runAlive(id));
-      for (const g of store.interruptGates([...ctx.active.keys(), ...alive])) {
+      const alive = store.gates({ state: 'open', limit: 1000 }).map((g) => g.runId).filter((id) => ctx.runAlive?.(id));
+      // (the runs group's, optional: #179 service/groups.js, the workspace group declares no other group)
+      for (const g of store.interruptGates([...(ctx.active?.keys() || []), ...alive])) {
         if (recovering.includes(g.runId)) continue;
         ctx.notify({
           kind: 'run', event: 'gate_interrupted', title: `Gate interrupted: ${g.stepId || g.approvalId}`,
@@ -52,8 +53,10 @@ module.exports = (ctx) => {
   function indexEvent(run, ev) {
     if (!store) return;
     try {
-      if (ev.type === 'approval.requested') {
-        const gate = run.pendingGates().find((g) => g.approval_id === ev.approval_id);
+      // #451: a recovered run's kept gate (restoreGate) has no approval.requested of its own
+      const opened = ev.type === 'approval.requested' ? ev.approval_id : ev.type === 'run.recovered' ? ev.kept_gate : null;
+      if (opened) {
+        const gate = run.pendingGates().find((g) => g.approval_id === opened);
         if (gate) store.openGate(run.runId, gate); // answered by a listener already: no gate to keep
       } else if (ev.type === 'approval.resolved') store.closeGate(run.runId, ev.approval_id, ev.withdrawn ? 'withdrawn' : 'resolved');
       else if (ev.type === 'workflow.finished') store.closeRunGates(run.runId, 'closed');

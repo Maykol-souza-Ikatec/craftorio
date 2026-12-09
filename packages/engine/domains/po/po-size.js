@@ -5,7 +5,7 @@
 // (the answer's `complexity_estimates`), DEFAULT_COMPLEXITY only when there is none; the group lists the
 // estimated issues (`estimated`, written as labels on the owner's Apply: service/channels/roadmap.js) and
 // `guessed` says some issue fell back to DEFAULT_COMPLEXITY. The context warning follows the group's workflow
-// `max_total_context` (CALIBRATED_AT tokens when it has none): a group of complexity 7 hit 40M (30 Sep 2026),
+// `max_total_context` (#309: the 200M context guard rail when it has none): a group of complexity 7 hit 40M (30 Sep 2026),
 // so the threshold scales with the limit (7 at 40M, 11 at 60M). #147: a workflow with a scaled allowance
 // (`context_per_point`, floor, ceiling) is read at the group's complexity. A warning never blocks the group.
 
@@ -19,6 +19,8 @@ const { parseTokens } = require('../../engine/run/field-rules');
 const {
   allowanceFor,
   contextLimits,
+  DEFAULT_GUARD_RAIL,
+  guardRailOf,
 } = require('../../engine/run/context-allowance');
 const {
   issueKey,
@@ -29,7 +31,8 @@ const {
 // Past evidence (30 Sep 2026): a group of complexity 7 hit the context limit of 40M, grouped runs hit the test time budget.
 const CONTEXT_WARN_AT = 7;
 const CONTEXT_WARN_LIMIT = 40e6;
-const DEFAULT_CONTEXT = '60M';
+// #309: a workflow without a context limit (every bundled one) is read at the run's context guard rail
+const DEFAULT_CONTEXT = `${DEFAULT_GUARD_RAIL / 1e6}M`;
 const TEST_TIME_WARN_AT = 5;
 
 /**
@@ -58,13 +61,14 @@ function contextWarnAt(limit) {
 /**
  * The workflow's context limit (the workflows list's, service/areas/workflows.js): its fixed `max_total_context`;
  * #147: else its scaled allowance `{ context_per_point, context_floor, context_ceiling }` (sizeGroup reads it at the
- * group's complexity); DEFAULT_CONTEXT when unknown.
+ * group's complexity); #309: else the context guard rail, `guardRail` (Settings › Execution's contextGuardRail,
+ * tokens) as the runs get it (guardRailOf: 200M when unset or invalid).
  */
-function contextLimitOf(workflows, file) {
+function contextLimitOf(workflows, file, guardRail = null) {
   const w = (workflows || []).find((x) => x.file === file);
   if (w?.max_total_context) return w.max_total_context;
   if (w?.context_per_point) return { context_per_point: w.context_per_point, context_floor: w.context_floor ?? null, context_ceiling: w.context_ceiling ?? null };
-  return DEFAULT_CONTEXT;
+  return `${+(guardRailOf(guardRail) / 1e6).toFixed(1)}M`;
 }
 
 /** #147: the limit a group of `complexity` gets ('88M' from a scaled allowance; a fixed one as it is). */

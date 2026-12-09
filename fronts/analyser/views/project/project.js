@@ -418,11 +418,21 @@ async function startSyncFork(p) {
   }
 }
 
+// #420: the language the repository's .craftorio/project.yaml sets for what Craftorio writes into it, and why;
+// nothing when it sets none (the person's choice applies)
+function repoLanguageLine(p) {
+  const code = p?.manifest?.language;
+  if (!code) return '';
+  const language = window.Language.labelOf(window.Language.issuesLanguage({ language: { repository: code } }));
+  return `<p class="small muted" data-testid="project-repo-language">${t('project.repo_language', { language: esc(language), file: '.craftorio/project.yaml' })}</p>`;
+}
+
 function paintProjectHead(pv, p) {
   $('#project-head').innerHTML = `
     <div class="pr-head-info">
       <h1>${esc(p?.name || t('project.project'))}</h1>
       ${p?.description ? `<p class="muted">${esc(p.description)}</p>` : ''}
+      ${repoLanguageLine(p)}
       ${window.ForkSync.statusLine(p, { button: 'id="pv-sync-fork"', estimate: true })}
     </div>
     <div class="row">

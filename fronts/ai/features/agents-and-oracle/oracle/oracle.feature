@@ -50,17 +50,40 @@ Feature: The Oracle
 
   # #244: the status shows the model and whether the last turn started a fresh session or resumed it.
   # Assumes data-testid="oracle-model" and data-testid="oracle-session-mode" (new) in the panel's status.
-  @issue-244
+  # #416: before the first question (a fresh workspace's conversation is empty) the question box has a
+  # visible label, its keyboard hint is a line below it (data-testid="oracle-question-hint", new) and not
+  # its placeholder, and the suggested questions are buttons (data-testid="oracle-suggestion").
+  @issue-244 @issue-416
   Scenario: The Oracle's status shows its model and whether the last turn resumed the session
     Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Oracle
-    Then the Oracle's status shows the model "Opus 5.5"
+    Then the Oracle's question box is labelled "Your question", with the hint "Enter to send, Shift+Enter for a new line" below it, not in its placeholder
+    And the Oracle starts the conversation with the suggested question "What happened overnight?" as a button
+    And the Oracle starts the conversation with the suggested question "Which runs failed this week, and why?" as a button
+    And the Oracle starts the conversation with the suggested question "Where do my tokens go?" as a button
+    And the Oracle starts the conversation with the suggested question "What should I work on next?" as a button
+    And the Oracle's status shows the model "Opus 5.5"
     When I ask the Oracle "Which runs failed this week, and why?"
     Then the Oracle's status shows the session "fresh"
     When I ask the Oracle "Where do my tokens go?"
     Then the Oracle's status shows the session "resumed"
     And the Oracle's status shows the model "Opus 5.5"
+
+  # #416: a finished run is told in the conversation as one sentence naming its issue (key and title, a
+  # link to the run), not the run id; runs that finish together (in the same wake-up window, 30 s) are told
+  # together ("2 runs finished"). A new path: the other scenarios never finish a run of an issue. The demo
+  # workspace seeds no Oracle message, so the runs are the demo roadmap's one stage of two local issues
+  # (as navigation.feature's #417 scenario), run in parallel as a simulation; assumes both finish within
+  # one wake-up window. Assumes data-testid="oracle-run-event" (new) on the conversation's run message.
+  @issue-416
+  Scenario: Runs of issues that finish together are told in one Oracle message naming each issue
+    Given the app is open
+    And the demo roadmap holds only one stage, planning the local issues "Export the harvest" and "Print the planting log"
+    When I open "Roadmap" in the sidebar
+    And I run stage 1 of the roadmap as a simulation
+    And I open the Oracle
+    Then the Oracle tells in one message "2 runs finished", linking "L-1 Export the harvest" and "L-2 Print the planting log"
 
   # #184: on first start the Oracle's memory is seeded with the owner's standing decisions.
   # Assumes data-testid="oracle-memory" (new) on the Oracle's memory panel.

@@ -54,6 +54,10 @@ const {
   seedsRoot,
 } = require('@craftorio/engine/service/seed-runs');
 const { loadWorkflow } = require('@craftorio/engine/engine/workflow');
+const { useRunComposition } = require('@craftorio/engine/domains/run');
+
+// #499: the CLI starts runs, so it hands the run its composition (the modules' steps, operations, services, filters)
+useRunComposition();
 
 const root = path.join(__dirname, '..');
 

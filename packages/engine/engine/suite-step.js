@@ -75,7 +75,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { classifyFailures, IN_CHANGE, OUTSIDE_CHANGE } = require('./affected-tests');
-const { filteredCommand, TEST_FILE } = require('./filtered-command'); // #218: its own module
+const { filteredCommand, singleFilesMessage, TEST_FILE } = require('./filtered-command'); // #218: its own module
 const { parseAgentReport } = require('./agent-test-report');
 const { childEnv: allowlistedEnv } = require('./child-env');
 const { isMissingCode, programMissing } = require('./command-missing'); // #67
@@ -370,7 +370,7 @@ function recordDuration(history, ms) {
 // single files, or (#400) too many of them for the platform's command line.
 function baseFilesSkip(command, files, platform, cwd = null) {
   const filtered = filteredCommand(command, files, cwd);
-  if (!filtered) return `\`${command}\` cannot run single test files`;
+  if (!filtered) return singleFilesMessage(command);
   return fitsCommandLine(filtered, platform) ? null : `${overCommandLine(files.length, platform)}: not checked on the base`;
 }
 
@@ -384,7 +384,7 @@ function baseFilesSkip(command, files, platform, cwd = null) {
 function narrowToFiles(out, { files, mock, coverage, cwd, testWorkers, platform, log }) {
   const filtered = filteredCommand(out.command, files, cwd);
   if (!filtered) {
-    if (out.selection) out.selection = { ...out.selection, why: `${out.selection.why}; \`${out.command}\` cannot run single test files: the whole suite ran` };
+    if (out.selection) out.selection = { ...out.selection, why: `${out.selection.why}; ${singleFilesMessage(out.command)}: the whole suite ran` };
     return { measure: true, tooLong: null, list: false };
   }
   // #400: measured as it will run, with the coverage and workers wrappers

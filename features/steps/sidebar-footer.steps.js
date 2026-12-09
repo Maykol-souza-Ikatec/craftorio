@@ -131,6 +131,51 @@ Then('{string} is pinned at the bottom of the sidebar, in view without scrolling
   expect(box.y, `"${name}" under the runs footer`).toBeGreaterThanOrEqual(foot.y + foot.height - 0.5);
 });
 
+// ---- #424: the run queue's indicator next to the Run item --------------------------------------------
+// What the sidebar exposes (new for #424, the renderer's contract for these steps):
+// - data-testid="sidebar-queue-indicator": in the sidebar footer, next to the Run item (#nav-run), a
+//   button reading "<n> queued · <m> waiting" (a part at zero may be left out: "1 queued", "1 waiting");
+//   hidden (or absent) when nothing is queued nor waiting. Clicking it opens the panel.
+// - data-testid="run-queue-panel": the small panel listing who is in the queue, in order; each entry
+//   (data-testid="run-queue-panel-item") names the queued run or roadmap item and is a link (a button or
+//   an <a>) to its run, or to its roadmap item while it has no run yet.
+// Simulated turns of a few seconds keep a queued item queued well past these checks (roadmap.steps.js).
+const queueIndicator = (page) => footer(page).getByTestId('sidebar-queue-indicator');
+const queuePanel = (page) => page.getByTestId('run-queue-panel').filter({ visible: true }).first();
+const queuePanelItem = (page, title) => queuePanel(page).getByTestId('run-queue-panel-item').filter({ hasText: title });
+
+Then("the sidebar's queue indicator reads {string}", async ({ e2e }, text) => {
+  const indicator = queueIndicator(e2e.window);
+  await expect(indicator).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // "1 queued" matches "1 queued · 0 waiting" too, never "11 queued"
+  await expect(indicator).toContainText(new RegExp(`(^|\\D)${escapeRe(text)}\\b`), { timeout: LOAD_TIMEOUT });
+});
+
+// nothing queued nor waiting: no indicator in view (#424: hidden when zero)
+Then("the sidebar's queue indicator is hidden", async ({ e2e }) => {
+  await expect(queueIndicator(e2e.window)).toBeHidden({ timeout: LOAD_TIMEOUT });
+});
+
+When("I open the run queue from the sidebar's indicator", async ({ e2e }) => {
+  const indicator = queueIndicator(e2e.window);
+  await expect(indicator).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await indicator.click();
+  await expect(queuePanel(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+});
+
+Then('the run queue panel lists {string}', async ({ e2e }, title) => {
+  await expect(queuePanelItem(e2e.window, title).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+});
+
+// the entry is the link itself, or holds it (a button or an <a> named with the title)
+When('I click {string} in the run queue panel', async ({ e2e }, title) => {
+  const item = queuePanelItem(e2e.window, title).first();
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const link = item.getByRole('link', { name: new RegExp(escapeRe(title)) }).or(item.getByRole('button', { name: new RegExp(escapeRe(title)) }));
+  if (await link.count()) await link.first().click();
+  else await item.click();
+});
+
 // in view, inside the menu's visible part: not hidden under the footer
 Then('{string} in the sidebar is in view above the runs', async ({ e2e }, name) => {
   const page = e2e.window;

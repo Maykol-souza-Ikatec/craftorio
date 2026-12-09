@@ -3,7 +3,8 @@ Feature: Backlog Board and Roadmap
   The demo project's backlog (scripts/screenshot.js demo data): its issues on the Board and its
   roadmap with tonight's runs.
 
-  @issue-222 @issue-207 @smoke
+  # #381: the demo issue #9 "Add a /health endpoint" has `## Depends on` (- #11) and `## Blocks` (- #12) in its body
+  @issue-222 @issue-207 @smoke @issue-381
   Scenario: The Backlog Board renders as a kanban with the issues and their labels
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -14,6 +15,7 @@ Feature: Backlog Board and Roadmap
     And the board shows the issue "Crash when the workspace folder is renamed"
     And the board shows the label "bug"
     And the board shows the label "enhancement"
+    And the issue "Add a /health endpoint" shows the dependencies "depends on #11 · blocks #12"
 
   # journey (#220): the demo roadmap (paused by a refused start; its stage 5 is the unnamed stage with one
   # planned item; the roadmap run of #13 "Run reports" failed, and the plain queue is retired, #446): its

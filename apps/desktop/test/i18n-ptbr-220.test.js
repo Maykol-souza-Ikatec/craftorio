@@ -122,7 +122,7 @@ test('#437 in Português (Brasil) the status pills use short labels (was "In Por
 
 test('#35 #39 the Backlog and the Roadmap of a project with no repository read as a local backlog in Portuguese (was "In Português (Brasil), the Backlog and the Roadmap of a project with no repository …")', () => {
   assert.equal(portuguese('backlog.sync', ['Sync']), 'Sincronizar');
-  assert.equal(portuguese('backlog.new_issue', ['New issue']), 'Nova issue…');
+  assert.equal(portuguese('backlog.new_issue', ['New issue']), 'Nova issue'); // #403: a button, no "…" (it opens a form)
   portuguese('backlog.local_backlog_description', ['Local backlog', 'workspace issues']);
   assert.equal(portuguese('backlog_roadmap.no_roadmap_yet', ['No roadmap yet']), 'Nenhum roadmap ainda');
   assert.equal(portuguese('backlog_roadmap.ask_po_for_proposal'), 'Pedir uma proposta ao Product Owner'); // #405: the header's button

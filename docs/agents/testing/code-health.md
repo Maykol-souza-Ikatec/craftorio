@@ -24,7 +24,7 @@ The file size ratchet (#334), the code health check (#344) and type checking (#3
 `scripts/code-health.js` measures every function of the sources (`packages/`, `apps/`, `scripts/`) with a real parser
 (`acorn`, a pinned dependency: the app measures JavaScript with it too, #385): lines, cyclomatic complexity (1 + each `if`, `else if`,
 ternary, `&&`, `||`, `??`, `case`, `catch` and loop; a nested function counts on its own), max
-nesting and parameter count. `test/code-health-344.test.js` holds both ratchets; the line ratchet
+nesting and parameter count. `test/checks/code-health-344.test.js` holds both ratchets; the line ratchet
 above stays as it is.
 
 - **Complexity limit 25**: a function above 25 fails. The functions above it when the rule came
@@ -93,7 +93,7 @@ implicit `any`, `this` and catch variables allowed, so a file opts in without a 
   (`jsconfig.json`) a name Node lacks is an error, but for the `window` the shared modules test for
   (`packages/contract/node-globals.js`).
 - **Run it**: `npm run typecheck` (`tsc --noEmit -p jsconfig.json`, then `jsconfig.pages.json`), or `node scripts/typecheck.js`
-  for the checker, the ratchet and the coverage (`<checked> of <total> files checked`). `npm test` runs both through `test/typecheck-346.test.js` on
+  for the checker, the ratchet and the coverage (`<checked> of <total> files checked`). `npm test` runs both through `test/checks/typecheck-346.test.js` on
   every OS (a few seconds).
 - **The ratchet** (`scripts/typecheck.js`): every opted-in file passes with no error; `CHECKED` is
   exactly the files that opted in, so a file that opted in cannot opt out (dropping its

@@ -130,13 +130,13 @@
   const TRUE_WORDS = ['true', 'yes', 'on', '1'];
   const FALSE_WORDS = ['false', 'no', 'off', '0', ''];
 
-  /** A `type: boolean` input's value: true/false, or their text; anything else throws the start's words. */
+  /** A `type: boolean` input's value: true/false, or their text; anything else throws the start's words, naming the value (#508). */
   function toBoolean(key, v) {
     if (typeof v === 'boolean') return v;
     const s = String(v).trim().toLowerCase();
     if (TRUE_WORDS.includes(s)) return true;
     if (FALSE_WORDS.includes(s)) return false;
-    throw new Error(`Input "${key}" must be true or false`);
+    throw new Error(`Input "${key}" must be true or false, got "${String(v)}"`);
   }
 
   /** What a run's start makes of value `v` of input `k` (a yes/no, a `multiple` enum, an enum), or throws its words. */

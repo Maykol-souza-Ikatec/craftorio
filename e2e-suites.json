@@ -1,4 +1,14 @@
 {
+  "everyScreen": [
+    "apps/desktop/renderer/**",
+    "apps/web/renderer/**",
+    "packages/shared/**",
+    "packages/ui-kit/*.css",
+    "packages/ui-kit/*.js",
+    "!**/test/**",
+    "!*.md",
+    "!packages/shared/i18n/**"
+  ],
   "suites": [
     {
       "front": "ai",
@@ -27,8 +37,8 @@
         "fronts/ai/views/usage/**"
       ],
       "budget": {
-        "scenarios": 7,
-        "stepDefinitions": 39
+        "scenarios": 9,
+        "stepDefinitions": 50
       }
     },
     {
@@ -100,7 +110,7 @@
       ],
       "budget": {
         "scenarios": 13,
-        "stepDefinitions": 52
+        "stepDefinitions": 53
       }
     },
     {
@@ -146,7 +156,7 @@
       ],
       "budget": {
         "scenarios": 19,
-        "stepDefinitions": 99
+        "stepDefinitions": 100
       }
     },
     {
@@ -162,7 +172,7 @@
       ],
       "budget": {
         "scenarios": 11,
-        "stepDefinitions": 90
+        "stepDefinitions": 91
       }
     },
     {
@@ -214,7 +224,7 @@
       ],
       "budget": {
         "scenarios": 24,
-        "stepDefinitions": 102
+        "stepDefinitions": 103
       }
     },
     {
@@ -294,7 +304,7 @@
       ],
       "budget": {
         "scenarios": 8,
-        "stepDefinitions": 81
+        "stepDefinitions": 84
       }
     },
     {
@@ -463,7 +473,7 @@
       ],
       "budget": {
         "scenarios": 23,
-        "stepDefinitions": 108
+        "stepDefinitions": 111
       }
     },
     {
@@ -506,9 +516,10 @@
         "packages/ui-kit/run-list*"
       ],
       "budget": {
-        "scenarios": 13,
-        "stepDefinitions": 67
-      }
+        "scenarios": 14,
+        "stepDefinitions": 82
+      },
+      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries)"
     },
     {
       "front": "build",
@@ -521,7 +532,7 @@
         "fronts/build/views/workflows/workflows.*"
       ],
       "budget": {
-        "scenarios": 11,
+        "scenarios": 10,
         "stepDefinitions": 79
       }
     },
@@ -537,8 +548,9 @@
       ],
       "budget": {
         "scenarios": 17,
-        "stepDefinitions": 91
-      }
+        "stepDefinitions": 92
+      },
+      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries)"
     },
     {
       "front": "plan",
@@ -551,8 +563,9 @@
       ],
       "budget": {
         "scenarios": 18,
-        "stepDefinitions": 73
-      }
+        "stepDefinitions": 74
+      },
+      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries)"
     },
     {
       "front": "plan",
@@ -680,8 +693,8 @@
         "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 9,
-        "stepDefinitions": 48
+        "scenarios": 10,
+        "stepDefinitions": 53
       }
     },
     {
@@ -703,14 +716,13 @@
       "suite": "shell-and-home",
       "folder": "features/shell-and-home",
       "sources": [
-        "apps/desktop/renderer/**",
-        "packages/ui-kit/*.js",
         "packages/ui-kit/views/dashboard/**"
       ],
       "budget": {
         "scenarios": 24,
-        "stepDefinitions": 132
-      }
+        "stepDefinitions": 135
+      },
+      "e2e_note": "\"I open the {string} tab of the Workflows screen\" (#386: Builder and Pipelines are tabs of Workflows, no longer menu entries); \"I start a new workflow from the Catalog\" (#386: the Builder opens from New workflow in the Catalog); \"{string} is pinned at the bottom of the sidebar, in view without scrolling the menu\" (#386: Settings pinned out of the scrolling menu)"
     }
   ]
 }

@@ -9,6 +9,7 @@
 // Seam: WorkflowRun in mock mode with providers.runTurn replaced by a fake turn that starts a real
 // fake CLI process (the turn's pid, given through onSpawn and the spawn item), which itself starts a
 // never-ending `node server.js next dev` child, as the Bash tool of a real CLI would.
+require('@craftorio/engine/domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -68,3 +68,30 @@ Feature: Runs filtered by workflow
     And the run list shows the run "sim00001"
     And the run list shows the run "sim00002"
     And the runs summary counts 0 fewer runs succeeded in the last 24 hours than I noted
+
+  # #424: the run queue (#423). The demo roadmap is replaced by two planned stages of simulated
+  # software-development-local-hero items in Automatic mode (roadmap.steps.js, as roadmap-states.feature's
+  # #391 scenarios): "Pause item A" and "Pause item B" (issue #3912) in stage 1, "Pause item C" in stage 2.
+  # Concurrent runs is off: one run slot, simulations included, so once A holds it B is queued, waiting
+  # for a free run slot (C waits for its stage, not for a slot: it is not in the queue). A simulated run
+  # takes some 20 to 60 s at mock delay scale 1, the window in which B stays queued; when A ends, B starts
+  # and leaves the queue while Runs is open (live, no reload), and the sidebar's indicator hides at zero.
+  @issue-424
+  Scenario: With the only run slot busy, the sidebar counts the queued item, its panel lists it, and Runs shows it in the Queue until it starts
+    Given the app is open with simulated turns of a few seconds
+    And the roadmap has two planned stages, items A and B in stage 1 and item C in stage 2, one run at a time
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I switch the roadmap to "All"
+    And I resume the roadmap as a simulation
+    Then the roadmap item "Pause item A" has started
+    And the sidebar's queue indicator reads "1 queued"
+    When I open "Runs" in the sidebar
+    Then the Queue above the runs lists "Pause item B" at position 1, with its issue "#3912", why it waits and since when
+    When I open the run queue from the sidebar's indicator
+    Then the run queue panel lists "Pause item B"
+    When I click "Pause item B" in the run queue panel
+    Then the roadmap item "Pause item B" has not started
+    When I open "Runs" in the sidebar
+    Then the Queue above the runs empties as "Pause item B" starts, without a reload
+    And the sidebar's queue indicator is hidden

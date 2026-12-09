@@ -1,5 +1,6 @@
 // Visual builder (packages/engine/domains/workflow/workflow-builder.js): the YAML it writes loads and runs in the engine
 // unchanged, reads back into the same spec, and workflows it can't draw are reported.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -539,6 +539,11 @@ module.exports = (ctx) => {
       const m = windowOf(r, w?.startedAt) || r.nights[0];
       if (m) ctx.notify?.(notifier.nightWatchNotice(m.summary));
     } catch (e) { console.error('Night watch summary:', e.message); }
+    // #175: the whole suite on each project's base (areas/base-health.js afterNightEnded), in the
+    // background: a red one names the runs that merged since the last green commit
+    try {
+      for (const check of ctx.afterNightEnded?.() || []) Promise.resolve(check).catch((e) => console.error('Night base check:', e.message));
+    } catch (e) { console.error('Night base check:', e.message); }
     await releaseTrains();
   });
 

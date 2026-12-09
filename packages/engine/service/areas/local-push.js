@@ -20,6 +20,8 @@ const runs = require('../../domains/run/runs');
 const notifier = require('../../domains/workspace/notifications');
 
 module.exports = (ctx) => {
+  // the backlog group's runs per issue (#179: service/groups.js); without that group composed, the backlog as read
+  const withIssueRuns = (b) => (ctx.withIssueRuns ? ctx.withIssueRuns(b) : b);
   // The base a project's local runs merge into: the newest run's `merge: local`, else the
   // repository's default branch (chosen by localStatus).
   function projectBase(project) {
@@ -60,7 +62,7 @@ module.exports = (ctx) => {
       await backlog.syncBacklog({ dir: ws.backlog, project, platform: data.platform }).catch((e) => console.error('backlog sync after push:', e.message));
     }
     const { status, ...rest } = result;
-    return { ...rest, local: status, backlog: ctx.withIssueRuns(backlog.readBacklog(ws.backlog, projectId)) };
+    return { ...rest, local: status, backlog: withIssueRuns(backlog.readBacklog(ws.backlog, projectId)) };
   }
 
   async function pushProject({ projectId, update = false, base = null }) {

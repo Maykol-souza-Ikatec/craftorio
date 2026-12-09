@@ -40,6 +40,12 @@ tool, no full paths, no `;`/`&&`/pipes, no files: long bodies go inline with `--
    "record the decision in `docs/agents/decisions.md`" (see `issue-writing`).
 5. **Link**: reference related issues in the body (`#<n>`); when a new issue splits or follows
    up another, comment on the other one with the new link.
+6. **Dependencies** (#381): when the issue must wait for another one (ask or infer it from the
+   task, the order of work or the same expected files; record the assumption), write it in the
+   body as `## Depends on` with `- #<n>` lines, and add `## Blocks` with `- #<new>` to the other
+   issue (`gh issue edit <n> --repo <r> --body "<full new body>"`). Also link it natively when the
+   API answers: `gh api --method POST repos/<r>/issues/<new>/dependencies/blocked_by -F issue_id=<id>`,
+   the id from `gh api repos/<r>/issues/<n> --jq .id`; a failure keeps the body sections only.
 
 ## Output
 

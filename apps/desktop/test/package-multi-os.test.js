@@ -228,7 +228,7 @@ test('#317 preview.yml: an input chooses the OS, Windows by default, macOS and L
 test('#317 ci.yml: the UI screenshot test and the E2E smoke also run on Ubuntu under xvfb-run', () => {
   const ci = yaml.load(read('.github/workflows/ci.yml'));
   const steps = Object.values(ci.jobs).flatMap((j) => j.steps || []);
-  for (const [what, re] of [['screenshot test', /test\/screenshot\.test\.js/], ['E2E smoke', /test:e2e/]]) {
+  for (const [what, re] of [['screenshot test', /test\/checks\/screenshot\.test\.js/], ['E2E smoke', /test:e2e/]]) {
     const own = steps.filter((s) => re.test(s.run || ''));
     assert.ok(own.length > 0, `${what}: a step`);
     const linux = own.filter((s) => !/runner\.os == 'Windows'/.test(String(s.if || '')) && /xvfb-run/.test(s.run || ''));

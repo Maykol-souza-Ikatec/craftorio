@@ -156,6 +156,18 @@ function setupWorkspace(dir, { store = defaultStore(), persist = true, check = p
   return ws;
 }
 
+/**
+ * @typedef {{ root: string, runs: string, repos: string, projects: string, skills: string, seeds: string, agents: string,
+ *   workflows: string, pipelines: string, worktrees: string, cache: string, localPreviews: string, backlog: string,
+ *   releases: string, reports: string, supervisor: string, oracle: string, attachments: string, discovery: string,
+ *   architecture: string, refactor: string, monitor: string, pulls: string, settings: string, sessionTitles: string,
+ *   activeRun: string, index: string }} WorkspaceLayout
+ */
+/**
+ * The folders and files of a workspace (nothing is created).
+ * @param {string} root
+ * @returns {WorkspaceLayout}
+ */
 function layout(root) {
   return {
     root,

@@ -47,6 +47,7 @@ them in `~/.cargo/bin`) on the PATH the app starts with; nothing else is install
 | Sub-agents | `Agent` and `Task` (the tool's current and older name; `--tools` drops names the CLI doesn't know) only with `subagents: true`; the `capabilities:` log line says `subagents: Agent/Task tool offered` | n/a (the log line says `subagents: not offered by Codex`) | `--no-subagents` unless `subagents: true` |
 | MCP | `--mcp-config` with the declared servers + `mcp__<name>` allowed | declared servers only | not passed (noted in the log) |
 | Test files (`edits_tests: false`) | `--disallowedTools "Edit(<glob>) …"` over `tests_paths` (a bare name gets `**/`); Bash can still write them | not refused (noted) | not refused (noted) |
+| Test paths only (`edits_tests: paths`, #495) | no tool rule (the agent moves test files): checked by the engine only, after the turn | the same | the same |
 | Production code (`edits_code: false`, #283) | no tool rule: checked by the engine only, after the turn | the same | the same |
 | Request budget (`max_requests`, #302) | `--max-turns <n>` (unless the provider or `cli_args` set one); an `error_max_turns` result is a cut, wrapped up and continued (engine/sessions-and-handoff-notes.md) | **not enforceable** (noted in the `capabilities:` log line); the turn runs to its end | **not enforceable** (noted) |
 | Images (#129, **not yet confirmed with a real call**) | `--add-dir <attachments folder>` + `Read` added to a restricted `--tools` (read-only agents and the tool-less Supervisor chat included) + the "Attached images" block with the absolute paths | not enabled until a real call confirms it: the block with the paths only, plus the same warning as Grok. Once `codex exec --image` is confirmed, `IMAGE_INPUT['codex-cli'] = 'flag'` passes `--image=<file>` per image (the `=` form: `--image` takes several values and would swallow `resume` or the stdin `-`) | no known way: the block with the paths only, plus one `log` `kind: attachments_unsupported` warning per step and agent; the step does not fail |
@@ -285,7 +286,7 @@ command's JSON and the URL parsers. `packages/shared/platforms/index.js` resolve
 skill suffixes `-gh`/`-gl` use the short id). Code outside the adapters asks the adapter instead of
 branching on the platform: `test/platform-literals-351.test.js` fails on a `'github'`/`'gitlab'`/
 `'gh'`/`'gl'` literal elsewhere in the sources (`packages/`, `apps/`) (its listed exceptions may only shrink), and
-`test/platform-wire-351.test.js` holds the exact commands and parsed results per operation and
+`test/platform/platform-wire-351.test.js` holds the exact commands and parsed results per operation and
 platform. A new operation adds a builder (and a parser) to both adapters; a new forge adds an adapter
 with the same members and registers it in `index.js`.
 
@@ -296,6 +297,12 @@ with braces+quotes in headless mode: each attempt is a denial that burns time. S
 read-only agents (verifier, builder, blaster, ci_pusher...) must use `git show <base>:<path>`,
 `git diff` and single `node -e` / `python -c` one-liners, never scratch files, stash or worktrees.
 `bash:git`/`bash:node` can still change the repo: read-only is a convention, not a sandbox.
+
+On a Windows host every agent, read-only too, gets `capabilities.encodingGuide()` on its first
+turn (#353): Windows PowerShell 5.1 reads a UTF-8 file without a BOM as the ANSI code page, and
+Codex reads files through its shell. No variable changes `Get-Content`'s default (the CLIs start
+PowerShell with `-NoProfile`), so the agent is told to read with `-Encoding UTF8`, its file tool or
+Git Bash, and not to call a file corrupted from plain `Get-Content`. Other hosts get nothing.
 
 The **mapper** (AI Development's Warm Up step, #301; skill `code-mapping`) is read-only too:
 `tools: [read, bash:git]` with `subagents: true`, so it can fan out exploration sub-agents, and an

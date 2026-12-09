@@ -11,6 +11,7 @@
 //   file is the new workflow and its `inputs` carry the old variant (e.g. software-development ->
 //   feature.yaml with { mode: 'remote' }); the old files are no longer bundled.
 // - packages/shared/default-workflow.js resolve(): a saved old name resolves to the new workflow, not missing.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

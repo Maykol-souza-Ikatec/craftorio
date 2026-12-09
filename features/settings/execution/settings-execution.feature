@@ -5,12 +5,16 @@ Feature: Settings › Execution: memory guard, concurrent runs and the base chec
   # Settings › Execution has a "Memory guard" group under "Concurrent runs" (#276). Since #129 the guard is
   # off by default (DEFAULT_SETTINGS.memoryGuard.enabled false), in the demo seed's settings.json and in a
   # workspace that never saved it; its limit and floor (25% and 10%) show only while it is on.
-  @issue-129 @issue-276
-  Scenario: The memory guard is off, its limit and floor hidden; turned on it gives its limit in GB, refuses a limit out of range and keeps a new one after a reload
+  # #309: the tab also has the context guard rail (data-testid="setting-context-guard-rail"), the context a
+  # run's agents may read before the run pauses at the context-limit gate, in millions of tokens (200 by
+  # default), saved to settings.contextGuardRail (in tokens) when changed.
+  @issue-129 @issue-276 @issue-309
+  Scenario: The memory guard is off, its limit and floor hidden; turned on it gives its limit in GB, refuses a limit out of range and keeps a new one after a reload, and so does a new context guard rail
     Given the app is open
     When I open "Settings" in the sidebar
     And I open the "Execution" settings tab
-    Then the memory guard is off
+    Then the context guard rail is 200 million tokens
+    And the memory guard is off
     And the memory guard's limit and floor are hidden
     When I turn the memory guard on
     Then the memory guard is on
@@ -24,10 +28,12 @@ Feature: Settings › Execution: memory guard, concurrent runs and the base chec
     And I open the "Execution" settings tab
     Then the memory guard's limit is 25
     When I set the memory guard's limit to 30
+    And I set the context guard rail to 300 million tokens
     And I reload the app
     And I open "Settings" in the sidebar
     And I open the "Execution" settings tab
     Then the memory guard's limit is 30
+    And the context guard rail is 300 million tokens
 
   # #405: Settings › Execution's red-base choice (data-testid="base-check-on-red"), setting baseCheck.onRed;
   # #85 changed the default from "Issue + fix item" to "Off". The demo seed writes every default into

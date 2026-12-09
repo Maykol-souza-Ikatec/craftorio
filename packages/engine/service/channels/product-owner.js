@@ -40,6 +40,7 @@ const simulation = require('../../engine/simulation');
 const usage = require('../../domains/usage/usage');
 const workspace = require('../../domains/workspace/workspace');
 const { resolveCommand } = require('../../engine/providers');
+const { withRepositoryLanguage } = require('../../domains/project/project-manifest');
 const { awaitsOwner } = require('../../domains/backlog/issue-author');
 const { isArchived } = require('@craftorio/shared/backlog-archive');
 const {
@@ -107,18 +108,24 @@ module.exports = (ctx) => {
       return { ...res, syncError: e.message, backlog: ctx.withIssueRuns(backlog.readBacklog(ctx.ws.backlog, id)) };
     }
   };
+  // #420: the workspace settings plus the project's repository language (.craftorio/project.yaml `language:`)
+  const repoSettings = (p) => withRepositoryLanguage(workspace.readSettings(ctx.ws), p?.folder);
   // What any Product Owner turn runs with: its agent, the project's folder, the skills and its budget (no backlog needed).
-  const agentOptions = (id, simulated, settings = workspace.readSettings(ctx.ws)) => ({
-    backlogDir: ctx.ws.backlog,
-    projectId: id,
-    folder: projects.readProject(ctx.ws.projects, id)?.folder,
-    agent: agents.readAgent(ctx.ws.agents, agents.PRODUCT_OWNER_ID),
-    skillsDirs: [ctx.ws.skills, ctx.BUNDLED_SKILLS_DIR],
-    resolveCommand,
-    // its own past calls and the Oracle's are in no run: extraRuns adds them to what the runs used this month
-    budget: simulated ? null : usage.budgetBaseline({ runsDir: ctx.ws.runs, settings, extraRuns: ctx.agentUsageRuns() }),
-    language: settings.language, // #327, #328: the turn's [Language] line, the simulated draft's headings
-  });
+  const agentOptions = (id, simulated, settings = workspace.readSettings(ctx.ws)) => {
+    const folder = projects.readProject(ctx.ws.projects, id)?.folder;
+    return {
+      backlogDir: ctx.ws.backlog,
+      projectId: id,
+      folder,
+      agent: agents.readAgent(ctx.ws.agents, agents.PRODUCT_OWNER_ID),
+      skillsDirs: [ctx.ws.skills, ctx.BUNDLED_SKILLS_DIR],
+      resolveCommand,
+      // its own past calls and the Oracle's are in no run: extraRuns adds them to what the runs used this month
+      budget: simulated ? null : usage.budgetBaseline({ runsDir: ctx.ws.runs, settings, extraRuns: ctx.agentUsageRuns() }),
+      // #327, #328: the turn's [Language] line, the simulated draft's headings; #420: the repository's language
+      language: withRepositoryLanguage(settings, folder)?.language,
+    };
+  };
   // What every question to the Product Owner reads: the synced backlog, the runs, the workflows, its agent and budget.
   const askOptions = (id, simulated, chosen = null) => {
     const p = projects.readProject(ctx.ws.projects, id);
@@ -136,6 +143,7 @@ module.exports = (ctx) => {
       // #206: the prices of the estimates
       prices: settings.prices || {},
       timeZone: settings.timeZone, // #273: the owner's zone in the turn's prompt
+      contextGuardRail: settings.contextGuardRail, // #309: the size warning's limit, as the runs get it
       runDefaults: p ? runDefaultsNow(ctx, p) : null, // #785: what the plan deduces from and never repeats
     };
   };
@@ -351,7 +359,7 @@ module.exports = (ctx) => {
           placeEpic: !!epic,
           type, // #277: the type the owner picked in the drawer (null: the draft's)
           timeZone: workspace.readSettings(ctx.ws).timeZone, // #273: the drawer previews the same day
-          issuesLanguage: Language.issuesLanguage(workspace.readSettings(ctx.ws)), // #328
+          issuesLanguage: Language.issuesLanguage(repoSettings(t.p)), // #328, #420
           epicList: t.data.epics || [],
         });
         return resync(res, t);
@@ -396,7 +404,7 @@ module.exports = (ctx) => {
         const res = await productOwner.applySplit({
           backlogDir: ctx.ws.backlog, projectId: t.id, runsDir: ctx.ws.runs, at, split, preview: !!preview || simulation.simulationOnly(), platform: t.platform, repo: t.repo, data: t.data,
           timeZone: workspace.readSettings(ctx.ws).timeZone, // #273
-          issuesLanguage: Language.issuesLanguage(workspace.readSettings(ctx.ws)), // #328
+          issuesLanguage: Language.issuesLanguage(repoSettings(t.p)), // #328, #420
         });
         return resync(res, t);
       },
@@ -410,7 +418,7 @@ module.exports = (ctx) => {
         const t = repositoryTarget(projectId);
         const res = await productOwner.applyEpicProposal({
           backlogDir: ctx.ws.backlog, projectId: t.id, runsDir: ctx.ws.runs, at, key, epic, issues, preview: !!preview || simulation.simulationOnly(), platform: t.platform, repo: t.repo, data: t.data,
-          issuesLanguage: Language.issuesLanguage(workspace.readSettings(ctx.ws)), // #328
+          issuesLanguage: Language.issuesLanguage(repoSettings(t.p)), // #328, #420
         });
         return resync(res, t);
       },

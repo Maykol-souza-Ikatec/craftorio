@@ -175,6 +175,11 @@
 .pulls-kinds { border: none; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .pulls-kinds legend { padding: 0 0 6px; }
 .pulls-kind-pick { display: flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; }
+/* #317: a verdict the account may not give (its own PR), the line saying why, a refused review's raw answer */
+.pulls-kind-pick.off { opacity: .55; cursor: not-allowed; }
+.pulls-own { flex-basis: 100%; margin: 0; }
+.pulls-error-details { font-size: 12px; }
+.pulls-error-details pre { margin: 6px 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
 .pulls-fixed { padding: 10px 12px; border: 1px dashed #3a4150; border-radius: 8px; color: #a3aabb; font-size: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .pulls-draft-foot { padding: 16px 18px; border-top: 1px solid var(--border); background: #11131a; display: flex; flex-direction: column; gap: 10px; }
 .pulls-draft-foot .btn { justify-content: center; }

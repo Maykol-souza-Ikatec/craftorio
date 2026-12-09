@@ -2,6 +2,8 @@
 // Usage screen: tokens and cost per CLI for the month (orchestrator or whole-machine scope), budgets
 // (the budget dialog), prices for CLIs that don't report cost, GitHub Actions minutes and the recent
 // runs table. The top-bar widget, its popover, loadUsage and the scope live in app.js (app-wide).
+// #410: stat labels follow the display mode (tokens or cost), the price table is a labelled form and a
+// signed-out gh reads in plain words with a link to Settings › Agents & CLIs.
 // Registers itself with registerView (view-registry.js); uses app.js globals.
 
 function renderUsage() {
@@ -24,6 +26,7 @@ function renderUsage() {
   $('#usage-month').textContent = monthLabel(u.month);
   $('#usage-cards').innerHTML = (u.providers || []).map((p) => providerCard(p, u)).join('') + actionsCard();
   $('#usage-cards').querySelectorAll('[data-budget]').forEach((b) => (b.onclick = () => openBudgetModal(b.dataset.budget)));
+  $('#usage-cards').querySelectorAll('[data-gh-settings]').forEach((b) => (b.onclick = () => window.Settings?.open('agents', { highlight: window.Platforms?.platformOrDefault?.()?.cli || null }))); // GitHub's CLI: Actions is GitHub-only
   // Don't wipe prices the user is typing.
   if (!$('#usage-prices').contains(document.activeElement)) renderPrices();
   renderUsageRuns();
@@ -76,11 +79,14 @@ function providerCard(p, u) {
         <thead><tr><th>${I18n.t('usage.model')}</th><th class="num">${I18n.t('usage.tokens')}</th><th class="num">${I18n.t('usage.cost')}</th></tr></thead>
         <tbody>${models.map((x) => `<tr><td class="mono">${esc(x.model)}</td><td class="num mono">${tokensMode ? I18n.formatTokens(ioTok(x.month?.tokens)) : fmtTok(x.month?.tokens?.total)}</td><td class="num mono"${approxTip(x.month)}>${x.month?.costApprox && !x.month.costUsd ? I18n.t('run_list.cost_unknown') : fmtUsd(x.month?.costUsd, x.month?.costApprox)}</td></tr>`).join('')}</tbody>
       </table>`);
-  // the month's tokens, the month's cost and today's cost
+  // the month's tokens, the month's cost and today's cost. #410: in Tokens mode the labels say tokens
+  // (never a cost label over a token count); in dollars mode the amount reads in the interface's
+  // language (I18n.formatCost)
+  const costOf = (x) => (tokensMode ? fmtCostOf(ioTok(x?.tokens)) :`${x?.costApprox ? '≈ ' : ''}${I18n.formatCost(x?.costUsd || 0)}`);
   const statsHtml = () => `<div class="u-stats">
         <div class="u-stat"><label>${I18n.t('usage.month_tokens')}</label><b>${fmtTok(t.total)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${fmtCostOf(ioTok(t), m.costUsd, m.costApprox)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${fmtCostOf(ioTok(p.today?.tokens), p.today?.costUsd, p.today?.costApprox)}</b></div>
+        <div class="u-stat"><label>${I18n.t(tokensMode ? 'usage.tokens_this_month' : 'usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${costOf(m)}</b></div>
+        <div class="u-stat"><label>${I18n.t(tokensMode ? 'usage.tokens_today' : 'usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${costOf(p.today)}</b></div>
       </div>`;
   if (b.monthlyUsd != null) meters.push(meterHtml('Monthly USD budget', p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd)));
   if (b.monthlyTokens != null) meters.push(meterHtml('Monthly token budget', p.usedPctTokens, fmtTok(t.total), fmtTok(b.monthlyTokens)));
@@ -130,7 +136,7 @@ function loadActionsUsage(force = false) {
   return actionsLoading;
 }
 
-const ACTIONS_STATUS_TEXT = { ok: 'Within quota', warn: 'Near quota', over: 'Quota exhausted' };
+const ACTIONS_STATUS_TEXT ={ ok: 'Within quota', warn: 'Near quota', over: 'Quota exhausted' };
 function actionsCard() {
   const a = state.actionsUsage;
   const fmtMin = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -141,6 +147,14 @@ function actionsCard() {
       ${status ? `<span class="u-status st-${esc(status)}"><span class="u-dot st-${esc(status)}"></span>${esc(ACTIONS_STATUS_TEXT[status] || status)}</span>` : ''}
     </div>`;
   if (!a) return `<div class="card usage-card" data-provider="actions">${head()}<p class="muted small">${t('usage.loading')}</p></div>`;
+  // #410: gh not signed in reads in plain words, with a way to Settings › Agents & CLIs; gh's own
+  // message waits behind a closed disclosure (getActionsUsage passes gh's first line on)
+  if (a.error && /To get started with GitHub CLI|gh auth login|not logged in/i.test(a.error)) {
+    return `<div class="card usage-card" data-provider="actions">${head()}
+      <p class="muted small u-note">${t('usage.gh_not_signed_in')} <button type="button" class="btn sm ghost" data-gh-settings data-testid="usage-gh-settings">${t('settings.tabs.agents')}</button></p>
+      <details class="u-raw small"><summary class="muted">${t('usage.show_details')}</summary><code>${esc(a.error)}</code></details>
+    </div>`;
+  }
   if (a.error) {
     return `<div class="card usage-card" data-provider="actions">${head()}
       <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(a.error) })}</p>
@@ -203,21 +217,25 @@ async function saveBudget(e) {
   }
 }
 
-const PRICE_KEYS = [['input', 'Input'], ['output', 'Output'], ['cache_read', 'Cache read']];
+// #410: the column names (and each input's label) come from the catalogue
+const PRICE_KEYS = [['input', 'usage.price_input'], ['output', 'usage.price_output'], ['cache_read', 'usage.price_cache_read']];
 function renderPrices() {
   const u = state.usage;
   const prices = u.prices || {};
   const models = new Set(Object.keys(prices));
   (u.providers || []).filter((p) => p.costReported === false).forEach((p) => (p.models || []).forEach((m) => models.add(m.model)));
-  const row = (model) => `
+  // #410: every input has a <label> (visually hidden, the column header shows it): the column's word,
+  // then the model; ids from the row's index, never from the model name
+  const row = (model, i) => `
     <tr data-model="${esc(model)}">
-      <td class="mono">${model == null ? `<input type="text" class="price-model" placeholder="${t('usage.model_name')}" />` : `${esc(model)}${prices[model] ? '' : ` <span class="badge warn">${t('usage.no_price')}</span>`}`}</td>
-      ${PRICE_KEYS.map(([k]) => `<td class="num"><input type="text" inputmode="decimal" data-k="${k}" value="${esc(prices[model]?.[k] ?? '')}" placeholder="0.00" /></td>`).join('')}
+      <td class="mono">${model == null ? `<label class="sr-only" for="price-${i}-model">${t('usage.model')}</label><input type="text" id="price-${i}-model" class="price-model" placeholder="${t('usage.model_name')}" />` : `${esc(model)}${prices[model] ? '' : ` <span class="badge warn">${t('usage.no_price')}</span>`}`}</td>
+      ${PRICE_KEYS.map(([k, l]) => `<td class="num"><label class="sr-only" for="price-${i}-${k}">${t(l)}${model == null ? '' : ` — ${esc(model)}`}</label><input type="text" inputmode="decimal" id="price-${i}-${k}" data-k="${k}" value="${esc(prices[model]?.[k] ?? '')}" placeholder="0.00" /></td>`).join('')}
       <td class="num"><span class="price-msg small"></span><button class="btn sm ${model == null ? '' : 'ghost'}" data-save-price>${model == null ? t('usage.add') : t('common.save')}</button></td>
     </tr>`;
+  const sorted = [...models].sort();
   $('#usage-prices').innerHTML = `<table class="u-table prices">
-    <thead><tr><th>${t('usage.model')}</th>${PRICE_KEYS.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th></th></tr></thead>
-    <tbody>${[...models].sort().map(row).join('')}${row(null)}</tbody>
+    <thead><tr><th>${t('usage.model')}</th>${PRICE_KEYS.map(([, l]) => `<th class="num">${t(l)}</th>`).join('')}<th class="num">${t('usage.actions_column')}</th></tr></thead>
+    <tbody>${sorted.map((m, i) => row(m, i)).join('')}${row(null, sorted.length)}</tbody>
   </table>`;
   $('#usage-prices').querySelectorAll('[data-save-price]').forEach((b) => (b.onclick = () => savePrice(b.closest('tr'))));
 }
@@ -271,7 +289,7 @@ registerView({
         <div id="usage-extra" class="hidden">
           <h3 class="s-subtitle">${t('usage.prices')} <span class="muted">${t('usage.for_providers_that_don_t_report')}</span></h3>
           <p class="muted small">${t('usage.usd_per_1m_tokens_used_to')}</p>
-          <div id="usage-prices" class="s-group table-wrap"></div>
+          <div id="usage-prices" class="s-group table-wrap" data-testid="usage-prices"></div>
 
           <h3 class="s-subtitle">${t('usage.recent_runs')}</h3>
           <div id="usage-runs" class="s-group table-wrap"></div>

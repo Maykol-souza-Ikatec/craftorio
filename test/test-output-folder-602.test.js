@@ -58,7 +58,7 @@ test('#602 every test that makes a temp dir under .test-output/ creates the fold
 });
 
 test('#602 the #402 runner fixtures still live under the repository\'s gitignored .test-output/, so the coverage table lists them', () => {
-  const file = path.join(root, 'packages', 'engine', 'test', 'test-runner-budgets-402.test.js');
+  const file = path.join(root, 'packages', 'engine', 'test', 'checks', 'test-runner-budgets-402.test.js');
   const text = fs.readFileSync(file, 'utf8');
   assert.match(text, /path\.join\(root, '\.test-output'/, 'the fixtures folder is built under the repository root');
   const gitignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/).map((l) => l.trim());

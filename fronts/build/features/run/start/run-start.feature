@@ -222,17 +222,17 @@ Feature: The Start panel and what a run shows of its options and costs
   # agent step (Develop, the developer) and a suite step whose log reads "$ npm test …". An agent step
   # keeps its session's "Live terminal" and "Open in CLI".
 
-  # #147: a run's context allowance follows its issues' complexity (the sum of their `complexity:n`
-  # labels, 3 for an issue without one) times orchestrator.limits.context_per_point, within
-  # context_floor and context_ceiling. At its start the run says its allowance and why, an info line of
-  # its chat ("Context allowance: complexity 8 → 64M"). A run started from the Start panel with a task
-  # carries no complexity label the simulated demo can set, so the scenario checks the line's form
-  # ("complexity <n> → <m>M"), not its numbers. Pausing past it at the context_limit gate is unchanged.
-  @issue-147
-  Scenario: A simulated Feature run shows its context allowance and its complexity at its start
+  # #147: at its start a run says its context allowance and why, an info line of its chat. #309: the
+  # bundled workflows have no context keys (context_per_point, context_floor, context_ceiling,
+  # max_total_context), so a Feature run gets the context guard rail (Settings › Execution, 200M by
+  # default): "Context allowance: 200M (the context guard rail, Settings › Execution)". The guard rail
+  # is a setting, so the scenario checks the line's form ("Context allowance: <m>M (the context guard
+  # rail, …)"), not its number. Pausing past it at the context_limit gate is unchanged.
+  @issue-147 @issue-309
+  Scenario: A simulated Feature run shows its context allowance from the context guard rail at its start
     Given the app is open
     When I open the Start panel
     And I choose the workflow "Feature" in the Start panel
     And I start a simulated run with the task "Add a /health endpoint"
     And I switch the run to its chat
-    Then the run chat shows the run's context allowance with its complexity before the agents' messages
+    Then the run chat shows the run's context allowance from the context guard rail before the agents' messages

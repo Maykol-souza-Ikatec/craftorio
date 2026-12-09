@@ -16,6 +16,7 @@ const yaml = require('js-yaml');
 const { parseDuration } = require('../../engine/run/load');
 const {
   contextLimits,
+  guardRailOf,
   largestAllowance,
 } = require('../../engine/run/context-allowance');
 const actions = require('../oracle/oracle-actions');
@@ -90,21 +91,24 @@ function tonightLimits(dir, now = Date.now()) {
 
 /**
  * The day values the Night watch screen shows (#337): the largest limits of the workspace's workflows
- * ({ context, cost, duration }, `{{ inputs.x }}` read from the input's default; 0 when none sets one)
+ * ({ context, cost, duration }, `{{ inputs.x }}` read from the input's default; 0 when none sets one;
+ * #309: a workflow without context keys counts settings.contextGuardRail, 200M by default)
  * and the nightly budget (`budget`, null when unset).
  */
 function dayReference(workflowsDir, settings) {
   const day = { context: 0, cost: 0, duration: 0, budget: num(settings?.budget?.nightlyUsd) || null };
   let files = [];
   try { files = fs.readdirSync(workflowsDir).filter((f) => /\.ya?ml$/i.test(f)); } catch { return day; }
+  const guardRail = guardRailOf(settings?.contextGuardRail);
   for (const f of files) {
     let wf = null;
     try { wf = yaml.load(fs.readFileSync(path.join(workflowsDir, f), 'utf8')); } catch { continue; }
-    const lim = wf?.orchestrator?.limits;
-    if (!lim || typeof lim !== 'object') continue;
+    if (!wf || typeof wf !== 'object') continue;
+    const lim = wf.orchestrator?.limits && typeof wf.orchestrator.limits === 'object' ? wf.orchestrator.limits : {};
     const value = (raw) => String(raw ?? '').replace(/\{\{\s*inputs\.([\w-]+)\s*\}\}/g, (_, k) => String(wf.inputs?.[k]?.default ?? '')).trim();
-    // #147: a workflow without a fixed max_total_context counts the most its scaled allowance gives (its ceiling)
-    day.context = Math.max(day.context, largestAllowance(contextLimits(lim, value)) || 0);
+    // #147: a workflow without a fixed max_total_context counts the most its scaled allowance gives (its ceiling);
+    // #309: one without context keys, the context guard rail (Settings › Execution, 200M by default)
+    day.context = Math.max(day.context, largestAllowance(contextLimits(lim, value)) || guardRail);
     day.cost = Math.max(day.cost, num(value(lim.max_total_cost_usd)));
     day.duration = Math.max(day.duration, parseDuration(value(lim.max_total_duration) || null, 0) || 0);
   }

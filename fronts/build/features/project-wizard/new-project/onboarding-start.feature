@@ -70,7 +70,8 @@ Feature: Project wizard › Start: the first step, a first start from the empty 
   # GitHub / GitLab CLI signed in, so the private repository option cannot be ticked there.
   # #304: the wizard asks where the documents live, this repository by default; another repository, new and
   # private, is locked down as craftorio-docs is, and the wizard says so. The scenario goes back to the default.
-  @issue-632 @issue-304
+  # #475: only an import defaults to "Local only"; a project Craftorio creates keeps "This repository" (owner's call).
+  @issue-632 @issue-304 @issue-475
   Scenario: Creating a new project makes a git repository with a first commit on main and goes on to the workflows, after asking where the documents live
     Given the app is open
     When I open the project wizard

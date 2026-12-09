@@ -8,21 +8,26 @@
 // them; the renderer only shared, and nothing else requires it. The desktop entry is apps/desktop/host/ (phase 1
 // of docs/reorganisation-study-2026-10.md): the Electron host, required by nothing else.
 // Every relative `require` of every source file is read, and every `require` of a workspace package
-// (`@craftorio/shared/…`, resolved to its file), lazy ones (inside a function) included, comments skipped. A require is allowed when AREAS lets the requiring area reach the
+// (`@craftorio/shared/…`, resolved to its file), lazy ones (inside a function) included, comments skipped
+// (the graph and its cycles: scripts/require-graph.js). A require is allowed when AREAS lets the requiring area reach the
 // required one, or when EXCEPTIONS lists it with its reason. The exceptions may only shrink: one
 // that no file has any more fails ('leave-list') until it leaves the list. A require cycle fails
 // too, however its requires are written. Where a new module goes: docs/agents/code-map.md
 // ("Where a new module goes"). Checked by test/layers-345.test.js.
 //
-//   node scripts/layers.js   report, exit 1 when a require breaks the rules
+// The module entries and the deep-import ratchet (issue #176): see DEEP_IMPORTS_FILE below. The suite's
+// module map (#520, packages/engine/modules.json) is generated from this file: see MODULE_MAP_FILE.
+//
+//   node scripts/layers.js             report, exit 1 when a require breaks the rules
+//   node scripts/layers.js --modules   each engine module's entry, deep imports in and checked files
+//   node scripts/layers.js --write-map writes packages/engine/modules.json (npm run check: in sync)
 
 const fs = require('fs');
 const path = require('path');
-const { withoutComments } = require('@craftorio/engine/engine/source-text');
+const { cycles, requireGraph } = require('./require-graph');
 const {
   frontEngineDirs,
   fronts,
-  resolvePackagePath,
   sourceFiles,
   uiKit,
 } = require('./source-tree');
@@ -59,6 +64,7 @@ const ENGINE_ROOT_UTILITIES = [
   'packages/engine/domains/workspace/json-schema.js',
   'packages/engine/domains/workspace/settings.js',
   'packages/engine/domains/workspace/state-file.js',
+  'packages/engine/domains/writing/slop-check.js',
 ];
 
 // area -> the areas it may require (its own included) and what it holds. A file's area: areaOf.
@@ -136,57 +142,15 @@ function areaOf(file) {
 // direction moves the shared code down instead (docs/agents/code-map.md, "Where a new module goes").
 const EXCEPTIONS = [
   { from: 'packages/engine/engine/git-exec.js', to: 'packages/engine/domains/workspace/workspace.js', reason: 'a lazy read of the workspace\'s git credentials (gitAuthArgs) for the engine\'s git commands (moved out of worktree.js, #425)' },
-  { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/releases/releases.js', reason: 'the real machine adapter (#353) writes the release version (writeReleaseVersion) and pushes and tags the local base for a transition\'s `ship: { tag }` (shipRelease), or only pushes it for a Local run\'s push_main (#861, pushBase re-exported there)' },
-  { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'the simulated machine adapter answers a `type: dependency_check` step (#166) with the E2E hook\'s facts through the guard\'s simulatedInputs, next to the Security tab\'s runners' },
-  { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/security/security-run.js', reason: 'the real machine adapter runs the security tools again for a `type: security_rerun` step (#159) with the Security tab\'s runners (runTool), and the simulated one reads their recorded outputs with the same parsers (recordedRun); security-run.js resolves the CLIs through engine/providers.js' },
-  { from: 'packages/engine/engine/run/checkout.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'the run\'s dependency install (#166) runs the install scripts the owner allowed at a dependency gate, read from the workspace with installScriptAllowed' },
-  { from: 'packages/engine/engine/run/costs.js', to: 'packages/engine/domains/night/night-limits.js', reason: 'the night\'s cost and run limits (#337) are checked at each turn; night-limits.js also reads the night watch\'s log and the run loader' },
   { from: 'packages/engine/engine/run/costs.js', to: 'packages/engine/domains/usage/usage.js', reason: 'the cost limits read the usage ledger of earlier runs (usage.js reads the runs list)' },
-  { from: 'packages/engine/engine/run/dependency-check-step.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'the dependency_check step (#166) checks the diff\'s packages with the guard and reads the install scripts the owner allowed in the workspace, as security_rerun uses the Security tab\'s runners' },
-  { from: 'packages/engine/engine/run/gates.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'an approved dependency_gate (#166) remembers each install script it showed, per package and version, in the workspace (allowInstallScript)' },
   { from: 'packages/engine/engine/run/project-map-steps.js', to: 'packages/engine/domains/project/project-map.js', reason: 'the project map\'s machine steps (#372) read the project\'s city with its git facts (packages/engine/domains/project/architecture-facts.js readCity) and save its plan in the workspace (packages/engine/domains/oracle/oracle-architecture.js writePlan), as the Architecture tab\'s channels do' },
-  { from: 'packages/engine/engine/run/refactor-proposals-steps.js', to: 'packages/engine/domains/refactor/refactor-proposals-run.js', reason: 'the Refactor proposals workflow\'s machine steps (#378) read the architecture facts and write the Refactor tab\'s proposals, ranking and issues in the workspace, as the Refactor tab\'s channels do' },
-  { from: 'packages/engine/engine/run/release-steps.js', to: 'packages/engine/domains/releases/release-city.js', reason: 'the release_version step names the release\'s previous tag (#378, release.yaml\'s previous_version) as the Release city tab does (previousTag)' },
-  { from: 'packages/engine/engine/run/release-steps.js', to: 'packages/engine/domains/releases/releases.js', reason: 'the release_version step tells a semver release name from another (releaseSemver) to pick its previous tag (#378) and reads the product the release is of (productOf, #46)' },
   { from: 'packages/engine/engine/run/sessions.js', to: 'packages/engine/domains/agents/skills.js', reason: 'a turn\'s prompt resolves its skills in the workspace and the project (skills.js reads the projects)' },
   { from: 'packages/engine/engine/run/sessions.js', to: 'packages/engine/domains/usage/usage.js', reason: 'totalTokens of the usage module counts a session\'s tokens' },
   { from: 'packages/engine/engine/run/setup.js', to: 'packages/engine/domains/agents/skills.js', reason: 'a run leaves out the agents\' skills that no longer exist (resolveSkill)' },
   { from: 'packages/engine/engine/run/supervision.js', to: 'packages/engine/domains/supervisor/supervisor.js', reason: 'the engine calls the AI supervisor when a step fails; supervisor.js uses the engine\'s providers' },
-  { from: 'packages/engine/engine/run/templates.js', to: 'packages/engine/domains/releases/release-flow-templates.js', reason: 'the release_flow_template filter (#285) shows ci.yaml\'s change step the files and secrets of a release-flow template, the same files the Releases screen\'s flow switch applies' },
-  { from: 'packages/engine/engine/run/templates.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'the dependency_findings, dependency_review and dependency_lines filters (#166) word a dependency_check\'s output for the developer, the reviewer and the gate with the guard\'s lines' },
   { from: 'packages/engine/engine/run/turns.js', to: 'packages/engine/domains/usage/usage.js', reason: 'sessionCost of the usage module prices each turn' },
   { from: 'packages/engine/engine/workflow.js', to: 'packages/engine/domains/agents/skills.js', reason: 'the templates\' skill_dir(name) resolves a skill\'s folder (workspace first, then bundled)' },
 ];
-
-const posix = (p) => p.split(path.sep).join('/');
-
-// A require's target file: a relative spec from the requiring file, or a workspace package's path
-// (`@craftorio/shared/i18n` → packages/shared/i18n.js); null for an npm package or a missing file.
-function resolveLocal(root, fromAbs, target) {
-  const pkgPath = target.startsWith('.') ? null : resolvePackagePath(root, target);
-  if (!target.startsWith('.') && !pkgPath) return null;
-  const base = pkgPath ? path.join(root, pkgPath) : path.resolve(path.dirname(fromAbs), target);
-  for (const p of [base, `${base}.js`, path.join(base, 'index.js')]) {
-    if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
-  }
-  return null;
-}
-
-// Every require of a source file (scripts/source-tree.js sourceFiles) that names another file of
-// the repository, relative or through a workspace package: [{ from, to, line }], paths from root.
-function requireGraph(root) {
-  const edges = [];
-  for (const rel of sourceFiles(root)) {
-    const abs = path.join(root, rel);
-    const code = withoutComments(fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'));
-    for (const m of code.matchAll(/\brequire\(\s*(['"])([^'"]*)\1\s*\)/g)) {
-      const to = resolveLocal(root, abs, m[2]);
-      if (!to || !to.endsWith('.js')) continue;
-      edges.push({ from: rel, to: posix(path.relative(root, to)), line: code.slice(0, m.index).split('\n').length });
-    }
-  }
-  return edges;
-}
 
 function allowed(from, to) {
   const area = areaOf(from);
@@ -202,42 +166,18 @@ function rule(from, to) {
   return `the ${area} area may require only ${AREAS[area].may.join(', ')}, not the ${target} area (scripts/layers.js; move the shared code down, or list the exception with its reason)`;
 }
 
-// Strongly connected components of two files or more (or a file requiring itself), sorted.
-function cycles(edges) {
-  const deps = {};
-  for (const e of edges) (deps[e.from] ||= []).push(e.to);
-  const index = {};
-  const low = {};
-  const stack = [];
-  const onStack = new Set();
-  const found = [];
-  let next = 0;
-  const visit = (f) => {
-    index[f] = low[f] = next++;
-    stack.push(f);
-    onStack.add(f);
-    for (const d of deps[f] || []) {
-      if (!(d in index)) { visit(d); low[f] = Math.min(low[f], low[d]); } else if (onStack.has(d)) low[f] = Math.min(low[f], index[d]);
-    }
-    if (low[f] !== index[f]) return;
-    const comp = [];
-    let x;
-    do { x = stack.pop(); onStack.delete(x); comp.push(x); } while (x !== f);
-    if (comp.length > 1 || (deps[f] || []).includes(f)) found.push(comp.sort());
-  };
-  for (const f of Object.keys(deps).sort()) if (!(f in index)) visit(f);
-  return found;
+// The requires the table forbids and no exception lists: 'forbidden' problems.
+function forbiddenProblems(edges, exceptions) {
+  const listed = (e) => exceptions.some((x) => x.from === e.from && x.to === e.to);
+  return edges
+    .filter((e) => !allowed(e.from, e.to) && !listed(e))
+    .map((e) => ({ file: e.from, line: e.line, kind: 'forbidden', message: `${e.from}:${e.line} requires ${e.to}: ${rule(e.from, e.to)}` }));
 }
 
-// Problems [{ file, line, kind, message }], kind 'forbidden', 'cycle' or 'leave-list'; [] when clean.
-function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
-  const edges = requireGraph(root);
+// The ratchet: an exception no require needs any more (gone, or the table allows it now) must
+// leave the list: 'leave-list' problems, line 0.
+function staleExceptionProblems(edges, exceptions) {
   const problems = [];
-  const listed = (e) => exceptions.some((x) => x.from === e.from && x.to === e.to);
-  for (const e of edges) {
-    if (allowed(e.from, e.to) || listed(e)) continue;
-    problems.push({ file: e.from, line: e.line, kind: 'forbidden', message: `${e.from}:${e.line} requires ${e.to}: ${rule(e.from, e.to)}` });
-  }
   for (const x of exceptions) {
     const still = edges.some((e) => e.from === x.from && e.to === x.to);
     if (still && !allowed(x.from, x.to)) continue;
@@ -248,30 +188,209 @@ function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
       message: `${x.from} -> ${x.to} is listed in EXCEPTIONS of scripts/layers.js but ${still ? 'the table allows it now' : 'no such require is left'}: remove it from the list`,
     });
   }
-  for (const comp of cycles(edges)) {
+  return problems;
+}
+
+// Each require cycle between files: a 'cycle' problem at its first file's require into the cycle.
+function cycleProblems(edges) {
+  return cycles(edges).map((comp) => {
     const edge = edges.find((e) => e.from === comp[0] && comp.includes(e.to));
-    problems.push({
+    return {
       file: comp[0],
       line: edge ? edge.line : 0,
       kind: 'cycle',
       message: `require cycle between ${comp.join(', ')} (lazy requires included): move what both use into a lower module`,
+    };
+  });
+}
+
+// Module entries (issue #176): each engine module (packages/engine/domains/<name>/) may have one
+// typed public entry, its index.js. Once it has one, another module requires the entry only: a
+// require of one of its other files from another module is a deep import. The deep imports left
+// are counted per pair of modules in DEEP_IMPORTS_FILE (from the root), and a count may only go
+// down: a pair over its count fails ('deep-import', naming both files), a pair under it fails until
+// the file is lowered ('deep-import-count'), as EXCEPTIONS does.
+const DOMAINS_DIR = 'packages/engine/domains';
+const DEEP_IMPORTS_FILE = 'scripts/deep-imports.json';
+
+// The module of a source file: its domain folder's name, or its area for a file out of the domains
+// (the engine, the service, a front's engine side…); null when no area holds it (tests).
+function moduleOf(file) {
+  const parts = file.split('/');
+  if (file.startsWith(`${DOMAINS_DIR}/`) && parts.length > 4) return parts[3];
+  return areaOf(file);
+}
+
+// The engine modules: the folders of DOMAINS_DIR, in name order ([] when it is missing).
+function domainModules(root) {
+  const dir = path.join(root, DOMAINS_DIR);
+  return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
+}
+
+// The entry file of a module, or null when the module has none (yet).
+function entryOf(root, mod) {
+  const rel = `${DOMAINS_DIR}/${mod}/index.js`;
+  return fs.existsSync(path.join(root, rel)) ? rel : null;
+}
+
+// The requires from one module into another module's internal files: [{ from, to, line, pair }],
+// pair 'from-module -> to-module'. withEntry: only the modules that have an entry.
+function deepImports(root, edges, { withEntry = true } = {}) {
+  const entries = {};
+  const entry = (mod) => (mod in entries ? entries[mod] : (entries[mod] = entryOf(root, mod)));
+  return edges.flatMap((e) => {
+    if (!e.to.startsWith(`${DOMAINS_DIR}/`)) return [];
+    const fromMod = moduleOf(e.from);
+    const toMod = moduleOf(e.to);
+    if (!fromMod || !toMod || fromMod === toMod) return [];
+    const target = entry(toMod);
+    if (e.to === target || (withEntry && !target)) return [];
+    return [{ ...e, pair: `${fromMod} -> ${toMod}` }];
+  });
+}
+
+// The counted deep imports per pair (DEEP_IMPORTS_FILE), {} when the file is missing.
+function readDeepImportCounts(root) {
+  const file = path.join(root, DEEP_IMPORTS_FILE);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+}
+
+// The deep-import rule and its ratchet: 'deep-import' problems for a pair over its count (each of
+// its requires, naming both files), 'deep-import-count' (line 0) for a pair under its count.
+function deepImportProblems(root, edges, counts) {
+  const byPair = {};
+  for (const d of deepImports(root, edges)) (byPair[d.pair] ||= []).push(d);
+  const problems = [];
+  for (const [pair, list] of Object.entries(byPair)) {
+    const allowedCount = counts[pair] || 0;
+    if (list.length <= allowedCount) continue;
+    for (const d of list) {
+      problems.push({
+        file: d.from,
+        line: d.line,
+        kind: 'deep-import',
+        message: `${d.from}:${d.line} requires ${d.to}, an internal file of another module: require ${entryOf(root, moduleOf(d.to))} instead (${pair}: ${list.length} deep imports, ${allowedCount} counted in ${DEEP_IMPORTS_FILE})`,
+      });
+    }
+  }
+  for (const [pair, allowedCount] of Object.entries(counts)) {
+    const now = (byPair[pair] || []).length;
+    if (now >= allowedCount) continue;
+    problems.push({
+      file: DEEP_IMPORTS_FILE,
+      line: 0,
+      kind: 'deep-import-count',
+      message: `${pair} has ${now} deep imports but ${DEEP_IMPORTS_FILE} counts ${allowedCount}: lower its count${now ? '' : ' (remove the pair)'}`,
     });
   }
   return problems;
+}
+
+// Problems [{ file, line, kind, message }], kind 'forbidden', 'leave-list', 'cycle', 'deep-import'
+// or 'deep-import-count'; [] when clean.
+function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
+  const edges = requireGraph(root);
+  return [
+    ...forbiddenProblems(edges, exceptions),
+    ...staleExceptionProblems(edges, exceptions),
+    ...cycleProblems(edges),
+    ...deepImportProblems(root, edges, readDeepImportCounts(root)),
+  ];
+}
+
+// The module map of the suite's `scope: module` (#520, #175): MODULE_MAP_FILE, generated from moduleOf
+// so the test selection and the layer rule share one map. A module enters it only when its tests can be
+// found, i.e. it owns a test folder (packages/engine/test/<module>/, the owner rule of #174): each domain
+// module with one (path `domains/<name>/`) and each area with one (the area's folders of packages/engine
+// and its whole packages, as `../shared/`). The rest (the engine, the server, a front's engine side, a
+// domain module whose tests sit elsewhere) stays out: the import graph selects for it.
+// → { modules: { <name>: { layer, paths } } }, paths relative to packages/engine; layer: how many other
+// areas the module's area may require.
+const MODULE_MAP_FILE = 'packages/engine/modules.json';
+const ENGINE_DIR = 'packages/engine';
+
+function moduleMap(root = ROOT) {
+  const testDir = path.join(root, ENGINE_DIR, 'test');
+  const owners = new Set(fs.existsSync(testDir) ? fs.readdirSync(testDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
+  const layer = (area) => AREAS[area].may.filter((a) => a !== area).length;
+  const modules = {};
+  for (const name of domainModules(root).filter((m) => owners.has(m))) modules[name] = { layer: layer('root'), paths: [`domains/${name}/`] };
+  for (const area of Object.keys(AREAS).filter((a) => owners.has(a) && !(a in modules)).sort()) {
+    const folders = Object.keys(FOLDERS).filter((f) => FOLDERS[f] === area && fs.existsSync(path.join(root, ENGINE_DIR, f))).map((f) => `${f}/`);
+    const packages = Object.keys(PACKAGES).filter((p) => PACKAGES[p] === area).map((p) => `${path.posix.relative(ENGINE_DIR, p)}/`);
+    const paths = [...folders, ...packages].sort();
+    if (paths.length) modules[area] = { layer: layer(area), paths };
+  }
+  return { modules: Object.fromEntries(Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) };
+}
+
+const renderModuleMap = (map) => `${JSON.stringify(map, null, 2)}\n`;
+
+// null when MODULE_MAP_FILE holds moduleMap(root), else what to do (only where packages/engine/domains exists)
+function checkModuleMap(root = ROOT) {
+  if (!fs.existsSync(path.join(root, DOMAINS_DIR))) return null;
+  let have = '';
+  try { have = fs.readFileSync(path.join(root, MODULE_MAP_FILE), 'utf8').replace(/\r\n/g, '\n'); } catch { /* missing */ }
+  if (have === renderModuleMap(moduleMap(root))) return null;
+  return `${MODULE_MAP_FILE} is ${have ? 'not' : 'missing, it should be'} the module map of scripts/layers.js (moduleMap): run node scripts/layers.js --write-map`;
+}
+
+// The modules report (--modules): per engine module, its entry, the deep imports into it from other
+// modules, and its files with `// @ts-check`; a module is converted when it has an entry, no other
+// module deep-imports it and all its files are checked.
+function moduleReport(root = ROOT) {
+  const edges = requireGraph(root);
+  const deep = deepImports(root, edges, { withEntry: false });
+  const mods = domainModules(root);
+  // lazy: typecheck.js → code-health.js requires this file
+  const { findOptedIn } = require('./typecheck');
+  const all = sourceFiles(root);
+  const optedIn = new Set(findOptedIn({ root }));
+  const modules = mods.map((name) => {
+    const files = all.filter((f) => f.startsWith(`${DOMAINS_DIR}/${name}/`));
+    const checked = files.filter((f) => optedIn.has(f)).length;
+    const deepIn = deep.filter((d) => moduleOf(d.to) === name).length;
+    const entry = entryOf(root, name);
+    return { name, entry, deepIn, files: files.length, checked, converted: !!entry && deepIn === 0 && checked === files.length };
+  });
+  return { modules, deepImports: deep.length };
 }
 
 module.exports = {
   areaOf,
   AREAS,
   checkLayers,
+  checkModuleMap,
+  DEEP_IMPORTS_FILE,
+  domainModules,
+  DOMAINS_DIR,
   ENGINE_ROOT_UTILITIES,
+  entryOf,
   EXCEPTIONS,
   FOLDERS,
+  MODULE_MAP_FILE,
+  moduleMap,
+  moduleOf,
+  moduleReport,
   PACKAGES,
+  renderModuleMap,
   requireGraph,
 };
 
 if (require.main === module) {
+  if (process.argv.includes('--write-map')) {
+    fs.writeFileSync(path.join(ROOT, MODULE_MAP_FILE), renderModuleMap(moduleMap()));
+    console.log(`wrote ${MODULE_MAP_FILE}: ${Object.keys(moduleMap().modules).length} modules`);
+    process.exit(0);
+  }
+  if (process.argv.includes('--modules')) {
+    const { modules, deepImports: total } = moduleReport();
+    for (const m of modules) {
+      console.log(`${m.converted ? 'converted' : m.entry ? 'entry    ' : '         '} ${m.name}: ${m.deepIn} deep imports in, ${m.checked}/${m.files} files with @ts-check`);
+    }
+    console.log(`${modules.filter((m) => m.converted).length} of ${modules.length} modules converted, ${total} deep imports between modules`);
+    process.exit(0);
+  }
   const problems = checkLayers();
   for (const p of problems) console.log(`${p.kind}: ${p.message}`);
   if (problems.length) process.exit(1);

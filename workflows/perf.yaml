@@ -198,7 +198,7 @@ orchestrator:
   limits:
     max_total_duration: 6h
     max_total_cost_usd: 60
-    max_total_context: 100M
+    # #309: no context keys, so the run gets the context guard rail (Settings › Execution, 200M)
 
 # -----------------------------------------------------------------------------
 agents:

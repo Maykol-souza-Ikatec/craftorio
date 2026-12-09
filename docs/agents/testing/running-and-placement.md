@@ -11,19 +11,29 @@ What `npm test` runs, CI, and the folder and file a new test belongs in.
 
 ## Where a new test goes
 
+- **An engine test goes in its module's folder** (#174, step 2 of #172): `packages/engine/test/<module>/`
+  (a slow one in `packages/engine/test/slow/<module>/`), never at the root of `test/` and never in a
+  folder that is no module (`npm run check`'s `test-owners` rule, `scripts/test-owner-rule.js`, names
+  the file). The module is the one the test mainly tests (the module of its direct requires); a test
+  that needs several modules together (a whole simulated run, the service composition) goes to the
+  highest module it requires (`service`, `run`), not to a shared bucket. The modules are the
+  folders of `packages/engine/test/` (`MODULES` in `scripts/test-owner-rule.js`): the domains
+  `usage` and `analytics` are `insights`, `machine` and `cli` are `platform`, `account` and
+  `session` are `workspace`, `discovery`, `local` and `seed` are `project`, `supervisor` is `run`.
 - Into the existing file of its area, never appended to a catch-all file. The service's tests are
   one file per area in `packages/engine/test/service/<area>.test.js`, matching `packages/engine/service/areas/<area>.js` (and the
   channel files in `packages/engine/service/channels/`), with the shared scratch workspace and fake host in
   `packages/engine/test/service/helpers.js`.
 - A new area (a new `packages/engine/service/areas/<area>.js`, a new module) gets a new test file; no list to
   edit: `scripts/test.js` finds it.
-- A domain module's tests (`packages/engine/domains/<domain>/<module>.js`) live in `packages/engine/test/<domain>/`, the Electron
+- A domain module's tests (`packages/engine/domains/<domain>/<module>.js`) live in the folder of its module
+  in `packages/engine/test/<module>/`, the Electron
   host's (`apps/desktop/host/`) in `test/host/`; a workspace package's tests in its own `test/` folder, required
   relative to it (`../<module>`), and from another package through the package name
-  (`@craftorio/shared/test/i18n-sandbox`, `@craftorio/engine/test/contract/harness`):
-  `packages/engine/test/` holds the engine's, the service's (`service/`), the domains' (`<domain>/`),
-  the contract suite (`contract/`), the slow runs (`slow/`), the fixtures (`fixtures/`) and the helpers
-  `engine-helpers.js`, `worktree-helpers.js`; `packages/shared/test/` the shared modules'. The root
+  (`@craftorio/shared/test/i18n-sandbox`, `@craftorio/engine/test/service/contract/harness`):
+  `packages/engine/test/` holds the engine's by module (`<module>/`, the service's in `service/`, the
+  contract suite in `service/contract/`), the slow runs (`slow/<module>/`), the fixtures (`fixtures/`) and the helpers
+  `engine-helpers.js`, `worktree-helpers.js` (required as `../<helper>`); `packages/shared/test/` the shared modules'. The root
   `test/` keeps the repository's own tests (scripts, docs, packaging, the test runner), the renderer's
   and the host's until phase 2's desktop package, and their helpers (`mini-dom.js`, …), required as
   `../<helper>`.
@@ -46,7 +56,7 @@ What `npm test` runs, CI, and the folder and file a new test belongs in.
   status CI records on the PR head, with the tree it tested: pending at the start of each run, then
   its result, so only the latest run counts). Tests that pass
   locally can still fail on another OS: CI is the judge.
-- The Electron part of `test/screenshot.test.js` (every view of `scripts/screenshot.js` opens and
+- The Electron part of `test/checks/screenshot.test.js` (every view of `scripts/screenshot.js` opens and
   quits by itself, ~1 min, ~25 windows) only runs with `CRAFTORIO_UI_TESTS=1`: CI's Windows and
   Ubuntu jobs have a step for it, with the E2E smoke (after `node node_modules/electron/install.js`;
   the matrix sets `ELECTRON_SKIP_BINARY_DOWNLOAD`; Ubuntu under `xvfb-run`, with unprivileged user

@@ -14,6 +14,7 @@
 // applyDeveloperMode, renderHeader, renderWorkspacePaths), commandHint (command-hint.js: the install
 // commands of missing CLIs) and window.BACKLOG_PLATFORMS (backlog.js). #329: its markup is
 // settings-markup.js, every text from the catalog through t (packages/shared/i18n.js, settings.* keys).
+// #412: searchSettings, the menu's "Search settings" field, finds a setting by name and opens its section.
 
 // Opens a section of the page (settings-markup.js: general, interface, notifications, agents, execution,
 // backlog, budget, oracle, data, advanced, about); 'phone', the old Phone gates tab, is in notifications.
@@ -22,6 +23,7 @@ function showSettingsTab(name) {
   document.querySelectorAll('.settings-tab').forEach((b) => {
     const on = b.dataset.stab === tab;
     b.classList.toggle('active', on);
+    if (on) b.hidden = false; // a deep link opens a section a search had filtered out (#412)
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   document.querySelectorAll('.settings-page').forEach((p) => p.classList.toggle('hidden', p.dataset.spage !== tab));
@@ -31,6 +33,65 @@ function showSettingsTab(name) {
   if (tab === 'agents') renderTools();
   if (tab === 'about') renderAbout();
   if (tab === 'notifications') window.PhoneGatesSettings.render();
+}
+
+// #412: Settings' search (#set-search) finds a setting by its name across the sections. The index is read from
+// the page when searching, so the rows drawn later (fallbacks, accounts, triggers) count: each row's name (its
+// label's <b> and its controls' aria-label), each group caption and each section's name. Typing hides the menu
+// items with no match (and a caption left with none), the empty state when nothing matches; open (Enter)
+// opens the best match's section (exact, then starts with, then contains; case and accents ignored) with it in view.
+// Rows hidden by their switch (.hidden, [hidden]) are left out: they cannot be put in view.
+function searchSettings(query, open) {
+  const q = window.SelectSearch.fold(query);
+  const score = (name) => { const n = window.SelectSearch.fold(name); return !n || !n.includes(q) ? 0 : n === q ? 3 : n.startsWith(q) ? 2 : 1; };
+  const hits = [];
+  if (q) {
+    document.querySelectorAll('.settings-page').forEach((page) => {
+      const id = page.dataset.spage;
+      page.querySelectorAll('.s-row, h3.s-subtitle').forEach((el) => {
+        if (el.closest('.hidden:not(.settings-page), [hidden]')) return;
+        const names = [el.matches('.s-row') ? el.querySelector('.s-label b')?.textContent : el.textContent];
+        if (el.matches('.s-row')) el.querySelectorAll('[aria-label]').forEach((c) => names.push(c.getAttribute('aria-label')));
+        const best = Math.max(0, ...names.map(score));
+        if (best) hits.push({ id, el, best });
+      });
+    });
+    document.querySelectorAll('.settings-tab').forEach((b) => {
+      const best = score(b.getAttribute('aria-label'));
+      if (best) hits.push({ id: b.dataset.stab, el: null, best });
+    });
+  }
+  const found = new Set(hits.map((h) => h.id));
+  document.querySelectorAll('.settings-tab').forEach((b) => { b.hidden = !!q && !found.has(b.dataset.stab); });
+  document.querySelectorAll('.settings-nav-group').forEach((g) => {
+    let n = g.nextElementSibling;
+    let any = false;
+    for (; n && n.classList.contains('settings-tab'); n = n.nextElementSibling) any = any || !n.hidden;
+    g.hidden = !any;
+  });
+  const empty = $('[data-testid="settings-search-empty"]');
+  if (empty) empty.hidden = !q || hits.length > 0;
+  if (!open || !hits.length) return;
+  // the best match: the highest score, the first in the page's order on a tie
+  const hit = hits.reduce((a, b) => (b.best > a.best ? b : a));
+  showSettingsTab(hit.id);
+  if (hit.el) hit.el.scrollIntoView({ block: 'center' });
+}
+
+// #412: About, Agents & CLIs and Notifications › Phone gates draw their rows only when opened: the search draws
+// them once per visit (on the field's first focus or key) before it reads the page, so their settings are found.
+let settingsLazyDrawn = null;
+function drawLazySettings() {
+  if (!settingsLazyDrawn) settingsLazyDrawn = Promise.allSettled([renderTools(), renderAbout(), window.PhoneGatesSettings.render()]);
+  return settingsLazyDrawn;
+}
+
+// a new visit starts with an empty search: the whole menu, no empty state, the lazy sections drawn again on search
+function resetSettingsSearch() {
+  settingsLazyDrawn = null;
+  const field = $('#set-search');
+  if (field) field.value = '';
+  searchSettings('', false);
 }
 
 // Settings › General › Time zone (#273, time-zone.js): the IANA list, the saved zone (else the
@@ -106,6 +167,7 @@ async function renderSettings() {
   renderConcurrency();
   renderFallbackSettings();
   renderMemoryGuard();
+  renderContextGuardRail();
   $('#set-base-check-on-red').value = { onRed: 'off', ...(state.settings.baseCheck || {}) }.onRed;
   renderOracleSettings();
   renderSelfHealing();
@@ -220,8 +282,9 @@ async function renderConcurrency() {
   $('#set-mp-hint').textContent = ` ${st === 'manual' ? t('settings.machine.manual_hint', { runs: mp.concurrentRuns, workers: t('settings.machine.workers', { count: mp.testWorkers }) })
     : st === 'unknown' ? t('settings.machine.unknown_hint') : t('settings.machine.auto_hint')}`;
   // Use these values: turns concurrent runs on with the machine's values (nothing to use when unknown);
-  // offered in auto too, also with concurrent runs on, so the maximum can be refilled from the machine
-  $('#set-mp-use').classList.toggle('hidden', !mp?.proposal);
+  // in auto with concurrent runs on it has nothing left to change (#356, hidden); a manual maximum or
+  // concurrent runs off offer it
+  $('#set-mp-use').classList.toggle('hidden', !mp?.proposal || (st === 'auto' && !!c.enabled));
   $('#set-mp-auto').classList.toggle('hidden', st !== 'manual');
   const s = mp?.suggestion;
   $('#set-mp-suggestion').classList.toggle('hidden', !s);
@@ -321,6 +384,28 @@ async function saveMemoryGuard() {
   if (limitPercent == null || floorPercent == null) return;
   state.settings = await api.setSettings({ memoryGuard: { enabled: $('#set-mg-enabled').checked, limitPercent, floorPercent } });
   await renderMemoryGuard();
+}
+
+// Settings › Execution › Context guard rail (#309, settings.contextGuardRail in tokens, shown in millions; 200 when
+// unset): the context a run's agents may read before it pauses at the context-limit gate.
+const GUARD_RAIL_M = { min: 10, max: 10000, fallback: 200 };
+function renderContextGuardRail() {
+  const el = $('#set-context-guard-rail');
+  const tokens = Number(state.settings.contextGuardRail);
+  el.value = tokens > 0 ? Math.round(tokens / 1e6) : GUARD_RAIL_M.fallback;
+  el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); el.title = '';
+}
+
+// Saved on change; a value out of range shows the field's error state and nothing is saved.
+async function saveContextGuardRail() {
+  const el = $('#set-context-guard-rail');
+  const raw = String(el.value ?? '').trim();
+  const n = Number(raw);
+  const ok = raw !== '' && Number.isFinite(n) && n >= GUARD_RAIL_M.min && n <= GUARD_RAIL_M.max;
+  el.classList.toggle('invalid', !ok);
+  if (!ok) { el.setAttribute('aria-invalid', 'true'); el.title = t('settings.memory.out_of_range', GUARD_RAIL_M); return; }
+  state.settings = await api.setSettings({ contextGuardRail: Math.round(n * 1e6) });
+  renderContextGuardRail();
 }
 
 // Settings › General › Live roadmap (settings.liveRoadmap, read by packages/engine/domains/roadmap/live-roadmap.js, #164): every
@@ -750,6 +835,10 @@ registerView({
   markup: () => window.SettingsMarkup(),
   mount() {
     document.querySelectorAll('.settings-tab').forEach((b) => (b.onclick = () => showSettingsTab(b.dataset.stab)));
+    // #412: typing filters the menu, Enter opens the best match
+    $('#set-search').onfocus = () => drawLazySettings();
+    $('#set-search').oninput = (e) => drawLazySettings().then(() => searchSettings(e.target.value, false));
+    $('#set-search').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); drawLazySettings().then(() => searchSettings(e.target.value, true)); } };
     $('#btn-ws-open').onclick = () => api.openWorkspace();
     $('#btn-ws-change').onclick = changeWorkspace;
     $('#btn-tools-refresh').onclick = renderTools;
@@ -822,6 +911,7 @@ registerView({
     $('#set-mp-auto').onclick = machineProfileToAuto;
     $('#set-mp-apply').onclick = applyMachineSuggestion;
     for (const sel of ['#set-mg-enabled', '#set-mg-limit', '#set-mg-floor']) $(sel).onchange = saveMemoryGuard;
+    $('#set-context-guard-rail').onchange = saveContextGuardRail;
     $('#set-base-check-on-red').onchange = async (e) => { state.settings = await api.setSettings({ baseCheck: { onRed: e.target.value } }); };
     for (const sel of ['#set-oracle-budget', '#set-oracle-compact', '#set-oracle-park', '#set-oracle-self-healing']) $(sel).onchange = saveOracleSettings;
     $('#set-oracle-self-healing-perms').onclick = () => showView('nightwatch');
@@ -829,5 +919,5 @@ registerView({
     for (const sel of ['#set-budget-day', '#set-budget-night']) $(sel).onchange = saveBudgetSettings;
     $('#set-oracle-wake').onchange = saveOracleWake;
   },
-  show: () => { window.SettingsClis.onShow(); renderSettings(); }, // #740: a visit not opened by the deep link drops it
+  show: () => { window.SettingsClis.onShow(); resetSettingsSearch(); renderSettings(); }, // #740: a visit not opened by the deep link drops it
 });

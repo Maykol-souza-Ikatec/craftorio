@@ -12,7 +12,10 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
   # #332: the group also holds a "Documents" select (aria-label "Documents"), the language the Documents editor shows
   # an item's documents in, set once; it defaults to the interface's language like the others. Assumed: it lists
   # only the languages a document is kept in (English and Português (Brasil)), after the default option.
-  @issue-273 @issue-327 @issue-328 @issue-383 @issue-332
+  # #412: the menu's entries take one line each, so its 11 sections show without scrolling in the app's
+  # 1400x900 window (the size the app opens at in E2E); each section's header says changes are saved
+  # automatically.
+  @issue-273 @issue-327 @issue-328 @issue-383 @issue-332 @issue-412
   Scenario: The languages and the time zone are the interface's and the computer's until chosen; the time zone is kept and its list has a search box
     Given the app is open
     When I open "Settings" in the sidebar
@@ -37,6 +40,31 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
     When I search the time zone list for "Tokyo"
     Then the time zone list shows "Asia/Tokyo"
     And the time zone list hides "Europe/London"
+    And in a 1400x900 window the Settings menu shows "General, Interface, Notifications, Agents & CLIs, Execution, Backlog and roadmap, Budget, Oracle, Data and cache, Advanced, About" without scrolling
+    And the "General" settings section is open and says changes are saved automatically
+
+  # #412: a labelled "Search settings" field (role="searchbox") finds a setting by its name across the
+  # sections and opens its section with the setting in view; a name no setting has shows an empty state
+  # (data-testid="settings-search-empty"). Settings opens on General, so "Developer mode" (Advanced) is in
+  # another section. Assumed: Enter opens the best match's section (a search that opens as you type takes
+  # the Enter too). One scenario for both cases: one app launch.
+  # The first two searches start from a fresh visit (General open): About's release check and Notifications'
+  # phone page are drawn only when their section opens, and the search still finds them (#412 review).
+  @issue-412
+  Scenario: Searching Settings by a setting's name opens its section with the setting in view; a name no setting has shows an empty state
+    Given the app is open
+    When I open "Settings" in the sidebar
+    And I search Settings for "Check for new releases"
+    Then the "About" settings section is open and says changes are saved automatically
+    And the "Check for new releases" setting is in view
+    When I search Settings for "Serve the gates page"
+    Then the "Notifications" settings section is open and says changes are saved automatically
+    And the "Serve the gates page" setting is in view
+    When I search Settings for "Developer mode"
+    Then the "Advanced" settings section is open and says changes are saved automatically
+    And the "Developer mode" setting is in view
+    When I search Settings for "no such setting xyz"
+    Then Settings search says no setting matches
 
   # A run started at 01:14 UTC: 22:14 in São Paulo (UTC-3), 10:14 in Tokyo (UTC+9). The run list's
   # "started" time is data-testid="run-list-started" in its row (#273), and names the zone it is in in its

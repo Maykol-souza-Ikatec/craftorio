@@ -1,5 +1,4 @@
 ---
-"@craftorio/ui-kit": minor
 "@craftorio/shared": patch
 ---
 

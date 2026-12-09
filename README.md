@@ -525,7 +525,7 @@ acceptance tests → red check → Warm Up → develop → code review → suite
 | Warm Up | Mapper (the developer's model) | Before the first develop turn only, maps per issue the files and lines to change, the conventions and the tests to run (#301, #304), and the existing helpers to reuse, shown to develop and to the reviewer (#758); a failed Warm Up goes on without a map | `code-mapping` |
 | Develop | Developer (Opus 5.5 or Fable 5.2) | Implements until the acceptance tests pass; the engine refuses a turn that changes one (`protect_files`), while the developer may add its own internal tests. Before handing over it self-reviews its diff: the reuse pass and the issue's tasks one by one, each with its files or in `left_out` (#756) | `long-commands`, `context-economy`, `decision-log`, `developer-self-review` (with `reuse-pass` and `bug-diagnosis`, read on demand, #123) |
 | Code review | Code Review (Opus 5.5) | The diff on correctness, spec, standards and reuse; with `review: multi_model`, a second independent reviewer on another model in parallel | `code-review` (with `reuse-pass`, the same text as the developer's) |
-| Suite | (no agent) | `scope: affected`: the test files the change reaches each round, then the whole suite once when they pass | |
+| Suite | (no agent) | scope from the `suite_scope` input (#175): **module** (default) runs the tests of the changed modules and of their direct consumers each round, never the whole suite (no coverage); **affected** the test files the change reaches, then the whole suite once when they pass; **full** the whole suite | |
 | Build, evidence, verify | Builder, Evidence, Verifier | Build and dependency audit; what shows the change working (screenshots, requests, CLI output); the claims proven on the base and on the branch | `build-audit-<language>`, `implementation-evidence`, `claim-verification` |
 
 The inputs that choose the run:
@@ -573,6 +573,7 @@ Local mode:
 - **Validation**: the input `validation: auto | validated` (the old `mode: auto | validated`, #630). In `auto` nothing waits for you (the run merges locally by itself); in `validated` the run stops at `developer_check` after the developer so you try the change (Run locally, Open the worktree) and approve it or ask for changes before the review and the tests. `human_review` offers Run locally too.
 - **Context limit**: `orchestrator.limits.max_total_context: 20M`. Past 20M tokens of context the run pauses before its next agent turn; choose **Continue** (another 20M) or **Stop**.
 - **Context limit by complexity** (#147): `context_per_point: 8M`, `context_floor: 20M`, `context_ceiling: 120M` give each run an allowance of 8M per complexity point of its issues (their `complexity:n` labels, 3 for an issue without one or a run without issues), between the floor and the ceiling. A fixed `max_total_context` still wins. The run's chat says the allowance at its start ("Context allowance: complexity 8 → 64M"); the gate is the same.
+- **Context guard rail** (#309): a workflow without context keys (every bundled one, and a custom one that sets none) pauses only past the guard rail, 200M tokens of context by default, set in **Settings › Execution › Context guard rail**. It only catches an agent going wild or looping: the gate names the guard rail and asks you to check the step still makes progress before you choose **Continue**.
 - **Issues close when you push**: commits end with `Closes #<n>` for the run's issues, so GitHub closes them when you push the base branch. Until then the Backlog shows them in **Merged locally** (a "not pushed" badge), not in Done: Done means closed on GitHub/GitLab.
 - **A project with no remote** (#73) has no push: `push_main` ends with "Merged locally, this project has no remote", with no warning, and the Backlog shows no push status. The run closes the local issues it was started for when it ends well, with the run and the merge commit in each issue's record (`closedBy`).
 - **Push from the Backlog**: when the project's local base has commits that `origin/<base>` hasn't (checked with a fetch on every Backlog sync and after every local merge), a bar above the issues says how many and which issues they close. **Push…** lists the commits, then runs `git push origin <base>` in the project's repository (the clone under `<workspace>/repos/`, not your own checkout): never forced, never another branch. The Backlog syncs afterwards, so the closed issues move to Done. The sidebar's Backlog item and the project's page show the count of commits not pushed; the run's chat and its notification say "merged locally, not pushed yet".
@@ -731,6 +732,17 @@ first lines of the error) and the log's path: at most 2 rounds, then the `test_f
 that also fail on the base (the test writer's pre-existing failures) are reported, never chased.
 The test writer runs only focused tests; a whole-suite command it starts anyway is noted in the
 run as a warning. The summary counts the suite runs (`suite_runs: { engine, agents }`).
+**Suite scope** (#175, input `suite_scope`): **By module** (default) runs, every round, the tests of
+the modules the change touches and of the modules that use them directly (from
+`packages/engine/modules.json`; #178: only their `contract.test.js` when the changed module's contract
+hash in `packages/contract/module-contracts.json` is unchanged and they use only its entry), plus the changed tests, the tests reading a changed file, the
+repository guards and the other workspaces' tests the change reaches; the whole suite runs at release
+and, with Settings › Execution › Base check on, on each project's base when the Night watch ends (a red
+test names the runs that merged since the last green commit). By module runs no whole suite in the
+run, so the run measures no coverage (coverage is measured only on a whole run).
+A project without that map, or a change in no module, selects as **Affected** (the tests the change
+reaches through imports, then the whole suite once before the merge). **Whole suite** runs it all in
+this run.
 A round cut by its timeout is checked like a failure (#396): each test file still running reruns
 alone on the branch and, when it hangs there too, alone on the base (each with its own timeout, at
 least 2 min); a file that passes alone, or hangs or fails on the base too, is reported outside the
@@ -1407,7 +1419,23 @@ mix structural and behavioural changes in one commit):
 3. **Refactor** (`refactor`, the developer): structure only. It may not edit any test
    (`edits_tests: false`) and the pinned tests are locked (`protect_files`): a turn that changes one
    is refused. No behaviour change, no dependency upgrade, no rename of a public interface the issue
-   does not name.
+   does not name. What the refactor may do to tests depends on its **contract kind** (input
+   `contract`, or an issue labelled `refactor:move` / `refactor:change`, #495):
+   - **keep** (default): the contract stays the same; no test may change. Pick it for a refactor
+     inside a module (extract a function, simplify a branch).
+   - **move**: files and modules change place, their exports stay the same. A test file may move or
+     be renamed to a path the suite runs, and tests may update their `require` / `import` paths;
+     nothing else (no assertion, new or deleted test, `.skip`). Pick it to reorganize folders.
+     The path check knows JS/TS imports only (`require(…)`, `import … from`, `import(…)`): in
+     another language a changed import line is refused, so a move there only moves test files
+     whose content stays the same. The suite then checks the same number of test files and
+     tests as at the pinned tests' commit, each moved file still collected (`same_test_files`).
+   - **change**: an export, an endpoint or a signature changes shape while the behaviour seen from
+     outside stays the same. The pinned tests are written above the contract (a channel, CLI or
+     screen). The issue carries the old → new contract map; the developer still edits
+     no test, and after it the test writer migrates the callers' tests (`migrate_tests`). The
+     reviewer checks every map entry and that the pinned tests stayed untouched and green.
+     `breaking` (#288) stays a separate modifier.
 4. **Gates**: the project's rule checks after each commit (`rule_check`, no agent, #50: Feature's rounds and
    gates), the project's full suite (`suite`, no agent; in this repository it includes the
    code-health ratchets) and the build audit (`build`).
@@ -1481,8 +1509,10 @@ you push the documents repository yourself. The run gets `docs_repo`, `docs_fold
 from the project when it starts; without the setting they are empty and `docs/work`, as before.
 **Local only** (#304) keeps the documents in a git folder of the workspace that is never pushed nor part
 of any repository; the Documents screen and the runs work the same. The project wizard asks where the
-documents live when a project is created or imported (this repository by default, another repository,
-local only); a new documents repository is not created by Craftorio yet, so that choice is refused with
+documents live when a project is created or imported (#475: local only by default on an import, so
+Craftorio never commits into a repository unasked, and this repository by default for a project it
+creates; or another repository; an import whose `.craftorio/project.yaml` declares `docs` follows it
+unless answered); a new documents repository is not created by Craftorio yet, so that choice is refused with
 what to do (create it on the platform, add it to the workspace, pick it in Settings).
 
 | Stage | Who | What it does |
@@ -1916,6 +1946,7 @@ What is shared by a family lives in a suffix-less skill referenced with `uses:`.
 | `e2e-scenarios` | via `uses` | User-visible changes only, extend the screen's scenarios first (a new one only for a new path) reusing existing steps; development runs write and parse-check them (pending); the release workflow runs them all; per-scenario status with reason |
 | `e2e-test-writer-{js,python,go,java,csharp,rust}` | test writer, E2E runner | E2E/BDD framework detection, feature folder, the parse check of a development run and the release run's commands |
 | `gate-text` | developer, test writer, reviewer, verifier, build, merge resolver | Agent text that lands in a gate: one fact line, a number, no recap, no hedging (#438) |
+| `human-writing` | via `uses` | Text a person reads: the point first, plain words, no AI slop, same rules in English and pt-BR (#432) |
 | `implementation-evidence` | evidence | Evidence by kind of change (screenshots, HTTP request/response, CLI output, logs), local and simulated only, one list per issue |
 | `intent-writing` | write-doc (`document: intent`) | Intent structure (problem, proposed outcome, affected users and systems, constraints, open questions) and scoring rubric |
 | `issue-creator-{gh,gl}` | issue (code_analyzer, issue_filer), backlog planner (#30), any agent that files issues | Search for duplicates, create/comment/edit issues with gh or glab, existing labels only (new ones only when a person confirmed them) |
@@ -2651,6 +2682,9 @@ transitions:
   kept so the run can be resumed, and the UI shows it as failed/cancelled.
 - `goto: fail` still ends the run as `failed` with "retry limit reached"; it is the default of
   `on_exhausted`.
+- `visits_per: "<template>"` (#252) counts `max_visits` per value of the template, rendered over the
+  step's output: feature's `resolve_merge` hands a test conflict to the test writer at most twice per
+  commit the rebase replays (`visits_per: "{{ output.rebase_commit }}"`), not twice per rebase.
 
 ### Step groups: progress in the runs list
 

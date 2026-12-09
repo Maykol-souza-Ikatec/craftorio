@@ -8,7 +8,7 @@ Screenshots with `npm run screenshot` and their seed modules, `scripts/smoke.js`
   `scripts/screenshot/views/<view>.js` (#249: its tabs, modes, options, demo data and how its screen
   opens; the interface is described above `VIEWS` in `scripts/screenshot.js`), found by the runner: a
   new view adds its file, a new tab or state edits its own file, never the runner, and
-  `test/screenshot.test.js` opens it too; shared demo data and helpers are in
+  `test/checks/screenshot.test.js` opens it too; shared demo data and helpers are in
   `scripts/screenshot/helpers.js`. `scripts/smoke.js`
   runs a whole mock run from the Start panel. Never open real CLI terminals or start real runs in
   those checks.

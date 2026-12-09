@@ -9,7 +9,7 @@ Feature: Analysis seeds give the owner ready-made analyses of a project, re-runn
 
   # A seed's first run and its result: the journey of 139-reports-result-modal.feature (#220)
 
-  @issue-360
+  @issue-360 @issue-507
   Scenario: A seed with a recorded tool shows the tool is available
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
@@ -18,6 +18,7 @@ Feature: Analysis seeds give the owner ready-made analyses of a project, re-runn
     And I open the project "billing-service" from the Projects screen
     And I open the "Reports" project tab
     Then the Seeds section lists the seed "churn-complexity" as "Tool available"
+    And the Seeds section's lead says "Each card says whether it is up to date with the code."
 
   @issue-360
   Scenario: Making a seed a tool in simulation only previews the issue

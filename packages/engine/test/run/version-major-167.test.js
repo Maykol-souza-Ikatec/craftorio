@@ -1,5 +1,6 @@
 // #167 the `version_major` template filter (packages/engine/engine/run/templates.js) and security-parsers' majorOf
 // behind it: the major the Security workflow remembers after take_major and compares on each return to the major path.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { render } = require('../../engine/workflow');

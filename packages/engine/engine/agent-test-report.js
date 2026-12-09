@@ -148,7 +148,8 @@ const TASK_PREFIX = /^[@\w./-]+(?::[\w:-]+)+: (?=\{)/;
 
 // The agent report in a suite's output, or null. One report: that one (the last JSON line with this
 // reporter). Several (T6: a monorepo runner such as Turborepo prints one per workspace, each line
-// behind the task's prefix): one report adding their counts and their failures, the longest duration.
+// behind the task's prefix): one report adding their counts and their failures, the longest duration,
+// their per-file counts merged when each report has them.
 function parseAgentReport(text) {
   const reports = [];
   for (const line of String(text || '').split(/\r?\n/)) {
@@ -161,8 +162,12 @@ function parseAgentReport(text) {
   }
   if (reports.length <= 1) return reports[0] || null;
   const sum = (k) => reports.reduce((n, r) => n + (Number(r[k]) || 0), 0);
+  const { files: _last, ...last } = reports.at(-1);
+  // #495: the per-file counts of every report, or none (one report without them: they would be partial)
+  const files = reports.every((r) => r.files && typeof r.files === 'object') ? Object.assign({}, ...reports.map((r) => r.files)) : null;
   return {
-    ...reports.at(-1),
+    ...last,
+    ...(files ? { files } : {}),
     passed: sum('passed'),
     failed: sum('failed'),
     skipped: sum('skipped'),

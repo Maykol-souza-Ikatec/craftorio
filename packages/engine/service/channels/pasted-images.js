@@ -3,7 +3,7 @@
 // the renderer reads the image from the paste event and sends it as base64. Both channels only write
 // or delete inside <workspace>/attachments/pending/.
 
-const pastedImages = require('../../domains/chat/pasted-images');
+const chat = require('../../domains/chat');
 const {
   args,
   BOOL,
@@ -19,7 +19,7 @@ module.exports = (ctx) => [
     method: 'clipboardSaveImage',
     params: ['data', 'name'],
     schema: { params: args({ data: STRING, name: STRING }), result: shape({ name: STRING, path: STRING, size: NUMBER }, ['path']) },
-    fn: ({ data, name }) => pastedImages.saveImage(pastedImages.pendingDir(ctx.ws), { data, name }),
+    fn: ({ data, name }) => chat.saveImage(chat.pendingDir(ctx.ws), { data, name }),
   },
   // a chip removed before its field was submitted: deletes its staged file
   {
@@ -27,6 +27,6 @@ module.exports = (ctx) => [
     method: 'clipboardDiscardImage',
     params: ['path'],
     schema: { params: args({ path: STRING }), result: BOOL },
-    fn: ({ path }) => pastedImages.discardImage(pastedImages.pendingDir(ctx.ws), path),
+    fn: ({ path }) => chat.discardImage(chat.pendingDir(ctx.ws), path),
   },
 ];

@@ -23,11 +23,15 @@
 // The tests' own support files (TEST_SUPPORT_PATHS: E2E hooks and world, visual baselines, the E2E
 // suites' budget file) are not production code there; package.json and lockfiles still are (a new
 // test framework is a dependency change, not a test).
+// #495: the paths mode (`snapshot(dir, patterns, { pathsOnly: true })`, `edits_tests: paths`, the
+// Refactor workflow's `move` kind): a test file moved to another test path, or changed only in the
+// module paths of its require/import lines, is not a change; anything else still is (pathChanges).
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const worktree = require('./worktree');
+const { withoutSpecifiers } = require('./import-specifiers'); // #495
 
 // Read-only queries: one retry, so a transient failure (a git process that dies without a word
 // while the machine is busy, seen under the full test suite on Windows) does not fail the turn.
@@ -139,8 +143,9 @@ async function status(root) {
 // Any other git error rejects: without a snapshot the turn could not be checked.
 // `repo`: `{ root, gitDir }` of an earlier snapshot of `dir` in the same run (#525: they do not change).
 // #283 `production`: the guarded files are the ones that do not match `patterns` (kept on the snapshot).
-/** @param {string} dir @param {any} [patterns] @param {{ repo?: any, production?: boolean }} [opts] */
-async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false } = {}) {
+// #495 `pathsOnly`: the check after the turn refuses only what is more than a path change (kept on it).
+/** @param {string} dir @param {any} [patterns] @param {{ repo?: any, production?: boolean, pathsOnly?: boolean }} [opts] */
+async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false, pathsOnly = false } = {}) {
   let { root, gitDir } = repo || {};
   if (!root || !gitDir) {
     try {
@@ -156,7 +161,7 @@ async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false 
   const guarded = guardedMatcher(patterns, production);
   // inside a rebase HEAD sits on the base: keep the branch's side, the turn may finish the rebase
   const rebaseHead = await rebaseOrigHead(root, gitDir);
-  return { root, gitDir, head, rebaseHead, patterns, production, dirty: await workingBlobs(root, local.changed.filter(guarded)) };
+  return { root, gitDir, head, rebaseHead, patterns, production, pathsOnly, dirty: await workingBlobs(root, local.changed.filter(guarded)) };
 }
 
 // #283: the files a snapshot guards: the tests, or (production) everything else but the tests and
@@ -188,14 +193,16 @@ async function existingRefs(root, refs) {
 // Test files the turn changed since `snap` (sorted). `bases`: refs whose commits are not the
 // agent's (the run's base branch, local and remote); the ones that do not exist are skipped.
 // `existing`: those of them that exist, when already known (#525: found once per run).
-/** @param {any} snap @param {{ bases?: string[], existing?: string[] }} [opts] */
-async function changedTestFiles(snap, { bases = [], existing } = {}) {
+// `pathsOnly` (#495, default: the snapshot's): only the files whose change is more than a path change
+// (pathChanges). No renames in the log: a moved file is its new path plus its old one deleted.
+/** @param {any} snap @param {{ bases?: string[], existing?: string[], pathsOnly?: boolean }} [opts] */
+async function changedTestFiles(snap, { bases = [], existing, pathsOnly } = {}) {
   if (!snap) return [];
   const { root, head } = snap;
   const isTest = guardedMatcher(snap.patterns, snap.production);
   const exclude = existing || await existingRefs(root, bases);
   const [log, local] = await Promise.all([
-    git([...G, 'log', '--no-merges', '--name-only', '--format=', 'HEAD', `^${head}`, ...exclude.map((r) => `^${r}`), '--'], root),
+    git([...G, 'log', '--no-merges', '--no-renames', '--name-only', '--format=', 'HEAD', `^${head}`, ...exclude.map((r) => `^${r}`), '--'], root),
     status(root),
   ]);
   const files = [...new Set([...lines(log), ...local.changed, ...Object.keys(snap.dirty)])].filter(isTest);
@@ -219,7 +226,46 @@ async function changedTestFiles(snap, { bases = [], existing } = {}) {
     if (now[f] && await fromRebase(root, heads, exclude, f)) continue;
     out.push(f);
   }
-  return out.sort();
+  if (!(pathsOnly ?? snap.pathsOnly)) return out.sort();
+  return (await pathChanges(root, out, now, before)).sort();
+}
+
+// #495: two texts equal apart from the module specifiers of their imports (import-specifiers.js, the
+// rule affected-tests.js reads the import graph with; a multi-line import too), empty lines and line
+// endings ignored. JS/TS imports only: another language's import lines are compared as they are.
+const samePaths = (a, b) => {
+  const [x, y] = [a, b].map((t) => splitLines(withoutSpecifiers(String(t).replace(/\r\n/g, '\n'))));
+  return x.length === y.length && x.every((l, i) => l === y[i]);
+};
+
+// #495 (edits_tests: paths): of the changed test files `files` (blobs `now` and `before` the turn), the
+// ones whose change is more than a path change. Allowed: a file changed only in the module paths of its
+// import lines, and a file moved (a new test file paired with a deleted one, equal apart from those paths;
+// both are test files, so the new path is one the suite runs). Refused: anything else, a new or deleted
+// file without its pair too (a move to a path the patterns do not match leaves the old one deleted).
+async function pathChanges(root, files, now, before) {
+  const text = new Map();
+  const read = async (blob) => {
+    if (!text.has(blob)) text.set(blob, await blobText(root, blob));
+    return text.get(blob);
+  };
+  const refused = new Set();
+  const deleted = files.filter((f) => before[f] && !now[f]);
+  const paired = new Set();
+  for (const f of files) {
+    if (before[f] && now[f]) {
+      if (!samePaths(await read(before[f]), await read(now[f]))) refused.add(f);
+    } else if (now[f]) {
+      let from = null;
+      for (const d of deleted) {
+        if (!paired.has(d) && samePaths(await read(before[d]), await read(now[f]))) { from = d; break; }
+      }
+      if (from) paired.add(from);
+      else refused.add(f);
+    }
+  }
+  for (const d of deleted) if (!paired.has(d)) refused.add(d);
+  return [...refused];
 }
 
 // #445: the commit of the branch a rebase in progress stopped on (REBASE_HEAD, in the work tree's own
@@ -242,11 +288,9 @@ async function fromRebase(root, heads, bases, file) {
 // The commit a rebase in progress started from, or null when no rebase is in progress. Read from the
 // work tree's own git dir (#525: no `rev-parse --git-path` per marker); never cached, a turn changes it.
 async function rebaseOrigHead(root, gitDir) {
-  for (const dir of ['rebase-merge', 'rebase-apply']) {
-    const sha = (await fs.promises.readFile(path.join(gitDir, dir, 'orig-head'), 'utf8').catch(() => '')).trim();
-    if (sha && await git(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`], root).catch(() => null)) return sha;
-  }
-  return null;
+  const dir = worktree.rebaseDirIn(gitDir);
+  const sha = dir ? (await fs.promises.readFile(path.join(dir, 'orig-head'), 'utf8').catch(() => '')).trim() : '';
+  return sha && await git(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`], root).catch(() => null) ? sha : null;
 }
 
 // empty lines are ignored: a trailing newline added or dropped by one side is not a test line
@@ -306,6 +350,47 @@ async function combinesBothSides(root, head, bases, file) {
   return false;
 }
 
+// #495 `contract: move`: the committed test files at `from` (the Refactor workflow: the pinned tests'
+// commit, so the tests pinned before the move are on both sides) and at HEAD. Same count = the move
+// kept every test file where the suite finds it (tests_paths); `missing` / `added`: the paths only one
+// side has (a moved file is both); `at_from`: the test files at `from`. null: not a git work tree, or
+// `from` is not a commit.
+// `base`: the refs of the run's base, in order (the round's base commit, else baseRefCandidates): the base
+// may have moved since `from` (a local run brings it in before each round, another run merged into it).
+// Its HEAD-side commit B = merge-base(HEAD, base), F = merge-base(from, B): the test paths only F or only
+// B has are the base's own changes, left out of both sides and listed in `base_moved` ({ from: F, to: B,
+// paths }, paths [] when the base did not move); null when the base cannot be resolved (nothing left out).
+/** @param {string} root @param {string} from @param {string[]} [patterns] @param {{ base?: string[] }} [opts] */
+async function testFileCounts(root, from, patterns = TESTS_PATHS, { base = [] } = {}) {
+  try {
+    if (!from) return null;
+    const fork = (await git(['rev-parse', '--verify', '--quiet', `${from}^{commit}`], root)).trim();
+    if (!fork) return null;
+    const isTest = testMatcher(patterns);
+    const tests = async (rev) => lines(await git([...G, 'ls-tree', '-r', '--name-only', '--full-tree', rev], root)).filter(isTest);
+    const moved = await baseMoved(root, fork, base, tests);
+    const theirs = new Set(moved?.paths || []);
+    const [before, after] = (await Promise.all([tests(fork), tests('HEAD')])).map((l) => l.filter((f) => !theirs.has(f)));
+    const [had, has] = [new Set(before), new Set(after)];
+    return { base_commit: fork, at_from: before, before: before.length, after: after.length, missing: before.filter((f) => !has.has(f)), added: after.filter((f) => !had.has(f)), base_moved: moved };
+  } catch { return null; }
+}
+
+// the test paths the base added or removed between merge-base(fork, B) and B (B: the base under HEAD)
+async function baseMoved(root, fork, refs, tests) {
+  for (const ref of refs.filter(Boolean)) {
+    const to = (await git(['merge-base', 'HEAD', ref], root).catch(() => '')).trim();
+    if (!to) continue;
+    const at = (await git(['merge-base', fork, to], root).catch(() => '')).trim();
+    if (!at) return null;
+    if (at === to) return { from: at, to, paths: [] };
+    const [old, now] = await Promise.all([tests(at), tests(to)]);
+    const [o, n] = [new Set(old), new Set(now)];
+    return { from: at, to, paths: [...old.filter((f) => !n.has(f)), ...now.filter((f) => !o.has(f))] };
+  }
+  return null;
+}
+
 module.exports = {
   changedTestFiles,
   existingRefs,
@@ -315,6 +400,7 @@ module.exports = {
   localChanges,
   snapshot,
   TEST_SUPPORT_PATHS,
+  testFileCounts,
   testMatcher,
   TESTS_PATHS,
   validateTestsPaths,

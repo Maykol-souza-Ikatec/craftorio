@@ -19,8 +19,9 @@
 //                                 once; two different packages claiming one id fail at startup
 //   servedFronts(ids, installed)  the fronts a composition names (an unknown or a repeated id is an
 //                                 error), or all of them
-//   serviceFiles(dir, fronts, sub) the kernel's and the served fronts' files of `channels` or `areas`,
-//                                 in one order by file name
+//   serviceFiles(dir, fronts, sub, only) the kernel's and the served fronts' files of `channels` or
+//                                 `areas`, in one order by file name; `only` an optional Set of the
+//                                 kernel's file names to keep (#179, a partial composition)
 //   FRONT_ENGINE_DIR              'engine', the default folder name
 // Orders are by code unit (`<`), as `Array.prototype.sort()` without a comparator: the load order
 // never depends on the process locale (localeCompare would put chain.js after gates.js under cs).
@@ -98,13 +99,15 @@ function servedFronts(ids, installed = installedFronts()) {
 // 'areas'), sorted by file name across them, [{ file, name, from }]: the load order is the one a
 // single folder had, so the manifest's order and the areas' creation order do not depend on which
 // package holds a file. A name two folders both hold is refused: a channel file keeps its name when
-// it moves to a front, and the manifest and docs/agents/channels.md group entries by it.
-function serviceFiles(kernelDir, fronts, sub) {
-  const sources = [{ dir: kernelDir, from: 'engine' }, ...fronts.filter((f) => f.engine).map((f) => ({ dir: path.join(f.engine, sub), from: f.id }))];
+// it moves to a front, and the manifest and docs/agents/channels.md group entries by it. `only`
+// (#179, a partial composition: packages/engine/service/groups.js groupFiles): the kernel's file
+// names to keep, every kernel file without it; the fronts' files are never filtered.
+function serviceFiles(kernelDir, fronts, sub, only = null) {
+  const sources = [{ dir: kernelDir, from: 'engine', only }, ...fronts.filter((f) => f.engine).map((f) => ({ dir: path.join(f.engine, sub), from: f.id, only: null }))];
   const files = [];
-  for (const { dir, from } of sources) {
+  for (const { dir, from, only: keep } of sources) {
     if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
+    for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.js') && (!keep || keep.has(f)))) {
       const twice = files.find((x) => x.name === name);
       if (twice) throw new Error(`Service ${sub}: ${name} exists in ${twice.from} and in ${from}; file names are unique across the engine and the fronts.`);
       files.push({ file: path.join(dir, name), name, from });

@@ -20,8 +20,9 @@
 // label groups, OR within one); the selected labels are remembered per project and a label chip
 // on an issue toggles its label. Selection and assignment only count the issues shown.
 // Issues filed by the issue tracker (#81) carry `impact:<1-5>` / `complexity:<1-5>` labels: shown as
-// badges, sortable (backlog-labels.js sortIssues), filterable like any label. New issue opens the
-// Start drawer on the issue-tracker workflow for the selected project and platform.
+// badges, sortable (backlog-labels.js sortIssues), filterable like any label. New issue, the page's
+// primary button (#403), opens the New issue drawer (backlog-new-issue.js), which starts the issue workflow
+// for the selected project and platform through the Start drawer; Sync is a secondary button.
 // The third mode, Roadmap, is backlog-roadmap.js (ordered stages of runs); assigning an issue the
 // roadmap already plans asks first.
 // The Product Owner's drawer (backlog-po.js) applies a proposed group through window.BacklogActions.
@@ -422,12 +423,20 @@
     }).catch((e) => { bl.error = errMsg(e); render(); });
   }
 
-  // New issue (#81): the Start drawer on the issue workflow, for this project and platform;
-  // the owner writes the request and starts it. The issue shows here after the next sync. #35: a
-  // project with no repository has a local backlog, so New issue works there too.
-  function newIssue() {
+  // New issue (#81): the issue workflow, for this project and platform; the issue shows here after the
+  // next sync. #35: a project with no repository has a local backlog, so New issue works there too.
+  // #403: the New issue drawer (backlog-new-issue.js) starts it; its "Use another workflow" is the Start drawer.
+  const issuePlatform = () => (project()?.repo ? platformOf(bl.platform).short : null);
+  function openIssueWorkflow() {
     if (!project()) return;
-    openDrawer({ workflow: ISSUE_TRACKER, project: bl.projectId, inputs: project().repo ? { git_platform: platformOf(bl.platform).short } : null }).then(() => window.BacklogIssueType?.attachPicker()); // #277: what is this issue?
+    const platform = issuePlatform();
+    openDrawer({ workflow: ISSUE_TRACKER, project: bl.projectId, inputs: platform ? { git_platform: platform } : null }).then(() => window.BacklogIssueType?.attachPicker()); // #277: what is this issue?
+  }
+  function newIssue() {
+    const p = project();
+    if (!p) return;
+    const kind = p.repo ? t('backlog.new_issue_platform_backlog', { platform: PLATFORMS[bl.platform]?.label || hostLabel() }) : t('backlog.new_issue_local_backlog');
+    window.BacklogNewIssue.open({ project: p, platform: issuePlatform(), kind, workflow: ISSUE_TRACKER, onOtherWorkflow: openIssueWorkflow });
   }
 
   // "Review approval" opens its run, where the gate is answered (the run chat, or the Run screen's
@@ -646,8 +655,10 @@
   // The Roadmap scrolled to stage `n` (1-based; an applied group's badge in the Product Owner's drawer, #140).
   // Asked before the backlog was read in this window (Home's "Open roadmap", #255): shown once it is drawn.
   function openStage(n) {
+    const shown = state.view === 'roadmap';
     showRoadmap();
-    if (!bl.data) { stageToShow = n; return; }
+    // already on the Roadmap with no backlog (focusProject dropped another project's): read it, then scroll
+    if (!bl.data) { stageToShow = n; if (shown) refreshBacklog(); return; }
     const el = document.querySelector(`#bl-list .rm-stage[data-stage="${Number(n) - 1}"]`);
     if (!el) return;
     el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -864,6 +875,11 @@
   // the card on the Discovery board, read-only.
   const discoveryBadge = (i) => (i.discoveryCard
     ? `<button class="badge bl-discovery" type="button" data-testid="issue-discovery-card" data-discovery-card="${esc(i.discoveryCard.id)}" title="${esc(t('backlog.filed_from_the_discovery_card_title', { title: i.discoveryCard.title }))}">${t('backlog.card')} ${esc(i.discoveryCard.title)}</button>` : ''), typeChip = (i) => window.BacklogIssueType?.typeChip(i) || ''; // #277
+  // #381: the issue's dependency links in one muted line ("depends on #328 · blocks #364"); nothing without links
+  const issueLinks = (i) => {
+    const text = window.IssueLinks?.issueLinksLabel(i.links || window.IssueLinks.parseIssueLinks(i.body), { dependsOn: t('backlog.depends_on'), blocks: t('backlog.blocks') }) || '';
+    return text ? `<span class="small muted bl-links" data-testid="backlog-issue-links">${esc(text)}</span>` : '';
+  };
 
   // #404: the full title once (wrapping), the state as a word beside its dot, the date under the list's "Updated" header
   function issueRow(i) {
@@ -878,7 +894,7 @@
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
             <div class="bl-title">${esc(i.title)}</div>
-            <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+            <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>${issueLinks(i)}
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
@@ -897,9 +913,9 @@
   }
 
   const card = (i) => `
-    <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
+    <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}" data-testid="backlog-issue">
       <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener"${i.url ? ` title="${t('backlog.open_on_value', { value: esc(hostLabel()) })}"` : ''}>${esc(i.title)}</a>${issueMenu(i)}</div>
-      <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+      <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>${issueLinks(i)}
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
     </div>`;
@@ -1234,9 +1250,9 @@
     const where = roadmap ? '' : t('backlog.a_project_s_issues_synced_from');
     $b('#bl-hint').textContent = [roadmap ? t('backlog.ordered_stages_of_runs_each_stage') : '', local ? t('backlog.local_backlog_description') : where].filter(Boolean).join(' ');
     $b('#bl-kept').textContent = t(local ? 'backlog.local_backlog_folder' : 'backlog.the_last_sync_is_kept_in');
-    // the Roadmap's header: no sync folder line, and Sync is plain (the roadmap's Resume is its one accent button)
+    // the Roadmap's header: no sync folder line. Sync stays a plain (ghost) button on every tab: New issue is the
+    // Backlog's one filled button (#403), the roadmap's Resume its own
     for (const id of ['#bl-kept', '#backlog-dir']) $b(id).hidden = !!roadmap;
-    $b('#btn-bl-sync').classList.toggle('primary', !roadmap);
   }
 
   function renderPlatform() {
@@ -1574,8 +1590,8 @@
           <div class="row">
             <span id="bl-platform-badge" class="badge hidden" data-testid="backlog-platform"></span>
             <select id="bl-platform" aria-label="${t('backlog.platform')}" data-testid="backlog-platform-select"></select>
-            <button id="btn-bl-sync" class="btn primary nowrap">${t('backlog.sync')}</button>
-            <button id="btn-bl-new-issue" class="btn ghost nowrap" type="button" title="${t('backlog.describe_a_problem_or_an_idea')}">${t('backlog.new_issue')}</button>
+            <button id="btn-bl-sync" class="btn ghost nowrap">${t('backlog.sync')}</button>
+            <button id="btn-bl-new-issue" class="btn primary nowrap" type="button" title="${t('backlog.describe_a_problem_or_an_idea')}">${t('backlog.new_issue')}</button>
           </div>
         </div>
         <div id="bl-tabs" class="tabs page-tabs" role="tablist" aria-label="${t('backlog.backlog')}">
@@ -1722,8 +1738,10 @@
       if (input) input.value = bl.q;
     },
     // the project the next refresh shows (a notification's click, before showView('backlog')): the app's (#254)
+    // Another project's backlog loaded: dropped, so the next open (openStage too, #424) reads this one's first
     focusProject: (id) => {
       if (!id) return;
+      if (id !== bl.projectId) { bl.seq++; bl.syncing = false; bl.data = null; }
       bl.projectId = id;
       window.CurrentProject.set(id, { redraw: false });
     },
