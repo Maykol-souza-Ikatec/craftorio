@@ -11,5 +11,6 @@ Read this before writing or changing tests, and before any check that could star
 - [E2E suites and the inventory](testing/e2e-suites.md): The 24 screen suites of the E2E scenarios (`e2e-suites.json`), the inventory script and its baseline numbers (#216).
 - [Exploratory tests](testing/exploratory.md): The exploratory battery run before each release push: the whole onboarding (Settings and creating a project) with every variant, then the first runs on projects with planted defects.
 - [Machine independence, the mock provider and real CLIs](testing/mock-and-real-clis.md): Machine-independent tests, the mock provider, simulated machine actions (#353) and when real CLIs cost money.
+- [Module contract tests](testing/module-contracts.md): How to write an engine module's contract test (#178, step 6 of #172), the module hashes and how the run's `scope: module` selection uses them.
 - [Running tests and where a new test goes](testing/running-and-placement.md): What `npm test` runs, CI, and the folder and file a new test belongs in.
 - [Whole simulated runs](testing/simulated-runs.md): The whole mock runs of the bundled workflows (#305, #306), their inventory and the production files no test reaches.

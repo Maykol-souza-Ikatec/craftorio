@@ -81,6 +81,11 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   Never fewer than asked: a shared root (the map included) selects the whole suite; a project without
   the map, or a changed engine source file in no module, selects as `scope: affected` for the whole
   change (its whole round included). `node scripts/affected-tests.js --scope module` prints it.
+  With the module hashes (#178, `packages/contract/module-contracts.json`, read on the merge base
+  and on disk): a changed module whose hash did not change runs only the `contract.test.js` of its
+  consumers (`contract of backlog: consumer po`); a changed hash, or none on the base, runs the
+  consumers' whole tests as above. Either way a changed module adds the `contract.test.js` of the
+  modules it consumes (`contract of backlog: consumes workspace`). How to write a contract test: `module-contracts.md`.
   Inside `scripts/test.js` no test file is on a child's command line (#597): the whole suite, a
   selection in its arguments, a `CRAFTORIO_TEST_FILES` list and `--workspace` alike, each time-budget
   group's files, concurrency, timeout and reporters go to a JSON file in its temp folder, and the

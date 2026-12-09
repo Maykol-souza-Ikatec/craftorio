@@ -100,7 +100,7 @@ function docsLocation(projectsDir, projectOrId) {
     return { mode: 'project', repo: project.folder || null, folder: setting.folder, docsProjectId: null, separate: false, push: false, source, ...declared };
   }
   let docsProject = null;
-  try { docsProject = projects.readProject(projectsDir, setting.project); } catch { docsProject = null; }
+  try { docsProject = projects.readProject(projectsDir, String(setting.project)); } catch { docsProject = null; }
   if (!docsProject) throw new Error(`The documents project ${setting.project} of ${project.name || project.id} does not exist: choose another one in the project's Settings.`);
   if (!docsProject.folder) throw new Error(`The documents project ${docsProject.name || docsProject.id} has no folder yet.`);
   const separate = docsProject.folder !== project.folder;

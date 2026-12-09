@@ -414,7 +414,12 @@ function parseManifest(text, { appVersion } = {}) {
   return out.errors.length ? { ...out, workflows: [], default: null, kinds: {} } : { ...out, workflows: list, ...parseTriggers(doc, list) };
 }
 
-/** The manifest of a project's folder; none: no workflows, no default, no kinds and no error. */
+/**
+ * The manifest of a project's folder; none: no workflows, no default, no kinds and no error.
+ * @param {string} projectDir
+ * @param {{ appVersion?: string }} [opts]
+ * @returns {ReturnType<typeof parseManifest>}
+ */
 function readManifest(projectDir, opts = {}) {
   let text;
   let from;
@@ -462,6 +467,7 @@ function projectPrFooter(project) {
  * and languageLine follow); the same settings when the repository sets none.
  * @param {object|null|undefined} settings
  * @param {string|null|undefined} folder
+ * @returns {Record<string, any>|null|undefined}
  */
 function withRepositoryLanguage(settings, folder) {
   const repository = repositoryLanguage(folder);

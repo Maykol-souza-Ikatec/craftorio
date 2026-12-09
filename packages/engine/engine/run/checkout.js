@@ -225,7 +225,7 @@ const methods = {
     const fromId = this.resume.runId;
     const fromDir = path.join(path.dirname(this.runDir), String(fromId || ''));
     if (fromId && runOwnedElsewhere(fromDir)) {
-      throw new Error(`Run ${fromId} is still running (its owner, pid ${readOwner(fromDir).pid}, is alive): its worktree ${dir} is not reused; resume it once it has stopped`);
+      throw new Error(`Run ${fromId} is still running (its owner, pid ${readOwner(fromDir)?.pid}, is alive): its worktree ${dir} is not reused; resume it once it has stopped`);
     }
     if (!this.stopProcesses || !dir || !fs.existsSync(dir)) return;
     if (fromId && (readOwner(fromDir) || fs.existsSync(path.join(fromDir, 'summary.json')))) return;

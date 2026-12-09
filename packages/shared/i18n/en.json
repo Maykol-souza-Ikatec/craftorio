@@ -9771,7 +9771,7 @@
   "workflow_texts.feature_suite_red_outside_change_label": "Suite red outside the change",
   "workflow_texts.feature_suite_red_outside_change_opt_ask": "Ask",
   "workflow_texts.feature_suite_red_outside_change_opt_continue": "Continue",
-  "workflow_texts.feature_suite_scope_desc": "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json), never the whole suite, so no coverage is measured; a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports, then the whole suite once before the merge (the whole-round test command). Whole suite: every round runs the whole suite.",
+  "workflow_texts.feature_suite_scope_desc": "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json; only their contract tests when the changed module's contract hash is unchanged and they use only its entry), never the whole suite, so no coverage is measured; a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports, then the whole suite once before the merge (the whole-round test command). Whole suite: every round runs the whole suite.",
   "workflow_texts.feature_suite_scope_label": "Suite scope",
   "workflow_texts.feature_suite_scope_opt_affected": "Affected",
   "workflow_texts.feature_suite_scope_opt_full": "Whole suite",

@@ -96,6 +96,13 @@ const jobs = new Map();
 const jobKey = (dir, id) => path.resolve(metaFile(dir, id));
 const INTERRUPTED = 'The clone was interrupted before it ended.';
 
+/**
+ * A saved project (its <id>.json) with its id, its status and whether its folder exists and is a git checkout.
+ * @param {string} dir the workspace's projects folder
+ * @param {string} id
+ * The record is free-form (every field the onboarding and the settings saved), so the type stays loose.
+ * @returns {any} the record plus { id: string, status: string, exists: boolean, isGit: boolean }
+ */
 function readProject(dir, id) {
   const p = JSON.parse(fs.readFileSync(metaFile(dir, id), 'utf8'));
   const orphan = p.status === 'cloning' && !jobs.has(jobKey(dir, id));
@@ -169,6 +176,11 @@ const cloneState = (cloned, cloneError) => (!cloned ? { status: 'ready' } : clon
 /** #640: the clone job this process runs for the project (a promise that never rejects), null when none runs. */
 const cloneJob = (dir, id) => jobs.get(jobKey(dir, id)) || null;
 
+/**
+ * Every saved project, sorted by name; a record that cannot be read is { id, name, error }.
+ * @param {string} dir the workspace's projects folder
+ * @returns {any[]}
+ */
 function listProjects(dir) {
   if (!isDir(dir)) return [];
   return fs.readdirSync(dir)

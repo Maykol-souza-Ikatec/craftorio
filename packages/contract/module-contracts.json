@@ -1,0 +1,14 @@
+{
+ "modules": {
+  "chat": "9b3e305dd79ffcd3",
+  "monitor": "98fe26320cdd72dc",
+  "platform": "1e898debbcdaa959",
+  "project": "42ecadb8574acbb7",
+  "providers": "8f37db65193a811e",
+  "releases": "79ad21ddd6899152",
+  "run": "5c4000f1727fc9ca",
+  "security": "542efa4e681a598a",
+  "triggers": "5c756b1f7cc14303",
+  "workspace": "de920eccdeb60a7e"
+ }
+}

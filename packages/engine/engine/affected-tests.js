@@ -25,6 +25,10 @@
 // files, the tests reading a changed path, and the tests outside packages/engine by the import graph
 // (`mode: 'module'`, moduleSelection). The map itself is a shared root; no map, or a changed engine source
 // file in no module: today's selection. The whole suite runs at release (release.yaml's unit step).
+// #178 (step 6 of #172): a changed module whose contract hash (packages/contract/module-contracts.json,
+// `npm run contract`: its entry's exported names and types) is the same on the base and on the branch
+// selects only test/<n>/contract.test.js of its consumers and of the modules it consumes; a changed hash,
+// or a module with no hash, selects its consumers' whole tests as above.
 // → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why }
 // Used by the suite step's `scope: affected` / `module` and by agents' test requests (packages/engine/engine/suite-step.js,
 // packages/engine/engine/workflow.js); scripts/affected-tests.js prints it.
@@ -59,6 +63,9 @@ const SHARED = [
 // #175: the engine's module map (#173) and the folder its paths are relative to
 const ENGINE = 'packages/engine';
 const MODULE_MAP = `${ENGINE}/modules.json`;
+// #178: the modules' contract hashes (scripts/contract.js MODULES_FILE) and a module's contract test
+const MODULE_HASHES = 'packages/contract/module-contracts.json';
+const CONTRACT_TEST = 'contract.test.js';
 const IMPORT = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s+['"]([^'"]+)['"]/g;
 const EXTENSIONS = ['', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '/index.js', '/index.ts'];
 const MAX_BYTES = 2e6;
@@ -87,11 +94,25 @@ function resolvedBase(root, base, remote) {
   return baseRefCandidates(base, { remote }).find(known) || base;
 }
 
+// The commit a change is compared with: the merge-base of the resolved base and HEAD (the base itself
+// when they are unrelated)
+function mergeBase(root, base, remote) {
+  base = resolvedBase(root, base, remote);
+  try { return git(root, ['merge-base', base, 'HEAD']).trim() || base; } catch { return base; }
+}
+
+// #178: the module contract hashes { <module>: <hash> } on the base (its merge-base with HEAD) and on the
+// branch (the file on disk, uncommitted included); {} for a side without the file
+function contractHashes(root, base, remote) {
+  const parse = (text) => { try { return JSON.parse(text)?.modules || {}; } catch { return {}; } };
+  let before = {};
+  try { before = parse(git(root, ['show', `${mergeBase(root, base, remote)}:${MODULE_HASHES}`])); } catch { /* not on the base */ }
+  return { before, after: parse(read(root, MODULE_HASHES)) };
+}
+
 // The files changed since `base` (a ref or commit): committed since the merge-base, uncommitted, untracked.
 function changedFiles(root, base, { remote = true } = {}) {
-  base = resolvedBase(root, base, remote);
-  let from = base;
-  try { from = git(root, ['merge-base', base, 'HEAD']).trim() || base; } catch { /* base unrelated: diff against it */ }
+  const from = mergeBase(root, base, remote);
   const changed = new Set(lines(git(root, ['diff', '--name-only', '--no-renames', from])));
   for (const f of lines(git(root, ['ls-files', '--others', '--exclude-standard']))) changed.add(f);
   return [...changed].sort();
@@ -258,6 +279,30 @@ function ownerOf(f) {
 // service/areas|channels and each engine front's fronts/<id>/areas|channels), never required statically
 const SERVICE_LOADED = new RegExp(`^${ENGINE}/(service|fronts/[^/]+)/(areas|channels)/[^/]+\\.js$`);
 
+// #178: a module's entry, the file its contract hash covers (scripts/layers.js entryOf)
+const entryFile = (m) => `${ENGINE}/domains/${m}/index.js`;
+
+// #175/#178: consumers, module → the modules whose source files require one of its files directly (the
+// service for a module holding a file it loads by listing, SERVICE_LOADED); consumes, the other way;
+// deep, the pairs `${m}>${n}` where n requires a file of m other than its entry (a deep import, #176, or a
+// file the service lists): the contract hash does not cover what n uses.
+function moduleEdges(graph, moduleOf, isSource) {
+  const consumers = new Map();
+  const consumes = new Map();
+  const deep = new Set();
+  const edge = (m, n, file) => {
+    if (!m || !n || n === m) return;
+    if (!consumers.has(m)) consumers.set(m, new Set());
+    consumers.get(m).add(n);
+    if (!consumes.has(n)) consumes.set(n, new Set());
+    consumes.get(n).add(m);
+    if (file !== entryFile(m)) deep.add(`${m}>${n}`);
+  };
+  for (const [dep, by] of graph.importers) for (const g of by) edge(moduleOf(dep), isSource(g) ? moduleOf(g) : null, dep);
+  for (const f of graph.known) if (SERVICE_LOADED.test(f)) edge(moduleOf(f), 'service', f);
+  return { consumers, consumes, deep };
+}
+
 // #175 `scope: 'module'`: the test files owned by each changed module (packages/engine/test/<module>/,
 // "module backlog") and by the modules whose source files require one of its files directly ("consumer of
 // backlog: po"; not the consumers' consumers), the changed test files ("changed"), the tests that read a
@@ -266,9 +311,14 @@ const SERVICE_LOADED = new RegExp(`^${ENGINE}/(service|fronts/[^/]+)/(areas|chan
 // or fixture) adds what the import graph reaches from it, engine tests included, as today. The service loads
 // its areas and channels by listing folders (SERVICE_LOADED): a module holding such a file has the service
 // module as a direct consumer.
+// #178 `hashes` ({ before, after }, contractHashes; null when the base is unknown): a changed module whose
+// contract hash is the same on both sides selects only the contract tests of its consumers that require its
+// entry only ("contract of run: consumer po"); a consumer that requires another of its files keeps its whole
+// tests ("consumer of run: po (requires its internal files)"); any changed module adds the contract tests of the modules it consumes ("contract of run:
+// consumes workspace").
 // → the selection, or { fallback: why } when it cannot be told by module: no map, or a changed engine source
 // file in no module (never fewer than asked: today's selection for the whole change).
-function moduleSelection(root, graph, changed) {
+function moduleSelection(root, graph, changed, hashes = null) {
   const moduleOf = moduleOfFile(root);
   if (!moduleOf) return { fallback: `no module map (${MODULE_MAP})` };
   const isSource = (f) => !isTest(f) && !SUPPORT.test(f);
@@ -276,22 +326,25 @@ function moduleSelection(root, graph, changed) {
   const orphan = loose.find((f) => isSource(f) && CODE.test(f) && f.startsWith(`${ENGINE}/`));
   if (orphan) return { fallback: `${orphan} is in no module` };
   const modules = [...new Set(changed.filter(isSource).map(moduleOf).filter(Boolean))].sort();
-  // module → the modules whose source files require one of its files directly
-  const consumers = new Map();
-  const consumer = (m, n) => {
-    if (!m || !n || n === m) return;
-    if (!consumers.has(m)) consumers.set(m, new Set());
-    consumers.get(m).add(n);
-  };
-  for (const [dep, by] of graph.importers) for (const g of by) consumer(moduleOf(dep), isSource(g) ? moduleOf(g) : null);
-  for (const f of graph.known) if (SERVICE_LOADED.test(f)) consumer(moduleOf(f), 'service');
+  const { consumers, consumes, deep } = moduleEdges(graph, moduleOf, isSource);
   const reasons = new Map();
   const add = (f, reason) => { if (!reasons.has(f) && isTest(f) && fs.existsSync(path.join(root, f))) reasons.set(f, reason); };
   for (const f of changed) add(f, 'changed');
   const engineTests = graph.files.filter((f) => f.startsWith(`${ENGINE}/test/`) && isTest(f));
   const testsOf = (m) => engineTests.filter((f) => ownerOf(f) === m);
   for (const m of modules) for (const f of testsOf(m)) add(f, `module ${m}`);
-  for (const m of modules) for (const n of [...(consumers.get(m) || [])].sort()) for (const f of testsOf(n)) add(f, `consumer of ${m}: ${n}`);
+  const sameContract = (m) => !!hashes?.before[m] && hashes.before[m] === hashes.after[m];
+  const contractOf = (n) => `${ENGINE}/test/${n}/${CONTRACT_TEST}`;
+  const kept = modules.filter(sameContract);
+  for (const m of modules) {
+    const byConsumer = [...(consumers.get(m) || [])].sort();
+    for (const n of byConsumer) {
+      const throughEntry = !deep.has(`${m}>${n}`);
+      if (kept.includes(m) && throughEntry) add(contractOf(n), `contract of ${m}: consumer ${n}`);
+      else for (const f of testsOf(n)) add(f, `consumer of ${m}: ${n}${kept.includes(m) ? ' (requires its internal files)' : ''}`);
+    }
+  }
+  for (const m of modules) for (const n of [...(consumes.get(m) || [])].sort()) add(contractOf(n), `contract of ${m}: consumes ${n}`);
   const owned = changed.filter((f) => isSource(f) && moduleOf(f));
   for (const f of owned) for (const t of readersOf(graph, f)) add(t, `reads ${f}`);
   const looseFrom = reach(graph, loose);
@@ -305,7 +358,7 @@ function moduleSelection(root, graph, changed) {
     files,
     slow: all.filter(isSlow),
     reasons: Object.fromEntries(files.map((f) => [f, reasons.get(f)])),
-    why: `${files.length} test file(s) of the ${modules.length} changed module(s)${modules.length ? ` (${modules.join(', ')})` : ''} and their direct consumers, for the ${changed.length} changed file(s)`,
+    why: `${files.length} test file(s) of the ${modules.length} changed module(s)${modules.length ? ` (${modules.join(', ')})` : ''} and their direct consumers, for the ${changed.length} changed file(s)${kept.length ? `; same contract hash, only the consumers' contract tests: ${kept.join(', ')}` : ''}`,
   };
 }
 
@@ -328,7 +381,7 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
   if (shared.length) { out.why = `a shared root changed (${shared.join(', ')}): the whole suite`; return out; }
 
   const graph = importGraph(root, files, out.changed);
-  const byModule = scope === 'module' ? moduleSelection(root, graph, out.changed) : null;
+  const byModule = scope === 'module' ? moduleSelection(root, graph, out.changed, base ? contractHashes(root, base, remote) : null) : null;
   if (byModule && !byModule.fallback) return { ...out, ...byModule };
   const from = reach(graph, out.changed);
   const reached = [...from.keys()].filter((f) => isTest(f) && fs.existsSync(path.join(root, f))).sort();

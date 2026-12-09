@@ -31,7 +31,8 @@ The test writer runs only focused tests; a whole-suite command it starts anyway 
 run as a warning. The summary counts the suite runs (`suite_runs: { engine, agents }`).
 **Suite scope** (#175, input `suite_scope`): **By module** (default) runs, every round, the tests of
 the modules the change touches and of the modules that use them directly (from
-`packages/engine/modules.json`), plus the changed tests, the tests reading a changed file, the
+`packages/engine/modules.json`; #178: only their `contract.test.js` when the changed module's contract
+hash in `packages/contract/module-contracts.json` is unchanged and they use only its entry), plus the changed tests, the tests reading a changed file, the
 repository guards and the other workspaces' tests the change reaches; the whole suite runs at release
 and, with Settings › Execution › Base check on, on each project's base when the Night watch ends (a red
 test names the runs that merged since the last green commit). By module runs no whole suite in the

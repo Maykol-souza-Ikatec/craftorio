@@ -73,8 +73,17 @@ function windowOf(list) {
 const publicWindow = ({ raw, ...w }) => w;
 
 /**
+ * @typedef {{ costPerPoint: number | null, minutes: number | null, runIds: string[] }} RegressionWindow
+ * @typedef {{ key: string, workflow: string, step: string, class: string, status: string, regressed: string[],
+ *   baseline: RegressionWindow | null, recent: RegressionWindow }} StepRegression
+ */
+
+/**
  * One entry per workflow file, step and class seen in real successful runs:
  * { key, workflow, step, class, status, regressed, baseline, recent } (see the header).
+ * @param {Record<string, any>[]} runs the runs' summaries
+ * @param {{ issues?: Record<string, any>[], prices?: Record<string, any>, thresholds?: Record<string, number>, flagged?: string[] }} [opts]
+ * @returns {StepRegression[]}
  */
 function stepRegressions(runs, { issues = [], prices = {}, thresholds = {}, flagged = [] } = {}) {
   const opts = { ...REGRESSION_DEFAULTS, ...thresholds };
@@ -116,7 +125,11 @@ function risePercent(entry, measure) {
   return b > 0 && r != null ? Math.round((r / b - 1) * 100) : 0;
 }
 
-/** The one-line headline of a regression, led by the step: 'test: +42% cost over 3 runs'. */
+/**
+ * The one-line headline of a regression, led by the step: 'test: +42% cost over 3 runs'.
+ * @param {Partial<StepRegression> | null | undefined} entry
+ * @returns {string}
+ */
 function regressionLine(entry) {
   const rises = (entry?.regressed || []).map((m) => `+${risePercent(entry, m)}% ${m}`);
   const n = entry?.recent?.runIds?.length || 0;

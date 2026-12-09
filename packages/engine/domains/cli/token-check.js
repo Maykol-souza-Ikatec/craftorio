@@ -4,6 +4,10 @@
 const crypto = require('crypto');
 
 // (token) => (candidate) => boolean, compared in constant time
+/**
+ * @param {unknown} token
+ * @returns {(candidate: unknown) => boolean}
+ */
 function tokenCheck(token) {
   const expected = crypto.createHash('sha256').update(String(token)).digest();
   return (t) => !!t && crypto.timingSafeEqual(crypto.createHash('sha256').update(String(t)).digest(), expected);

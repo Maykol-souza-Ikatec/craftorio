@@ -231,6 +231,12 @@ function moduleOf(file) {
   return areaOf(file);
 }
 
+// The engine modules: the folders of DOMAINS_DIR, in name order ([] when it is missing).
+function domainModules(root) {
+  const dir = path.join(root, DOMAINS_DIR);
+  return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
+}
+
 // The entry file of a module, or null when the module has none (yet).
 function entryOf(root, mod) {
   const rel = `${DOMAINS_DIR}/${mod}/index.js`;
@@ -308,8 +314,7 @@ function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
 function moduleReport(root = ROOT) {
   const edges = requireGraph(root);
   const deep = deepImports(root, edges, { withEntry: false });
-  const dir = path.join(root, DOMAINS_DIR);
-  const mods = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
+  const mods = domainModules(root);
   // lazy: typecheck.js → code-health.js requires this file
   const { findOptedIn } = require('./typecheck');
   const all = sourceFiles(root);
@@ -329,7 +334,10 @@ module.exports = {
   AREAS,
   checkLayers,
   DEEP_IMPORTS_FILE,
+  domainModules,
+  DOMAINS_DIR,
   ENGINE_ROOT_UTILITIES,
+  entryOf,
   EXCEPTIONS,
   FOLDERS,
   moduleReport,

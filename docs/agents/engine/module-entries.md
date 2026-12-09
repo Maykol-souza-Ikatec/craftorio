@@ -16,8 +16,15 @@ file, its `index.js`. The entry:
   its getter, so the implementation's own `@param` / `@returns` are the contract; shared shapes come
   from `packages/shared/types.js`.
 
-Converted so far: `chat`, `monitor`, `releases`, `security`, `triggers`. The other modules follow
-the same way, one PR each (#176).
+Converted so far: `chat`, `monitor`, `platform`, `project`, `providers`, `releases`, `run`,
+`security`, `triggers`, `workspace`. The other modules follow the same way, one PR each (#176).
+`platform` re-exports `domains/machine` and `domains/cli`; `providers` re-exports
+`engine/providers.js`.
+
+An entry's exported names and signatures are its contract (#178): `npm run contract` writes their
+hash to `packages/contract/module-contracts.json` (run it after changing an export), and
+`packages/engine/test/<module>/contract.test.js` calls each export with a fixture
+(`docs/agents/testing/module-contracts.md`).
 
 ## The rule and its ratchet
 

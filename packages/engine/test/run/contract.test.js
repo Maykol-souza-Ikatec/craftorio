@@ -1,0 +1,28 @@
+// #178: the run module's contract (packages/engine/domains/run/index.js): every export called with a fixture,
+// its result checked against its declared type (helpers/module-contract.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { allowanceOf, checkContract } = require('../helpers/module-contract');
+
+const ENTRY = path.join(__dirname, '..', '..', 'domains', 'run', 'index.js');
+
+test('#178 the run entry keeps its contract', async (t) => {
+  const runDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'run-contract-178-')));
+  t.after(() => fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 3 }));
+  fs.writeFileSync(path.join(runDir, 'events.jsonl'), `${JSON.stringify({ ts: '2026-12-01T10:00:00.000Z', type: 'run_started', workflow: 'feature', task: 'x' })}\n`);
+  const fixtures = {
+    artifactIndex: { args: [runDir] },
+    ownerAlive: { args: [{ pid: process.pid, host: os.hostname(), heartbeat_at: new Date().toISOString() }] },
+    readOwner: { args: [runDir] },
+    readRunRecord: { args: [runDir] },
+    readRunSummary: { args: [runDir] },
+    regressionLine: { args: [{ step: 'develop', workflow: 'feature', seconds: 600, usual: 300, ratio: 2 }] },
+    reviewRefusal: { args: ['{"verdict":"changes_requested"}'] },
+    stepRegressions: { args: [[]] },
+  };
+  const r = await checkContract({ entryFile: ENTRY, fixtures, allowance: allowanceOf('run') });
+  assert.deepEqual(r.problems, []);
+});
