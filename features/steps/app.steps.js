@@ -188,6 +188,9 @@ Then("the memory guard's {word} field shows an error", async ({ e2e }, field) =>
 // items); the entries follow each other top to bottom in the table's order
 Then('the sidebar reads, top to bottom:', async ({ e2e }, table) => {
   const page = e2e.window;
+  // #386: More is folded on a fresh workspace (and again after a screen redraws the menu): open the folded
+  // groups first, so the table reads every group's entries
+  await openMenuGroups(page);
   let lastY = -Infinity;
   for (const row of table.hashes()) {
     const items = String(row.items || '').split(',').map((s) => s.trim()).filter(Boolean);
