@@ -35,7 +35,7 @@ test('#520 #528 the map holds every domain folder and the engine\'s other folder
     backlog: { layer: 3, paths: ['domains/backlog/'] },
     fresh: { layer: 3, paths: ['domains/fresh/'] },
     insights: { layer: 3, paths: ['domains/usage/'] },
-    run: { layer: 2, paths: ['engine/'] },
+    'run-base': { layer: 2, paths: ['engine/'] },
     service: { layer: 4, paths: ['service/'] },
   } });
 });
