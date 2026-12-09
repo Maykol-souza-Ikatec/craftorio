@@ -345,9 +345,12 @@ body:not(.sim-mode) .sim-only { display: none !important; }
 .s-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 16px; }
 .s-row + .s-row { border-top: 1px solid var(--border); }
 .s-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.s-label > span { color: var(--muted); font-size: 12px; }
+/* #517: a path in a description (the voice model's folder) wraps inside the column instead of running past it */
+.s-label > span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .s-label code { font-family: var(--mono); font-size: 11px; color: var(--muted); word-break: break-all; margin-top: 4px; }
 .s-ctrl { flex: none; }
+/* #517: a value shown as text (About's workflows folder): takes the room the label leaves and wraps a long path */
+.s-ctrl.s-value { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; text-align: right; }
 /* ---------- checkboxes and radios (one style app-wide; the native input stays, labels still toggle it) ---------- */
 input[type=checkbox], input[type=radio] {
   appearance: none; -webkit-appearance: none;
@@ -377,7 +380,8 @@ label:has(> input[type=checkbox]:disabled, > input[type=radio]:disabled) { curso
 /* small labels (toolbars, filters) get a box that lines up with their text */
 .small, .duo-switch, .sx-toggle, .ag-skill { --check-size: 16px; --check-radius: 3px; }
 
-.switch { position: relative; width: 36px; height: 20px; flex: none; cursor: pointer; }
+/* #517: a box of its own, so its width holds outside a flex row too (in a block .s-ctrl an inline label is 0px wide) */
+.switch { position: relative; display: inline-block; vertical-align: middle; width: 36px; height: 20px; flex: none; cursor: pointer; }
 /* #412: the invisible checkbox covers the switch, so it has a box (in view, found by its label) and takes the click */
 .switch input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; z-index: 1; cursor: inherit; }
 .switch span { position: absolute; inset: 0; border-radius: 99px; background: #2c3240; transition: background .15s; }
