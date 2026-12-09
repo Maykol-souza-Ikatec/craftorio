@@ -6,6 +6,17 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.11.0] - 2026-12-09
+
+> Refactor runs can now move or change tests with a chosen contract kind, the Feature workflow fits Windows again, and releases start from your project's default branch.
+
+### Features
+- The Refactor workflow now lets you choose a contract kind (#495). `keep` is the default and no test may change. With `move`, test files may move to a path the suite runs and have their require/import paths updated. The suite then checks that the test file count and the tests run match those at the pinned tests' commit. With `change`, the test writer migrates the callers' tests after the developer, following the issue's old → new contract map. Set the kind on the run or label the issue `refactor:move` or `refactor:change`. The run screen shows it.
+
+### Fixes
+- The Feature workflow's develop prompt is shorter again, so it stays within its 36K budget on Windows too, where every agent also gets the UTF-8 reading line (#497). The v1.10.0 Windows build failed on this and that release was not published.
+- A release now starts from the project's default branch, not from the branch the latest local run merged into (#500). The Releases screen shows that branch under "Release from" before Run checks. A project that releases from another branch can type it there.
+
 ## [1.10.0] - 2026-12-08
 
 > Redesigned Documents and Mockups editors, a run queue, per-project auto-merge, PR review and clearer human gates.

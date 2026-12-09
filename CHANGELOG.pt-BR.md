@@ -6,6 +6,17 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.11.0] - 2026-12-09
+
+> Execuções de Refactor agora podem mover ou alterar testes conforme o tipo de contrato escolhido, o workflow Feature volta a funcionar no Windows e os releases partem da branch padrão do projeto.
+
+### Funcionalidades
+- O workflow Refactor agora permite escolher um tipo de contrato (#495). `keep` é o padrão e nenhum teste pode mudar. Com `move`, os arquivos de teste podem ir para um caminho que a suíte executa e ter seus caminhos de require/import atualizados. A suíte então confere se a quantidade de arquivos de teste e os testes executados são os mesmos do commit dos testes fixados. Com `change`, o autor dos testes migra os testes dos chamadores depois do desenvolvedor, seguindo o mapa de contrato antigo → novo da issue. Defina o tipo na execução ou marque a issue com `refactor:move` ou `refactor:change`. A tela da execução mostra o tipo escolhido.
+
+### Correções
+- O prompt de desenvolvimento do workflow Feature ficou menor novamente, então continua dentro do limite de 36K também no Windows, onde todo agente recebe ainda a linha de leitura em UTF-8 (#497). O build do v1.10.0 para Windows falhou por isso e essa versão não foi publicada.
+- Um release agora parte da branch padrão do projeto, e não mais da branch em que a última execução local fez merge (#500). A tela de Releases mostra essa branch em "Release from" antes de Run checks. Um projeto que faz release a partir de outra branch pode digitá-la ali.
+
 ## [1.10.0] - 2026-12-08
 
 > Editores de Documentos e Mockups redesenhados, fila de execuções, auto-merge por projeto, revisão de PRs e gates humanos mais claros.
