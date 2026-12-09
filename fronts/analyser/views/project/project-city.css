@@ -29,6 +29,19 @@
 .pc-city .r3d-detail { top: 78px; right: 12px; max-height: calc(100% - 150px); }
 .pc-city .r3d-hint { top: auto; bottom: 14px; }
 .pc-city .r3d-message .r3d-bar { width: 240px; }
+/* #515: no scene (no WebGL, no bundle, a draw that failed: project-city.js data-scene="none"): the stage's message is
+   the view. The panels that act on the scene are hidden instead of covering it; the header and the notes (the
+   plan, the tab's action) stay, and the message sits right of the notes' column rather than under it */
+.pc-city[data-scene="none"] .pc-legend,
+.pc-city[data-scene="none"] .pc-legend-btn,
+.pc-city[data-scene="none"] .r3d-zoom,
+.pc-city[data-scene="none"] .r3d-hint,
+.pc-city[data-scene="none"] .pc-hover,
+.pc-city[data-scene="none"] .r3d-detail,
+.pc-city[data-scene="none"] .pcc,
+.pc-city[data-scene="none"] .pca,
+.pc-city[data-scene="none"] .pci { display: none; }
+.pc-city[data-scene="none"]:has(.pc-notes) .r3d-message { padding: 78px 24px 24px calc(min(460px, 100% - 360px) + 36px); }
 
 /* #428: the left column under the header: a mode's card on top (the impact or stage card), the notes under it;
    each part scrolls on its own, the column lets the pointer through to the city around them */

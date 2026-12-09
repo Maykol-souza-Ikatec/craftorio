@@ -299,11 +299,11 @@
     const rows = [...top, ...focus].map((r) => `<tr data-arch-file="${esc(r.file)}"${r.file === cur.focusFile ? ' class="arch-focus" data-testid="architecture-focus-row"' : ''}>
       <td class="an-title"><span class="an-file mono" title="${esc(r.file)}">${esc(r.file)}</span> <span class="muted small">${esc(r.language)}</span></td>
       <td class="num">${fmtNum(r.lines)}</td><td class="num">${r.commits}</td><td class="num">${r.rank}</td>
-      <td>${r.co_change ? `<span class="mono small" title="${esc(r.co_change.file)}">${esc(r.co_change.file)}</span> <span class="badge">${Math.round(r.co_change.share * 100)}%</span>` : `<span class="muted small">${t('project_architecture.none')}</span>`}</td>
+      <td>${r.co_change ? `<span class="an-file arch-cochange" title="${esc(r.co_change.file)}">${esc(r.co_change.file)}</span> <span class="badge">${Math.round(r.co_change.share * 100)}%</span>` : `<span class="muted small">${t('project_architecture.none')}</span>`}</td>
       ${complexityCells(r, measured)}</tr>`).join('');
     const head = `<th>${t('project_architecture.file')}</th><th class="num">${t('project_architecture.lines')}</th><th class="num">${t('project_architecture.commits')}</th><th class="num" title="${t('project_architecture.lines_commits_highest_first')}">${t('project_architecture.hotspot_rank')}</th><th>${t('project_architecture.changes_most_with')}</th>${measured ? `<th class="num">${t('project_architecture.complexity')}</th><th class="num">${t('project_architecture.worst_function')}</th><th>${t('project_architecture.quadrant')}</th>` : ''}`;
     const more = model.files.length > TABLE_ROWS ? `<p class="muted small">${t('project_architecture.the_top_table_rows_of_length', { TABLE_ROWS, length: model.files.length })}</p>` : '';
-    return `<h3 class="arch-sub">${t('project_architecture.hotspots')}</h3><div class="card table-wrap"><table class="u-table an-sessions an-files" data-testid="architecture-hotspots"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>${more}`;
+    return `<h3 class="arch-sub">${t('project_architecture.hotspots')}</h3><div class="card table-wrap"><table class="u-table an-sessions an-files arch-hotspots" data-testid="architecture-hotspots"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>${more}`;
   }
 
   function scatterHtml(model) {
