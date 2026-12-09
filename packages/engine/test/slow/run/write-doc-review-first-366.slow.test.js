@@ -9,6 +9,7 @@
 //   sign-off / merge path WITHOUT running the reviewer again (an `approval` gate after it is allowed, and
 //   answered accept here).
 // The runs are driven by hand (gates answered from the events), each stopped at the end of its test.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

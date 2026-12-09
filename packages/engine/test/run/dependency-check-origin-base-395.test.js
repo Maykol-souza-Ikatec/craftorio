@@ -6,6 +6,7 @@
 // (dependency-check-step.js dependencyCheck) answer them with clean results.
 // Written before the fix: `git merge-base develop HEAD` and `git show develop:package-lock.json` failed in the
 // worktree, the base snapshot was empty and every package of the lockfile read as added.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

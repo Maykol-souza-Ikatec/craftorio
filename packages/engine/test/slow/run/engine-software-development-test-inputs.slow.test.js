@@ -1,6 +1,7 @@
 // feature.yaml (remote mode) whole runs in mock mode (#203): every unit_tests x e2e_tests pair visits the
 // test and suite steps it should (#630: was software-development.yaml, removed). Moved out of test/engine-helpers.js (#305), where it ran again in
 // every file requiring the helper.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

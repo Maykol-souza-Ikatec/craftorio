@@ -2,6 +2,7 @@
 // on the base is reported, not chased inside an unrelated run.
 // Seams: WorkflowRun#turnTimeout (defaults.timeout template + clamp), WorkflowRun#notePreexistingFailures
 // (via a full mock run's events and summary), attemptSummary (a killed attempt's tool calls for the retry).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

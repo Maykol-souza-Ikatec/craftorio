@@ -4,6 +4,7 @@
 // run B resumes it. The process table is real: a detached node process stands for A's work (its
 // command line names a path inside the worktree, and on Linux/macOS its cwd is the worktree), and B is
 // given the engine's real stopProcessesIn, so a wrongly stopped process is really gone.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

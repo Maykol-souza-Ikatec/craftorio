@@ -7,6 +7,7 @@
 // The simulated adapter returns an object item of mockSequences.probes as the probe's result (the E2E scenario
 // of #402 seeds a snapshot that way).
 // Seams: WorkflowRun with an injected `probe` (as test/probes.test.js), its events; machine-actions simulated().
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

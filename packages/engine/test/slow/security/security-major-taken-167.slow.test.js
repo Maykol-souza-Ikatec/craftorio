@@ -4,6 +4,7 @@
 // the run goes on to the final check without asking major_gate a second time, then the check passes and the run
 // ends. Acceptance tests written before the code. The cheaper checks (another major asks again, the gate's
 // message, the return prompts) are in ../security/security-major-taken-167.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { demoOutputs } = require('../../../domains/security/security-demo');

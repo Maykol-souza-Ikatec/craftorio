@@ -3,6 +3,7 @@
 // no run. A red test goes back to develop once and the run goes on without asking the test writer
 // again; the owner's change request (#247, criteria_triage) keeps acceptance_tests ► red_check ►
 // develop as with tests first. The whole run's order is in slow/feature-code-first-order-29.slow.test.js.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

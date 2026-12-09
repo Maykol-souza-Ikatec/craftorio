@@ -22,6 +22,7 @@
 //   account names; until: ISO time or null), declared in packages/shared/types.js RUN_EVENT_TYPES.
 // - Event `run.waiting_credits` { agent, step_id, provider, until } when no account of the provider
 //   is left and the agent has no chain: the run waits (it does not finish); stop() cancels it.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

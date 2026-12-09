@@ -6,6 +6,7 @@
 // Seams: a WorkflowRun whose agents and supervisor answers are scripted (as supervisor-on-call.test.js:
 // sendToAgent replaced, the mock provider elsewhere), the gate's approval.requested event (message, brief,
 // supervisor), and the supervisor's prompt for that gate.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

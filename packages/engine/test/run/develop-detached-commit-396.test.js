@@ -6,6 +6,7 @@
 // (develop-commit-116.test.js).
 // Seam: a mock run in a throwaway repository with a real linked worktree (worktree-helpers.js); the
 // developer's answer is scripted through run.sendToAgent and plays its git work on the worktree.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

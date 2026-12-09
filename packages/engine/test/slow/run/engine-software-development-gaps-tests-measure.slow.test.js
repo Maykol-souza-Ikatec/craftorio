@@ -1,4 +1,5 @@
 // feature.yaml whole runs in mock mode, Local and Remote (#305: one theme per slow file): Tests/Measure tasks are never the developer's gap (#173).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

@@ -7,6 +7,7 @@
 //   usual waking it while it runs (watchSlowStep/superviseSlow); its limits (max_interventions,
 //   max_cost_usd) and that it never answers a decision gate.
 // - packages/engine/domains/supervisor/supervisor.js: onCallPrompt, onCallSchema.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

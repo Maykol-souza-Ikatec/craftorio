@@ -7,6 +7,7 @@
 //   - a run whose work alone passed the limit is still stopped when its gate is answered;
 //   - the release workflow (workflows/release.yaml) recovered at Ship the next morning ships when the
 //     owner answers Ship (a simulation: the summary's release, nothing pushed).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

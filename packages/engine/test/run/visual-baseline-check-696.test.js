@@ -21,6 +21,7 @@
 //     output { kind: 'visual_baselines', status: pass | missing | skipped, missing, message }.
 //   - a bundled workflow uses that step type: sdlc-test.yaml's `baselines`, before its E2E. (#306: the
 //     `baseline_check` loop back to develop was only in the repository's own local hero copy, now gone.)
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

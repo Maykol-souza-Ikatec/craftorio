@@ -9,6 +9,7 @@
 // every listed language; the builder's first turn (build) comes after develop and still filters.
 // #737: the five runs are independent (no worktree, each its own runsDir): they run concurrently, so
 // the file stays within the integration tier's ~30 s budget.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 

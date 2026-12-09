@@ -3,6 +3,7 @@
 // temp folder so the developer's turn can change files; the mock writes no real code.
 // Split by #306 (whole mock runs of a bundled workflow live in test/slow/, docs/agents/testing.md):
 // the rest of this file's tests are in test/ai-development-local-hero.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

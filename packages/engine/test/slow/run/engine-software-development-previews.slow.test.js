@@ -1,6 +1,7 @@
 // feature.yaml (remote) whole runs in mock mode (#305: one theme per slow file; #630: the old
 // software-development.yaml, whose previews and deploys are gone): a code or infra failure of the
 // PR/MR's CI or of the build, the fix rounds, and the gates' "retry".
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

@@ -7,6 +7,7 @@
 //   before pr_open, never in pr_monitor.
 // Acceptance tests written before the code. confirm_finding is recorded in each run (a step with no recording reports
 // nothing, which would read as "already fixed").
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { demoOutputs } = require('../../../domains/security/security-demo');

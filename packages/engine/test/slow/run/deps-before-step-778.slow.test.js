@@ -2,6 +2,7 @@
 // a dependency check (depsBeforeStep). A simulated run never links dependencies (prepareDeps returns at
 // once), so this whole mock run records which steps the check ran before, through the run's own
 // depsBeforeStep, replaced on the instance by a recorder that calls the real one.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

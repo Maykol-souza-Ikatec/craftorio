@@ -20,6 +20,7 @@
 // - `isQuotaError(type, message)` exported by packages/engine/engine/providers.js, `type` a provider type
 //   (claude-code | codex-cli | grok-cli): true for that CLI's quota / credit / usage-limit errors.
 // - packages/engine/domains/workspace/notifications.js runNotice(ev) for an `agent.fallback` event: a `run` notice, event `fallback`.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

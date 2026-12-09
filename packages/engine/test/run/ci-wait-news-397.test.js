@@ -2,6 +2,7 @@
 // A failed GitHub check while another still runs does not end the wait (its log is not served yet),
 // after a failure was handed over a poll with the same PR fingerprint makes no model call, and a
 // runner failure is re-run once by the engine (gh run rerun --failed) before an agent is called.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

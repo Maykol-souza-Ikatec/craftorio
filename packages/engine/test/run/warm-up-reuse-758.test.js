@@ -3,6 +3,7 @@
 // name, path, line, one line on what it does). Develop's first turn shows the list as "reuse these,
 // do not rewrite them", the code reviewer receives the same list for its reuse pass, and an empty
 // list is left out of both prompts. A failed Warm Up still goes on to develop (on_error, as today).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -10,6 +10,7 @@
 // Seams: providers.runTurn (the mock adapter's public entry) and a WorkflowRun of a one-step workflow
 // in mock mode (its emitted events). Assumed: the developer zeroes cost_usd (a separate
 // simulated cost field, if any, is free to add); the event's cost_usd stays a number.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

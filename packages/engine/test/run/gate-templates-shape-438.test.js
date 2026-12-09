@@ -6,6 +6,7 @@
 //     choice id, or approve / reject for an Approve / Reject gate;
 //   - in a `choices:` list, the option with id `stop` is always the last one;
 //   - its `summary` and `message` templates carry no ✖ or ✔ symbols.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

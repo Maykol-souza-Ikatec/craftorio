@@ -1,5 +1,6 @@
 // feature.yaml (remote mode) whole runs in mock mode (#305: one theme per slow file): the suite step and the test writer (failing, pre-existing and blocked suites, tests_plan).
 // #630: was software-development.yaml (removed); runSoftwareDevelopment runs feature.yaml in remote mode.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

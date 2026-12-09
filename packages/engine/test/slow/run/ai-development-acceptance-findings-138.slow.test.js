@@ -5,6 +5,7 @@
 // shares resolve_merge→code_review's visit count (the 4th round goes to merge_blocked, no delegate).
 // Whole mock runs (new transitions): the acceptance step's and the reviewer's answers are pinned
 // (the mock's strings never name a real file), the rest is the generic mock.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

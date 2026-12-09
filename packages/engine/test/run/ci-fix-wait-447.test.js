@@ -6,6 +6,7 @@
 // Then: a code failure on the new head wakes the agent once (one more delegation), an infrastructure failure is
 // re-run once by the engine (no agent), and a head that never moves (nothing pushed) calls the agent after a few polls.
 // Seams: WorkflowRun with an injected `probe` (as test/pr-watcher-wait-402.test.js), fixtures/wait.yaml, its events.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

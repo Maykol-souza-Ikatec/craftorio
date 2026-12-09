@@ -1,6 +1,7 @@
 // #473 (SEC-8): a save_as the containment rule refuses fails the step with that reason, in a step
 // without an output schema and in one with a schema (not an invalid output retried). Seam: a mock
 // run of a one-step inline workflow (no worktree, nothing installed), as test/protect-files.test.js.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

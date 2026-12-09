@@ -3,6 +3,7 @@
 // shared skill's section addressed to one role (e.g. context-economy's "Test writer: ...") reaches
 // only that role's prompt (#300). Mock runs.
 // Moved from test/develop-prompt-300.test.js by #306: its tests are whole mock runs of a bundled workflow.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

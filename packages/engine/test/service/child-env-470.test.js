@@ -3,6 +3,7 @@
 // GITHUB_TOKEN only for an agent with bash:gh, GITLAB_* only with bash:glab; a workflow's
 // `env: { passthrough: [...] }` adds named variables. The recorded `spawn` event names the keys,
 // never the values. `printenv` is no longer an allowed read utility (`env` and `set` neither).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

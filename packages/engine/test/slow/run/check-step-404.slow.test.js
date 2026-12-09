@@ -5,6 +5,7 @@
 // without a check command skips the step. The check command is a real, local and free script of
 // the temporary repository (like the test-id check reads real files in a mock run).
 // The definition's tests are in test/check-step-404.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

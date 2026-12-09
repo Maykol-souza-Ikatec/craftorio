@@ -4,6 +4,7 @@
 // A whole mock run (a new transition): the local merge fails once (action_errors), the
 // developer's resolve_merge answers are pinned (the mock fills every optional string).
 // #418: the merge-conflict-resolver skill reaches resolve_merge on each visit, not the develop prompt.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -1,6 +1,7 @@
 // packages/engine/engine/workflow.js protect_files (#220): an agent's turn that changes a protected file is sent
 // back, while the other test files stay editable (edits_tests is not set). Runs are mock runs on a
 // git repository in a temp folder; `onTurn` plays the CLI's side effects before each turn is answered.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

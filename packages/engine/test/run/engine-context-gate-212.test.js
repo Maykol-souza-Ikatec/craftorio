@@ -8,6 +8,7 @@
 //   - Continue on it releases every waiter; Stop cancels the run (every waiter rejects with Cancelled);
 //   - an old run already holding two open context gates is released by Continue on either one;
 //   - nothing else is answered for the owner: another gate stays open.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

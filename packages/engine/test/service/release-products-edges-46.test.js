@@ -2,6 +2,7 @@
 // file that is not package.json, a version command that commits by itself, a worktree with changes, the
 // product input of a repository without products, the product's tags in a prompt, an output's `default`,
 // the product the Releases screen starts and the release runs the Roadmap draws for two products.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

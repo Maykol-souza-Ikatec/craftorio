@@ -18,6 +18,7 @@
 //   test.md in the documents repository (<docs_repo>/<docs_folder>/<item>/test.md, committed there, the product
 //   untouched), and a push_docs step pushes it when `inputs.docs_push` says so.
 // Without docs_repo (documents in the product's docs/work), everything renders and records as today.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

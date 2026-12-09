@@ -2,6 +2,7 @@
 // refused, where an agent has a repository) and the Claude adapter's flag; and one run whose worktree
 // starts from the pushed base, with the workflow's own appended system prompt and a simulation.
 // The behaviour of a run is in claude-project-instructions.test.js. No model call.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

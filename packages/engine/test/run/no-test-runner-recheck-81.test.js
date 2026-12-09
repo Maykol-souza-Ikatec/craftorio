@@ -7,6 +7,7 @@
 // agent turn answered by a stub of sendToAgent (the model boundary) that edits the folder as an agent
 // would. Nothing is spawned and no model is called. The transitions read the context's
 // `no_test_command`, as feature.yaml's code_review and fix.yaml's review routes do.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

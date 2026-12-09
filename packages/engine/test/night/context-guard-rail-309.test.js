@@ -16,6 +16,7 @@
 // Seams: a WorkflowRun built and not started (as engine-context-allowance-147.test.js), the bundled
 // workflow files, night-limits.js dayReference and po-size.js contextLimitOf / sizeGroup.
 'use strict';
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

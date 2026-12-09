@@ -1,6 +1,7 @@
 // feature.yaml (remote mode) whole runs in mock mode (#305: one theme per slow file): validated mode (developer_check), the gate messages and developer_screenshots.
 // #630: was software-development.yaml (removed); its `mode: validated` is feature.yaml's `validation` input,
 // and its approve_merge gate is gone (the PR's review on the host is the merge approval).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

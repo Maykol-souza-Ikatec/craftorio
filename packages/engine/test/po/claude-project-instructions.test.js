@@ -8,6 +8,7 @@
 // --append-system-prompt-file. Not through a setting source (capabilities.test.js, #468).
 // Assumption: the session "says" its files in its recorded events (a session.* event or a log with its
 // session_id) by their path in the repository, outside the prompt, the answer and the CLI's arguments.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

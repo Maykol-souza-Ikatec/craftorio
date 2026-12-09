@@ -1,6 +1,7 @@
 // #72: a recovered run (#607, `recover`) counts what its turns of unknown cost spent by the CLI's
 // figure toward max_total_cost_usd and the provider's monthly budget, as before the app died. A
 // WorkflowRun built from a recorded log and never started; its limits are checked directly.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

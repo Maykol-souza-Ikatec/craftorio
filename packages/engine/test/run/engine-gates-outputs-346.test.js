@@ -1,6 +1,7 @@
 // #346: the rewrites the checker asked for in packages/engine/engine/run/gates.js (a gate with choices has no
 // yes/no buttons) and packages/engine/engine/run/outputs.js (save_as as a string, a list or { path, content }).
 // A WorkflowRun built and never started; requestApproval / saveOutput called the way a run calls them.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

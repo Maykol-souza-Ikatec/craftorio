@@ -5,6 +5,7 @@
 // project without package.json, never stops the run: it goes on to `unit` and the ship gate.
 // Observed through a mock WorkflowRun's events and the repository's files and commits, harness as in
 // test/slow/release-summary-290.slow.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

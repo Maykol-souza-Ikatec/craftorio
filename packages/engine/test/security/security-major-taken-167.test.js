@@ -12,6 +12,7 @@
 // - every fixer's return prompt (and still_reported's message) lists the final check's `new` entries as well as
 //   `still`; try_major's return prompt does not pin inputs.fixed_version when the final check reported new
 //   advisories: it asks for the lowest version of the same major that fixes the finding.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

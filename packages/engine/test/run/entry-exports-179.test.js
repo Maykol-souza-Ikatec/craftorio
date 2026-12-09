@@ -3,6 +3,7 @@
 // service areas, the fronts, apps/desktop and fronts/build tests through @craftorio/engine/engine/workflow)
 // and domains/run's entry. Names only, plus the members of WorkflowRun the service and the hosts call;
 // the step methods a run gains from the steps are left out (the split moves them).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('events');
@@ -60,6 +61,7 @@ test('#179 domains/run exports the same names', () => {
     'regressionLine',
     'reviewRefusal',
     'stepRegressions',
+    'useRunComposition',
   ]);
   assert.deepEqual(Object.keys(run).filter((k) => typeof run[k] !== 'function'), []);
 });

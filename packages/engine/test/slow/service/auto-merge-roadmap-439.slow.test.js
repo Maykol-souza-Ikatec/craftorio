@@ -2,6 +2,7 @@
 // overlayParams, the project's layer): Merge automático on, the PR monitor merges the green PR itself (a pr.monitor
 // event and the step's output with auto_merge.state merged, only set once the merge command exited 0); off, the
 // simulated team merges it and the run never says auto_merge. The simulated monitor reads pending, ready, merged.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

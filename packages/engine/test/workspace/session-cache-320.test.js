@@ -14,6 +14,7 @@
 // now carries last_turn_at (ISO), context_tokens, mode, has_note and fresh_after_idle_ms, and a
 // later event carries the snapshot after each turn. A recorded run (readRun) and sessionView give
 // the same answer.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

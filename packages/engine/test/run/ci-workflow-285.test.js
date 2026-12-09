@@ -24,6 +24,7 @@
 //   its text shows change's release_before, release_after and secrets, and says who tags, when, what is published.
 //   Approving it goes to `merge` (the step that merges the pull request); release_gate is the only step leading to
 //   merge, and no path from change reaches merge without ci and release_gate.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

@@ -1,6 +1,7 @@
 // #720: a skill both an agent and the step of its first turn name is loaded once in that turn's
 // prompt (feature.yaml's test writer named its language skills twice); an agent-only skill still
 // goes in the system part. Mock run of test/fixtures/skill-once-720.yaml.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

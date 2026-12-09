@@ -8,6 +8,7 @@
 // test/simulated.test.js, which the simulated import graph puts in the change (machine-actions.js).
 // The definition test (the input, its default) is in test/suite-red-outside-change-396.test.js; the
 // routing and classification edges are in test/suite-outside-change-396.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

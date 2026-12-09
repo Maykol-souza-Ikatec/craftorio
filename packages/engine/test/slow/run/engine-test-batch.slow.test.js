@@ -3,6 +3,7 @@
 // runs the whole suite once per round (#177, packages/engine/engine/suite-step.js), merging locally when green.
 // These are engine-level mock runs, the way test/engine.test.js checks software-development.
 // Moved from test/engine-test-batch.test.js by #306: its tests are whole mock runs of a bundled workflow.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

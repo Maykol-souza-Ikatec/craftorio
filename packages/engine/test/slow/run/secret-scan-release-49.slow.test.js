@@ -1,6 +1,7 @@
 // #49, mock runs of workflows/release.yaml with a fake gitleaks: the scan comes before the Ship gate, the gate says
 // "secrets not scanned" without gitleaks, and a secret that stays goes to the developer twice, then to a gate, never
 // to Ship. Acceptance tests written before the code. The routes are in ../secret-scan-workflows-49.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

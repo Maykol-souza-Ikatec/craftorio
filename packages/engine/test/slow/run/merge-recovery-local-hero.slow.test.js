@@ -1,6 +1,7 @@
 // #99 (scoped re-check after a local merge conflict) through mock runs of workflows/feature.yaml
 // (real prompts). Split from merge-recovery-runs.slow.test.js (#737: no integration file over about
 // 30 s): its four local-hero runs, run concurrently (each its own runsDir, no worktree).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

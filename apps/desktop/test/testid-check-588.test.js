@@ -3,6 +3,7 @@
 // (the root `features/steps` and each `fronts/<id>/features/steps` here), and the bundled workflow's
 // `testid_check` step reads the project's folders from the workflow inputs `ui_folders` and
 // `steps_folders` (defaults `src/renderer/` and `features/steps`).
+require('@craftorio/engine/domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

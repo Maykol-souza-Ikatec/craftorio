@@ -1,6 +1,7 @@
 // #148 a chained resume keeps the full path: restoreLightPath (run/setup.js) puts `vars.light_path: full`
 // on the start notice, so the resumed run's own log carries it for the next resume (supervisor.js lightPathOf).
 'use strict';
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

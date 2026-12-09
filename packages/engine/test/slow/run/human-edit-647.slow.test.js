@@ -4,6 +4,7 @@
 // session.message_sent of the step with the text in its prompt) and returns a promise that resolves
 // when that turn ends. A request never ends the step: the gate stays pending. Only the person's
 // answer (resolveApproval with the choice send_to_review, by 'user') moves the run on.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

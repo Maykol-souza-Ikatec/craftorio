@@ -1,5 +1,6 @@
 // Run progress by step groups: the step trail rebuilt from run events, the chips of the runs
 // list, the trail read from a run folder and written by the engine into summary.json.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

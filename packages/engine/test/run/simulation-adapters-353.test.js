@@ -8,6 +8,7 @@
 // Seams: the module's exports, WorkflowRun's constructor and `machine`, the events of a small mock
 // run, the source files of packages/engine/engine/run/ (the branch count), docs/agents/testing.md.
 // The events of a whole simulated run, before and after: test/slow/simulation-adapters-353.slow.test.js.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

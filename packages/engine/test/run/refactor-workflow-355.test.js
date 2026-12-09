@@ -5,6 +5,7 @@
 // Contract assumed by these tests: steps `pin_behaviour` (the test writer's characterization tests),
 // `green_check` (a suite step on those files, `expect: green`: they must pass on the unchanged code),
 // `refactor` (the developer, structure only) and `review` ("same behaviour, simpler structure?").
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

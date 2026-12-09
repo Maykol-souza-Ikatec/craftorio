@@ -6,6 +6,7 @@
 // test/ai-development-e2e.test.js; the gate is answered as in test/engine-helpers.js.
 // Split by #306 (whole mock runs of a bundled workflow live in test/slow/, docs/agents/testing.md):
 // the rest of this file's tests are in test/release-workflow-260.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

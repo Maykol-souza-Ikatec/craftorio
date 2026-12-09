@@ -4,6 +4,7 @@
 // "accept the risk" takes the owner's reason (the gate's note → outputs.accepted_risk) and lands nothing of the
 // major upgrade. Acceptance tests written
 // before the code. The cheaper checks are in ../security-workflow-159.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { runSecurity } = require('../../helpers/security-run');

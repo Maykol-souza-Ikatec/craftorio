@@ -2,6 +2,7 @@
 // develop, then lets the fixed commit through to the review. The check is a real, local and free script of the
 // temporary repository (as slow/check-step-404.slow.test.js). The routes of the other outcomes (and of
 // refactor.yaml) are in test/workflow-check-found-50.test.js, what the step finds in test/check-step-found.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

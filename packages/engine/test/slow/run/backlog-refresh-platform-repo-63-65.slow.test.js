@@ -7,6 +7,7 @@
 // git repositories) except two boundaries: every agent gets the mock provider (no model, allowed
 // under CRAFTORIO_SIMULATION_ONLY), and a transition's apply.js runs with a fake gh. The mock provider
 // cannot give a whole answer, so a test that needs one writes refresh.json right before apply.js reads it.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -5,6 +5,7 @@
 // files before the review. Checked on the loaded workflows (transitions evaluated, prompts rendered),
 // with no run, on the bundled feature.yaml (#306: the repository's own hero copies are gone; feature.yaml
 // with mode local/remote is what they became).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

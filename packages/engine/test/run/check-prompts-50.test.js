@@ -2,6 +2,7 @@
 // check command (the bundled feature.yaml; #306: the repository's hero copies are gone): the given command, the
 // commands found in the project, and none when they are off: `off` is no command to run.
 // Seam: the rendered develop prompt (as warm-up-reuse-758.test.js).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

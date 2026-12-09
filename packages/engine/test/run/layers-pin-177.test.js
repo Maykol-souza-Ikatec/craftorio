@@ -8,6 +8,7 @@
 // - engine/run/templates.js render: the filters backed by security and releases;
 // - domains/project/project-run-defaults.js: the run defaults read from a project folder (check and suite commands).
 'use strict';
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

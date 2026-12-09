@@ -3,6 +3,7 @@
 // scanned"; a secret that stays goes back to the developer twice, then to a gate, and nothing lands. Acceptance
 // tests written before the code. The routes are in ../secret-scan-workflows-49.test.js, the step in
 // ../secret-scan.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -15,6 +15,7 @@
 // - The file step previews in a simulation (nothing runs gh) and says so; its output names the
 //   `refactor` label and the Refactor workflow refactor.yaml.
 // - The workflow's final outputs are workflow.finished's `outputs`.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

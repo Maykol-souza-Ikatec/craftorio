@@ -5,6 +5,7 @@
 // the code: the workflow is loaded inside each run.
 // Repositories in a temp folder (with a bare `origin`, so Remote has somewhere to fetch from); gates get
 // their first choice (approved), as with --auto-approve.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

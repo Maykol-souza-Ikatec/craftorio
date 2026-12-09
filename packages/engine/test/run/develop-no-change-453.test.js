@@ -4,6 +4,7 @@
 // goes back to develop. The reviewer is told the developer made no production change.
 // Acceptance tests written before the code: the routes are checked on develop's transitions with a
 // real git repository in a temp folder as the worktree (the routes read the branch's commits).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

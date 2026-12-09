@@ -4,6 +4,7 @@
 // has the finding the run goes back to the developer; the run ends once it no longer has it. A malicious package
 // takes its own branch. Gates get their first choice. Acceptance tests written before the code. The cheaper
 // checks are in ../security-workflow-159.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { demoOutputs } = require('../../../domains/security/security-demo');

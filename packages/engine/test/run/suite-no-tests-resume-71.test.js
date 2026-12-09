@@ -1,6 +1,7 @@
 // #71 A run stopped at the gate `no_tests: ask` keeps and resumed there (resume: fromStep the gate, so
 // no previous step): the gate says the same as when the suite led to it, and what its answer does.
 // Seam: the bundled workflow resumed at its gate (WorkflowRun), no agent step runs; the gate is stopped.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

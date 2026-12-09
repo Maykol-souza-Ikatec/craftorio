@@ -26,6 +26,7 @@
 //     a design that ignores the reason and only checks the engine's base confirmation passes too).
 // Guards (may already be green): (b) the recommended answer, (c) a non-merging answer, (d) a preexisting
 // claim the engine confirmed, and (f) on_call: false.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

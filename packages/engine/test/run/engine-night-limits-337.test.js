@@ -12,6 +12,7 @@
 //     a context_limit gate already open stays open (never answered, skipped or timed out) and gets a
 //     `note` (in pendingGates()) saying the limits were raised after it opened.
 // Never relaxed: the provider monthly budgets (checkBudget) and a cost limit of 0 (no limit).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

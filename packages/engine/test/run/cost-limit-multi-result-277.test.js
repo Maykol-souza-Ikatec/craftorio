@@ -3,6 +3,7 @@
 // run before its next step.
 // Seam: a WorkflowRun whose claude-code provider is node + test/fixtures/fake-claude-multi-result.js
 // (calls no model), with the simulation-only guard lifted for this test like capabilities.test.js.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

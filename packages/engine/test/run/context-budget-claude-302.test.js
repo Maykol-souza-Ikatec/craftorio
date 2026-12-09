@@ -1,6 +1,7 @@
 // Internal details of #302 through a fake Claude Code CLI: an error_max_turns result is a cut, not a
 // failed attempt; the wrap-up resumes the same CLI session with a small --max-turns; the continuation
 // starts a fresh CLI session.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

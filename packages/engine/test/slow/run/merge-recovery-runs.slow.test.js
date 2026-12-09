@@ -6,6 +6,7 @@
 //   withdrawal of an open gate.
 // workflows/feature.yaml's scoped re-check after resolve_merge is in merge-recovery-local-hero.slow.test.js
 // (#737: split so no integration file takes over about 30 s).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

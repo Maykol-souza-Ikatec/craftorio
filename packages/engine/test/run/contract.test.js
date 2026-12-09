@@ -1,5 +1,6 @@
 // #178: the run module's contract (packages/engine/domains/run/index.js): every export called with a fixture,
 // its result checked against its declared type (helpers/module-contract.js).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -22,6 +23,7 @@ test('#178 the run entry keeps its contract', async (t) => {
     regressionLine: { args: [{ step: 'develop', workflow: 'feature', seconds: 600, usual: 300, ratio: 2 }] },
     reviewRefusal: { args: ['{"verdict":"changes_requested"}'] },
     stepRegressions: { args: [[]] },
+    useRunComposition: { args: [] },
   };
   const r = await checkContract({ entryFile: ENTRY, fixtures, allowance: allowanceOf('run') });
   assert.deepEqual(r.problems, []);

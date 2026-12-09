@@ -3,6 +3,7 @@
 // "Go on" leads to the review and "Stop" ends the run as failed; and a vulnerability the upgrade brought (one
 // confirm_finding, the baseline, did not see) sends the run back to the developer, then the next check passes.
 // The cheaper checks of the same logic are in ../security/security-workflow-internals-159.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { demoOutputs } = require('../../../domains/security/security-demo');

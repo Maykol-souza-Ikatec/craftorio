@@ -15,6 +15,7 @@
 //   own template scope (run.ctx, plus whatever the engine adds to it before the turn).
 // - the manifest key is `pr_footer`: parseManifest returns `pr_footer: { enabled, ... }`, enabled by default,
 //   `pr_footer: false` or `pr_footer: { enabled: false }` turns it off, a `text` string is kept (the adjustment).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -6,6 +6,7 @@
 // so rule_check does not run: the docs check must not depend on it.
 // The definitions are tested in test/docs-check-workflow-757.test.js, the parser in
 // test/expected-files-757.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -4,6 +4,7 @@
 //   confidence high AND a non-empty (trimmed) exploit scenario;
 // - `security_notes`: every other one (never blocking: the run summary, the PR body, the Security tab).
 // Both give an empty list for a null or missing input. Tests written before the code.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { evalExpr, render } = require('../../engine/workflow');

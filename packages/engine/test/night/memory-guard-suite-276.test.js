@@ -28,6 +28,7 @@
 //     indexed by execution (a visit plus its environment reruns), not by visit.
 //   A failure with no incident in its window routes as today (environment_reruns absent or 0).
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.02';
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

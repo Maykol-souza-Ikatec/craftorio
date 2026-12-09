@@ -11,6 +11,7 @@
 //   conflict, as shared hot source files are (#150), and the skill says so.
 // Runs are mock runs on a git repository in a temp folder (as test/protect-files.test.js);
 // `onTurn` plays the CLI's side effects (the rebase and its resolution) before the turn is answered.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

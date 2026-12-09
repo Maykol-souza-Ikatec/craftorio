@@ -3,6 +3,7 @@
 // missing label without a person, and never queues assign_workflow. Full flow in mock mode, the
 // way test/engine.test.js's software-development mode tests do.
 // Moved from test/issue-tracker.test.js by #306: its tests are whole mock runs of a bundled workflow.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

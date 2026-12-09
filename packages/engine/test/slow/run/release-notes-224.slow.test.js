@@ -5,6 +5,7 @@
 // What the notes step is told or says (its prompt, its log, its answer) is read from the run's events
 // between the end of `version` and the start of `unit`, whatever does the work (an agent, a script or both).
 // The notes step answers `notes`, the section it wrote (in simulation: would write); the Ship gate shows it.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

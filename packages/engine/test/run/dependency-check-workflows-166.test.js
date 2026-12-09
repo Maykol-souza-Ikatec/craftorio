@@ -16,6 +16,7 @@
 // - The reviewer's prompt has the dependency check's packages (a required review item), and the code-review skill
 //   says new dependencies are a required item.
 // Seam: the loaded workflow (loadWorkflow) and the engine's template evaluator.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

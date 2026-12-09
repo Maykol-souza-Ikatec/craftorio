@@ -17,6 +17,7 @@
 // - an owner-chosen backend (`project.kind: 'backend'`) is respected: no screenshots, no ui_reviewer, and the
 //   run says "screen not reviewed: <reason>" in result.md and at its gates (here developer_check, validated
 //   mode).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

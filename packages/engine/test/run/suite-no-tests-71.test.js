@@ -11,6 +11,7 @@
 // - going on from it records `tested: "no tests"` (the transition's `set`), never "not green";
 // - the input `no_tests: continue | ask` (default continue) of both workflows keeps the gate with `ask`;
 // - test files with no command found: no longer `blocked` since #81 (no-test-runner-81.test.js).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -2,6 +2,7 @@
 // array of component objects) and no output warning; an `array` output whose template renders an
 // object as text ("[object Object]") is logged as "Output <name> rendered an object as text: add
 // `| to_json`", not as a JSON parse error.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

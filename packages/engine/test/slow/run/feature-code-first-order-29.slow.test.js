@@ -2,6 +2,7 @@
 // local-code variant): the developer codes first and the test writer writes the acceptance tests
 // after the code. E2E first (the default): the acceptance tests and the red check come before develop.
 // Whole mock runs on a git repository in a temp folder (docs/agents/testing/simulated-runs.md).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -3,6 +3,7 @@
 // stops at the human gate `breaking_gate` with them before it lands, and the run records that it is breaking
 // (summary.json `breaking` and workflow.started `breaking`, what the run screens show); not marked, it never visits those steps. The cheaper
 // checks are in test/breaking-change-288.test.js. Tests first: the workflow is loaded inside each run.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

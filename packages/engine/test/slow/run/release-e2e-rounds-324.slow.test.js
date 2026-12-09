@@ -11,6 +11,7 @@
 // suite's failures name its own simulated files: the tests compare the focused selection with the
 // files round 1 reported, whatever they are. Shape of a focused-then-whole visit: as `scope: affected`
 // (#212), the visit's output is the whole run's, with the focused run under `affected`.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

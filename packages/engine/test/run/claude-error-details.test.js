@@ -6,6 +6,7 @@
 // stream-json event to) and providers.runTurn on test/fixtures/fake-claude-during-execution.js (a
 // local script, calls no model). runTurn refuses a real provider under CRAFTORIO_SIMULATION_ONLY,
 // so each runTurn test lifts the guard and restores it after (like refactor-priority-real-turn-728).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

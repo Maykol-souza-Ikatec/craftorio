@@ -5,6 +5,7 @@
 // worktree's folder when it has one). Acceptance tests, written before the code. A tiny inline workflow with
 // the mock provider, like language-engine-327.test.js.
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.05';
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

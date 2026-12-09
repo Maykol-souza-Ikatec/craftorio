@@ -3,6 +3,7 @@
 // run stops at rotation_gate (revoke / rotate), then asks a SEPARATE history_gate (git filter-repo); the history is
 // rewritten (rewrite_history) only on its explicit `rewrite`, never otherwise. Acceptance tests written before
 // the code. The cheaper checks are in ../security-workflow-159.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('child_process');

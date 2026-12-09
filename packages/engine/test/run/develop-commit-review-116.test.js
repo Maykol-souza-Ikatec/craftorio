@@ -9,6 +9,7 @@
 // Seam: mock runs in throwaway repositories with a real linked worktree (worktree-helpers.js); the agents'
 // answers are scripted through run.sendToAgent (as agent-asks-human-567 and the supervisor tests do) and play
 // the agent's git work on the worktree.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

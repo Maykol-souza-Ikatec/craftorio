@@ -2,6 +2,7 @@
 // Whole runs of workflows/release.yaml on scratch repositories with a local bare `origin` (no network,
 // no model: the suites are green at once, so no agent step runs). The runs are real ones, with their
 // own worktree, unless the test is about the simulation or a prompt.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

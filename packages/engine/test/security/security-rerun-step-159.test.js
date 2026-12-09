@@ -10,6 +10,7 @@
 //   recording lacks reports nothing.
 // - Output: { kind: 'security_rerun', status: pass | fail | error | skipped, still: [raw findings still
 //   reported], tools: [tool ids run], message }.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

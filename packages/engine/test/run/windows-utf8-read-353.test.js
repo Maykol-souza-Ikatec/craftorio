@@ -4,6 +4,7 @@
 // commands or read-only (Codex reads files through its shell), is told how to read UTF-8
 // (capabilities.encodingGuide); other hosts get nothing. The Windows-only test runs the command the
 // guide names through powershell.exe on a UTF-8 file with accents.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

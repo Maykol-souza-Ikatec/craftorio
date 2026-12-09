@@ -16,6 +16,7 @@
 //   CWE, file and severity; nothing of the kind without security findings.
 // The workflows: feature, fix, refactor (its review step is `review`) and security (#306: the repository's
 // own ai-development hero copies are gone; feature.yaml, local or remote mode, is what they became).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

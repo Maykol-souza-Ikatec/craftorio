@@ -9,6 +9,7 @@
 // developer's: the tests require one number everywhere, to the cent, and a mark on it. How the
 // screens draw the mark: renderer-unknown-cost-72 (fronts/build) and renderer-usage-unknown-cost-72
 // (fronts/ai).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

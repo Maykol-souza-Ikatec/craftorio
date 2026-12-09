@@ -16,6 +16,7 @@
 // Seams: a WorkflowRun built and not started (its checks called as a run calls them before a turn,
 // like engine-night-limits-337.test.js), one tiny simulated run for the start line, and the bundled
 // workflow files.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

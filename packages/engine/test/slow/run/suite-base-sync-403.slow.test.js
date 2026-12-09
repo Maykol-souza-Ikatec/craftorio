@@ -8,6 +8,7 @@
 // - a run resumed from `suite` gets the base before its first round;
 // - the base itself is never modified and nothing is pushed.
 // Seams: WorkflowRun's events (step.finished output, log, session.message_sent) and the git repos.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

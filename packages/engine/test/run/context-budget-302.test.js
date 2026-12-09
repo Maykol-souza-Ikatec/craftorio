@@ -1,6 +1,7 @@
 // Acceptance tests for #302: a request budget per turn (`max_requests`). A turn that reaches it is
 // cut (claude -p --max-turns), wraps up with one handoff-only request in the same CLI session, and
 // the same step visit continues in a fresh session from that note; a cap stops a looping turn.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

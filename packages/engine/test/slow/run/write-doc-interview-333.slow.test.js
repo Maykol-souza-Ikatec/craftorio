@@ -3,6 +3,7 @@
 // --auto-approve` answers it (scripts/run.js autoAnswer: the gate's first choice, answered as 'auto'): the run must
 // end, the interview asked once and the draft written, never looping between the interview and its answers gate
 // (the review found that the gate's first choice, "adjust", sent it back to the interview for ever).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

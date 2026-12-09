@@ -4,6 +4,7 @@
 // (never the `developer` Security does not have: "Unknown agent: developer"). The mock CI answers pending,
 // failed, pending, success (providers.js), so every run below reaches the CI-failure delegation once.
 // Acceptance tests written before the code.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('child_process');

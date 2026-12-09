@@ -6,6 +6,7 @@
 //   stops progressing (no event for stallMs), naming the step it stopped at, instead of waiting for
 //   the test's 60-90 s timeout.
 // The helpers are created by the change: they are required inside each test (tests first).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

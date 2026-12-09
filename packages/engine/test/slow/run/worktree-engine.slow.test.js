@@ -1,5 +1,6 @@
 // Git worktree per run, through the engine (orchestrator.worktree in packages/engine/engine/workflow.js): mock
 // runs of test/fixtures/worktree.yaml in throwaway repositories. Split from test/worktree.test.js (#305).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

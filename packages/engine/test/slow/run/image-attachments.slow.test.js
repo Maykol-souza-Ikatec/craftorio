@@ -2,6 +2,7 @@
 // image attached to an input, and one pasted into a resume instruction (packages/engine/engine/workflow.js).
 // Split by #306 (whole mock runs of a bundled workflow live in test/slow/, docs/agents/testing.md):
 // the rest of this file's tests are in test/image-attachments.test.js.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

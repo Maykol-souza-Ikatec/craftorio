@@ -5,6 +5,7 @@
 // Seam: WorkflowRun with providers.runTurn replaced by a fake turn (the real CLIs are refused in
 // simulation and the mock provider never reports sub-agents). workflow.js binds runTurn when it
 // loads, so it is required again after the stub and dropped from the cache afterwards.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

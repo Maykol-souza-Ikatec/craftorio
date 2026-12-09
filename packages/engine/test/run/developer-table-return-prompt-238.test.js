@@ -1,4 +1,5 @@
 'use strict';
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 // #238 (review round 1): the way back of an incomplete review table asks for the whole answer again,
 // keeping the first commit (committed, commit_sha, files_changed, screenshots), and a later develop
 // turn sees the Warm Up's reuse list it answers `reuse` for.

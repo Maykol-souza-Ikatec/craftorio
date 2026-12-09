@@ -8,6 +8,7 @@
 // of the run would fill it.
 // Assumption: a mock run's agents start no process, so the end-of-run removal is checked on a `tmp`
 // the test writes itself, at worktree.ready.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

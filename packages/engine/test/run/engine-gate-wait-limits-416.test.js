@@ -7,6 +7,7 @@
 //   - checkLimits() compares the run's elapsed time minus the time spent at its human gates with the limit;
 //   - past it, the error (and so the run's end message) says "worked X of Y", e.g.
 //     "Maximum duration exceeded (worked 9h of 8h)."
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

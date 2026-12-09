@@ -14,6 +14,7 @@
 // Seam: mock runs (no real CLI) of a small workflow in throwaway repositories with a real linked worktree
 // (worktree-helpers.js). The agent's work is played on the worktree when its turn is sent; the CLI's
 // arguments are read at the process boundary (providers.runTurn).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

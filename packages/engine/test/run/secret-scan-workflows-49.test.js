@@ -14,6 +14,7 @@
 // - The developer's next prompt has the findings, the secret-triage skill and that the run's commits are
 //   rewritten, never the base's; the code review's prompt has the entries the run added to .gitleaksignore.
 // Seam: the loaded workflow, the engine's template evaluator, and the step's real output (helpers/fake-gitleaks.js).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { FILES, RULE, commit, defaults, installGitleaks, load, offInput, plainGit, planted, project, scan, scanStep } = require('../helpers/fake-gitleaks');

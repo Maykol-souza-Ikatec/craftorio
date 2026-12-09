@@ -5,6 +5,7 @@
 // This file: a small inline workflow (vars, a gate answered or left open by a pause) and the bundled
 // workflows that need no repository; run-state-from-events-dev-606.slow.test.js has the ones that do.
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.02';
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

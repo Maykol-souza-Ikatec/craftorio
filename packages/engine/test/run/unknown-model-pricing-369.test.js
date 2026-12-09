@@ -8,6 +8,7 @@
 // Turn seam: a WorkflowRun whose claude-code provider is node + test/fixtures/fake-claude-unrecognized-model.js
 // (calls no model), with the simulation-only guard lifted for each turn test like
 // cost-limit-multi-result-277.test.js. Prices in the expected values are per million tokens.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

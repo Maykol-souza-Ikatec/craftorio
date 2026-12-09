@@ -19,6 +19,7 @@
 //   removed and the coverage before and after as whole percents (75%, 100%).
 // - save writes <workspace>/architecture/<project id>/city-plan.json the way architecture:savePlan
 //   does (the replaced plan goes to city-plan-history/).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

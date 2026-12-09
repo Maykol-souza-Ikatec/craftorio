@@ -13,6 +13,7 @@
 // - Prove: `suite` (`type: suite`) and `regression_check` (an agent step whose prompt has inputs.regression and
 //   whose output_schema requires `regression_gone`, boolean); nothing lands (push_main, ci, pr_open) without both.
 // - Close the loop: `reopen_issue` reopens inputs.issue with a link to the revert, only after the proof.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -3,6 +3,7 @@
 // `origin` (bare), `repo` (the workspace clone, only `main` as a local branch) and `other` (someone pushing
 // `develop` to origin). Written before the fix: the worktree started from HEAD (main) and the local merge
 // then refused, "the local branch "develop" does not exist".
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

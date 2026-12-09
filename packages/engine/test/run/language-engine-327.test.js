@@ -8,6 +8,7 @@
 // Tiny inline workflows with the mock provider (about a second each); the simulated run gives every
 // agent the mock provider, so the prompt sent is the one each CLI (claude, codex, grok) would get.
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.05';
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

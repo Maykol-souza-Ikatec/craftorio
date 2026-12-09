@@ -5,6 +5,7 @@
 //
 // The `git` processes are counted at the system boundary, as test-paths-git-calls-525 does:
 // child_process is wrapped before any engine module loads (each test file runs in its own process).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const childProcess = require('child_process');
 
 let calls = null; // the git command lines started while counting, or null when not counting

@@ -7,6 +7,7 @@
 // in the `complexity` input (the backlog's complexity:n label). Whole simulated runs, one per case.
 // #306: the repository's own local and remote hero copies (.craftorio/workflows/) are gone; their light-path
 // cases run the bundled Feature workflow in the mode each hero became.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

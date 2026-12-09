@@ -12,6 +12,7 @@
 // Assumption: the gate clock is restored when the run is built from its events (with the rest of the
 // recovered state), so the very first checkLimits() of the recovered run, before its gate step is
 // asked again, already sees it.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

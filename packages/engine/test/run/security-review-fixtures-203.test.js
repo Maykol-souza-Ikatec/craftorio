@@ -4,6 +4,7 @@
 // The set covers an IDOR (CWE-639 or CWE-862), a SQL injection (CWE-89), a path traversal (CWE-22), a
 // hard-coded secret (CWE-798) and at least one clean diff; a fixture that expects a block has an expected
 // finding the gate's `security_blockers` filter keeps. Tests written before the fixtures.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -1,6 +1,7 @@
 // feature.yaml (remote) whole runs in mock mode (#305: one theme per slow file; #630: the old
 // software-development.yaml): the team's merge on the platform (the pr_monitor step, #809) and
 // merged_commit; a run for several issues and the issue_not_done gate.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

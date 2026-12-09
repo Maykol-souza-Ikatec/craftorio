@@ -2,6 +2,7 @@
 // check, refactor, gates, review), on a git repository in a temp folder so the developer's turn can
 // change files; the mock writes no real code. The cheaper checks are in test/refactor-workflow-355.test.js.
 // The workflow file is written after these tests (tests first): each run loads it inside its test.
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

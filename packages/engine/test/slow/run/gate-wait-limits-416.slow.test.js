@@ -7,6 +7,7 @@
 //   - over a limit for another reason when the owner answers (max_total_cost_usd), the run stops AT the
 //     gate with the reason, before taking the answer: the gate is not recorded as answered and the next
 //     step never starts (the answer can be given again after raising the limit).
+require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
