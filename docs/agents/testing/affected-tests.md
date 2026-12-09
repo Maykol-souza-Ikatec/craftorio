@@ -73,7 +73,11 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   changed test files (`changed`), the tests that read a changed path (#695) and the guards, plus the
   tests outside `packages/engine` by the import graph, as `scope: affected`. Base modules (`shared`,
   `platform`, `workspace`) follow the same rule. No whole suite follows (nor `whole_command`): the
-  whole suite runs at release (release.yaml's `unit` step) or in a run whose `suite_scope` is `full`.
+  whole suite runs at release (release.yaml's `unit` step), in a run whose `suite_scope` is `full`,
+  and at the Night watch's end as a base check (trigger `night`, `afterNightEnded` in
+  `packages/engine/service/areas/base-health.js`; only with Settings › Execution › Base check on, and
+  skipped when nothing a test reads merged since the last green check): a red check names the runs
+  whose local merge is a commit since the last green one (`mergedSince`), in its issue and notice.
   Never fewer than asked: a shared root (the map included) selects the whole suite; a project without
   the map, or a changed engine source file in no module, selects as `scope: affected` for the whole
   change (its whole round included). `node scripts/affected-tests.js --scope module` prints it.

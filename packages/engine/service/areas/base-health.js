@@ -32,6 +32,7 @@ const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 const projects = require('../../domains/project/projects');
 const roadmaps = require('../../domains/roadmap/roadmap');
+const runsDomain = require('../../domains/run/runs');
 const workspace = require('../../domains/workspace/workspace');
 const { projectListing } = require('../seed-runs');
 const simulation = require('../../engine/simulation');
@@ -228,7 +229,8 @@ module.exports = (ctx) => {
     const target = { view: 'roadmap', projectId: project.id };
     if (r.status === 'red') {
       const filed = r.issues.length ? ` ${r.issues.length} issue(s) filed or updated${r.fixItem ? ', a fix item is at the front of the roadmap' : ''}.` : '';
-      ctx.notify({ kind: 'run', event: 'failed', title: `Base is red: ${project.name}`, body: `The base check found a red test at ${String(r.commit || '').slice(0, 12)}.${filed}`.slice(0, 180), target }, { projectId: project.id });
+      const by = r.mergedBy?.length ? ` Merged by run ${r.mergedBy.join(', ')}.` : '';
+      ctx.notify({ kind: 'run', event: 'failed', title: `Base is red: ${project.name}`, body: `The base check found a red test at ${String(r.commit || '').slice(0, 12)}.${by}${filed}`.slice(0, 180), target }, { projectId: project.id });
     } else if (r.status === 'error') {
       // #598: nothing is known about the tests: no issue, no fix item, the reason and the engine log line
       serverLog('warn', `base check could not run for ${project.id}: ${r.error || 'unknown error'} (log: ${logOf(project.id)})`);
@@ -281,6 +283,16 @@ module.exports = (ctx) => {
     return startCheck(project, { base: on, trigger: 'stage' });
   }
 
+  // #175: the Night watch ended (channels/nightwatch.js): the whole suite on each git project's base
+  // (its run defaults' base_branch, else main), what a run's module-scoped rounds leave out; skipped as
+  // any check when nothing a test reads merged since the last green one → the checks started
+  function afterNightEnded() {
+    if (onRed() === 'off') return [];
+    let list = [];
+    try { list = projects.listProjects(ctx.ws.projects); } catch (e) { serverLog('warn', `night check: ${e.message}`); }
+    return list.filter((p) => p.isGit).map((p) => startCheck(p, { base: p.runDefaults?.base_branch || 'main', trigger: 'night' }));
+  }
+
   // The base check, in the background (one at a time, packages/engine/domains/project/base-health.js)
   function startCheck(project, { base, trigger, onStart }) {
     const check = baseHealth.runBaseCheck(ctx.ws.root, {
@@ -294,6 +306,8 @@ module.exports = (ctx) => {
       log: serverLog,
       load,
       liveRunForIssues: (list) => ctx.liveRunForIssues?.(list) || null,
+      // #175: the project's runs, to name the one that merged a change the check finds red
+      runs: () => runsDomain.runsForProject(runsDomain.listRuns(ctx.ws.runs), project),
       ...(({ platform, repo, exec, local }) => ({ platform, ghRepo: repo, exec, local }))(issueTarget(project.id)),
     });
     check.then((r) => {
@@ -337,6 +351,7 @@ module.exports = (ctx) => {
   return {
     afterBaseMerge,
     afterBaseReleased,
+    afterNightEnded,
     afterStageEnded,
     afterStepFinished,
     baseCheckLog: logOf,
