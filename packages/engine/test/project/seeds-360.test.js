@@ -77,6 +77,34 @@ test('#507 validateSeed reports a seed without front matter as one clear error n
   assert.match(errors[0], /seed\.md/);
 });
 
+// the body of sample() with another front matter block on top
+const withFrontMatter = (block) => `---\n${block}---\n\n${sample({ meta: false })}`;
+
+test('#507 validateSeed reports an empty front matter block as the missing front matter', () => {
+  const errors = load().validateSeed(withFrontMatter(''));
+  assert.equal(errors.length, 1, JSON.stringify(errors));
+  assert.match(errors[0], /^no front matter\b/);
+});
+
+test('#507 validateSeed rejects a front matter block that is not valid YAML with one front matter error', () => {
+  const errors = load().validateSeed(withFrontMatter('name: sample\nsummary: [Count the files\n'));
+  assert.equal(errors.length, 1, JSON.stringify(errors));
+  assert.match(errors[0], /front matter/);
+});
+
+test('#507 validateSeed still names the missing field when the front matter is only incomplete', () => {
+  const errors = load().validateSeed(sample({ summary: false }));
+  assert.equal(errors.some((e) => /no front matter/.test(e)), false, JSON.stringify(errors));
+  assert.equal(errors.some((e) => /summary/.test(e)), true, JSON.stringify(errors));
+});
+
+test('#507 validateSeed reports both a missing front matter and a missing VERIFY section', () => {
+  const errors = load().validateSeed(sample({ meta: false, verify: false }));
+  assert.equal(errors.length, 2, JSON.stringify(errors));
+  assert.match(errors[0], /^no front matter\b/);
+  assert.match(errors[1], /^no VERIFY section\b/);
+});
+
 test('#360 seedSeeds copies the bundled seeds once and keeps an edited copy', (t) => {
   const { seedSeeds } = load();
   const src = tmp(t);

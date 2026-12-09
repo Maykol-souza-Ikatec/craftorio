@@ -56,11 +56,13 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // build/projects; two new scenarios, the paths start from another state);
 // shell/shell-and-home's step budget rose to 132 (#417: the bell scenario sets up a one-stage roadmap, runs it and
 // reads the centre's items, their issue keys and destinations: 4 new phrases and the backlog-local suite's
-// "I run stage {int} of the roadmap as a simulation"; reason in features/steps/app.steps.js)
+// "I run stage {int} of the roadmap as a simulation"; reason in features/steps/app.steps.js);
+// analyser/reports-and-analyses' step budget rose to 53 (#507: the Seeds section's lead line, one new phrase
+// "the Seeds section's lead says {string}" extending the recorded-tool scenario; no step of the suite reads the lead)
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
-  'analyser/reports-and-analyses': { scenarios: 16, stepDefinitions: 52 },
+  'analyser/reports-and-analyses': { scenarios: 16, stepDefinitions: 53 },
   'analyser/security': { scenarios: 26, stepDefinitions: 115 },
   'build/artifacts': { scenarios: 10, stepDefinitions: 32 },
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
