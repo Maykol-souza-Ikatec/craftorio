@@ -6,6 +6,13 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.11.1] - 2026-12-09
+
+> A Windows fix: runs whose merge hits a conflict no longer get stuck in the middle of a rebase.
+
+### Fixes
+- On Windows, when a run's merge hits a conflict, Craftorio now cleans up the rebase automatically instead of leaving the run stuck halfway through it, just as it already does on Linux (#501). This fixes the problem that made the Windows build of v1.11.0 fail, so that release was never published.
+
 ## [1.11.0] - 2026-12-09
 
 > Refactor runs can now move or change tests with a chosen contract kind, the Feature workflow fits Windows again, and releases start from your project's default branch.

@@ -6,6 +6,13 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.11.1] - 2026-12-09
+
+> Uma correção para Windows: execuções cujo merge encontra um conflito não ficam mais travadas no meio de um rebase.
+
+### Correções
+- No Windows, quando o merge de uma execução encontra um conflito, o Craftorio agora desfaz o rebase automaticamente, em vez de deixar a execução travada no meio dele, como já acontecia no Linux (#501). Isso corrige o problema que fez o build para Windows da v1.11.0 falhar, e por isso essa versão não foi publicada.
+
 ## [1.11.0] - 2026-12-09
 
 > Execuções de Refactor agora podem mover ou alterar testes conforme o tipo de contrato escolhido, o workflow Feature volta a funcionar no Windows e os releases partem da branch padrão do projeto.
