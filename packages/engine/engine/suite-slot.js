@@ -6,6 +6,7 @@
 const fs = require('fs');
 const {
   acquireSlot,
+  machineSlotDir,
   SUITE_MAX_HOLD_MS,
   SUITE_SLOT,
   SUITE_SLOT_ENV,
@@ -36,6 +37,15 @@ async function suiteSlotRun({ slot, mock, scope, signal, logFile, run }) {
   };
 }
 
+// runSuite's `slot` option for a run's step ({} on a simulated machine): the machine-wide folder,
+// the run as holder, and a log event naming whose round it waits for (#455; #495's base suite too).
+function suiteSlotOption(run, stepId) {
+  if (run.machine?.simulated) return {};
+  const onWait = (holder) => run.emitEvent('log', { level: 'info', kind: 'suite_slot', step_id: stepId, message: `${stepId}: waiting for the suite slot (run ${holder?.holder || '?'}, pid ${holder?.pid ?? '?'})` });
+  return { slot: { dir: machineSlotDir(), holder: run.runId, onWait } };
+}
+
 module.exports = {
+  suiteSlotOption,
   suiteSlotRun,
 };
