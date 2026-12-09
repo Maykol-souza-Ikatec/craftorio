@@ -165,7 +165,8 @@ module.exports = (ctx) => {
   // what it did, what is left and what it cost; the commit counts and file names in `details`.
   // Resume (at `stoppedAt`, at once) is the primary choice when the old run has commits of its own,
   // Start over (with what it spends again) only when it has none.
-  // { runId, stoppedAt, commits, issues, title, message, details, choices: [{ id, label, line, title, primary }], recommended, text }
+  // { runId, stoppedAt, commits, issues, title, message, details, choices: [{ id, label, line, title, primary }], recommended, text,
+  //   error: { title, text } (the English of title and text, for errors) }
   function keptWorkQuestion(r, asked, work) {
     const numbers = asked.map((i) => Number(i?.number ?? i)).filter(Boolean);
     const own = new Set((r.issues || []).map((i) => Number(i.number)));
@@ -178,45 +179,54 @@ module.exports = (ctx) => {
     let wfSteps = [];
     try { if (r.file) wfSteps = loadWorkflow(ctx.projectWorkflowFile(r.projectId, r.file)).steps; } catch { /* the workflow is gone: the facts without its steps */ }
     // #519: the dialog in the interface language (interface-language.js sets it), its step names too (a bundled
-    // workflow's workflow_texts.<file>_step_<id>; English, or a step the catalog lacks, keeps the workflow's name)
+    // workflow's workflow_texts.<file>_step_<id> while the step's name is still the catalog's English: a step the
+    // owner renamed, or one the catalog lacks, keeps its name); `error` is the same question in English, for the
+    // engine's errors and logs (a refused start, a roadmap item's error), which stay English (decisions.md)
     const wfName = String(r.file || '').replace(/\.ya?ml$/, '').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
-    const english = (id) => wfSteps.find((s) => s.id === id)?.name || displayName(id, null, 'en');
-    const stepName = (id) => { const own = english(id); return own && wfName ? I18n.translated(`workflow_texts.${wfName}_step_${id}`, own) : own; };
-    const at = stepName(stop.stoppedAt) || I18n.t('kept_work.its_first_step');
-    const firstLine = String(r.error || '').split('\n')[0].trim();
-    const reason = stop.limit ? I18n.t(r.status === 'interrupted' ? 'kept_work.reason_limit_closed' : 'kept_work.reason_limit', { limit: stop.limit, at })
-      : r.status === 'interrupted' ? (stop.gate ? I18n.t('kept_work.reason_gate_closed', { gate: stepName(stop.gate.step) }) : I18n.t('kept_work.reason_app_closed', { at }))
-        : r.status === 'cancelled' ? I18n.t('kept_work.reason_cancelled', { at })
-          : r.status === 'failed' ? (firstLine ? I18n.t('kept_work.reason_failed_error', { at, error: firstLine.replace(/\.$/, '') }) : I18n.t('kept_work.reason_failed', { at }))
-            : I18n.t('kept_work.reason_ended', { status: r.status, at });
-    const stoppedIdx = wfSteps.findIndex((s) => s.id === stop.stoppedAt);
-    const doneSteps = wfSteps.filter((s) => stop.done.has(s.id) && s.id !== stop.stoppedAt).map((s) => stepName(s.id));
-    const left = stoppedIdx >= 0 ? wfSteps.slice(stoppedIdx).map((s) => stepName(s.id)) : [];
-    const message = [
-      reason,
-      doneSteps.length ? I18n.t('kept_work.done_steps', { steps: doneSteps.join(', ') }) : I18n.t('kept_work.done_nothing'),
-      left.length ? I18n.t('kept_work.left_steps', { steps: left.join(', ') }) : '',
-      I18n.t('kept_work.spent', { cost: money(r.costUsd), time: spentTime(stop.spanMs) }),
-      behind ? I18n.t('kept_work.base_moved', { base, count: behind }) : '',
-      missing.length && covered.length ? I18n.t('kept_work.only_covers', { covered: names(covered), missing: names(missing) }) : '',
-    ].filter(Boolean).join(' ');
-    const list = (files) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? I18n.t('kept_work.more_files', { count: files.length - 5 }) : ''}`;
-    const details = [
-      I18n.t('kept_work.own_commits', { count: commits, run: r.runId, when: when ? `, ${when}` : '' }),
-      behind ? I18n.t(when ? 'kept_work.based_on_behind_when' : 'kept_work.based_on_behind', { base, when, count: behind }) : I18n.t('kept_work.based_on_today', { base }),
-      changed.length ? I18n.t('kept_work.files_changed', { files: list(changed) }) : '',
-      conflicts.length ? I18n.t('kept_work.conflicts', { count: conflicts.length, base, files: list(conflicts) }) : '',
-    ].filter(Boolean);
+    // a step's own name is its `display` (engine/run/setup.js displayNames), else its id read as words
+    const english = (id) => { const s = wfSteps.find((x) => x.id === id); return String(s?.display || s?.name || '').trim() || displayName(id, null, 'en'); };
     const recommended = commits > 0 ? 'resume' : 'scratch';
-    const choices = [
-      { id: 'scratch', label: I18n.t('kept_work.start_over'), line: I18n.t('kept_work.start_over_line', { base, cost: (Number(r.costUsd) || 0).toFixed(2) }), title: I18n.t('kept_work.start_over_title') },
-      { id: 'resume', label: I18n.t('kept_work.resume'), line: I18n.t('kept_work.resume_line', { at }) },
-    ].map((c) => ({ ...c, primary: c.id === recommended }));
+    const firstLine = String(r.error || '').split('\n')[0].trim();
+    const stoppedIdx = wfSteps.findIndex((s) => s.id === stop.stoppedAt);
+    function words(lang) {
+      const say = (key, params) => I18n.t(key, params, lang);
+      const stepName = (id) => { const own = english(id); return own && wfName && lang !== 'en' ? I18n.keyed(`workflow_texts.${wfName}_step_${id}`, own) : own; };
+      const at = stepName(stop.stoppedAt) || say('kept_work.its_first_step');
+      const reason = stop.limit ? say(r.status === 'interrupted' ? 'kept_work.reason_limit_closed' : 'kept_work.reason_limit', { limit: stop.limit, at })
+        : r.status === 'interrupted' ? (stop.gate ? say('kept_work.reason_gate_closed', { gate: stepName(stop.gate.step) }) : say('kept_work.reason_app_closed', { at }))
+          : r.status === 'cancelled' ? say('kept_work.reason_cancelled', { at })
+            : r.status === 'failed' ? (firstLine ? say('kept_work.reason_failed_error', { at, error: firstLine.replace(/\.$/, '') }) : say('kept_work.reason_failed', { at }))
+              : say('kept_work.reason_ended', { status: r.status, at });
+      const doneSteps = wfSteps.filter((s) => stop.done.has(s.id) && s.id !== stop.stoppedAt).map((s) => stepName(s.id));
+      const left = stoppedIdx >= 0 ? wfSteps.slice(stoppedIdx).map((s) => stepName(s.id)) : [];
+      const message = [
+        reason,
+        doneSteps.length ? say('kept_work.done_steps', { steps: doneSteps.join(', ') }) : say('kept_work.done_nothing'),
+        left.length ? say('kept_work.left_steps', { steps: left.join(', ') }) : '',
+        say('kept_work.spent', { cost: money(r.costUsd), time: spentTime(stop.spanMs) }),
+        behind ? say('kept_work.base_moved', { base, count: behind }) : '',
+        missing.length && covered.length ? say('kept_work.only_covers', { covered: names(covered), missing: names(missing) }) : '',
+      ].filter(Boolean).join(' ');
+      const list = (files) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? say('kept_work.more_files', { count: files.length - 5 }) : ''}`;
+      const details = [
+        say('kept_work.own_commits', { count: commits, run: r.runId, when: when ? `, ${when}` : '' }),
+        behind ? say(when ? 'kept_work.based_on_behind_when' : 'kept_work.based_on_behind', { base, when, count: behind }) : say('kept_work.based_on_today', { base }),
+        changed.length ? say('kept_work.files_changed', { files: list(changed) }) : '',
+        conflicts.length ? say('kept_work.conflicts', { count: conflicts.length, base, files: list(conflicts) }) : '',
+      ].filter(Boolean);
+      const choices = [
+        { id: 'scratch', label: say('kept_work.start_over'), line: say('kept_work.start_over_line', { base, cost: (Number(r.costUsd) || 0).toFixed(2) }), title: say('kept_work.start_over_title') },
+        { id: 'resume', label: say('kept_work.resume'), line: say('kept_work.resume_line', { at }) },
+      ].map((c) => ({ ...c, primary: c.id === recommended }));
+      const title = say('kept_work.title', { issues: names(numbers), at });
+      // the one-line form (a confirm without the dialog, an error): with the commit count
+      return { message, details, choices, title, text: [message, `${details[0]}.`, ...choices.map((c) => c.line)].join(' ') };
+    }
+    const shown = words(I18n.getLanguage());
+    const inEnglish = I18n.getLanguage() === 'en' ? shown : words('en');
     return {
-      runId: r.runId, stoppedAt: stop.stoppedAt, commits, issues: r.issues, recommended, choices, message, details,
-      title: I18n.t('kept_work.title', { issues: names(numbers), at }),
-      // the one-line form (a roadmap item's error, a confirm without the dialog): with the commit count
-      text: [message, `${details[0]}.`, ...choices.map((c) => c.line)].join(' '),
+      runId: r.runId, stoppedAt: stop.stoppedAt, commits, issues: r.issues, recommended, ...shown,
+      error: { title: inEnglish.title, text: inEnglish.text },
     };
   }
 

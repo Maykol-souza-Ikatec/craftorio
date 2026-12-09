@@ -22,6 +22,7 @@ function keepAwakeSandbox() {
   sandbox.I18n = I18n;
   sandbox.t = I18n.t;
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'packages', 'shared', 'keep-awake-label.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'packages', 'ui-kit', 'keep-awake.js'), 'utf8'), sandbox);
   return sandbox;
 }
@@ -39,6 +40,23 @@ test.afterEach(() => I18n.setLanguage('en'));
 test('#519 English: Keep awake\'s status is the host\'s label word for word', () => {
   const s = keepAwakeSandbox();
   for (const state of STATES) assert.equal(s.keepAwakeText(state), keepAwakeLabel(state));
+});
+
+// review: one rule, not two copies: the host and the page both say the status with packages/shared/keep-awake-label.js
+test('#519 Keep awake\'s status is one shared rule, the host\'s label in English whatever the interface language', () => {
+  for (const file of ['apps/desktop/host/keep-awake.js', 'packages/ui-kit/keep-awake.js']) {
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.match(src, /keepAwakeStatus/, `${file} uses the shared rule`);
+    assert.doesNotMatch(src, /roadmap stage \$\{|keep_awake\.roadmap_stage/, `${file} has no copy of the rule`);
+  }
+  I18n.setLanguage('pt-BR');
+  assert.deepEqual(STATES.map((state) => keepAwakeLabel(state)), [
+    'Off',
+    'On: waiting for work',
+    'Active: 2 runs, roadmap stage 3/6, 1 queued',
+    'Active: 1 run, roadmap stage 3/6 (1 disabled)',
+    'On: 2 roadmaps',
+  ]);
 });
 
 test('#519 pt-BR: Keep awake\'s status reads in Portuguese', () => {

@@ -179,7 +179,7 @@ module.exports = (ctx) => {
         const kept = (item.runId && ctx.keptWorkOfRun(item.runId, issues)) || ctx.keptWorkForIssues(issues);
         // fresh (#172): from scratch over the kept work, as the Backlog's confirmed retry does
         if (kept && p.fresh) ctx.allowKeptWork(id, item.id);
-        else if (kept) throw new Error(`${kept.text} Resume that run instead (run.resume), or retry with fresh: true to start from scratch.`);
+        else if (kept) throw new Error(`${kept.error.text} Resume that run instead (run.resume), or retry with fresh: true to start from scratch.`);
       }
       const backup = snapshotRoadmap(a, id);
       roadmaps.itemAction(ctx.ws.backlog, id, String(p.itemId), p.action, { alive: ctx.runAlive });

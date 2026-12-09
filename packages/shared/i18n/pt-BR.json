@@ -4279,7 +4279,7 @@
   "kept_work.files_changed": "Arquivos que ela alterou: {files}",
   "kept_work.its_first_step": "a primeira etapa",
   "kept_work.left_steps": "Falta: {steps}.",
-  "kept_work.more_files": ", +{count}",
+  "kept_work.more_files": ", +{count} mais",
   "kept_work.only_covers": "A execução antiga só cobre {covered}: retomá-la deixa {missing} de fora.",
   "kept_work.own_commits": {"one":"{count} commit próprio no branch dela (execução {run}{when})","other":"{count} commits próprios no branch dela (execução {run}{when})"},
   "kept_work.reason_app_closed": "O app fechou enquanto ela rodava {at}.",

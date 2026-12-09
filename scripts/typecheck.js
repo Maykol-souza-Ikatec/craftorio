@@ -273,6 +273,7 @@ const CHECKED = [
   'packages/shared/issue-links.js',
   'packages/shared/issue-refs.js',
   'packages/shared/issue-types.js',
+  'packages/shared/keep-awake-label.js',
   'packages/shared/onboarding-model.js',
   'packages/shared/orchestrator-models.js',
   'packages/shared/platforms/github.js',

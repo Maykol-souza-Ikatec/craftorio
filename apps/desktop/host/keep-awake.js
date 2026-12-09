@@ -5,15 +5,16 @@
 // - workToDo(work): the rule that decides "work to do", from the runs in progress
 //   ({ waiting }), the roadmaps ({ state, stage, of, disabled? }) and the queued items not paused. A
 //   running run counts; a run waiting at a gate counts only when a roadmap or a queue continues after it.
-// - keepAwakeLabel(state): what the switch shows ("Active: 2 runs, roadmap stage 3/6"; with disabled
-//   stages (#284), "roadmap stage 3/6 (1 disabled)").
+// - keepAwakeLabel(state): what the switch shows, in English ("Active: 2 runs, roadmap stage 3/6"; with disabled
+//   stages (#284), "roadmap stage 3/6 (1 disabled)"): packages/shared/keep-awake-label.js with the English catalog.
 // - createKeepAwake({ blocker, enabled, readWork, onChange }): update() starts or stops the
 //   blocker and returns the state; stop() releases it (switch off, quit). 'prevent-app-suspension'
 //   only: the display may still turn off, and the owner's power plan, Sleep and the lid still win.
 
-const BLOCKER_TYPE = 'prevent-app-suspension';
+const I18n = require('@craftorio/shared/i18n');
+const { keepAwakeStatus } = require('@craftorio/shared/keep-awake-label');
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const BLOCKER_TYPE = 'prevent-app-suspension';
 
 /** Whether there is work to keep the computer awake for, and what it is. */
 function workToDo({ runs = [], roadmaps = [], queued = 0 } = {}) {
@@ -34,19 +35,9 @@ function workToDo({ runs = [], roadmaps = [], queued = 0 } = {}) {
   };
 }
 
-/** The switch's status line: Off, "On: waiting for work", or what keeps the computer awake. */
-function keepAwakeLabel({ enabled, holding, work } = {}) {
-  if (!enabled) return 'Off';
-  if (!work?.active) return 'On: waiting for work';
-  const parts = [];
-  if (work.runs) parts.push(plural(work.runs, 'run'));
-  const [one, ...more] = work.roadmaps || [];
-  // #284: a disabled stage is in the total and never the current one; said apart
-  if (one && !more.length) parts.push(one.of && one.stage ? `roadmap stage ${one.stage}/${one.of}${one.disabled ? ` (${one.disabled} disabled)` : ''}` : 'roadmap');
-  if (more.length) parts.push(plural(more.length + 1, 'roadmap'));
-  if (work.queued) parts.push(`${work.queued} queued`);
-  return `${holding ? 'Active' : 'On'}: ${parts.join(', ')}`;
-}
+/** The switch's status line in English: Off, "On: waiting for work", or what keeps the computer awake (the page
+ * says the same facts in the interface language: packages/shared/keep-awake-label.js, #519). */
+const keepAwakeLabel = (state) => keepAwakeStatus(state || {}, (key, params) => I18n.t(key, params, 'en'));
 
 /**
  * The blocker's owner. `blocker` is { start(type) -> id, stop(id), isStarted(id) } (Electron's

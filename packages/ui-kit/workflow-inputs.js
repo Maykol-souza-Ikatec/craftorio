@@ -345,8 +345,7 @@
     const edited = wf?.origin === 'modified';
     if (!wf || wf.error || !I18n?.translated || !(bundled || edited || namesKeys(wf))) return wf;
     const name = snake(wf.file || wf.name);
-    const shipped = (key, own) => bundled || (edited && I18n.t(key, null, 'en') === String(own ?? ''));
-    const ours = (key, own) => (shipped(key, own) ? I18n.translated(key, own) : own);
+    const ours = (key, own) => (bundled ? I18n.translated(key, own) : edited ? I18n.keyed(key, own) : own);
     const tr = (own, key, suffix) => (key ? I18n.translated(String(key), own) : ours(`workflow_texts.${name}_${snake(suffix)}`, own));
     const options = (key, def) => Object.fromEntries([...new Set([...(def.enum || []).map(String), ...Object.keys(def.options || {})])].map((v) => [v, tr(optionLabel(def, v), def.options_key && `${def.options_key}_${snake(v)}`, `${key}_opt_${v}`)]));
     return {

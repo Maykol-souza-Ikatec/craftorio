@@ -1,36 +1,19 @@
-/* global api */
+/* global api, KeepAwakeLabel */
 // Keep awake (#162): the switch in the Workflows screen's header (Runs, Definitions and Pipelines) and in
 // Settings › Execution, one setting (settings.keepAwake, per workspace): changing one changes the
 // other. Shows the blocker's state from main (apps/desktop/host/keep-awake.js): Off, "On: waiting for work",
 // "Active: 2 runs, roadmap stage 3/6", or the error of a blocker that failed to start (the switch
 // stays on); a moon-off item in the sidebar while the blocker is held. The browser client (npm run
 // serve) has no blocker: the switch is disabled there. initKeepAwake() runs from app.js's init().
-// Uses app.js globals ($, esc, errMsg, state, showView).
+// Uses app.js globals ($, esc, errMsg, state, showView) and window.KeepAwakeLabel (packages/shared/keep-awake-label.js).
 
 const keepAwake = { state: null, error: null };
 const keepAwakeAvailable = () => api.platform !== 'browser' && typeof api.keepAwakeState === 'function';
 
-// #519: what keeps the computer awake, in the interface language, from the host's state (its `label` is the
-// English of the same facts: apps/desktop/host/keep-awake.js keepAwakeLabel)
-function keepAwakeWork(w) {
-  const parts = [];
-  if (w.runs) parts.push(t('keep_awake.runs_count', { count: w.runs }));
-  const [one, ...more] = w.roadmaps || [];
-  if (one && !more.length) {
-    parts.push(!(one.of && one.stage) ? t('keep_awake.roadmap')
-      : one.disabled ? t('keep_awake.roadmap_stage_disabled', { stage: one.stage, of: one.of, disabled: one.disabled })
-        : t('keep_awake.roadmap_stage', { stage: one.stage, of: one.of }));
-  }
-  if (more.length) parts.push(t('keep_awake.roadmaps_count', { count: more.length + 1 }));
-  if (w.queued) parts.push(t('keep_awake.queued_count', { count: w.queued }));
-  return parts.join(', ');
-}
-function keepAwakeText(s) {
-  if (!s || !('enabled' in s)) return s?.label || '';
-  if (!s.enabled) return t('keep_awake.off');
-  if (!s.work?.active) return t('keep_awake.on_waiting_for_work');
-  return t(s.holding ? 'keep_awake.active_value' : 'keep_awake.on_value', { value: keepAwakeWork(s.work) });
-}
+// #519: what keeps the computer awake, in the interface language, from the host's state: the host's rule
+// (packages/shared/keep-awake-label.js; its `label` is the English of the same facts)
+function keepAwakeWork(w) { return KeepAwakeLabel.keepAwakeWork(w, t); }
+function keepAwakeText(s) { return !s || !('enabled' in s) ? s?.label || '' : KeepAwakeLabel.keepAwakeStatus(s, t); }
 
 function renderKeepAwake() {
   const available = keepAwakeAvailable();
