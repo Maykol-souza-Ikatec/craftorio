@@ -42,9 +42,17 @@
 //   pageFile(root, rel)     the absolute path of a page file by its page-relative name
 //                           ('select.js', 'views/run/run.js'), in whichever layer holds it, or null
 //   pageFiles(root, opts)   every page file of every layer, [{ dir, rel, file }]; { match } the extension
+//   frontSourceFiles(root)  the front's source files (#239): the fronts, the UI kit, packages/shared,
+//                           packages/contract and the apps' page folders; .js, .jsx, .css, .html and
+//                           .json, without package.json, tests and features; paths from root, sorted
+//   frontModules(root)      the front module map, fronts/modules.json ({ modules: { name: { layer,
+//                           files, suites?, globals, channels } } }), or null when the checkout has none
+//   frontModulesOf(map, file)  the names of the modules whose `files` globs hold `file` (a `!glob`
+//                           takes a file out of its module); exactly one for a mapped file
 
 const fs = require('fs');
 const path = require('path');
+const { globToRegExp } = require('@craftorio/shared/globs');
 
 const posix = (p) => p.split(path.sep).join('/');
 const cache = new Map();
@@ -219,13 +227,53 @@ function pageFiles(root, { match = /\.js$/ } = {}) {
   return out;
 }
 
+// ---- #239: the front module map ------------------------------------------------------------------
+const FRONT_MODULES_FILE = 'fronts/modules.json';
+// the workspaces of the front besides the fronts and the kit: its models and its page API
+const FRONT_PACKAGES = ['@craftorio/contract', '@craftorio/shared'];
+const FRONT_SOURCE = /\.(css|html|js|json|jsx)$/;
+
+function frontSourceFiles(root) {
+  const kit = uiKit(root);
+  const dirs = [
+    ...workspaces(root).filter((w) => w.dir.startsWith(`${FRONTS_DIR}/`) || FRONT_PACKAGES.includes(w.name)).map((w) => w.dir),
+    ...(kit ? [kit.dir] : []),
+    ...appPages(root).map((a) => a.page),
+  ];
+  return dirs.flatMap((d) => listFiles(root, d, FRONT_SOURCE)).filter((f) => !f.endsWith('/package.json')).sort();
+}
+
+function frontModules(root) {
+  const file = path.join(root, FRONT_MODULES_FILE);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+}
+
+const globCache = new Map();
+const globRe = (glob) => {
+  if (!globCache.has(glob)) globCache.set(glob, globToRegExp(glob));
+  return globCache.get(glob);
+};
+
+function frontModulesOf(map, file) {
+  const f = posix(file);
+  return Object.entries(map.modules).filter(([, m]) => {
+    const globs = m.files || [];
+    const holds = globs.some((g) => !g.startsWith('!') && globRe(g).test(f));
+    return holds && !globs.some((g) => g.startsWith('!') && globRe(g.slice(1)).test(f));
+  }).map(([name]) => name);
+}
+
 module.exports = {
   appPages,
   composition,
   featureDirs,
+  FRONT_MODULES_FILE,
   frontEngineDirs,
+  frontModules,
+  frontModulesOf,
   frontOf,
   fronts,
+  frontSourceFiles,
   listFiles,
   packageOf,
   pageDirs,

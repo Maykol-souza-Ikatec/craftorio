@@ -9,7 +9,9 @@
 // the page, not through require. After phase 4 (#590) it also says which package holds each channel
 // file (the engine kernel or a front's engine/channels/) and flags a front's file called from outside
 // the front. Read-only; prints a report.
-// `node scripts/dep-map.js [--json <file>]` writes the raw edges too.
+// `node scripts/dep-map.js [--json <file>]` writes the raw edges too; `--modules` prints the front
+// module report instead (#239, scripts/front-modules.js: the modules of fronts/modules.json, the uses
+// per pair of modules, the uses against the layers, the cycles between modules).
 
 'use strict';
 
@@ -18,9 +20,14 @@ const path = require('path');
 
 const { FOLDERS, PACKAGES } = require('./layers');
 const {
+  apiCalls,
+  definedGlobals,
+  globalUse,
+  requireEdges,
+} = require('./source-scan');
+const {
   frontEngineDirs,
   fronts,
-  resolvePackagePath,
   sourceDirs,
   sourceFiles,
   uiKit,
@@ -46,31 +53,6 @@ function area(file) {
   const p = r.match(PKG_AREA);
   if (p) return PACKAGES[p[1]] || p[2] || p[1];
   return 'src-root';
-}
-
-function resolveRequire(from, spec) {
-  if (!spec.startsWith('.')) {
-    const pkgPath = resolvePackagePath(ROOT, spec);
-    return pkgPath ? resolveRequire(path.join(ROOT, 'x.js'), `./${pkgPath}`) : null;
-  }
-  let target = path.resolve(path.dirname(from), spec);
-  if (!target.endsWith('.js')) {
-    if (fs.existsSync(`${target}.js`)) target += '.js';
-    else if (fs.existsSync(path.join(target, 'index.js'))) target = path.join(target, 'index.js');
-  }
-  return fs.existsSync(target) && target.endsWith('.js') ? target : null;
-}
-
-function edges(files) {
-  const out = [];
-  for (const f of files) {
-    const text = fs.readFileSync(f, 'utf8');
-    for (const m of text.matchAll(/require\(\s*['"]((?:\.{1,2}\/|@)[^'"]+)['"]\s*\)/g)) {
-      const t = resolveRequire(f, m[1]);
-      if (t) out.push([f, t]);
-    }
-  }
-  return out;
 }
 
 function areaMatrix(all) {
@@ -108,8 +90,6 @@ function channelFiles() {
   }
   return { byMethod, holder };
 }
-
-const apiCalls = (text) => new Set([...text.matchAll(/\bapi\.([A-Za-z0-9_]+)\s*\(/g)].map((m) => m[1]));
 
 // The layers that hold screens (phase 3 of the study): the UI kit (`shell`), each front by its id, and
 // each app's page folder (`app:<name>`); before phase 3, the renderer folder alone (`renderer`).
@@ -173,15 +153,13 @@ function pageGlobals() {
     for (const file of filesOf(layer.dir)) {
       const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
       texts.push({ layer: layer.id, text });
-      for (const m of text.matchAll(/^window\.([A-Za-z_$][\w$]*)\s*=/gm)) defined.set(m[1], layer.id);
-      for (const m of text.matchAll(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) defined.set(m[1], layer.id);
-      for (const m of text.matchAll(/^const\s+([A-Za-z_$][\w$]*)\s*=/gm)) defined.set(m[1], layer.id);
+      for (const name of definedGlobals(text)) defined.set(name, layer.id);
     }
   }
   const out = [];
   for (const [name, from] of defined) {
     if (from === 'shell') continue;
-    const re = new RegExp(`(?<![\\w$.])${name.split('$').join('\\$')}(?=\\s*[(.?])`);
+    const re = globalUse(name);
     const users = [...new Set(texts.filter((t) => t.layer !== from && re.test(t.text)).map((t) => t.layer))].sort();
     if (users.length) out.push({ name, from, users });
   }
@@ -190,7 +168,7 @@ function pageGlobals() {
 
 function report() {
   const files = sourceFiles(ROOT).map((f) => path.join(ROOT, f));
-  const all = edges(files);
+  const all = requireEdges(ROOT, files);
   const lines = [];
   const say = (...a) => lines.push(a.join(' '));
 
@@ -265,7 +243,9 @@ function report() {
   return { text: lines.join('\n'), edges: all.map(([a, b]) => [rel(a), rel(b)]) };
 }
 
-if (require.main === module) {
+if (require.main === module && process.argv.includes('--modules')) {
+  console.log(require('./front-modules').modulesReport(ROOT));
+} else if (require.main === module) {
   const { text, edges: raw } = report();
   console.log(text);
   const i = process.argv.indexOf('--json');

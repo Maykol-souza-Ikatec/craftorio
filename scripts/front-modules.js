@@ -1,0 +1,219 @@
+// The front module map (#239, phase 2 of #172): fronts/modules.json puts every front source file
+// (scripts/source-tree.js frontSourceFiles) in exactly one of the front's modules, each with a layer
+// (0 the models and the catalogs … 5 the apps' pages), the E2E suites a screen module matches
+// (e2e-suites.json), the page globals its files define and the window.api methods
+// (packages/contract/contract.json) its files call. The globals and the channels are read from the
+// code (scripts/source-scan.js, the scanners scripts/dep-map.js uses), never kept by hand.
+//
+//   checkFrontModules(root)  [{ file, message }]: a front file in no module or in two, a layer out of
+//                            0..5, a suite e2e-suites.json lacks, globals or channels the code no
+//                            longer matches (npm run check, rule `front-modules`); [] without a map
+//   writeFrontModules(root)  rewrites each module's globals and channels from the code
+//   modulesReport(root)      the report of `node scripts/dep-map.js --modules`: the modules (files,
+//                            the unit tests requiring them, the suites), the uses per pair of modules
+//                            (requires + globals, one per pair of files), the uses against the layers
+//                            (a module using a module of a higher layer) and the cycles between modules
+//   analyse(root)            the facts the three above share
+//
+//   node scripts/front-modules.js            the check's findings
+//   node scripts/front-modules.js --write    refresh the globals and channels of fronts/modules.json
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const { readSuites } = require('./e2e-inventory');
+const { cycles } = require('./require-graph');
+const {
+  apiCalls,
+  definedGlobals,
+  requireEdges,
+  usedNames,
+} = require('./source-scan');
+const {
+  appPages,
+  FRONT_MODULES_FILE,
+  frontModules,
+  frontModulesOf,
+  frontSourceFiles,
+  posix,
+  workspaces,
+} = require('./source-tree');
+
+const ROOT = path.join(__dirname, '..');
+const TOP_LAYER = 5;
+const SCRIPT = /\.jsx?$/;
+const CONTRACT = 'packages/contract/contract.json';
+
+// The .js files the apps' pages load as classic scripts, in load order (the first page's order, then
+// what another page adds), paths from root.
+function pageScripts(root) {
+  const out = [];
+  for (const { page } of appPages(root)) {
+    const html = path.join(root, page, 'index.html');
+    if (!fs.existsSync(html)) continue;
+    for (const m of fs.readFileSync(html, 'utf8').matchAll(/<script src="([^"]+)"/g)) {
+      const file = posix(path.relative(root, path.resolve(root, page, m[1])));
+      if (file.endsWith('.js') && !out.includes(file)) out.push(file);
+    }
+  }
+  return out;
+}
+
+// the names a file declares anywhere (a local `state` is its own, not the page's global `state`)
+const declaredNames = (text) => new Set([...text.matchAll(/\b(?:class|const|function|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+
+function contractMethods(root) {
+  const file = path.join(root, CONTRACT);
+  if (!fs.existsSync(file)) return new Set();
+  return new Set((JSON.parse(fs.readFileSync(file, 'utf8')).entries || []).map((e) => e.method).filter(Boolean));
+}
+
+// { map, files, moduleOf, unmapped, twice, offered: { module: { globals, channels } }, uses: [{ from,
+// to, requires, globals }] } (from uses to, modules), filePairs (the uses between files)
+function analyse(root, map = frontModules(root)) {
+  const files = frontSourceFiles(root);
+  const moduleOf = {};
+  const unmapped = [];
+  const twice = [];
+  for (const f of files) {
+    const names = frontModulesOf(map, f);
+    if (!names.length) unmapped.push(f);
+    else if (names.length > 1) twice.push({ file: f, names });
+    moduleOf[f] = names[0];
+  }
+  const offered = Object.fromEntries(Object.keys(map.modules).map((m) => [m, { globals: new Set(), channels: new Set() }]));
+  const texts = {};
+  const text = (f) => (texts[f] ??= fs.readFileSync(path.join(root, f), 'utf8'));
+  const methods = contractMethods(root);
+  for (const f of files.filter((x) => SCRIPT.test(x) && moduleOf[x])) {
+    for (const c of apiCalls(text(f))) if (methods.has(c)) offered[moduleOf[f]].channels.add(c);
+  }
+  // the page's globals: the last script that defines a name is the one the page sees
+  const scripts = pageScripts(root).filter((f) => moduleOf[f]);
+  const definer = new Map();
+  for (const f of scripts) {
+    for (const name of definedGlobals(text(f))) {
+      offered[moduleOf[f]].globals.add(name);
+      definer.set(name, f);
+    }
+  }
+  const pairs = new Map(); // `${from}\t${to}` (files) -> 'requires' | 'globals'
+  const front = new Set(files);
+  for (const [a, b] of requireEdges(root, files.filter((f) => f.endsWith('.js')).map((f) => path.join(root, f)))) {
+    const from = posix(path.relative(root, a));
+    const to = posix(path.relative(root, b));
+    if (front.has(to) && moduleOf[from] && moduleOf[to] && moduleOf[from] !== moduleOf[to]) pairs.set(`${from}\t${to}`, 'requires');
+  }
+  for (const f of scripts) {
+    const own = declaredNames(text(f));
+    for (const name of usedNames(text(f))) {
+      const d = definer.get(name);
+      if (!d || own.has(name) || moduleOf[d] === moduleOf[f] || pairs.has(`${f}\t${d}`)) continue;
+      pairs.set(`${f}\t${d}`, 'globals');
+    }
+  }
+  const byModules = new Map();
+  for (const [key, kind] of pairs) {
+    const [a, b] = key.split('\t');
+    const k = `${moduleOf[a]}\t${moduleOf[b]}`;
+    if (!byModules.has(k)) byModules.set(k, { from: moduleOf[a], to: moduleOf[b], requires: 0, globals: 0 });
+    byModules.get(k)[kind]++;
+  }
+  const uses = [...byModules.values()].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
+  return { map, files, moduleOf, unmapped, twice, offered, uses };
+}
+
+const sorted = (set) => [...set].sort();
+const sameList = (a, b) => JSON.stringify(a || []) === JSON.stringify(b);
+
+function checkFrontModules(root = ROOT) {
+  const map = frontModules(root);
+  if (!map) return [];
+  const facts = analyse(root, map);
+  const out = [];
+  for (const file of facts.unmapped) out.push({ file, message: `${file} is in no module of ${FRONT_MODULES_FILE}: add it to the \`files\` of the module that holds its screen or part (docs/agents/renderer/loading-and-composition.md)` });
+  for (const { file, names } of facts.twice) out.push({ file, message: `${file} is in ${names.length} modules of ${FRONT_MODULES_FILE} (${names.join(', ')}): keep it in one (a \`!glob\` takes it out of a module)` });
+  const suites = new Set(readSuites(root).map((s) => `${s.front}/${s.suite}`));
+  for (const [name, m] of Object.entries(map.modules)) {
+    if (!Number.isInteger(m.layer) || m.layer < 0 || m.layer > TOP_LAYER) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the module ${name} has no layer from 0 to ${TOP_LAYER}` });
+    for (const s of m.suites || []) if (!suites.has(s)) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the module ${name} names the suite ${s}, which e2e-suites.json lacks` });
+    for (const key of ['globals', 'channels']) {
+      if (!sameList(m[key], sorted(facts.offered[name][key]))) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the ${key} of ${name} are not the ones its files define or call: run node scripts/front-modules.js --write` });
+    }
+  }
+  return out;
+}
+
+function writeFrontModules(root = ROOT) {
+  const map = frontModules(root);
+  const { offered } = analyse(root, map);
+  for (const [name, m] of Object.entries(map.modules)) {
+    m.globals = sorted(offered[name].globals);
+    m.channels = sorted(offered[name].channels);
+  }
+  fs.writeFileSync(path.join(root, FRONT_MODULES_FILE), `${JSON.stringify(map, null, 2)}\n`);
+}
+
+// the test files of the front's workspaces and of the repository's test/, paths from root
+function testFiles(root) {
+  const walk = (dir) => (fs.existsSync(path.join(root, dir)) ? fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) return e.name === 'node_modules' ? [] : walk(rel);
+    return e.name.endsWith('.test.js') ? [rel] : [];
+  }) : []);
+  return ['test', ...workspaces(root).map((w) => `${w.dir}/test`)].flatMap(walk);
+}
+
+function modulesReport(root = ROOT) {
+  const facts = analyse(root);
+  const { map, moduleOf } = facts;
+  const lines = [];
+  const say = (...a) => lines.push(a.join(' '));
+  const layer = (m) => map.modules[m].layer;
+  const files = {};
+  for (const f of facts.files) if (moduleOf[f]) (files[moduleOf[f]] ??= []).push(f);
+  const tests = {};
+  for (const [t, target] of requireEdges(root, testFiles(root).map((f) => path.join(root, f)))) {
+    const m = moduleOf[posix(path.relative(root, target))];
+    if (m) (tests[m] ??= new Set()).add(t);
+  }
+  const names = Object.keys(map.modules).sort((a, b) => layer(b) - layer(a) || a.localeCompare(b));
+  say(`## front modules (${FRONT_MODULES_FILE}): ${names.length}; ${facts.files.length} files; per module its layer, files, unit tests requiring one of its files, E2E suites`);
+  for (const m of names) {
+    say(`${layer(m)} ${m}`.padEnd(32), `files=${(files[m] || []).length}`.padEnd(10), `tests=${(tests[m] || new Set()).size}`.padEnd(10), (map.modules[m].suites || []).join(' '));
+  }
+  if (facts.unmapped.length || facts.twice.length) say(`unmapped: ${facts.unmapped.length}; in two modules: ${facts.twice.length} (npm run check names them)`);
+
+  const total = (u) => u.requires + u.globals;
+  const all = facts.uses.reduce((n, u) => n + total(u), 0);
+  say(''); say(`## uses per pair of modules (user -> used: requires + globals, one per pair of files): ${facts.uses.length} pairs, ${all} uses`);
+  for (const u of facts.uses) say(`${u.from} -> ${u.to}`.padEnd(52), `${u.requires} + ${u.globals}`);
+
+  const against = facts.uses.filter((u) => layer(u.to) > layer(u.from));
+  say(''); say(`## uses against the layers (a module using a module of a higher layer): ${against.reduce((n, u) => n + total(u), 0)} of ${all}`);
+  for (const u of against) say(`${u.from} [${layer(u.from)}] -> ${u.to} [${layer(u.to)}]`.padEnd(56), `${u.requires} + ${u.globals}`);
+
+  const found = cycles(facts.uses.map((u) => ({ from: u.from, to: u.to })));
+  say(''); say(`## cycles between modules: ${found.length}${found.length ? '' : ' (none)'}`);
+  for (const c of found) say(`${c.length} modules:`, c.join(' '));
+  return lines.join('\n');
+}
+
+if (require.main === module) {
+  if (process.argv.includes('--write')) writeFrontModules(ROOT);
+  else {
+    const problems = checkFrontModules(ROOT);
+    for (const p of problems) console.log(p.message);
+    console.log(problems.length ? `front-modules: ${problems.length} finding(s)` : 'front-modules: ok');
+    process.exitCode = problems.length ? 1 : 0;
+  }
+}
+
+module.exports = {
+  analyse,
+  checkFrontModules,
+  modulesReport,
+  writeFrontModules,
+};

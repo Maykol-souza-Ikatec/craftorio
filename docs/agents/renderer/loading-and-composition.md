@@ -39,6 +39,27 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   the screen, its "What needs you" rows with their one button, its "Today" stats, a banner above the
   body (the Night watch's morning summary) and the clicks of the buttons it draws; a composition
   without a front shows none of its parts, and the Analytics tab hides without the analyser front.
+- **Front modules** (#239, phase 2 of #172): `fronts/modules.json` puts every front source file (the
+  fronts, `packages/ui-kit`, `packages/shared`, `packages/contract`, the apps' `renderer/`; tests and
+  features aside) in exactly one of 33 modules, by layer: 5 `shell/composition` (the apps' pages);
+  4 the screens, one per E2E suite of `e2e-suites.json` (`build/run`, `plan/documents`,
+  `shell/settings`…, the sub-suites under their parent), plus `ai/home`, `build/home`, `plan/home`
+  (the `<id>-home.js` cards); 3 `base/run-kit` (the kit's run parts: `run-*`, `run3d*`, `gate-*`,
+  `live-turn`, `agent-chat`, `artifact*`, `diff-viewer*`… and the runs list); 2 `shell/frame`
+  (`app.js`, `view-registry.js`, `nav-groups.js`, `menu.*`, `notification-center.*`, `style.css`…);
+  1 `base/design-kit` (the other kit controls) and `base/page-api` (`packages/contract`,
+  `api-http.js`); 0 `base/models` (`packages/shared`) and `base/i18n` (`i18n.js`, the catalogs,
+  `language.js`). Each module lists its `files` globs (a `!glob` takes a file out), its `suites`, and
+  the `globals` its page scripts define and the `channels` (window.api methods) its files call,
+  written by `node scripts/front-modules.js --write`, never by hand. **A new front file**: a screen's
+  file goes in the module of its suite (usually covered already by its `views/<view>/**` glob); a new
+  screen folder gets a new layer-4 module with its suite; a kit file goes in `base/run-kit` when it
+  belongs to a run, `shell/frame` when it is the app's frame, else `base/design-kit`; a
+  `packages/shared` file falls into `base/models` by itself. `npm run check` (rule `front-modules`)
+  fails on a file in no module or in two, and on stale globals or channels.
+  `node scripts/dep-map.js --modules` reports the modules (files, unit tests, suites), the uses per
+  pair of modules (requires + page globals, by name), the uses against the layers (a module using a
+  higher layer) and the cycles between modules. Nothing moved: the page loads the same files.
 - Several runs can be in progress: `state.runs` (run id → view: run, sessions, steps, log, gates) and
   `state.runId` (the one the Run screen shows; #412: the top bar shows no run); `state.run`, `state.sessions`… read the
   selected one. Route anything run-specific by `ev.run_id` and pass the `runId` to `stopRun`,
