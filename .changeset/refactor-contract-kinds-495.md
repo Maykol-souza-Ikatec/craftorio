@@ -1,0 +1,6 @@
+---
+"@craftorio/engine": minor
+"@craftorio/shared": minor
+---
+
+The Refactor workflow has a contract kind (#495): `keep` (default, no test may change), `move` (test files may move to a path the suite runs and update their require/import paths; the suite checks the test file count is the same as on the base) or `change` (the test writer migrates the callers' tests along the issue's old → new contract map after the developer). Set it on the run or label the issue `refactor:move` / `refactor:change`; the run screen shows it.

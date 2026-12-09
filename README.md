@@ -1408,7 +1408,18 @@ mix structural and behavioural changes in one commit):
 3. **Refactor** (`refactor`, the developer): structure only. It may not edit any test
    (`edits_tests: false`) and the pinned tests are locked (`protect_files`): a turn that changes one
    is refused. No behaviour change, no dependency upgrade, no rename of a public interface the issue
-   does not name.
+   does not name. What the refactor may do to tests depends on its **contract kind** (input
+   `contract`, or an issue labelled `refactor:move` / `refactor:change`, #495):
+   - **keep** (default): the contract stays the same; no test may change. Pick it for a refactor
+     inside a module (extract a function, simplify a branch).
+   - **move**: files and modules change place, their exports stay the same. A test file may move or
+     be renamed to a path the suite runs, and tests may update their `require` / `import` paths;
+     nothing else (no assertion, new or deleted test, `.skip`). Pick it to reorganize folders.
+   - **change**: an export, an endpoint or a signature changes shape while the behaviour seen from
+     outside stays the same. The issue carries the old → new contract map; the developer still edits
+     no test, and after it the test writer migrates the callers' tests (`migrate_tests`). The
+     reviewer checks every map entry and that the pinned tests stayed untouched and green.
+     `breaking` (#288) stays a separate modifier.
 4. **Gates**: the project's rule checks after each commit (`rule_check`, no agent, #50: Feature's rounds and
    gates), the project's full suite (`suite`, no agent; in this repository it includes the
    code-health ratchets) and the build audit (`build`).

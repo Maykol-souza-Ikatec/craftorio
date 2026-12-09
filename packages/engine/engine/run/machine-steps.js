@@ -38,6 +38,7 @@ const { changedFiles, selectionLines } = require('../affected-tests');
 const { machineSlotDir } = require('../machine-slot');
 const { runWorkflowStep } = require('../workflow-step');
 const testIds = require('../test-ids');
+const { testFileCounts } = require('../test-paths'); // #495
 const visualBaselines = require('../visual-baselines');
 const { render } = require('./templates');
 
@@ -205,7 +206,24 @@ const methods = {
   // MAX_ENV_RERUNS times: only the last result is routed. mockSequences.suite.<step> is indexed by
   // execution (a visit plus its environment reruns).
   async runSuiteStep(step, st) {
-    return this.withLiveCommand(step.command ? render(String(step.command), this.ctx).trim() : step.id, () => this.suiteRounds(step, st));
+    const output = await this.withLiveCommand(step.command ? render(String(step.command), this.ctx).trim() : step.id, () => this.suiteRounds(step, st));
+    return this.ctx?.contract === 'move' ?this.sameTestFiles(step, output) : output;
+  },
+
+  // #495 `contract: move`: a green round fails when the branch has not the same number of test files
+  // (tests_paths) as where it left the base, with the paths only one side has. A moved file keeps its
+  // tests (the `edits_tests: paths` guard allows only import lines to change), so the same file count
+  // under tests_paths is the same tests, still found by the suite. No base ref: nothing to compare.
+  async sameTestFiles(step, output) {
+    if (output?.status !== 'pass' || !this.ctx?.worktree_dir) return output;
+    const counts = await testFileCounts(this.ctx.worktree_dir, this.baseRefs(), this.wf?.tests_paths);
+    if (!counts) return output;
+    const test_files = { before: counts.before, after: counts.after, base_commit: counts.base_commit };
+    if (counts.before === counts.after) return { ...output, test_files };
+    const list = (files) => files.length ? files.join(', ') : 'none';
+    const message = `This move refactor changed the number of test files the suite runs (tests_paths): ${counts.before} on the base, ${counts.after} now. Only on the base: ${list(counts.missing)}. Only on the branch: ${list(counts.added)}.`;
+    this.emitEvent('log', { level: 'warn', kind: 'suite_test_files', step_id: step.id, before: counts.before, after: counts.after, missing: counts.missing, added: counts.added, message: `${step.id}: ${message}` });
+    return { ...output, status: 'fail', test_files: { ...test_files, missing: counts.missing, added: counts.added }, message };
   },
 
   // The command a pause waits for while fn runs (#368, pauseState: a suite, the screenshots, a

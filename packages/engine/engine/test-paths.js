@@ -352,6 +352,23 @@ async function combinesBothSides(root, head, bases, file) {
   return false;
 }
 
+// #495 `contract: move`: the committed test files where the branch left `bases` (the first that
+// exists) and at HEAD. Same count = the move kept every test file where the suite finds it
+// (tests_paths); `missing` / `added`: the paths only one side has (a moved file is both).
+// null: not a git work tree, or no base ref to compare with.
+async function testFileCounts(root, bases, patterns = TESTS_PATHS) {
+  try {
+    const [base] = await existingRefs(root, bases);
+    if (!base) return null;
+    const fork = (await git(['merge-base', 'HEAD', base], root)).trim();
+    const isTest = testMatcher(patterns);
+    const tests = async (rev) => lines(await git([...G, 'ls-tree', '-r', '--name-only', '--full-tree', rev], root)).filter(isTest);
+    const [before, after] = await Promise.all([tests(fork), tests('HEAD')]);
+    const [had, has] = [new Set(before), new Set(after)];
+    return { base_commit: fork, before: before.length, after: after.length, missing: before.filter((f) => !has.has(f)), added: after.filter((f) => !had.has(f)) };
+  } catch { return null; }
+}
+
 module.exports = {
   changedTestFiles,
   existingRefs,
@@ -361,6 +378,7 @@ module.exports = {
   localChanges,
   snapshot,
   TEST_SUPPORT_PATHS,
+  testFileCounts,
   testMatcher,
   TESTS_PATHS,
   validateTestsPaths,

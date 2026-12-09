@@ -41,7 +41,7 @@ const { ending } = require('@craftorio/shared/default-workflow');
 const chain = require('@craftorio/shared/chain-model');
 const { DOCS_FOLDER } = require('./work-item'); // #290
 const { breakingRun, commitPrefix } = require('./conventional-commits'); // #279, #288
-const { refactorContract } = require('./refactor-contract'); // #495
+const { editsTestsOf, runContract, shownContract } = require('./refactor-contract'); // #495
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
 const { BUNDLED_SKILLS, methods: sessionsMethods } = require('./run/sessions');
@@ -100,13 +100,6 @@ const rebaseGuard = require('./run/rebase-guard');
 const { methods: resumeMethods, pausedError, runIdFor } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
-// #495: a step's edits_tests, its template rendered ("{{ 'paths' if contract == 'move' else 'false' }}"):
-// true, false, 'paths' or undefined (the agent's)
-const editsTestsOf = (v, scope) => {
-  if (typeof v !== 'string') return v;
-  const word = render(v, scope).trim().toLowerCase();
-  return word === 'true' ? true : word === 'false' ? false : word === 'paths' ? 'paths' : undefined;
-};
 const { PLAIN_MACHINE_STEPS } = require('./run/plain-machine-steps'); // machine steps: type → method
 const { schemaText } = require('./run/schema-text');
 
@@ -319,7 +312,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       local_preview: null,
       run_branch: '', breaking: breakingRun({ inputs: this.inputs, issues: this.issues }), // #188 the PR steps' branch; #288 a breaking run (input or issue)
       // #495: a workflow with a `contract` input (refactor.yaml): keep, move or change (input or issue label)
-      contract: this.wf.inputs?.contract ? refactorContract({ inputs: this.inputs, issues: this.issues }) : 'keep',
+      contract: runContract(this.wf, this.inputs, this.issues),
       auto_merge: this.runSettings.auto_merge || null, // #439: the project's auto-merge (run/pr-auto-merge.js), null when off
       // #427: the PR/MR body's Craftorio footer (fragments/pr-pipeline.yaml): the project's choice, the workflow, the run's cost
       pr_footer: prFooterOf(this.runSettings),
@@ -424,7 +417,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.emitEvent('workflow.started', {
       workflow: this.wf.metadata?.name, version: this.wf.metadata?.version, project_id: this.projectId,
       issues: this.issues || undefined, breaking: this.ctx.breaking || undefined, // #288 the run screens' badge (app.js runInfo)
-      contract: this.ctx.contract !== 'keep' ? this.ctx.contract : undefined, // #495 a move or change refactor
+      contract: shownContract(this.ctx.contract), // #495 a move or change refactor
       file: path.basename(this.file), inputs: this.inputs, mock: this.mock, run_dir: this.runDir,
       run_settings: Object.keys(this.runSettings).length ? this.runSettings : undefined, // #439: resumeSpec gives them back
       // #233: each turn's cost_usd is its own (runs without it recorded Claude's cumulative totals)
@@ -899,7 +892,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       run_id: this.runId, workflow: this.wf.metadata?.name, project_id: this.projectId, issues: this.issues || undefined, status,
       started_at: new Date(this.startedAt).toISOString(), finished_at: new Date().toISOString(),
       duration_ms: Date.now() - this.startedAt, inputs: this.inputs, mock: this.mock, worktree: this.worktreeSummary(), breaking: this.ctx.breaking,
-      ...(this.ctx.contract && this.ctx.contract !== 'keep' ? { contract: this.ctx.contract } : {}), // #495
+      contract: shownContract(this.ctx.contract), // #495
       ...paused,
       // `merge: local`: what landed on the local base, not pushed (Backlog: "Local" column, Push)
       local_merge: this.ctx.local_merge ? { branch: this.ctx.local_merge.branch, base: this.ctx.local_merge.base, commit: this.ctx.local_merge.commit } : null,

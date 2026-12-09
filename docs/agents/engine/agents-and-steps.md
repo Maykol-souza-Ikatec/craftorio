@@ -161,6 +161,18 @@ fields (references between steps, agents, transitions, groups) are the named rul
   untracked files, only those still different from the snapshot). Any → `tests.refused` event + warn, the turn
   is sent back with the list (`testsRefusedPrompt`), twice at most, then it throws (supervisor / `on_error`).
   Not a git work tree → no check. Claude also gets `--disallowedTools Edit(<glob>)`.
+- `edits_tests: paths` (#495, agent or step; a step may set it by template, e.g. Refactor's
+  `"{{ 'paths' if contract == 'move' else 'false' }}"`, rendered with the run's context): the same guard in
+  "paths only" mode (`testPaths.changedTestFiles(snap, { pathsOnly })`). A changed test file passes when it was
+  moved or renamed (paired by content, not `git -M`) to a path `tests_paths` matches, with its text equal apart
+  from the module strings of its `require(...)` / `import … from` lines, or when it changed in place only in
+  those module strings. A new, deleted or `.skip`ped test, an assertion, a renamed import binding or a move out
+  of `tests_paths` is refused (`tests.refused`, `testsPathsRefusedPrompt` says what `move` allows). No `Edit`
+  deny rule: the agent has to move files. `protect_files` stays untouchable. Refactor's input `contract`
+  (`keep` | `move` | `change`, `packages/engine/engine/refactor-contract.js`) is the template context's
+  `contract`; without the input it is read from an issue labelled `refactor:move` / `refactor:change`, else
+  `keep`. `change` keeps `edits_tests: false` on the developer and routes the dependency check to
+  `migrate_tests` (the test writer migrates the callers' tests along the issue's old → new contract map).
 - `edits_code: false` (#283, agent or step; the test writer of `workflows/test.yaml`): the same guard turned
   around, on the files outside `tests_paths` (`testPaths.snapshot(..., { production: true })`): `tests.refused`
   with `production: true`, `productionRefusedPrompt`, twice at most, then it throws. No tool rule: the engine
