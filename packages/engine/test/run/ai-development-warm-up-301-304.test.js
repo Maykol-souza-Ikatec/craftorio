@@ -77,9 +77,9 @@ test('ai-development-local-hero (#301): red_check goes to warm_up on the first v
 
 // ------------------------------------------------------------------ #304: the affected suite
 
-test('ai-development-local-hero (#304): the suite step runs with scope affected, and its transitions are unchanged', () => {
+test('ai-development-local-hero (#304, #175): the suite step runs with the scope of its suite_scope input, and its transitions are unchanged', () => {
   let suite = loadWorkflow(WORKFLOW).steps.find((s) => s.id === 'suite');
-  assert.equal(suite.scope, 'affected');
+  assert.equal(suite.scope, '{{ inputs.suite_scope }}');
   assert.equal(suite.type, 'suite');
   // #396 added the owner's policy (a red only outside the change goes on) before the fix rounds
   // #71 added the project with no tests (not_run): it goes on, or to the gate with no_tests: ask

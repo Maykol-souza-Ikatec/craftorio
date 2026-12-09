@@ -304,7 +304,7 @@ steps:
   }
 });
 
-test('loadWorkflow validates a suite step\'s scope: affected (#212), failed (#324) or full, nothing else', () => {
+test('loadWorkflow validates a suite step\'s scope: affected (#212), failed (#324), module (#175) or full, nothing else', () => {
   const tmp = path.join(os.tmpdir(), `wf-suite-scope-${process.pid}.yaml`);
   const suite = (scope) => `apiVersion: craftorio/v1
 kind: Workflow
@@ -317,8 +317,10 @@ steps:
 `;
   try {
     fs.writeFileSync(tmp, suite('partial'));
-    assert.throws(() => loadWorkflow(tmp), /scope must be affected, failed or full/);
+    assert.throws(() => loadWorkflow(tmp), /scope must be /);
     fs.writeFileSync(tmp, suite('affected'));
+    assert.doesNotThrow(() => loadWorkflow(tmp));
+    fs.writeFileSync(tmp, suite('module'));
     assert.doesNotThrow(() => loadWorkflow(tmp));
     fs.writeFileSync(tmp, suite('failed'));
     assert.doesNotThrow(() => loadWorkflow(tmp));
