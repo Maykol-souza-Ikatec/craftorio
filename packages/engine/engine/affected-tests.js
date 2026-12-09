@@ -65,8 +65,8 @@ const SHARED = [
   /^\.nvmrc$/,
   /^packages\/engine\/modules\.json$/, // #175: the module map the module scope selects with
 ];
-// #495: the import rule shared with test-paths.js (no other module either)
-const { IMPORT } = require('./import-specifiers');
+// #495: the import rule shared with test-paths.js (no other module either); #537: real imports only
+const { importSpecifiers } = require('./import-specifiers');
 // #175: the engine's module map (#173) and the folder its paths are relative to
 const ENGINE = 'packages/engine';
 const MODULE_MAP = `${ENGINE}/modules.json`;
@@ -159,11 +159,11 @@ function localPackages(root, known) {
   return out;
 }
 
-// file → the files it imports (resolved, project-relative): relative specs, and a local package's
+// file → the files it imports (resolved, project-relative): relative specs, and a local package's.
+// An import written inside a string (a fixture's source text) is no edge (#537).
 function importsOf(file, text, known, packages = new Map()) {
   const out = new Set();
-  for (const m of text.matchAll(IMPORT)) {
-    const spec = m[1] || m[2] || m[3] || m[4];
+  for (const spec of importSpecifiers(text)) {
     if (!spec) continue;
     let base;
     if (spec.startsWith('.')) base = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec));
