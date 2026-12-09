@@ -18,7 +18,9 @@
 // acceptance_tests): 206 events; #425 adds clean_history (the merge agent's turn) between verify_change and
 // push_main: re-recorded, two runs gave 223 events; #438: the developer loads gate-text (one more "skill
 // loaded" log in develop): 224 events; #432: code-review pulls human-writing through `uses` (one more
-// "skill loaded" log in code_review): 225 events. Its _comment says the same.
+// "skill loaded" log in code_review): 225 events; #521: the suite's selected round is the gate, no
+// whole-suite round after it (one step.log and one file.saved less in suite): 223 events. Its _comment
+// says the same.
 require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');

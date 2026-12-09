@@ -126,14 +126,15 @@
 #   default)"), and the run summary records it. Test later, all together: test-backfill.yaml.
 #   suite (no agent, #177), `scope: affected` (#304, as #212): each round runs the test files the
 #   change reaches (import graph since the base, plus the files that failed before), log in
-#   logs/suite-<round>.log; when they pass and the whole suite has not run yet in the run, the
-#   whole suite (`test_command`, else found from the project's files) runs once right after
-#   (logs/suite-<round>-full.log), at most once per run (#553: after it, the files affected since it
-#   plus those that failed); a shared root or a project without a JS/TS graph runs it all. Failing
-#   tests go back to the test writer with the failures and the log (2 rounds, then test_failed).
+#   logs/suite-<round>.log. #521 (owner 2026-12-09): the selection is the run's gate, no whole
+#   suite follows it; the whole suite (`test_command`, else found from the project's files) runs
+#   only when the selection reaches everything (a shared root, more than half of the test files, a
+#   project without a JS/TS graph, a selection that cannot be computed), at release and at night
+#   (.github/workflows/unit-nightly.yml). Failing tests go back to the test writer with the failures
+#   and the log (2 rounds, then test_failed).
 #   Tests that also fail on the base (the test writer's preexisting_failures) never count.
 #   #175: the scope comes from `suite_scope` (default module: the changed modules' tests and their
-#   direct consumers', every round, no whole suite before the merge; affected as above; full: whole).
+#   direct consumers'; affected as above; full: a run that asks for the whole suite, every round).
 #
 # Rules (as in software-development):
 #   - Agents never talk to each other: the engine delegates fixes to the developer.
@@ -472,15 +473,16 @@ inputs:
     group: Tests
     project: true
     description: "The project's whole-suite command the orchestrator runs once per test round (e.g. npm test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
-  # T6: the command of the suite step's whole round (once per run, after the affected test files pass)
+  # T6: the command of the suite step's whole round (#521: when an Affected selection reaches everything)
   whole_test_command:
     type: string
     default: ""
     label: Whole-round test command
     group: Tests
-    description: "What the suite step runs for its whole round, once per run after the affected test files pass (e.g. npm run test:affected in a Turborepo monorepo: every test of the workspaces the change reaches, from the cache where nothing changed). Empty: the test command runs whole."
+    description: "What the suite step runs for its whole round, when an Affected selection reaches the whole suite (e.g. npm run test:affected in a Turborepo monorepo: every test of the workspaces the change reaches, from the cache where nothing changed). Empty: the test command runs whole."
   # #175 (owner 2026-11-29): a run tests the changed modules' tests and their direct consumers'; the whole
   # suite runs at release. module falls back to affected without packages/engine/modules.json
+  # #521 (owner 2026-12-09): the selected tests are the run's gate; full is a run that asks for the whole suite
   suite_scope:
     type: string
     enum: [module, affected, full]
@@ -488,7 +490,7 @@ inputs:
     label: Suite scope
     group: Tests
     options: { module: By module, affected: Affected, full: Whole suite }
-    description: "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json; only their contract tests when the changed module's contract hash is unchanged and they use only its entry), never the whole suite, so no coverage is measured; a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports, then the whole suite once before the merge (the whole-round test command). Whole suite: every round runs the whole suite."
+    description: "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json; only their contract tests when the changed module's contract hash is unchanged and they use only its entry); a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports. Either way the selected tests are the run's gate: the whole suite runs only when the selection reaches more than half of the test files or none of the changed code, or cannot be computed (Affected: with the whole-round test command), and at release and at night. Whole suite: every round runs the whole suite."
   # #404: the project's fast rule checks, run after each develop commit (rule_check)
   check_command:
     type: string
@@ -2571,11 +2573,12 @@ steps:
   # found (#81, `not_run` + `no_command`) always go on to the build. No timeout: it comes from the
   # project's recent suite durations (#210).
   # scope affected (#212, #304): each round runs the test files the change reaches (import graph since
-  # the base, plus the files that failed before); when they pass, the whole suite runs once in the run.
-  # #553: at most once, pass or fail: later rounds run the files affected since it plus the files that
-  # failed (a shared root changed: the whole suite again); a selection over the command line goes to
-  # scripts/test.js as a list (CRAFTORIO_TEST_FILES) and still runs filtered.
-  # #175 scope module (the default of suite_scope): the same rounds by module, never the whole suite;
+  # the base, plus the files that failed before). #521: they are the run's gate, no whole suite follows;
+  # a selection that reaches everything (a shared root, more than half of the test files, an error)
+  # runs the whole suite (#553: later rounds run the files affected since it plus the files that
+  # failed); a selection over the command line goes to scripts/test.js as a list (CRAFTORIO_TEST_FILES)
+  # and still runs filtered.
+  # #175 scope module (the default of suite_scope): the same rounds by module;
   # whole_command only serves scope affected.
   - id: suite
     display: Run suite (Unit)
@@ -2585,7 +2588,7 @@ steps:
     # T6: its whole round (empty: `command` runs whole)
     whole_command: "{{ inputs.whole_test_command }}"
     # #225: node's coverage (an npm script's <name>:coverage, or a plain node --test) as a Tests artifact,
-    # measured by the whole-suite round only (the affected rounds run bare)
+    # measured by a whole-suite round only (the selected rounds run bare)
     coverage: true
     transitions:
       # #223: the issue's scenarios, written first, run after the suite

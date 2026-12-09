@@ -12,7 +12,8 @@
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
 // `type: record_release` (#304) is run/record-release-step.js, its own WorkflowRun methods module; push_base's output
 // helpers are run/push-base-output.js.
-// A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; a round's log
+// A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; #521: a run's
+// gate is that selection, the whole suite runs only when it selects everything; a round's log
 // name, what it tested and the red round the next one narrows from, run/suite-round-state.js.
 // The steps' own logic is packages/engine/engine/suite-step.js, screenshot-step.js, test-ids.js, check-step.js and workflow-step.js;
 // what they run on the machine goes through the run's machine adapter (`this.machine`, #353).
@@ -189,12 +190,12 @@ const methods = {
   // #403: each round of a local workflow first brings the moved local base into the branch
   // (bringBaseIn); the output's `base_commit` is the base commit it tested on.
   // `scope: affected` (#212): each visit runs only the affected test files (affectedSelection: the
-  // import graph since the base, plus the files that failed in an earlier round); when they pass and
-  // the whole suite has not run yet in this run, the whole suite runs right after (log
-  // suite-<visit>-full.log), so it runs once before the merge. #553: at most once per run: after it,
-  // pass or fail (this.wholeSuiteRun), the next rounds run the files affected since its commit plus
-  // the files that failed, never the whole suite after them. A shared root changed or a project
-  // without a JS graph: the whole suite (the only second one). The output's `selection` says which files and why.
+  // import graph since the base, plus the files that failed in an earlier round). #521: they are the
+  // run's gate: no whole suite runs after them. The whole suite runs only for a whole-suite selection
+  // (a shared root changed, a project without a JS graph, most of the suite or none of the changed code
+  // selected, a selection that cannot be computed) or a `scope: full` step; the release and the nightly
+  // job (.github/workflows/unit-nightly.yml) keep it. #553: after a whole round, pass or fail
+  // (this.wholeSuiteRun), the next rounds select from its commit. The output's `selection` says which files and why.
   // `files` (#220): only these test files (a rendered list; those missing from the worktree are left
   // out), never the whole suite after them. With `expect: red` (tests written before the code) the
   // run is a red check: `red_check` sorts the files into red / green (already passing: they guard
@@ -291,7 +292,10 @@ const methods = {
     const mockResult = Array.isArray(seq) && seq.length ? seq[Math.min(execution, seq.length) - 1] : step.expect === 'red' ? 'fail' : 'pass';
     const root = path.dirname(path.dirname(this.runDir));
     const project = this.worktree?.repo || this.ctx.worktree_dir || '';
-    const scope = step.scope ? render(String(step.scope), this.ctx).trim() : 'full';
+    // #521/#495: a move refactor's round (`same_test_files` set) runs whole: the moved test files must be
+    // collected by the runner's own discovery, which a round naming the selected files never checks
+    const moved = step.same_test_files && render(String(step.same_test_files), this.ctx).trim();
+    const scope = moved ? 'full' : step.scope ? render(String(step.scope), this.ctx).trim() : 'full';
     // an environment rerun logs next to the round's own log
     const env = envSuffix(reruns);
     const roundLog = roundLogName(step.id, st.visits, reruns);
@@ -386,7 +390,6 @@ const methods = {
     output = routedStatus(output, step);
     const ran = !['blocked', 'not_run'].includes(output.status);
     if (ran && output.scope !== 'files' && !output.whole_run) this.suiteRuns.engine++;
-    if (output.status === 'pass' && output.scope !== 'files' && step.files === undefined) this.fullSuitePassed = true;
     // the files that failed come back in the next round's affected set
     for (const f of output.failures || []) if (f.file && !this.suiteFailedFiles.includes(f.file)) this.suiteFailedFiles.push(f.file);
     if (output.preexisting_failures?.length && this.projectId) {
@@ -399,19 +402,19 @@ const methods = {
     return output;
   },
 
-  // A `scope: affected` round (#212, see runSuiteStep): the affected files, then the whole suite once
-  // in the run when they pass. #553: after the run's whole suite, pass or fail (this.wholeSuiteRun,
-  // its commit as `tested` gave it), the selection takes the changes since that commit and no whole
-  // suite follows; only a whole-suite selection (a shared root changed) runs it again. Only a whole
+  // A `scope: affected` round (#212, see runSuiteStep): the affected files. #521: they are the run's gate,
+  // no whole suite follows them; the whole suite runs only for a whole-suite selection (a shared root
+  // changed, most of the suite selected, a selection that cannot be computed), with the step's
+  // whole_command (T6) when it names one. #553: after a whole suite, pass or fail (this.wholeSuiteRun,
+  // its commit as `tested` gave it), the selection takes the changes since that commit. Only a whole
   // suite that stands for every file counts (lastWholeRound, #364: not timed out, every failure in a
   // known file). #736: the slow files the changes reach (their own file, or a file they read, edited,
   // deleted or renamed) join every affected selection, before any whole suite: a broken slow test goes
   // back to the developer without waiting for a whole round.
   // #234: the same narrowing from any red round with a file list (this.suiteRedRound, newer than the
-  // whole suite): the next round runs its failed files plus the files the commits since its commit reach;
-  // the whole suite still runs once before the merge when they pass and it has not run yet. A red round
-  // without a file list (a runner crash, a timeout) or a green one clears it: the next round selects as before.
-  // #175 `scope: module`: mode 'module' rounds never run the whole suite after them (its fallback: as affected)
+  // whole suite): the next round runs its failed files plus the files the commits since its commit reach.
+  // A red round without a file list (a runner crash, a timeout) or a green one clears it: the next round
+  // selects as before. #175 `scope: module`: selects by module (its fallback: as affected); never whole_command.
   async affectedRound(step, st, once, tested, scope = 'affected') {
     const whole = this.wholeSuiteRun?.commit ? this.wholeSuiteRun : null;
     const red = this.suiteRedRound?.commit && (!whole || this.suiteRedRound.round > whole.round) ? this.suiteRedRound : null;
@@ -420,15 +423,11 @@ const methods = {
     const listed = selection.mode !== 'all';
     const crates = listed ? null : await this.cratesFirstRound(step, st, once, selection); // #200
     if (crates && !crates.affected) return crates;
-    let output = crates || await once(listed ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
+    // #521: the selected files are the gate; a whole-suite selection of an affected step runs its whole_command (T6)
+    const wholeCmd = !listed && !crates && scope === 'affected' ? this.wholeCommand(step) : null;
+    const wholeOpts = wholeCmd ? { selection: { ...selection, why: `${selection.why} (\`${wholeCmd.command}\`: the workspaces the change reaches, from the cache where nothing they read changed)` }, ...wholeCmd } : { selection };
+    const output = crates || await once(listed ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : wholeOpts);
     if (output.scope === 'files') this.suiteRuns.affected = (this.suiteRuns.affected || 0) + 1;
-    if (output.scope === 'files' && output.status === 'pass' && !this.fullSuitePassed && !whole && selection.mode !== 'module') {
-      const affected = { command: output.command, log: output.log, passed: output.passed, failed: output.failed, duration_ms: output.duration_ms, files: selection.files };
-      if (output.log) this.emitEvent('file.saved', { step_id: step.id, path: path.join(this.runDir, output.log) });
-      const wholeCmd = this.wholeCommand(step);
-      output = await once({ selection: { ...selection, why: `the ${selection.files.length} affected test file(s) passed; the whole suite runs once before the merge${wholeCmd ? ` (\`${wholeCmd.command}\`: the workspaces the change reaches, from the cache where nothing they read changed)` : ''}` }, logName: `suite-${st.visits}-full`, ...(wholeCmd || {}) });
-      output.affected = affected;
-    }
     if (lastWholeRound([output]) && tested.commit) this.wholeSuiteRun = { round: st.visits, commit: tested.commit, tests: (output.passed || 0) + (output.failed || 0) };
     this.suiteRedRound = redRoundOf(output, st.visits, tested);
     return output;

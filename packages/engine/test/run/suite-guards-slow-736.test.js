@@ -165,14 +165,17 @@ test('#736 this repository lists its repository-wide guard tests (size ratchet, 
   assert.deepEqual(missing, [], 'every guard is an existing *.test.js file');
 });
 
+// #521: more test files the change never reaches, so a selection stays under "most of the suite"
+const FILLER = Object.fromEntries(['d', 'e', 'f', 'g'].map((n) => [`test/${n}.test.js`, "require('node:test');\n"]));
+
 test('#736 every scoped suite round runs the guard tests, though the change reaches none of them', async (t) => {
   machineFolder(t);
-  const r = repo(t, { extra: { 'test/guards.json': JSON.stringify([GUARD]), [GUARD]: "require('node:test');\n" } });
+  const r = repo(t, { extra: { ...FILLER, 'test/guards.json': JSON.stringify([GUARD]), [GUARD]: "require('node:test');\n" } });
   r.commit('src/x.js', 'module.exports = 2;\n');
   const { suite, round } = engineRun(t, r.dir);
 
-  // round 1: the affected files run first (then the whole suite, which fails on test/c.test.js)
-  suite.failing.add('test/c.test.js');
+  // round 1: the affected files run (#521: the selection is the gate; it fails on test/x.test.js)
+  suite.failing.add('test/x.test.js');
   const one = await round();
   assert.equal(one.status, 'fail', one.message);
   const first = suite.calls[0]?.files || [];
@@ -190,16 +193,16 @@ test('#736 every scoped suite round runs the guard tests, though the change reac
 
 test('#736 a guard that fails in a scoped round fails the round', async (t) => {
   machineFolder(t);
-  const r = repo(t, { extra: { 'test/guards.json': JSON.stringify([GUARD]), [GUARD]: "require('node:test');\n" } });
+  const r = repo(t, { extra: { ...FILLER, 'test/guards.json': JSON.stringify([GUARD]), [GUARD]: "require('node:test');\n" } });
   r.commit('src/x.js', 'module.exports = 2;\n');
   const { suite, round } = engineRun(t, r.dir);
 
-  // round 1 goes through the whole suite (red on test/c.test.js); round 2 is scoped and the guard breaks
-  suite.failing.add('test/c.test.js');
+  // round 1 is red on test/x.test.js (#521: the selected round is the gate); round 2 is scoped and the guard breaks
+  suite.failing.add('test/x.test.js');
   await round();
-  suite.failing.delete('test/c.test.js');
+  suite.failing.delete('test/x.test.js');
   suite.failing.add(GUARD);
-  r.commit('test/c.test.js', "require('node:test');\n// fixed\n");
+  r.commit('test/x.test.js', "require('../src/x');\n// fixed\n");
   const two = await round();
   assert.equal(two.scope, 'files', two.message);
   assert.equal(two.status, 'fail', two.message);
