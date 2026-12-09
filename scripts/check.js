@@ -1,7 +1,7 @@
 // The repository's fast, deterministic rule checks in one command (issue #404), run by the developer
 // before its final answer and by feature.yaml's rule_check after develop. Each
 // rule calls the same code its test asserts with: lint:lists, layers, the file-size ratchet, code
-// health, the decisions log, docs --check, the Oracle's capabilities list, the workflows' load checks
+// health, the frozen module cycle (#536, scripts/module-cycle.js), the decisions log, docs --check, the Oracle's capabilities list, the workflows' load checks
 // (#469, #474), tests reading no live document under docs/work/ (#695), every engine test file in its
 // module's folder (#174, scripts/test-owner-rule.js), every engine source file in a module of the map
 // (#528, scripts/layers.js checkModuleCoverage), the generated files and limits
@@ -27,6 +27,7 @@ const { checkFileSizes } = require('./file-size-ratchet');
 const { checkGenerated } = require('./generated-files');
 const { checkLayers, checkModuleCoverage } = require('./layers');
 const { lintFiles } = require('./lint-lists');
+const { checkModuleCycle } = require('./module-cycle');
 const { checkTestFixtures } = require('./test-fixture-rule');
 const { checkTestOwners } = require('./test-owner-rule');
 const { checkRatchet, checkSilenced, typecheck } = require('./typecheck');
@@ -48,6 +49,7 @@ function checkWorkflows(root) {
 const RULES = [
   ['lint:lists', (root) => lintFiles(root).map((p) => p.message)],
   ['layers', (root) => checkLayers({ root }).map((p) => p.message)],
+  ['module-cycle', (root) => checkModuleCycle({ root }).map((p) => p.message)],
   ['file-size', (root) => checkFileSizes({ root }).map((p) => p.message)],
   ['code-health', (root) => [...checkComplexity({ root }), ...checkDuplication({ root })].map((p) => p.message)],
   ['decisions', (root) => checkDecisions(root).map((p) => p.message)],
