@@ -7,9 +7,11 @@
 //   runner gives them);
 // - the moved files do not run the same number of tests: their old paths in the base checkout (before),
 //   their new paths in the worktree (after), each run alone (runFiles).
-// The output gets `test_files` and `moved_tests`. Called by run/machine-steps.js (runSuiteStep).
+// The output gets `test_files` and `moved_tests`. Called by run/machine-steps.js (runSuiteStep, through
+// sameTestFilesStep, which renders the step's template).
 const capabilities = require('./capabilities');
 const { testFileCounts } = require('./test-paths');
+const { render } = require('./run/templates');
 
 const slash = (/** @type {string} */ p) => String(p).replace(/\\/g, '/');
 // the moved files the round's per-file counts do not name; null: the runner gave no per-file counts
@@ -70,8 +72,17 @@ const filesRunner = (run, command, round) => (/** @type {string[]} */ files, /**
   log: (/** @type {string} */ level, /** @type {string} */ message) => run.emitEvent('log', { level, message }),
 });
 
+// a suite step's round with its `same_test_files` template rendered: no commit (keep, change, any other
+// workflow) leaves the output as it is
+/** @param {any} run @param {any} step @param {any} output @param {string} command @param {number} round */
+async function sameTestFilesStep(run, step, output, command, round) {
+  const from = step.same_test_files ? render(String(step.same_test_files), run.ctx).trim() : '';
+  return from ? sameTestFiles(run, step, output, { from, runFiles: filesRunner(run, command, round) }) : output;
+}
+
 module.exports = {
   filesRunner,
   sameTestFiles,
+  sameTestFilesStep,
   uncollected,
 };

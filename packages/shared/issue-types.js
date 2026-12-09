@@ -119,7 +119,6 @@
     issueTypeMeaning,
     issueTypeName,
     issueTypeOf,
-    labelName,
     labelOf,
     labelTypeOf,
     suggestIssueType,

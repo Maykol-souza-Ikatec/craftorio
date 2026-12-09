@@ -843,6 +843,7 @@ function runInfo(x) {
     // the run a roadmap Retry replaced (#112), when the source carries it (#199, RunAttempts)
     retryOf: x.retryOf || x.retry_of || null,
     breaking: !!x.breaking, // a breaking change (#288): the run title's badge
+    contract: x.contract || null, // a Refactor run's move or change kind (#495): the run title's badge
   };
 }
 

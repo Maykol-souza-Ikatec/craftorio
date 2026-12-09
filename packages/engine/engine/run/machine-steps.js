@@ -38,7 +38,7 @@ const { changedFiles, selectionLines } = require('../affected-tests');
 const { machineSlotDir } = require('../machine-slot');
 const { runWorkflowStep } = require('../workflow-step');
 const testIds = require('../test-ids');
-const { filesRunner, sameTestFiles } = require('../suite-test-files'); // #495
+const { sameTestFilesStep } = require('../suite-test-files'); // #495
 const visualBaselines = require('../visual-baselines');
 const { render } = require('./templates');
 
@@ -208,9 +208,7 @@ const methods = {
   async runSuiteStep(step, st) {
     const command = step.command ? render(String(step.command), this.ctx).trim() : '';
     const output = await this.withLiveCommand(command || step.id, () => this.suiteRounds(step, st));
-    // #495 `same_test_files: <commit>` (the Refactor workflow's move): the same test files and tests as there
-    const from = step.same_test_files ? render(String(step.same_test_files), this.ctx).trim() : '';
-    return from ? sameTestFiles(this, step, output, { from, runFiles: filesRunner(this, command, st.visits) }) : output;
+    return sameTestFilesStep(this, step, output, command, st.visits); // #495 `same_test_files` (a move refactor)
   },
 
   // The command a pause waits for while fn runs (#368, pauseState: a suite, the screenshots, a

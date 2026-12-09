@@ -364,8 +364,14 @@ steps:
       Pin the CURRENT behaviour of the target before anyone changes its structure:
       1. Create the run's branch where the worktree starts ({% if inputs.mode == 'local' %}the local {{ inputs.base_branch }}{% else %}origin/{{ inputs.base_branch }}, already fetched{% endif %}):
          `git switch -c <branch>` (a short name, e.g. refactor-<target>). Never fetch, pull or push.
-      2. Find the target's public seams (exported functions, the module's entry points, a CLI or
-         a screen's rendered output) and its callers. The code → tests map of this checkout is
+      {% if contract == 'change' %}2. This refactor CHANGES a contract (#495): read the issue's old → new contract map. Pin the
+         behaviour ABOVE that contract, at a level the change does not reach (a channel or endpoint the
+         map does not name, a CLI, a screen's rendered output, a caller's own entry point). Never test
+         through an export, endpoint or signature the map names: those tests would break on a correct
+         change and nobody may edit them. Find those seams and the target's callers.
+      {% else %}2. Find the target's public seams (exported functions, the module's entry points, a CLI or
+         a screen's rendered output) and its callers.
+      {% endif %}   The code → tests map of this checkout is
          {{ test_map }} (search it for the target's files, do not read it whole): list in
          `affected_tests` the existing tests that already reach the target.
       3. Write characterization tests through those seams for what the code does today: the main
@@ -582,6 +588,8 @@ steps:
     skills: ["unit-test-writer-{{ inputs.language }}", context-economy]
     test_map: true
     protect_files: ["{{ steps.pin_behaviour.output.tests_added }}"]
+    # #283: the engine refuses a turn that changes a file outside tests_paths
+    edits_code: false
     prompt: |
       Refactor task: {{ inputs.task }}
       {% if inputs.issue %}Issue: {{ inputs.issue }}
@@ -617,6 +625,9 @@ steps:
     display: Run suite
     type: suite
     command: "{{ inputs.test_command }}"
+    # #495 move: the same test files and tests as at the pin commit (the pinned tests already in), each moved file
+    # collected by the suite (packages/engine/engine/suite-test-files.js); keep and change: no check
+    same_test_files: "{{ steps.pin_behaviour.output.commit if contract == 'move' else '' }}"
     transitions:
       - when: "output.status == 'pass'"
         goto: build
@@ -628,13 +639,19 @@ steps:
       - when: "output.status == 'fail'"
         delegate:
           agent: developer
+          # #495 move: a stale require path or a moved test the suite no longer collects is fixed in the tests' paths
+          edits_tests: "{{ 'paths' if contract == 'move' else 'false' }}"
           prompt: |
             The project's test suite fails after the refactor on branch `{{ steps.refactor.output.branch }}`:
-            {{ output | suite_failures }}
+            {{ output | suite_failures }}{% if output.message %}
+            {{ output.message }}{% endif %}
             The whole log: {{ run_dir }}/{{ output.log }} (read only the failing tests' part).
-            The tests pin the behaviour: a failure means the refactor changed it. Fix the production
-            code only, structurally (never a test), run only the failing tests, commit and report
-            the commit hash.
+            {% if contract == 'move' %}This is a MOVE refactor: a test may only move to a path the suite runs or change its
+            require/import paths (JS/TS), nothing else; fix a stale path or a test file the suite no longer finds
+            that way, and the production code structurally.
+            {% else %}The tests pin the behaviour: a failure means the refactor changed it. Fix the production
+            code only, structurally (never a test).
+            {% endif %}Run only the failing tests, commit and report the commit hash.
         goto: suite
         max_visits: 2
         on_exhausted: tests_failed

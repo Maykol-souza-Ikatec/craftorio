@@ -28,6 +28,11 @@ mix structural and behavioural changes in one commit):
    - **move**: files and modules change place, their exports stay the same. A test file may move or
      be renamed to a path the suite runs, and tests may update their `require` / `import` paths;
      nothing else (no assertion, new or deleted test, `.skip`). Pick it to reorganize folders.
+     The path check knows JS/TS imports only (`require(…)`, `import … from`, `import(…)`): in
+     another language a changed import line is refused, so a move there only moves test files
+     whose content stays the same. The suite then checks the same number of test files and
+     tests as at the pinned tests' commit, each moved file still collected (`same_test_files`).
+     The pinned tests are written above the contract in `change` (a channel, CLI or screen).
    - **change**: an export, an endpoint or a signature changes shape while the behaviour seen from
      outside stays the same. The issue carries the old → new contract map; the developer still edits
      no test, and after it the test writer migrates the callers' tests (`migrate_tests`). The

@@ -41,6 +41,7 @@ const {
 const sessionCache = require('../../domains/session/session-cache');
 const { isUnder } = require('../worktree');
 const { repositoryLanguage } = require('../repository-language');
+const { editsTestsOf } = require('../refactor-contract');
 
 // #116: what a sandboxed writer (Codex) must write outside its folder to switch a branch and commit in a linked
 // worktree: the worktree's own git dir (<common>/worktrees/<run>: its HEAD, index and reflog) and, of the repository's
@@ -267,7 +268,8 @@ const methods = {
   // a path the suite runs or changed only in its require/import paths passes; the tools allow test edits.
   async sendToAgent(agentName, prompt, opts = {}) {
     const agent = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    const mode = this.wf.agents[agentName] ? (opts.editsTests ?? agent.edits_tests) : undefined;
+    // a delegated turn passes the step's raw `edits_tests` (a template in refactor.yaml): rendered here
+    const mode = this.wf.agents[agentName] ? editsTestsOf(opts.editsTests ?? agent.edits_tests, this.ctx) : undefined;
     const guarded = mode === false;
     const pathsOnly = mode === 'paths';
     const dir = guarded || pathsOnly ? this.workingDir(agent) : null;

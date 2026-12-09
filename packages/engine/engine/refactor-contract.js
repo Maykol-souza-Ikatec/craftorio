@@ -9,17 +9,16 @@
 // (issues given as objects; a bare number or URL has no labels), else keep. Same shape as breakingRun
 // (conventional-commits.js, #288). Also a step's `edits_tests` template, rendered (editsTestsOf).
 
-const { labelName } = require('@craftorio/shared/issue-types');
+const { labelValue, names } = require('./issue-labels');
 const { render } = require('./run/templates');
 
 const CONTRACT_KINDS = ['keep', 'move', 'change'];
-const LABEL_PREFIX = 'refactor:';
 
-// the kind an issue's labels name, or null
+// the kind an issue's labels name (`refactor:move` / `refactor:change`), or null
 const issueKind = (/** @type {any} */ issue) => {
   if (!issue || typeof issue !== 'object') return null;
-  const names = (issue.labels || []).map((/** @type {any} */ l) => labelName(l).toLowerCase());
-  return ['move', 'change'].find((k) => names.includes(`${LABEL_PREFIX}${k}`)) || null;
+  const kind = labelValue(names(issue), 'refactor:');
+  return kind === 'move' || kind === 'change' ? kind : null;
 };
 
 /**

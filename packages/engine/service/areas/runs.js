@@ -19,6 +19,7 @@ const {
   WorkflowRun,
 } = require('../../engine/workflow');
 const { childRunTotal } = require('../../engine/run/costs');
+const { shownContract } = require('../../engine/refactor-contract');
 const { loadRepositoryWorkflow } = require('../../engine/run/load');
 const { Recorder } = require('../../engine/recorder');
 const { resolveCommand } = require('../../engine/providers');
@@ -389,6 +390,7 @@ module.exports = (ctx) => {
       return {
         runId: r.runId, workflow: r.wf.metadata?.name || path.basename(r.file), file: path.basename(r.file), mock: r.mock,
         breaking: !!r.ctx?.breaking, // #288 the run screen's badge
+        contract: shownContract(r.ctx?.contract) || null, // #495 the run screen's move / change badge
         projectId: r.projectId, issues: r.issues, startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
         status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
         // #368: pausing after the current turn ({ state: 'pausing', step, agents?, command?, at }), else null

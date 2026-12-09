@@ -216,6 +216,8 @@ function readRun(runsDir, runId) {
     status,
     mock: !!(summary?.mock ?? started?.mock),
     breaking: runIsBreaking(summary, inputs, issues),
+    // #495: a Refactor run's contract kind, move or change (summary.json's, else workflow.started's): the badge
+    contract: summary?.contract || started?.contract || null,
     startedAt,
     finishedAt,
     durationMs: summary?.duration_ms ?? (startedAt ? Date.now() - Date.parse(startedAt) : 0),
