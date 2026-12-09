@@ -640,6 +640,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       }
       scope = { ...this.ctx, output, status: output.status, iteration: st.iteration };
     } else {
+      // a machine step reaches here only when the run was handed no composition: say so, not an agent's error
+      if (MACHINE_STEP_TYPES.includes(step.type)) stepRegistry.requireComposition(`${step.type} step`);
       if (step.base_worktree) await this.setupBaseWorktree();
       // #778: the build (an agent step) and its Retry start on a usable dependency tree
       await this.depsBeforeStep(step);

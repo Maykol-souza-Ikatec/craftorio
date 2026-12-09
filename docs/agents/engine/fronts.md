@@ -68,7 +68,10 @@ fronts/<id>/
   `runs`, `backlog`, `projects`), and each group declares the groups whose areas it reads through
   `ctx` (`uses`: workspace none, runs workspace, backlog and projects the other three). A call into a
   group not declared is optional (`ctx.x?.()`), like a kernel call into a front. A new area or
-  channel file is added to one group (`checkGroups` lists a file in no group or in two).
+  channel file is added to one group (`checkGroups` lists a file in no group or in two, and a
+  partial composition refuses to build while it lists one). Known limit: `backlog` and `projects` declare each other and every
+  group, so a partial composition of either loads the whole kernel; only `workspace` and `runs` are
+  smaller.
   `createService({ host, fronts, groups })` with `groups` (tests) loads the named groups and the
   ones they declare, transitively (`groupFiles`, `serviceFiles(dir, fronts, sub, only)`); the
   served fronts' files are not filtered (pass `fronts: []` for a kernel-only one). Without

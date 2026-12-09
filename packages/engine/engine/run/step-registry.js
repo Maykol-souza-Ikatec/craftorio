@@ -11,6 +11,8 @@
 //   MACHINE_STEP_TYPES and plain-machine-steps.js); since #179 the run's own machine steps (run/steps.js) join the
 //   run here too, first, so the kernel (workflow.js and the kernel files of engine/run/) requires no step file;
 // - plainMachineSteps(): the plain machine steps' type → method table (run/plain-machine-steps.js, #179);
+// - requireComposition(what): throws a clear error when no composition was handed (workflow.js calls it before a
+//   machine step would fall into the agent branch);
 // - machineOperations(kind, helpers): the operations those modules add to the real or the simulated adapter
 //   (machine-actions.js; helpers: the real adapter's runCommand, the simulated one's { sequences });
 // - dependencyGuard() / nightLimits(): the functions of those modules the run's own steps call (security's
@@ -51,11 +53,19 @@ const listeners = [];
 // what the run knows before it is handed a composition: no step, operation or filter
 const NONE = { methods: [], machineSteps: {}, machine: [], filters: {} };
 const modules = () => composition || NONE;
+
+/**
+ * Throws when the run was handed no composition: what it names (a service, a machine step) is not there.
+ * @param {string} what
+ * @returns {RunComposition}
+ */
+function requireComposition(what) {
+  if (!composition) throw new Error(`the run has no composition, so no ${what}: whoever starts runs hands it with useRunComposition() (packages/engine/domains/run/run-composition.js, #499)`);
+  return composition;
+}
+
 // a service of the modules, which a run without its composition cannot call
-const service = (/** @type {'dependencyGuard' | 'nightLimits'} */ name) => {
-  if (!composition) throw new Error(`the run has no composition, so no ${name}: whoever starts runs hands it with useRunComposition() (packages/engine/domains/run/run-composition.js, #499)`);
-  return composition.services[name];
-};
+const service = (/** @type {'dependencyGuard' | 'nightLimits'} */ name) => requireComposition(name).services[name];
 
 /** @param {RunComposition} given */
 function useComposition(given) {
@@ -105,6 +115,7 @@ module.exports = {
   nightLimits,
   onComposition,
   plainMachineSteps,
+  requireComposition,
   stepMethods,
   useComposition,
 };

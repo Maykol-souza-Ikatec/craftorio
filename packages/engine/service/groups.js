@@ -11,8 +11,9 @@
 // - projects: projects, onboarding, the Oracle and the product owner, workflows and the workflow interview.
 // The whole composition (createService without `groups`) still loads every file of both folders by listing them,
 // as before: the app, the server and the CLI use it. A partial one (`groups: ['runs']`, for tests) loads the named
-// groups and the ones they declare, transitively (groupFiles). A file in no group, or in two, is refused by
-// checkGroups (the groups' test calls it).
+// groups and the ones they declare, transitively (groupFiles). A file in no group, or in two, is listed by
+// checkGroups, and groupFiles refuses a partial composition while that list is not empty. Known limit: backlog and projects declare each other and every group, so a partial composition of
+// either loads the whole kernel; only workspace and runs are smaller.
 
 'use strict';
 
@@ -150,11 +151,14 @@ function groupClosure(names) {
 }
 
 // What a partial composition loads: the file names (with .js) of the areas and the channels of the named groups and
-// the ones they declare; null for the whole composition (no `names`).
+// the ones they declare; null for the whole composition (no `names`). Refuses to build one while the groups and the
+// folders disagree (checkGroups), so an area added in no group fails the partial composition instead of going missing.
 /** @param {string[] | null | undefined} names */
 function groupFiles(names) {
   if (names == null) return null;
   const closure = groupClosure(names);
+  const drift = checkGroups();
+  if (drift.length) throw new Error(`The service groups do not match service/areas and service/channels (packages/engine/service/groups.js):\n${drift.join('\n')}`);
   const groups = closure.map((g) => GROUPS[g]);
   return {
     groups: closure,
