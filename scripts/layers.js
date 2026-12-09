@@ -15,8 +15,12 @@
 // too, however its requires are written. Where a new module goes: docs/agents/code-map.md
 // ("Where a new module goes"). Checked by test/layers-345.test.js.
 //
-//   node scripts/layers.js   report, exit 1 when a require breaks the rules
+// The module entries and the deep-import ratchet (issue #176): see DEEP_IMPORTS_FILE below.
+//
+//   node scripts/layers.js             report, exit 1 when a require breaks the rules
+//   node scripts/layers.js --modules   each engine module's entry, deep imports in and checked files
 
+const fs = require('fs');
 const path = require('path');
 const { cycles, requireGraph } = require('./require-graph');
 const {
@@ -209,28 +213,135 @@ function cycleProblems(edges) {
   });
 }
 
-// Problems [{ file, line, kind, message }], kind 'forbidden', 'cycle' or 'leave-list'; [] when clean.
+// Module entries (issue #176): each engine module (packages/engine/domains/<name>/) may have one
+// typed public entry, its index.js. Once it has one, another module requires the entry only: a
+// require of one of its other files from another module is a deep import. The deep imports left
+// are counted per pair of modules in DEEP_IMPORTS_FILE (from the root), and a count may only go
+// down: a pair over its count fails ('deep-import', naming both files), a pair under it fails until
+// the file is lowered ('deep-import-count'), as EXCEPTIONS does.
+const DOMAINS_DIR = 'packages/engine/domains';
+const DEEP_IMPORTS_FILE = 'scripts/deep-imports.json';
+
+// The module of a source file: its domain folder's name, or its area for a file out of the domains
+// (the engine, the service, a front's engine side…); null when no area holds it (tests).
+function moduleOf(file) {
+  const parts = file.split('/');
+  if (file.startsWith(`${DOMAINS_DIR}/`) && parts.length > 4) return parts[3];
+  return areaOf(file);
+}
+
+// The entry file of a module, or null when the module has none (yet).
+function entryOf(root, mod) {
+  const rel = `${DOMAINS_DIR}/${mod}/index.js`;
+  return fs.existsSync(path.join(root, rel)) ? rel : null;
+}
+
+// The requires from one module into another module's internal files: [{ from, to, line, pair }],
+// pair 'from-module -> to-module'. withEntry: only the modules that have an entry.
+function deepImports(root, edges, { withEntry = true } = {}) {
+  const entries = {};
+  const entry = (mod) => (mod in entries ? entries[mod] : (entries[mod] = entryOf(root, mod)));
+  return edges.flatMap((e) => {
+    if (!e.to.startsWith(`${DOMAINS_DIR}/`)) return [];
+    const fromMod = moduleOf(e.from);
+    const toMod = moduleOf(e.to);
+    if (!fromMod || !toMod || fromMod === toMod) return [];
+    const target = entry(toMod);
+    if (e.to === target || (withEntry && !target)) return [];
+    return [{ ...e, pair: `${fromMod} -> ${toMod}` }];
+  });
+}
+
+// The counted deep imports per pair (DEEP_IMPORTS_FILE), {} when the file is missing.
+function readDeepImportCounts(root) {
+  const file = path.join(root, DEEP_IMPORTS_FILE);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+}
+
+// The deep-import rule and its ratchet: 'deep-import' problems for a pair over its count (each of
+// its requires, naming both files), 'deep-import-count' (line 0) for a pair under its count.
+function deepImportProblems(root, edges, counts) {
+  const byPair = {};
+  for (const d of deepImports(root, edges)) (byPair[d.pair] ||= []).push(d);
+  const problems = [];
+  for (const [pair, list] of Object.entries(byPair)) {
+    const allowedCount = counts[pair] || 0;
+    if (list.length <= allowedCount) continue;
+    for (const d of list) {
+      problems.push({
+        file: d.from,
+        line: d.line,
+        kind: 'deep-import',
+        message: `${d.from}:${d.line} requires ${d.to}, an internal file of another module: require ${entryOf(root, moduleOf(d.to))} instead (${pair}: ${list.length} deep imports, ${allowedCount} counted in ${DEEP_IMPORTS_FILE})`,
+      });
+    }
+  }
+  for (const [pair, allowedCount] of Object.entries(counts)) {
+    const now = (byPair[pair] || []).length;
+    if (now >= allowedCount) continue;
+    problems.push({
+      file: DEEP_IMPORTS_FILE,
+      line: 0,
+      kind: 'deep-import-count',
+      message: `${pair} has ${now} deep imports but ${DEEP_IMPORTS_FILE} counts ${allowedCount}: lower its count${now ? '' : ' (remove the pair)'}`,
+    });
+  }
+  return problems;
+}
+
+// Problems [{ file, line, kind, message }], kind 'forbidden', 'leave-list', 'cycle', 'deep-import'
+// or 'deep-import-count'; [] when clean.
 function checkLayers({ root = ROOT, exceptions = EXCEPTIONS } = {}) {
   const edges = requireGraph(root);
   return [
     ...forbiddenProblems(edges, exceptions),
     ...staleExceptionProblems(edges, exceptions),
     ...cycleProblems(edges),
+    ...deepImportProblems(root, edges, readDeepImportCounts(root)),
   ];
+}
+
+// The modules report (--modules): per engine module, its entry, the deep imports into it from other
+// modules, and its files with `// @ts-check`; a module is converted when it has an entry, no other
+// module deep-imports it and all its files are checked.
+function moduleReport(root = ROOT) {
+  const edges = requireGraph(root);
+  const deep = deepImports(root, edges, { withEntry: false });
+  const dir = path.join(root, DOMAINS_DIR);
+  const mods = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
+  const jsFiles = (abs) => fs.readdirSync(abs, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? jsFiles(path.join(abs, d.name)) : d.name.endsWith('.js') ? [path.join(abs, d.name)] : []));
+  const modules = mods.map((name) => {
+    const files = jsFiles(path.join(dir, name));
+    const checked = files.filter((f) => /^\s*\/\/ @ts-check\b/m.test(fs.readFileSync(f, 'utf8'))).length;
+    const deepIn = deep.filter((d) => moduleOf(d.to) === name).length;
+    const entry = entryOf(root, name);
+    return { name, entry, deepIn, files: files.length, checked, converted: !!entry && deepIn === 0 && checked === files.length };
+  });
+  return { modules, deepImports: deep.length };
 }
 
 module.exports = {
   areaOf,
   AREAS,
   checkLayers,
+  DEEP_IMPORTS_FILE,
   ENGINE_ROOT_UTILITIES,
   EXCEPTIONS,
   FOLDERS,
+  moduleReport,
   PACKAGES,
   requireGraph,
 };
 
 if (require.main === module) {
+  if (process.argv.includes('--modules')) {
+    const { modules, deepImports: total } = moduleReport();
+    for (const m of modules) {
+      console.log(`${m.converted ? 'converted' : m.entry ? 'entry    ' : '         '} ${m.name}: ${m.deepIn} deep imports in, ${m.checked}/${m.files} files with @ts-check`);
+    }
+    console.log(`${modules.filter((m) => m.converted).length} of ${modules.length} modules converted, ${total} deep imports between modules`);
+    process.exit(0);
+  }
   const problems = checkLayers();
   for (const p of problems) console.log(`${p.kind}: ${p.message}`);
   if (problems.length) process.exit(1);
