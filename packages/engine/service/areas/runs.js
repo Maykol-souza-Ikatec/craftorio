@@ -1,9 +1,8 @@
 // @ts-check
 // Service area: the runs in progress. Starts a run (concurrency limits, budgets, the project it
 // belongs to, no second live run of the same issues, #112), records what it emits (events.jsonl,
-// the index, notifications, 'run:event') and reacts as it ends (the roadmaps, issue
-// tracker, the run's chain #134). Runs in progress live in `active` by run id (several with Settings › Execution ›
-// Concurrent runs); a run leaves it when it finishes and is read from its folder from then on.
+// the index, notifications, 'run:event') and reacts as it ends (the roadmaps, issue tracker, the run's chain #134).
+// Runs in progress live in `active` by run id (several with Settings › Execution › Concurrent runs) until they end.
 
 const fs = require('fs');
 const path = require('path');
@@ -389,8 +388,7 @@ module.exports = (ctx) => {
       if (phoneLink) gates = gates.map((g) => ({ ...g, phoneUrl: phoneLink(r.runId, g.approval_id) }));
       return {
         runId: r.runId, workflow: r.wf.metadata?.name || path.basename(r.file), file: path.basename(r.file), mock: r.mock,
-        breaking: !!r.ctx?.breaking, // #288 the run screen's badge
-        contract: shownContract(r.ctx?.contract) || null, // #495 the run screen's move / change badge
+        breaking: !!r.ctx?.breaking, contract: shownContract(r.ctx?.contract) || null, // badges: #288, #495 move / change
         projectId: r.projectId, issues: r.issues, startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
         status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
         // #368: pausing after the current turn ({ state: 'pausing', step, agents?, command?, at }), else null

@@ -157,6 +157,7 @@ const CHECKED = [
   'packages/engine/engine/format-only.js',
   'packages/engine/engine/git-exec.js',
   'packages/engine/engine/history-clean.js',
+  'packages/engine/engine/import-specifiers.js',
   'packages/engine/engine/issue-labels.js',
   'packages/engine/engine/light-path.js',
   'packages/engine/engine/measure-step.js',

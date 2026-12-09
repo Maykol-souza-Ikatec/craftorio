@@ -37,6 +37,11 @@ function runIsBreaking(summary, inputs, issues) {
   return !!breakingRun({ inputs, issues: issues || [] });
 }
 
+// #495: a Refactor run's contract kind, move or change (summary.json's, else workflow.started's): the badge
+function runContract(summary, started) {
+  return (summary && summary.contract) || (started && started.contract) || null;
+}
+
 // The saves of a run's document to its issue (written by backlog.saveRunToIssue), oldest first.
 function readIssueSaves(dir) {
   try { return JSON.parse(fs.readFileSync(path.join(dir, 'issue-saves.json'), 'utf8')); } catch { return []; }
@@ -216,8 +221,7 @@ function readRun(runsDir, runId) {
     status,
     mock: !!(summary?.mock ?? started?.mock),
     breaking: runIsBreaking(summary, inputs, issues),
-    // #495: a Refactor run's contract kind, move or change (summary.json's, else workflow.started's): the badge
-    contract: summary?.contract || started?.contract || null,
+    contract: runContract(summary, started),
     startedAt,
     finishedAt,
     durationMs: summary?.duration_ms ?? (startedAt ? Date.now() - Date.parse(startedAt) : 0),
