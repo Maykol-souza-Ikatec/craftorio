@@ -1,7 +1,7 @@
 // #57: a project made by "Create new project" is asked its kind, and its first screen gets its screenshots and
 // visual review. Acceptance tests written before the code, the cheap ones (the whole mock runs of the issue's
 // table are in packages/engine/test/slow/project-kind-new.slow.test.js, the wizard's in
-// fronts/build/test/project-wizard-kind-new-57.test.js).
+// fronts/build/test/project-wizard/project-wizard-kind-new-57.test.js).
 //
 // Contract assumed here (the developer implements it):
 // - packages/shared/onboarding-model.js: "Create new project" asks a fourth question, `kind`:

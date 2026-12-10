@@ -162,7 +162,7 @@ Feature: Backlog Board and Roadmap
   # (#220). Run out of quarantine on 2026-12-02, its Archive item is disabled but the menu no longer
   # shows the reason ("Enrich in Documents, Show on the map, Archive"; the original said a tooltip alone is not
   # enough): a possible regression of the app, which this suite does not change, reported in
-  # docs/agents/backlog.md. Only fronts/build/test/renderer-backlog-archive.test.js keeps a check of the reason
+  # docs/agents/backlog.md. Only fronts/build/test/backlog/renderer-backlog-archive.test.js keeps a check of the reason
   # (as the disabled item's tooltip); the #238 archive scenarios above keep the archive checks.
 
   # #445 (a failed roadmap run stays the roadmap's, no queue bar): the Roadmap journey above (#220)

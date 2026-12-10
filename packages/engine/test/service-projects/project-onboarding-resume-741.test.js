@@ -1,5 +1,5 @@
 // #741: an unfinished onboarding resumes at its step; one editor for a project. Acceptance tests, written
-// before the code (engine side; the renderer's are fronts/build/test/projects-resume-741.test.js).
+// before the code (engine side; the renderer's are fronts/build/test/projects/projects-resume-741.test.js).
 //
 // API assumed (implement these names):
 // - packages/engine/service/areas/project-onboarding.js createOnboarding(...) returns also

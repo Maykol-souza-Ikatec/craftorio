@@ -48,7 +48,7 @@ test('a listed test that is gone or now in its module folder is a finding: the l
 
 test('the repository frozen list is sorted, without duplicates, and only holds front tests', () => {
   const { files } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', FROZEN_FILE), 'utf8'));
-  assert.equal(files.length > 0, true);
+  assert.equal(Array.isArray(files), true); // empty once every front's tests have moved (#241)
   assert.deepEqual(files, [...new Set(files)].sort());
   assert.deepEqual(files.filter((f) => !/^(fronts\/[^/]+|packages\/(ui-kit|shared))\/test\/.+\.test\.js$/.test(f)), []);
 });

@@ -58,13 +58,13 @@ test('#241 the runner of a workspace runs its tests in every subfolder of test/ 
 
 test('#241 a slow/ folder at any depth of a front test folder is the integration tier', () => {
   const cases = {
-    'fronts/build/test/slow/run-chat.slow.test.js': 'integration',
+    'fronts/build/test/slow/run/run-chat.slow.test.js': 'integration',
     'fronts/build/test/slow/run/chat.test.js': 'integration',
     'fronts/build/test/run/slow/chat.test.js': 'integration',
     'fronts/build/test/run/chat.slow.test.js': 'integration',
     'fronts\\build\\test\\slow\\run\\chat.test.js': 'integration',
     'fronts/build/test/run/chat.test.js': 'unit',
-    'fronts/build/test/run-chat.test.js': 'unit',
+    'fronts/build/test/run/run-chat.test.js': 'unit',
     'packages/ui-kit/test/run-kit/slowness.test.js': 'unit',
     'packages/ui-kit/test/frame/frame.test.js': 'unit',
   };

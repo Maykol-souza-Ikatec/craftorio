@@ -76,8 +76,8 @@ test('a checkout without the front module map has nothing to check', async (t) =
 });
 
 test('the front tests outside a module folder today are frozen in the ratchet list: the repository passes', async () => {
-  // e.g. fronts/build/test/backlog-epics.test.js sits at the root of the build tests today
-  assert.equal(fs.existsSync(path.join(REPO, 'fronts/build/test/backlog-epics.test.js')), true);
+  // e.g. fronts/build/test/backlog/backlog-epics.test.js sits at the root of the build tests today
+  assert.equal(fs.existsSync(path.join(REPO, 'fronts/build/test/backlog/backlog-epics.test.js')), true);
   assert.deepEqual(await runRule(REPO), []);
 });
 

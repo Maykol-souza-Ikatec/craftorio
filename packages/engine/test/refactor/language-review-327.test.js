@@ -1,6 +1,6 @@
 // #327 / #328 review round: the turns the acceptance tests did not reach.
 // - the Supervisor's run analysis (supervisor.analyzeRun, option `language`);
-// - the Supervisor's watch: in the build front's test (fronts/build/test/language-review-watch-327.test.js,
+// - the Supervisor's watch: in the build front's test (fronts/build/test/run/language-review-watch-327.test.js,
 //   phase 4: supervisor-watch is the build front's domain);
 // - the Product Owner's refactor ranking (refactor-priority prioritize, option `language`);
 // - a new epic's body with the platform aliases 'gh' / 'gl' (epics applyEpic, `issuesLanguage`).
