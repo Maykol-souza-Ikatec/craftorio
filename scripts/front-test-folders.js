@@ -1,13 +1,15 @@
-// New front tests go in their module's test folder (#506, a ratchet before step 3 of the frontend
-// plan, #241, moves every front test into its module): a `*.test.js` under fronts/<front>/test/ sits
-// in fronts/<front>/test/<suite>/ (or test/slow/<suite>/ for a slow one), <suite> the part after the
-// slash of a module `<front>/<suite>` of fronts/modules.json (#239). A front test outside a module's
-// folder is a finding of `npm run check` (rule `front-test-folders`) naming the folder it belongs in:
-// the module of the same front its direct requires or the module names it quotes (`loadApp({ modules:
-// ['build/backlog'] })`) point to most, else `fronts/<front>/test/<suite>/` with the front's suites.
-// The front tests outside a module's folder on 2026-12-09 are frozen in FROZEN_FILE: the list may
-// only shrink (a listed file that is gone, or now sits in its module's folder, is a finding too).
-// `fixtures/` and `helpers/` hold no test. No module map: nothing to check.
+// Every front test file belongs to one front module (#241; the ratchet of #506): each module of
+// fronts/modules.json (#239) names its test folder in `tests` (fronts/<front>/test/<suite> for a
+// screen, packages/ui-kit/test/<module> for a kit module, packages/shared/test for the base models
+// and catalogs). A `*.test.js` under a test root (the `<package>/test` of a module's folder, and every
+// fronts/<front>/test) sits in a module's folder or below it, or in <package>/test/slow/<folder>/ for
+// a slow one. A front test outside every module's folder is a finding of `npm run check` (rule
+// `front-test-folders`) naming it and the folder it belongs in: the module of the same test root its
+// direct requires or the module names it quotes (`loadApp({ modules: ['build/backlog'] })`) point to
+// most, else `<package>/test/<suite>/` with that root's module folders. The front tests outside a
+// module's folder on 2026-12-09 are frozen in FROZEN_FILE: the list may only shrink (a listed file
+// that is gone, or now sits in its module's folder, is a finding too). `fixtures/` and `helpers/`
+// hold no test. No module map: nothing to check.
 // Where a new test goes: docs/agents/testing/running-and-placement.md.
 //
 //   checkFrontTestFolders(root)   [{ file, message }]
@@ -40,42 +42,47 @@ function walk(root, dir) {
   });
 }
 
-// { front: [suite] } for each front workspace (fronts/<front>) the map has modules of
-function frontSuites(root, map) {
+// { testRoot: { module: folder } }: each module's test folder (its `tests`, relative to its test root,
+// '' for the whole root), by test root; every fronts/<front> workspace's test root is one, even with
+// no module
+function testRoots(root, map) {
   const out = {};
-  for (const w of workspaces(root).filter((x) => x.dir.startsWith('fronts/'))) {
-    const front = w.dir.slice('fronts/'.length);
-    out[front] = Object.keys(map.modules).filter((m) => m.startsWith(`${front}/`)).map((m) => m.slice(front.length + 1)).sort();
+  for (const w of workspaces(root).filter((x) => x.dir.startsWith('fronts/'))) out[`${w.dir}/test`] = {};
+  for (const [name, m] of Object.entries(map.modules)) {
+    const at = typeof m.tests === 'string' ? posix(m.tests).replace(/\/+$/, '').match(/^(.*?\/test)(?:\/(.+))?$/) : null;
+    if (!at) continue;
+    (out[at[1]] = out[at[1]] || {})[name] = at[2] || '';
   }
   return out;
 }
 
-// the front tests outside their module's folder: [{ file, front }], sorted
+// the front tests outside every module's folder: [{ file, base, slow }], sorted
 function outsideTests(root, map) {
   const out = [];
-  for (const [front, suites] of Object.entries(frontSuites(root, map))) {
-    const base = `fronts/${front}/test`;
+  for (const [base, folders] of Object.entries(testRoots(root, map))) {
+    const owned = Object.values(folders);
     for (const file of walk(root, base)) {
       const parts = file.slice(base.length + 1).split('/');
-      const folder = parts[0] === 'slow' ? parts.slice(1, -1) : parts.slice(0, -1);
-      if (!folder.length || !suites.includes(folder[0])) out.push({ file, front, slow: parts[0] === 'slow' });
+      const slow = parts[0] === 'slow';
+      const folder = (slow ? parts.slice(1, -1) : parts.slice(0, -1)).join('/');
+      if (!owned.some((f) => f === '' || folder === f || folder.startsWith(`${f}/`))) out.push({ file, base, slow });
     }
   }
   return out.sort((a, b) => a.file.localeCompare(b.file));
 }
 
-// the suite of `front` a test mainly tests: the most named module of that front among the files it
-// requires and the module names it quotes; null when none
-function suiteOf(root, map, file, front) {
+// the module of the test root `base` a test mainly tests: the most named one among the modules of the
+// files it requires and the module names it quotes; null when none
+function moduleOf(root, map, file, folders) {
   const count = new Map();
-  const add = (m) => { if (m && m.startsWith(`${front}/`)) count.set(m, (count.get(m) || 0) + 1); };
+  const add = (m) => { if (m && folders[m]) count.set(m, (count.get(m) || 0) + 1); };
   for (const [, to] of requireEdges(root, [path.join(root, file)])) {
     for (const m of frontModulesOf(map, posix(path.relative(root, to)))) add(m);
   }
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   for (const m of text.matchAll(/['"`]([a-z0-9-]+\/[a-z0-9-]+)['"`]/g)) if (map.modules[m[1]]) add(m[1]);
   const best = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-  return best ? best[0].slice(front.length + 1) : null;
+  return best ? best[0] : null;
 }
 
 function readFrozen(root) {
@@ -86,15 +93,16 @@ function readFrozen(root) {
 function checkFrontTestFolders(root = ROOT) {
   const map = frontModules(root);
   if (!map) return [];
-  const suites = frontSuites(root, map);
+  const roots = testRoots(root, map);
   const frozen = new Set(readFrozen(root));
   const outside = outsideTests(root, map);
   const out = [];
-  for (const { file, front, slow } of outside) {
+  for (const { file, base, slow } of outside) {
     if (frozen.has(file)) continue;
-    const suite = suiteOf(root, map, file, front);
-    const where = `fronts/${front}/test/${slow ? 'slow/' : ''}${suite || '<suite>'}/`;
-    const which = suite ? `the module ${front}/${suite} it mainly tests` : `the module of ${front} it mainly tests; suites: ${suites[front].join(', ')}`;
+    const folders = roots[base];
+    const name = moduleOf(root, map, file, folders);
+    const where = `${base}/${slow ? 'slow/' : ''}${name ? folders[name] : base.startsWith('fronts/') ? '<suite>' : '<module>'}/`.replace(/\/\/$/, '/');
+    const which = name ? `the module ${name} it mainly tests` : `the module of ${base} it mainly tests; folders: ${Object.values(folders).filter(Boolean).sort().join(', ')}`;
     out.push({ file, message: `${file} is a new front test outside its module's test folder: move it to ${where} (${which}, fronts/modules.json)` });
   }
   const now = new Set(outside.map((o) => o.file));
@@ -109,7 +117,7 @@ function writeFrozen(root = ROOT) {
   // an existing list only shrinks: a test that is not listed yet stays a finding
   const listed = fs.existsSync(path.join(root, FROZEN_FILE)) ? new Set(readFrozen(root)) : null;
   const files = (map ? outsideTests(root, map).map((o) => o.file) : []).filter((f) => !listed || listed.has(f));
-  const about = 'Front tests outside their module test folder (#506), frozen until step 3 of #241 moves them: the list may only shrink (scripts/front-test-folders.js)';
+  const about = 'Front tests outside every module test folder (#506, #241: the `tests` of fronts/modules.json), frozen until they move into their module: the list may only shrink (scripts/front-test-folders.js)';
   const body = files.map((f) => `    ${JSON.stringify(f)}`).join(',\n');
   fs.writeFileSync(path.join(root, FROZEN_FILE), `{\n  "about": ${JSON.stringify(about)},\n  "files": [\n${body}\n  ]\n}\n`);
   return files.length;

@@ -1,9 +1,10 @@
 {
-  "about": "The front's modules (#239): every front source file in exactly one module (a `!glob` takes a file out); layer 0 the models and the catalogs, 1 the design kit and the page API, 2 the shell's frame, 3 the run kit, 4 the screens (one per E2E suite of e2e-suites.json), 5 the apps' pages. globals and channels are written by node scripts/front-modules.js --write; npm run check fails when a front file is in no module or in two, or when they no longer match the code. docs/agents/renderer/loading-and-composition.md says where a new file goes. screen_layer: the first layer of the screens; the layers below it are the base every page test loads (#242).",
+  "about": "The front's modules (#239): every front source file in exactly one module (a `!glob` takes a file out); layer 0 the models and the catalogs, 1 the design kit and the page API, 2 the shell's frame, 3 the run kit, 4 the screens (one per E2E suite of e2e-suites.json), 5 the apps' pages. globals and channels are written by node scripts/front-modules.js --write; npm run check fails when a front file is in no module or in two, or when they no longer match the code. docs/agents/renderer/loading-and-composition.md says where a new file goes. screen_layer: the first layer of the screens; the layers below it are the base every page test loads (#242). tests: the module's test folder (#241), fronts/<front>/test/<suite> for a screen, packages/ui-kit/test/<module> for a kit module (a slow test in <package>/test/slow/<folder>); every front test file sits in one (scripts/front-test-folders.js).",
   "screen_layer": 4,
   "modules": {
     "base/i18n": {
       "layer": 0,
+      "tests": "packages/shared/test",
       "files": [
         "packages/shared/i18n.js",
         "packages/shared/i18n/**",
@@ -14,6 +15,7 @@
     },
     "base/models": {
       "layer": 0,
+      "tests": "packages/shared/test",
       "files": [
         "packages/shared/**",
         "!packages/shared/i18n.js",
@@ -27,6 +29,7 @@
     },
     "base/design-kit": {
       "layer": 1,
+      "tests": "packages/ui-kit/test/design-kit",
       "files": [
         "packages/ui-kit/actions.js",
         "packages/ui-kit/command-hint.js",
@@ -92,6 +95,7 @@
     },
     "base/page-api": {
       "layer": 1,
+      "tests": "packages/ui-kit/test/page-api",
       "files": [
         "apps/web/renderer/api-http.js",
         "packages/contract/**"
@@ -101,6 +105,7 @@
     },
     "shell/frame": {
       "layer": 2,
+      "tests": "packages/ui-kit/test/frame",
       "files": [
         "packages/ui-kit/account.js",
         "packages/ui-kit/agents-window.*",
@@ -265,6 +270,7 @@
       "suites": [
         "build/runs-list"
       ],
+      "tests": "packages/ui-kit/test/run-kit",
       "files": [
         "fronts/build/views/workflows/workflows-runs*",
         "packages/ui-kit/activity-line.*",
@@ -676,6 +682,7 @@
         "ai/agents-and-oracle-agents",
         "ai/agents-and-oracle-oracle"
       ],
+      "tests": "fronts/ai/test/agents-and-oracle",
       "files": [
         "fronts/ai/views/agents/**",
         "fronts/ai/views/errors/**",
@@ -753,6 +760,7 @@
     },
     "ai/home": {
       "layer": 4,
+      "tests": "fronts/ai/test/home",
       "files": [
         "fronts/ai/ai-home.js"
       ],
@@ -766,6 +774,7 @@
       "suites": [
         "ai/night-watch"
       ],
+      "tests": "fronts/ai/test/night-watch",
       "files": [
         "fronts/ai/views/nightwatch/**"
       ],
@@ -789,6 +798,7 @@
         "analyser/city-and-quality-quality",
         "analyser/city-and-quality-ways-of-working"
       ],
+      "tests": "fronts/analyser/test/city-and-quality",
       "files": [
         "fronts/analyser/city3d/**",
         "fronts/analyser/poc/**",
@@ -834,6 +844,7 @@
       "suites": [
         "analyser/reports-and-analyses"
       ],
+      "tests": "fronts/analyser/test/reports-and-analyses",
       "files": [
         "fronts/analyser/views/analytics/**",
         "fronts/analyser/views/project/project-seeds*"
@@ -860,6 +871,7 @@
       "suites": [
         "analyser/security"
       ],
+      "tests": "fronts/analyser/test/security",
       "files": [
         "fronts/analyser/views/project/project-security*"
       ],
@@ -882,6 +894,7 @@
       "suites": [
         "build/artifacts"
       ],
+      "tests": "fronts/build/test/artifacts",
       "files": [
         "fronts/build/views/artifacts/**"
       ],
@@ -926,6 +939,7 @@
         "build/backlog-board",
         "build/backlog-local"
       ],
+      "tests": "fronts/build/test/backlog",
       "files": [
         "fronts/build/views/backlog/**",
         "!fronts/build/views/backlog/backlog-roadmap*"
@@ -976,6 +990,7 @@
     },
     "build/home": {
       "layer": 4,
+      "tests": "fronts/build/test/home",
       "files": [
         "fronts/build/build-home.js"
       ],
@@ -991,6 +1006,7 @@
       "suites": [
         "build/product-owner"
       ],
+      "tests": "fronts/build/test/product-owner",
       "files": [
         "fronts/analyser/views/project/po-queue*",
         "packages/ui-kit/po-calibration*"
@@ -1010,6 +1026,7 @@
         "build/project-wizard-sources",
         "build/project-wizard-workflows"
       ],
+      "tests": "fronts/build/test/project-wizard",
       "files": [
         "fronts/build/views/projects/project-wizard*"
       ],
@@ -1044,6 +1061,7 @@
       "suites": [
         "build/projects"
       ],
+      "tests": "fronts/build/test/projects",
       "files": [
         "fronts/analyser/views/project/project-settings*",
         "fronts/analyser/views/project/project-summary*",
@@ -1139,6 +1157,7 @@
       "suites": [
         "build/releases"
       ],
+      "tests": "fronts/build/test/releases",
       "files": [
         "fronts/build/views/releases/**"
       ],
@@ -1164,6 +1183,7 @@
         "build/roadmap-stage-actions",
         "build/roadmap-states"
       ],
+      "tests": "fronts/build/test/roadmap",
       "files": [
         "fronts/build/views/backlog/backlog-roadmap*"
       ],
@@ -1194,6 +1214,7 @@
         "build/run-gates",
         "build/run-start"
       ],
+      "tests": "fronts/build/test/run",
       "files": [
         "fronts/build/views/run/**",
         "fronts/build/views/runchat/**",
@@ -1334,6 +1355,7 @@
       "suites": [
         "build/run-pull-requests"
       ],
+      "tests": "fronts/build/test/run-pull-requests",
       "files": [
         "fronts/build/views/pulls/**"
       ],
@@ -1362,6 +1384,7 @@
         "build/workflows-project",
         "build/workflows-repository"
       ],
+      "tests": "fronts/build/test/workflows",
       "files": [
         "fronts/build/views/projects/project-triggers*",
         "fronts/build/views/projects/project-workflows*",
@@ -1448,6 +1471,7 @@
       "suites": [
         "plan/discovery"
       ],
+      "tests": "fronts/plan/test/discovery",
       "files": [
         "fronts/plan/views/arena/**",
         "fronts/plan/views/discovery/**",
@@ -1497,6 +1521,7 @@
       "suites": [
         "plan/documents"
       ],
+      "tests": "fronts/plan/test/documents",
       "files": [
         "fronts/plan/views/docs/**"
       ],
@@ -1527,6 +1552,7 @@
     },
     "plan/home": {
       "layer": 4,
+      "tests": "fronts/plan/test/home",
       "files": [
         "fronts/plan/plan-home.js"
       ],
@@ -1541,6 +1567,7 @@
       "suites": [
         "plan/inbox"
       ],
+      "tests": "fronts/plan/test/inbox",
       "files": [
         "fronts/plan/views/inbox/**"
       ],
@@ -1569,6 +1596,7 @@
       "suites": [
         "plan/mockups"
       ],
+      "tests": "fronts/plan/test/mockups",
       "files": [
         "fronts/plan/views/mockups/**"
       ],
@@ -1615,6 +1643,7 @@
       "suites": [
         "shell/language"
       ],
+      "tests": "packages/ui-kit/test/language",
       "files": [
         "packages/ui-kit/views/settings/settings-language*"
       ],
@@ -1631,6 +1660,7 @@
         "shell/settings-execution",
         "shell/settings-general"
       ],
+      "tests": "packages/ui-kit/test/settings",
       "files": [
         "packages/ui-kit/views/settings/**",
         "!packages/ui-kit/views/settings/settings-language*"
@@ -1740,6 +1770,7 @@
       "suites": [
         "shell/setup-and-clis"
       ],
+      "tests": "packages/ui-kit/test/setup-and-clis",
       "files": [
         "packages/ui-kit/setup.*"
       ],
@@ -1755,6 +1786,7 @@
       "suites": [
         "shell/shell-and-home"
       ],
+      "tests": "packages/ui-kit/test/shell-and-home",
       "files": [
         "packages/ui-kit/views/dashboard/**"
       ],
@@ -1800,6 +1832,7 @@
     },
     "shell/composition": {
       "layer": 5,
+      "tests": "packages/ui-kit/test/composition",
       "files": [
         "apps/desktop/renderer/**",
         "apps/web/renderer/**",
