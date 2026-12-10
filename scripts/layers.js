@@ -17,6 +17,9 @@
 //
 // The front modules (#240): the modules of fronts/modules.json follow their layers for requires and for
 // the page globals they read; FRONT_FROZEN is empty since #245 (see frontLayerProblems).
+// A module with an entry (#246) offers only the globals its entry lists: another module reading one it
+// does not offer fails ('unoffered-global', naming both files and modules); today's such reads are
+// frozen in UNOFFERED_FROZEN, which only shrinks (see unofferedProblems).
 //
 // The module entries and the deep-import ratchet (issue #176): see DEEP_IMPORTS_FILE below. The suite's
 // module map (#520, packages/engine/modules.json) is generated from this file: see MODULE_MAP_FILE.

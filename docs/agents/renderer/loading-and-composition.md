@@ -97,8 +97,8 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   `fronts/modules.json` offers only the globals its entry lists. The entry is a types-only script
   that no page loads (`packages/ui-kit/entries/<module>.js` for the kit's modules,
   `fronts/<id>/entries/<module>.js` for a screen: `scripts/front-page.js` loads a workspace's root files
-  and `views/<view>/`, nothing deeper), listed in the module's `files`, in `jsconfig.pages.json` and in
-  `CHECKED` of `scripts/typecheck.js`. It starts with `// @ts-check` and holds one object,
+  and `views/<view>/`, nothing deeper), listed in the module's `files` and in `CHECKED` of
+  `scripts/typecheck.js` (`jsconfig.pages.json` covers it through its `include` globs). It starts with `// @ts-check` and holds one object,
   `const <Name>Entry = { … };`, one offered global per line under its JSDoc (`/** What it does. */`
   then `esc,`; `name: other,` when the page sets it as `window.name = other`). The checker types each
   offered global from the script that defines it and fails on a name no script defines;

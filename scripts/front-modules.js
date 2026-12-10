@@ -94,7 +94,8 @@ function pageDefiners(root, map, text = (f) => fs.readFileSync(path.join(root, f
 }
 
 const ENTRY_OBJECT = /^const [A-Za-z_$][\w$]* = \{/;
-const ENTRY_GLOBAL = /^ {2}([A-Za-z_$][\w$]*)\s*[,:]/;
+// an offered global's line: `  name,`, `  name: other,` or the last one without its comma (`  name`)
+const ENTRY_GLOBAL = /^ {2}([A-Za-z_$][\w$]*)\s*(?:[,:]|$)/;
 
 // A module's entry (#246), `file` from root: its one object literal (`const <Name>Entry = {` … `};`, or
 // `= {};` when it offers nothing) lists the globals the module offers, one per line, each under its JSDoc.
