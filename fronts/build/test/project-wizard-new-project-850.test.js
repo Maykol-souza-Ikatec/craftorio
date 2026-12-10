@@ -1,7 +1,7 @@
 // #850 acceptance, written before the code: a new project (wizard source "Create new project") is not told
 // about analyses it never needed, and its Review says what the owner answered on step 2. On the real page
 // (packages/ui-kit/test/renderer-app-harness.js), driven as project-wizard-create-632.test.js and
-// project-wizard-helpers.js; the project page's Next steps as fronts/analyser/test/project-next-steps-744.test.js.
+// project-wizard-helpers.js; the project page's Next steps as fronts/build/test/projects/project-next-steps-744.test.js.
 //
 // The contract assumed here:
 // - step 3 of a new project (one screen per state since the layout rework of 2026-11-26): its workflows show at

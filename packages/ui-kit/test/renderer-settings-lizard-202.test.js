@@ -3,7 +3,7 @@
 // with the real select.js and the English catalog, as renderer-settings-base-check-85.test.js does), settings.js's
 // fill and onchange of the [data-setting] switches (pulled out of the source, as renderer-settings.test.js does), the
 // settings a new workspace reads (packages/engine/domains/workspace/settings.js readSettings) and the service's
-// settings:set / settings:get (as fronts/analyser/test/city-glow-setting-450.test.js tests cityGlow).
+// settings:set / settings:get (as fronts/analyser/test/city-and-quality/city-glow-setting-450.test.js tests cityGlow).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
