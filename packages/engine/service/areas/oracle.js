@@ -30,6 +30,8 @@
 //   tells an inbox which requests wait for the owner's click (a paid run, the Night watch's
 //   permissions, content the Oracle read) and logs the night's in the night log; ctx.checkAction and
 //   ctx.restoreAction check a card before it waits and put back an action's backup (the owner's Undo).
+// - #560: a finished code run's review reads its facts here (reviewFacts: the issues by gh/glab, the
+//   commits and changed files by git), never by the model.
 // - #279: workflow.commit refuses a message that is not a Conventional Commit (engine/conventional-commits.js),
 //   unless the project keeps its own convention (.craftorio/project.yaml commit_convention: free).
 
@@ -64,6 +66,10 @@ const { createWake } = require('../../domains/oracle/oracle-wake');
 const { oracleTools } = require('../../domains/oracle/oracle-tools');
 const { resolveCommand } = require('../../engine/providers');
 const { stopProcessesIn } = require('../../engine/processes');
+const {
+  isLocalRef,
+  issueKey,
+} = require('@craftorio/shared/roadmap-model');
 
 
 const ELSEWHERE_MS = 60e3;
@@ -483,6 +489,48 @@ module.exports = (ctx) => {
     return { routed: true, to: route.to, kind: route.kind, ...out };
   }
 
+  // #560: the facts of a finished run's review, by code: its issues read again from the platform (body
+  // and state; the synced copy when the platform cannot be read; a local issue (#207) by its own key, from the
+  // local backlog only), its own commits and changed files: from the base's tip right before its local merge
+  // (worktree.merged base_commit, #289, as the diff viewer reads it: after a rebase, the worktree's start
+  // commit lies below what other runs merged meanwhile), else the worktree's start commit, to its branch or
+  // its local merge. `rangeRead: false` when no range could be read (a PR merged remotely, its branch gone).
+  async function reviewFacts(runId, summary = {}) {
+    const projectId = summary.project_id;
+    const refs = (summary.issues || []).filter((i) => i && i.number != null);
+    const copies = projectId ? synced(projectId) : [];
+    const issues = [];
+    for (const ref of refs) {
+      const local = isLocalRef(ref);
+      const copy = copies.find((i) => issueKey(i) === issueKey(ref)) || null;
+      let read = null;
+      try {
+        const t = issueTarget(projectId);
+        if (!local && t.repo) read = await backlog.fetchIssue({ platform: t.platform, repo: t.repo, number: Number(ref.number) });
+      } catch { /* the synced copy */ }
+      const i = read || copy || ref;
+      issues.push({ number: Number(ref.number), ...(local ? { local: true } : {}), title: i.title || ref.title || '', state: i.state || 'unknown', body: i.body || '' });
+    }
+    const wt = summary.worktree || {};
+    const tip = !wt.branch_deleted && wt.branch ? wt.branch : summary.local_merge?.commit;
+    let merged = null;
+    try { merged = supervisor.readEvents(ctx.runFolder(runId)).findLast((e) => e.type === 'worktree.merged' && e.base_commit); } catch { /* no events */ }
+    const from = merged?.base_commit || wt.commit;
+    let commits = [];
+    let changedFiles = [];
+    let rangeRead = false;
+    if (wt.repo && from && tip) {
+      const range = `${from}..${tip}`;
+      try {
+        commits = (await git(wt.repo, ['log', '--no-merges', '--format=%h%x1f%s', range])).split('\n').filter(Boolean)
+          .map((l) => { const [sha, subject = ''] = l.split('\x1f'); return { sha, subject }; });
+        changedFiles = [...new Set((await git(wt.repo, ['log', '--no-merges', '--name-only', '--format=', range])).split('\n').map((f) => f.trim()).filter(Boolean))];
+        rangeRead = true;
+      } catch { /* the range could not be read */ }
+    }
+    return { issues, commits, changedFiles, rangeRead };
+  }
+
   // ---- the Oracle of the workspace -------------------------------------------------------------
   const get = () => {
     const root = ctx.ws.root;
@@ -502,6 +550,7 @@ module.exports = (ctx) => {
         onChange: (m) => ctx.events.emit('oracle:changed', { id: m.id, role: m.role, kind: m.kind || null }),
         // the morning summary (#172): packages/engine/service/channels/nightwatch.js
         onNightEnd: (w) => ctx.events.emit('nightwatch:ended', w),
+        reviewFacts,
       }));
     }
     return oracles.get(root);
@@ -516,7 +565,8 @@ module.exports = (ctx) => {
     file: () => path.join(dir(), 'wake.json'),
     projectOf: (runId) => ctx.liveRun(runId)?.projectId || null,
     projectRunning: (projectId) => roadmaps.readRoadmap(ctx.ws.backlog, projectId).state === 'running',
-    onWake: ({ lines, runIds, notices }) => (ctx.ws ? get().wake({ lines, runIds, notices, mock: simulation.simulationOnly() || runIds.every(runMock) }) : { skipped: 'no-workspace' }),
+    // #560: the reviews' runs count in whether the batch is simulated
+    onWake: ({ lines, runIds, notices, reviews = [] }) => (ctx.ws ? get().wake({ lines, runIds, notices, reviews, mock: simulation.simulationOnly() || [...runIds, ...reviews.map((r) => r.runId)].every(runMock) }) : { skipped: 'no-workspace' }),
     onChange: () => ctx.events.emit('oracle:changed', { kind: 'wake' }),
     nightWatch: () => !!ctx.ws && actions.watchState(dir(), workspace.readSettings(ctx.ws)).active,
   });

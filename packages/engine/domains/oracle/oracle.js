@@ -59,6 +59,8 @@
 // One app process answers: a question from another live process is refused with its pid and host.
 // `mock` answers from the simulated Oracle (same tools, called in-process; no model, cost 0).
 // Live progress (#180, packages/engine/domains/chat/chat-progress.js): ask's `onItem` and `signal` stream and stop a question.
+// #560: wake({ reviews }) reviews each finished code run against its issue's task list, one short turn
+// per run in the daily budget (packages/engine/domains/oracle/oracle-review-turn.js).
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -70,6 +72,7 @@ const TimeZone = require('../analytics/time-zone');
 const Language = require('@craftorio/shared/language');
 const I18n = require('@craftorio/shared/i18n');
 const knowledge = require('./oracle-knowledge');
+const reviewTurns = require('./oracle-review-turn');
 const { mockSteps, partialText } = require('../chat');
 const night = require('../night/night-watch');
 const { hold, ownerAlive } = require('../run/run-owner');
@@ -261,10 +264,13 @@ function monthlyBlock(budget) {
  * service's functions); `restore(action, backup)` → { text } puts its backup back; `notify(notice)` a
  * push notification (an action taken under Night watch); `onChange(message)` a message was added;
  * `onNightEnd({ startedAt, until, by })` a Night watch ended (#172: its morning summary).
+ * #560: `reviewFacts(runId, summary)` → { issues: [{ number, title, state, body }], commits: [{ sha,
+ * subject }], changedFiles } the facts of a finished run's review, gathered by the service (gh/glab, git).
  */
 function createOracle(/** @type {Record<string, any>} */ {
   dir, tools, bridge, mcpCommand, skillsDirs, resolveCommand, refuseReal, agent, settings, budget = () => null,
   perform = null, restore = null, notify = () => {}, onChange = () => {}, onNightEnd = () => {},
+  reviewFacts = async () => ({}),
 }) {
   let busy = null; // the turn in progress: 'ask', 'wake' or 'reset'
   let turnEnd = Promise.resolve(); // settles when that turn ends (#244: a question waits behind a wake-up)
@@ -702,7 +708,13 @@ function createOracle(/** @type {Record<string, any>} */ {
     return { ok, text: m.text, preview: !!out.preview };
   }
 
-  return {
+  // #560: a finished run's review turn (oracle-review-turn.js): a short fresh real turn, in the budget
+  const reviewTurn = (prompt) => {
+    const a = agent() || {};
+    return api.oneTurn({ prompt, model: String(a.model || DEFAULT_MODEL), effort: a.effort, timeoutMs: WAKE_TIMEOUT_MS, startReason: 'review', wake: true });
+  };
+
+  const api = {
     history,
     memory,
     state: status,
@@ -784,28 +796,35 @@ ${partial}` : ''}`, error: true });
     /**
      * A wake-up (#123): run events (packages/engine/domains/oracle/oracle-wake.js) → #244: each routine `notices` entry
      * ({ runId, status, costUsd, text, issueKey?, issueTitle? }) is posted as a code-only notice; the `lines` that need a
-     * decision start one short model turn. → { message, notices } | { deferred: true } (answering:
+     * decision start one short model turn; #560: each `reviews` entry ({ runId, summary }) is one review
+     * turn (reviewRun). → { message, notices, reviews } | { deferred: true } (answering:
      * the batch waits) | { skipped } (another process owns the Oracle: this one is read-only) |
      * { refused } (a budget: the lines join the refused wake-ups' digest).
      */
-    async wake({ lines, runIds = [], notices = [], mock, findings = [] } = {}) {
+    async wake({ lines, runIds = [], notices = [], reviews = [], mock, findings = [] } = {}) {
       // #278: Self-healing's findings are lines too, answered under FINDING_RULES
       const found = (Array.isArray(findings) ? findings : []).map(String).filter(Boolean);
       const list = [...(Array.isArray(lines) ? lines : []).map(String).filter(Boolean), ...found];
       const news = (Array.isArray(notices) ? notices : []).filter((n) => n?.text);
-      if (!list.length && !news.length) return { skipped: 'no-events' };
+      // #560: finished code runs to review against their issue
+      const asked = (Array.isArray(reviews) ? reviews : []).filter((r) => r?.runId && r.summary);
+      if (!list.length && !news.length && !asked.length) return { skipped: 'no-events' };
       try { claim(); } catch { return { skipped: 'another-process' }; }
-      if (busy && list.length) return { deferred: true };
+      if (busy && (list.length || asked.length)) return { deferred: true };
       // the run's cost is `runCostUsd`: a notice itself costs nothing; #416: the run's issue names it in the feed
       const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), issueKey: n.issueKey ? String(n.issueKey) : null, issueTitle: n.issueTitle ? String(n.issueTitle) : null }));
-      if (!list.length) return { message: null, notices: posted };
+      if (!list.length && !asked.length) return { message: null, notices: posted };
       const refused = refusal();
       if (refused) {
-        post({ role: 'system', kind: 'wake-refused', text: `Wake-up not answered (${list.length} run event${list.length === 1 ? '' : 's'}). ${refused.text}`, refusal: refused.text, events: list, runIds });
+        const events = [...list, ...asked.map(reviewTurns.reviewEvent)];
+        const ids = [...new Set([...runIds, ...asked.map((r) => String(r.runId))])];
+        post({ role: 'system', kind: 'wake-refused', text: `Wake-up not answered (${events.length} run event${events.length === 1 ? '' : 's'}). ${refused.text}`, refusal: refused.text, events, runIds: ids });
         return { refused, notices: posted };
       }
       const end = begin('wake');
       try {
+        const reviewed = await reviewTurns.reviewEach(asked, { mock, reviewFacts, post, turn: reviewTurn, propose: api.propose, refusal });
+        if (!list.length) return { message: null, notices: posted, reviews: reviewed };
         if (lastUnanswered()) post({ role: 'system', kind: 'unanswered', text: 'The previous question got no answer (the app closed during the turn).' });
         // #121: the feed's line in the interface language (the events stay as the Oracle read them)
         post({ role: 'system', kind: 'wake', text: I18n.t('oracle.woken_by_count', { count: list.length }), events: list, runIds });
@@ -815,7 +834,7 @@ ${partial}` : ''}`, error: true });
         } catch (e) {
           message = post({ role: 'system', text: `The Oracle could not answer the wake-up: ${e.message || e}`, error: true, wake: true });
         }
-        return { message, notices: posted };
+        return { message, notices: posted, reviews: reviewed };
       } finally {
         end();
       }
@@ -957,6 +976,7 @@ ${partial}` : ''}`, error: true });
     /** Lets another process answer (the service shuts down). */
     release() { owner?.release(); owner = null; },
   };
+  return api;
 }
 
 module.exports = {

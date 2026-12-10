@@ -95,6 +95,8 @@ const CHECKED = [
   'packages/engine/domains/machine/tool-download.js',
   'packages/engine/domains/mockup/mockup-serve.js',
   'packages/engine/domains/monitor/index.js',
+  'packages/engine/domains/oracle/oracle-review-turn.js',
+  'packages/engine/domains/oracle/oracle-run-review.js',
   'packages/engine/domains/platform/index.js',
   'packages/engine/domains/po/po-issue-type.js',
   'packages/engine/domains/po/po-labels.js',

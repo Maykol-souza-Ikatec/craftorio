@@ -44,13 +44,11 @@ Then('the permissions show when they were saved', async ({ e2e }) => {
   await expect(permissions(e2e.window).getByText(/Saved \d/)).toBeVisible();
 });
 
-Then('the permission {string} is ticked', async ({ e2e }, name) => {
-  await expect(permission(e2e.window, name)).toBeChecked();
-});
-
-Then('the permission {string} is not ticked', async ({ e2e }, name) => {
+// "is ticked" / "is not ticked" in one definition (#560 kept the night-watch suite's step budget at 48)
+Then(/^the permission "([^"]*)" is (ticked|not ticked)$/, async ({ e2e }, name, state) => {
   await expect(permission(e2e.window, name)).toBeVisible();
-  await expect(permission(e2e.window, name)).not.toBeChecked();
+  if (state === 'ticked') await expect(permission(e2e.window, name)).toBeChecked();
+  else await expect(permission(e2e.window, name)).not.toBeChecked();
 });
 
 // #87: what a permission does, the line under its name in the checklist. New test ids: data-testid="nw-perm"

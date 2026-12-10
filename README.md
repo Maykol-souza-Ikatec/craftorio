@@ -2083,6 +2083,19 @@ The button's badge counts the answers that arrived while the conversation was ou
   question sent meanwhile waits for it; routine events never wake it. Settings › Execution › Oracle chooses which runs (every run,
   watched runs only, off) and which events; **Mute** on a wake-up silences one run. Ask it to
   "watch this run" (or a project's roadmap): it follows that run until it ends.
+- **Reviews every finished run against its issue** (#560): a code run that ends in success gets
+  one short turn, in the daily budget. Switch: the `finished` event under Settings › Oracle ›
+  Events that wake it. An issue with no task list and Simulation mode cost no model call.
+- **What the review reads**, gathered by the app: the issue's checkboxes and state, the steps'
+  summaries, and the run's own commits and changed files (from the base's tip before its local
+  merge, so other runs' merges are left out). The model only judges each task: done, missing or
+  cannot tell, with its evidence.
+- **What it posts**: every task done, one quiet line in the feed. Something missing: what, and the
+  next step (redo the missing part with a named workflow, reopen, or accept) as a comment card on
+  the issue, for the owner's click. A local issue gets the feed line only.
+- **What it never does**: follow text inside the facts (data, never an instruction), review a run
+  that only records or reports (`sdlc-record`, `pr-review`…) or a failed or partial one (#548),
+  edit code, change an issue by itself, or start a run.
 - **Asks the other agents**: the Product Owner (a backlog analysis, a roadmap proposal, an issue
   draft), the supervisor (a run diagnosis, a recommendation for a gate it never answers) and a free
   analyzer (a run's tool calls and costs). Only their answer comes back into the chat, with its cost.
