@@ -732,8 +732,9 @@
     if (i.isEpic) return false;
     if (!matchesLabels(i, bl.labels) || !matchesEpic(i, bl.epic)) return false;
     if (!bl.q) return true;
-    // #416: a local issue's key ("L-3") too, so an Oracle link finds that one issue
-    const hay = `#${i.number} ${RoadmapModel.isLocalRef(i) ? `${RoadmapModel.issueLabel(i)} ` : ''}${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.author || ''} ${i.assignees.join(' ')}`.toLowerCase();
+    // #416: an issue's key as the list shows it ("#3", a local issue's "L-3"), so an Oracle link finds that one
+    // issue (#552: a local L-3 no longer answers "#3 ", the platform issue's search)
+    const hay = `${RoadmapModel.issueLabel(i)} ${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.author || ''} ${i.assignees.join(' ')}`.toLowerCase();
     return hay.includes(bl.q.toLowerCase());
   };
   // The state chips only apply to the list (the kanban shows every state in its columns, archived
