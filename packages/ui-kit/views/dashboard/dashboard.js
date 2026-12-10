@@ -369,6 +369,6 @@ registerView({
 // #245: what the frame (boot, the header, Developer mode), the usage widget and the Analytics tab ask of
 // Home, through actions.js: renderHome({ reload }) draws and reads, paintHome redraws what was read,
 // paintHomeTabs the Overview / Analytics tabs
-window.Actions.register('renderHome', renderDashboard);
-window.Actions.register('paintHome', paintHome);
-window.Actions.register('paintHomeTabs', paintHomeTabs);
+Actions.register('renderHome', renderDashboard);
+Actions.register('paintHome', paintHome);
+Actions.register('paintHomeTabs', paintHomeTabs);

@@ -637,7 +637,7 @@ function renderRunListsSoon() {
 function tickRunLists() {
   if ([state.wr, state.pv].some((rl) => rl?.expanded?.size)) renderRunListsSoon();
 }
-// #245: the frame reaches the lists through the registries (view-registry.js PageBoot, actions.js)
+// #245: the frame reaches the lists through the registries (page-boot.js PageBoot, actions.js)
 PageBoot.register('start', () => setInterval(tickRunLists, 60e3), { name: 'tickRunLists' });
 Actions.register('renderRunListsSoon', renderRunListsSoon);
 Actions.register('refreshRunRow', refreshRunRow);

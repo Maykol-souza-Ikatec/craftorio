@@ -557,7 +557,7 @@ function renderChainBanner() {
   const badges = c ? ChainModel.chainBadgesHtml(c) : '';
   const names = Object.fromEntries((chainUi.workflows || []).map((w) => [w.file, w.name]));
   const strip = pipeRun ? `<div class="chain-banner-pipe"><span class="muted small">${t('run.pipeline')} <b>${esc(pipeRun.name)}</b>${pipeRun.state === 'paused' ? ` · <span class="warn-text">${t('run.paused')}</span>` : ''}</span>
-      ${ChainModel.pipelineStagesHtml(pipeRun, { names, runs: pipeRun.runs, current: pipe.stage })}</div>` : '';
+      ${ChainModel.pipelineStagesHtml(pipeRun, { names, runs: pipeRun.runs, current: pipe.stage, pill: StatusPill.statusPill })}</div>` : '';
   // what the owner typed survives a redraw (busy, an error)
   const draft = chainUi.pipeDraft?.runId === r.id ? chainUi.pipeDraft : { name: then ? `${r.workflow || 'Run'} → ${ChainModel.thenLabel(then)}` : '', category: 'build', description: '' };
   const pipeForm = savingPipe ? `<div class="chain-banner-edit pipe-save-form">

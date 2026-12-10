@@ -363,7 +363,7 @@ async function popOutActive() {
   }
 }
 
-// #245: wired at boot (view-registry.js PageBoot); a command hint (command-hint.js, the design kit)
+// #245: wired at boot (page-boot.js PageBoot); a command hint (command-hint.js, the design kit)
 // opens a terminal and repaints the tabs through actions.js
 PageBoot.register('start', initTerminalDock);
 Actions.register('openTerminal', openTerminal);

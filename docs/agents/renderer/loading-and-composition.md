@@ -84,7 +84,7 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   and the screens share goes into `packages/ui-kit/dom.js`, `load: early`, design kit: `$`, `esc`,
   `errMsg`, `missingChannel`, `NEEDS_RESTART`, `uiLocale`, the `fmt*`/`timeOf`/`dateOf` formatters,
   `openModal`/`closeModal`/`confirmDialog`; a run piece two screens share goes into the run kit, e.g.
-  `workflows-runs.js`); *the boot registry* (`PageBoot` in `view-registry.js`: a module registers
+  `workflows-runs.js`); *the boot registry* (`PageBoot` in `page-boot.js`, design kit, no DOM: a module registers
   its init with `PageBoot.register(phase, fn, { layer, name })`, phases `start`, `runs`, `home`,
   `opened`, `ready`; `app.js` calls `PageBoot.run(phase)` at each point of its boot, which runs the
   inits in layer order, then registration order, and a failing init is logged without stopping the

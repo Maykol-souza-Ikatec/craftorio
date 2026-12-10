@@ -22,7 +22,7 @@
 // (start-drawer.js), closeSupervisor (supervisor-drawer.js), openTerminal, renderTermTabs
 // (term-dock.js), closeUsagePopover, loadUsage, loadUsageThrottled (usage-widget.js), paintGateApps
 // (gate-panel.js); the frame offers openToastTarget({ runId, gate }) (toast.js). Inits at boot go
-// through PageBoot (view-registry.js), not here.
+// through PageBoot (page-boot.js), not here.
 // Browser: window.Actions; Node: module.exports (tested without a DOM).
 (function (root) {
   const actions = new Map();

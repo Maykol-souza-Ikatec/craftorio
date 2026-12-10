@@ -13,7 +13,7 @@
 // - what the frame shows over any screen: desktop notifications' context, Simulation mode and
 //   Developer mode (#215: the lab screens), where a toast's click leads (toast.js draws it).
 // The frame never names a part above it (#245): the run kit and the screens register their boot steps
-// (PageBoot, view-registry.js) and the functions the frame calls (Actions, actions.js: noteRunMeta,
+// (PageBoot, page-boot.js) and the functions the frame calls (Actions, actions.js: noteRunMeta,
 // runLabel, renderNavRuns, loadUsage, renderRunListsSoon, renderHome…).
 // Shared pieces with a file of their own: start-drawer.js, usage-widget.js, gate-panel.js,
 // run-list.js, run-meta.js (run titles, issues and PRs), artifact-render.js, supervisor-drawer.js,
@@ -799,7 +799,7 @@ function renderHeader() {
 
 // Where a click on a toast leads (toast.js showToast): runId, the run it is about; gate, an
 // approval.requested event still waiting, opened inside its run (its chat, or the Run screen's gate card).
-window.Actions.register('openToastTarget', ({ runId, gate }) => {
+Actions.register('openToastTarget', ({ runId, gate }) => {
   if (gate && state.runs.get(gate.run_id)?.approvals.has(gate.approval_id)) return openGateOf(gate.run_id);
   if (runId && state.runs.has(runId)) selectRun(runId);
   else if (state.run) selectRun(state.run.id);

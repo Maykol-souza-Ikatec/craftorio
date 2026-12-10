@@ -259,7 +259,7 @@ function initUsageWidget() {
   globalThis.I18n?.onChange?.(() => { if (state.usage) renderUsageAll(); });
 }
 
-// #245: the frame starts the widget through the registries (view-registry.js PageBoot, actions.js): wired
+// #245: the frame starts the widget through the registries (page-boot.js PageBoot, actions.js): wired
 // at boot, its slow reads asked once Home is drawn (#389, deferSlowReads); a run event reloads the usage,
 // Esc closes the popover.
 let askSlowReads = null;

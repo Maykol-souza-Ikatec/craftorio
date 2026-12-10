@@ -260,6 +260,6 @@ function initSupervisorDrawer() {
   $('#sup-watch-q').onkeydown = (e) => { if (e.key === 'Enter') askWatch(); };
 }
 
-// #245: wired at boot (view-registry.js PageBoot); Esc closes it (app.js, through actions.js)
+// #245: wired at boot (page-boot.js PageBoot); Esc closes it (app.js, through actions.js)
 PageBoot.register('start', initSupervisorDrawer);
 Actions.register('closeSupervisor', closeSupervisor);

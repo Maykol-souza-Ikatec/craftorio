@@ -458,7 +458,7 @@
   window.Setup = { isOpen: () => setup.open, open, skip };
   // #319: a new workspace opens the first-run Setup once, after the start view (under the sign-in screen
   // while it shows); `=== false`: a workspace whose settings say nothing (an old one, a test double) never
-  // does. #245: a boot step of the frame's (view-registry.js PageBoot).
+  // does. #245: a boot step of the frame's (page-boot.js PageBoot).
   PageBoot.register('opened', () => { if (state.settings.setupDone === false) open(); }, { layer: 4, name: 'Setup' });
   window.SetupRows = { // LOGOS: the project wizard's provider tiles too
     LOGOS,

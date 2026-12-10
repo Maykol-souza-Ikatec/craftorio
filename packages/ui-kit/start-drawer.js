@@ -519,7 +519,7 @@ function initStartDrawer() {
   $('#btn-start-another').onclick = () => startRun({ keepOpen: true });
 }
 
-// #245: the frame starts the drawer and reads its state through the registries (view-registry.js PageBoot,
+// #245: the frame starts the drawer and reads its state through the registries (page-boot.js PageBoot,
 // actions.js): it is wired at boot, and lists what the chosen workflow lacks once the page is ready
 // (renderEnvStatus); Esc closes it, the header asks whether a run may start.
 PageBoot.register('start', initStartDrawer);
