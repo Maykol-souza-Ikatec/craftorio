@@ -3,7 +3,7 @@
 // (Settings › General › Language › Documents, settings.language.documents; unset or "Same as the interface", the
 // interface's), the other language following unseen. The editor shows one language ('pt': the pt-BR translation,
 // 'en': the English source); the English original opens read-only from the toolbar's discreet More menu (Menu.menuHtml,
-// bound with Menu.bindLater) and its banner's Back returns to the preferred language; on the original nothing writes
+// bound with Menu.bindLater, placed in the window with Menu.place) and its banner's Back returns to the preferred language; on the original nothing writes
 // (the next step, the writer's drawer, a note's Apply / Edit / Discard and a change's Undo / Mark reviewed are off,
 // saying why; blocks(el, o) refuses their clicks). The languages are named in the interface's words (i18n
 // docs.language_name_*). A lag line (C6b) when a live change touched the source and not the shown translation.
@@ -51,6 +51,10 @@
       moreMenu?.close(); moreMenu = null;
       const pop = o.moreOpen ? box.querySelector?.('[data-docs-more-pop]') : null;
       if (!pop) return;
+      // placed in the window (Menu.place, #131): the editor's pane scrolls and the writer's drawer may leave it a short
+      // box (the item head on two lines, #518), where an absolute pop would be cut and a scroll to it closes the menu
+      const anchor = box.querySelector?.('[data-docs-more]');
+      if (pop.style && anchor?.getBoundingClientRect) g.Menu.place?.(pop, anchor, { gap: 6 });
       const opened = g.Menu.bindLater(pop, { anchor: () => box.querySelector('[data-docs-more]'), onClose: () => { if (docs.open === o && moreMenu === opened) { o.moreOpen = false; renderToolbar(); } } }, (/** @type {any} */ h) => moreMenu === h);
       moreMenu = opened;
     }
