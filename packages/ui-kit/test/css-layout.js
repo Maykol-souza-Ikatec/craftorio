@@ -272,7 +272,25 @@ function styleSheet(files, opts = {}) {
     cache.set(el, st);
     return st;
   }
-  return { computed, rules };
+  // the cascaded value of any property as written (a custom property inherits from the parents), or null:
+  // for what computed() does not model, such as a positioned panel's inset (#515)
+  function declared(el, prop) {
+    for (let p = el; isEl(p); p = p.parent) {
+      let best = null;
+      for (const r of rules) {
+        if (!matches(p, r.parts)) continue;
+        for (const d of r.decls) {
+          if (d.prop !== prop) continue;
+          const k = { value: d.value, important: d.important, spec: r.spec, order: r.order };
+          if (!best || (k.important - best.important || cmp(k.spec, best.spec) || k.order - best.order) > 0) best = k;
+        }
+      }
+      if (best) return best.value;
+      if (!prop.startsWith('--')) return null;
+    }
+    return null;
+  }
+  return { computed, rules, declared };
 }
 
 // ---- the estimated layout -------------------------------------------------------------------------

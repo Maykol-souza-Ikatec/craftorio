@@ -11,7 +11,9 @@
 //   at 1366 px (the issue's measure), so Complexity, Worst function and Quadrant only show with a
 //   horizontal scroll; the File cell's max-width (420 px) does not hold in a table.
 // - Code › City without WebGL: the legend, the "Most connected" panel and the camera's buttons were drawn
-//   over the message that stands in for the scene; with no scene (data-scene="none") they are hidden.
+//   over the message that stands in for the scene. With no scene (data-scene="none") what acts on the
+//   drawing itself (the camera's buttons, the hint) is hidden; the panels that work without a scene stay
+//   in the side columns and the message takes the column between them.
 // - Settings › Workflows › Workflow per issue type: in the Mode cell a word wider than its tile, or the
 //   workflow file the row fills, ran over the next tile and the "What it proves" column.
 // Seams: the whole page (packages/ui-kit/test/agent-chat-page-harness.js), ProjectSummary.show,
@@ -93,22 +95,60 @@ function cityAnswer() {
   return { facts, answer: { state: 'ok', ...buildCity({ plan: null, facts }) } };
 }
 
-test('#515 Code › City without WebGL: no panel that acts on the scene is drawn over the message that stands in for it', async () => {
+// #515: the horizontal extent [x0, x1] of an absolutely positioned box in a city W px wide, from the
+// cascaded left / right / width / inset (calc, min, max and var() evaluated; a % of the city's width)
+function spanOf(sheet, el, W) {
+  const raw = (prop) => sheet.declared(el, prop);
+  const len = (expr) => {
+    let e = String(expr);
+    for (let n = 0; /var\(/.test(e) && n < 10; n++) e = e.replace(/var\((--[\w-]+)\)/g, (_, v) => `(${sheet.declared(el, v)})`);
+    e = e.replace(/calc\(/g, '(').replace(/\bmin\(/g, 'Math.min(').replace(/\bmax\(/g, 'Math.max(')
+      .replace(/(-?[\d.]+)%/g, (_, n) => `(${n}*${W}/100)`).replace(/(-?[\d.]+)px/g, '$1');
+    assert.match(e, /^[\d\s.+\-*/(),Mathinmax]*$/, `a length the test can evaluate: ${expr}`);
+    return Function(`return ${e}`)();
+  };
+  const parts = (v) => { const out = []; let depth = 0, cur = ''; for (const ch of String(v)) { if (ch === '(') depth++; if (ch === ')') depth--; if (/\s/.test(ch) && !depth) { if (cur) out.push(cur); cur = ''; } else cur += ch; } if (cur) out.push(cur); return out; };
+  const inset = raw('inset') ? parts(raw('inset')) : null;
+  const side = (name, i) => { const v = raw(name); if (v && v !== 'auto') return len(v); if (inset) { const k = [[0], [0, 1], [0, 1, 2], [0, 1, 2, 3]][inset.length - 1]; const four = [inset[0], inset[k[1] ?? 0], inset[k[2] ?? 0], inset[k[3] ?? k[1] ?? 0]]; return len(four[i]); } return null; };
+  const left = side('left', 3);
+  const right = side('right', 1);
+  const width = raw('width') && raw('width') !== 'auto' ? len(raw('width')) : raw('max-width') ? len(raw('max-width')) : null;
+  if (left != null && right != null && (width == null || inset)) return [left, W - right];
+  if (left != null && width != null) return [left, left + width];
+  if (right != null && width != null) return [W - right - width, W - right];
+  throw new Error(`no horizontal extent for ${describe(el)}`);
+}
+
+test('#515 Code › City without WebGL: only what acts on the drawing is hidden, the panels people use stay beside the message, none over it', async () => {
   const { facts, answer } = cityAnswer();
   const page = await pageIn('pt-BR', { architectureCity: async () => JSON.parse(JSON.stringify(answer)) });
   page.sandbox.__facts = facts;
   page.run('window.Element.prototype.getContext = () => null'); // a window without WebGL
   page.run('window.__city = ProjectCity.create({ projectId: "p1", name: "fixture", onAnalyze: () => {} }); document.body.appendChild(__city.el); ProjectCityConnections.attach(__city); __city.update({ facts: { state: "ok", model: __facts } })');
   await settle(30);
-  const doc = parseHtml(page.run('__city.el.outerHTML'));
+  const html = page.run('__city.el.outerHTML');
+  // the agents' panel (the city's child, project-city-agents.js) only comes with a run in progress: the same city with it
+  const doc = parseHtml(html.replace(/<\/div>\s*$/, '<div class="r3d-card pca"></div></div>'));
   const all = elements(doc);
-  assert.ok(all.find((e) => e.attrs['data-testid'] === 'project-city-message'), 'the message that WebGL is not available stands in for the scene');
+  const byClass = (cls) => all.find((e) => e.classes.has(cls));
+  const message = all.find((e) => e.attrs['data-testid'] === 'project-city-message');
+  assert.ok(message, 'the message that WebGL is not available stands in for the scene');
   assert.ok(all.find((e) => e.attrs['data-testid'] === 'project-city-header'), 'the city was read and its HUD drawn');
   const sheet = styleSheet(['run3d.css', 'views/project/project-city-agents.css', 'views/project/project-city-impact.css', 'views/project/project-city.css']);
-  const PANELS = ['pc-legend', 'pcc', 'r3d-zoom', 'r3d-hint'];
-  const drawn = PANELS.map((cls) => all.find((e) => e.classes.has(cls)));
-  assert.deepEqual(PANELS.filter((_, i) => !drawn[i]), [], 'the legend, the connections panel, the camera\'s buttons and the hint are in the markup');
-  const over = drawn.filter((e) => shownIn(sheet, e)).map((e) => describe(e));
-  assert.deepEqual(over, [], `with no scene, these panels cover the message and act on nothing:\n${over.join('\n')}`);
+  const ON_SCENE = ['r3d-zoom', 'r3d-hint'];
+  const PANELS = ['pc-left', 'pc-legend', 'pcc', 'r3d-detail', 'pca'];
+  assert.deepEqual([...ON_SCENE, ...PANELS].filter((cls) => !byClass(cls)), [], 'the camera\'s buttons, the hint, the left column, the legend, the connections panel, the pinned card and the agents are in the markup');
+  const shownOnScene = ON_SCENE.map(byClass).filter((e) => shownIn(sheet, e)).map((e) => describe(e));
+  assert.deepEqual(shownOnScene, [], `with no scene, these act on nothing and should be hidden:\n${shownOnScene.join('\n')}`);
+  const hiddenPanels = PANELS.map(byClass).filter((e) => !shownIn(sheet, e)).map((e) => describe(e));
+  assert.deepEqual(hiddenPanels, [], `these panels work without a scene and should stay:\n${hiddenPanels.join('\n')}`);
   assert.ok(shownIn(sheet, all.find((e) => e.attrs['data-testid'] === 'project-city-header')), 'the header stays');
+  for (const W of [1060, 900, 720]) { // the tab at 1366 px, and narrower windows
+    const msg = spanOf(sheet, message, W);
+    assert.ok(msg[1] - msg[0] >= 180, `at ${W}px the message keeps a readable column: ${Math.round(msg[1] - msg[0])}px`);
+    for (const cls of PANELS) {
+      const [a, b] = spanOf(sheet, byClass(cls), W);
+      assert.ok(b <= msg[0] || a >= msg[1], `at ${W}px .${cls} [${Math.round(a)}, ${Math.round(b)}] is drawn over the message [${Math.round(msg[0])}, ${Math.round(msg[1])}]`);
+    }
+  }
 });
