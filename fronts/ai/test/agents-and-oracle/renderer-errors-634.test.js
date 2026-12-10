@@ -19,8 +19,8 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const ROOT = path.join(__dirname, '..', '..', '..');
-const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(ROOT, rel);
+const ROOT = path.join(__dirname, '..', '..', '..', '..');
+const pageFileOf = (rel) => require('../../../../scripts/source-tree').pageFile(ROOT, rel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const STATE = {

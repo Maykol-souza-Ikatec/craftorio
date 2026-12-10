@@ -118,7 +118,7 @@ test('#409 a workflow agent whose session is "handoff" reads it in pt-BR words, 
 function cssRules(file) {
   const fs = require('node:fs');
   const path = require('node:path');
-  const css = fs.readFileSync(path.join(__dirname, '..', '..', '..', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ file, selector: m[1].trim(), body: m[2] }));
 }
 

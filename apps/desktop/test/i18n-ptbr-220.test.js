@@ -4,7 +4,7 @@
 // whose journeys walk in English. Each test names the E2E scenario it replaces and checks the same texts at
 // their source: the pt-BR catalog value of the key the screen shows (it has no English left over), or the
 // shared function the screen calls with the interface in Português (Brasil).
-// The screens' own renderer tests (e.g. fronts/ai/test/renderer-nightwatch-ptbr-110.test.js) stay as they are.
+// The screens' own renderer tests (e.g. fronts/ai/test/night-watch/renderer-nightwatch-ptbr-110.test.js) stay as they are.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

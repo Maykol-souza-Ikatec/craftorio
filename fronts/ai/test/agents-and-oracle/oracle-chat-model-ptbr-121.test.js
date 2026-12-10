@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const I18n = require('@craftorio/shared/i18n');
-const M = require('../views/oracle/oracle-chat-model');
+const M = require('../../views/oracle/oracle-chat-model');
 
 test.afterEach(() => I18n.setLanguage('en'));
 

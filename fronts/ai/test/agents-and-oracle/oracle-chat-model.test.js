@@ -6,7 +6,7 @@
 // "opens every view" test in screenshot.test.js, gated behind CRAFTORIO_UI_TESTS=1.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const M = require('../views/oracle/oracle-chat-model');
+const M = require('../../views/oracle/oracle-chat-model');
 
 // ---- chatView: the states ----------------------------------------------------------------------
 

@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ROOT = path.join(__dirname, '..', '..', '..');
+const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const UI_KIT = path.join(ROOT, 'packages', 'ui-kit');
 const HINT = 'gh auth refresh -s user';
 const DOCK_MARKUP = `<section id="term-dock" class="term-dock hidden"><div id="term-resize"></div><div class="term-bar">
@@ -24,9 +24,9 @@ const DOCK_MARKUP = `<section id="term-dock" class="term-dock hidden"><div id="t
 const tick = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 function loadUsageScreen() {
-  const { createDom } = require('../../../packages/ui-kit/test/mini-dom.js');
+  const { createDom } = require('../../../../packages/ui-kit/test/mini-dom.js');
   const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
-  const usageFile = require('../../../scripts/source-tree').pageFile(ROOT, 'views/usage/usage.js');
+  const usageFile = require('../../../../scripts/source-tree').pageFile(ROOT, 'views/usage/usage.js');
   const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI_KIT, f), 'utf8')).join('\n');
   const pick = (re, what) => { const m = re.exec(appSrc); assert.ok(m, `${what} not found in app.js: the source moved`); return m[0]; };
   const helpers = [

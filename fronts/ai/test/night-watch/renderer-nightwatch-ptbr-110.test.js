@@ -12,7 +12,7 @@ const I18n = require('@craftorio/shared/i18n');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const night = require('@craftorio/engine/domains/night/night-watch');
 
-const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..'), rel);
+const pageFileOf = (rel) => require('../../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..', '..'), rel);
 const src = fs.readFileSync(pageFileOf('views/nightwatch/nightwatch.js'), 'utf8');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
