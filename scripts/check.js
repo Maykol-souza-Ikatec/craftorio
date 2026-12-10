@@ -13,7 +13,8 @@
 // in exactly one module of fronts/modules.json with its globals and channels up to date (#239,
 // scripts/front-modules.js), a screen module and its E2E suites agreeing on files (#248, scripts/e2e-screens.js), every new front test file in its module's test folder, the root ones
 // frozen in a shrinking list (#506, scripts/front-test-folders.js) and the typecheck (the
-// ratchet, with the rule for new files and the silenced lines of #52, and the checker). One line per finding (`<rule>: <what broke and how to fix it>`), then
+// ratchet, with the rule for new files and the silenced lines of #52, and the checker), and no screen drawing its own
+// inline <svg> icon outside the kit's icons.js (#503, scripts/inline-icons.js). One line per finding (`<rule>: <what broke and how to fix it>`), then
 // `checks: pass` or `checks: N finding(s)` and exit 1. The suite still runs the rule tests.
 //
 //   npm run check                       every rule on this checkout
@@ -33,6 +34,7 @@ const { checkFileSizes } = require('./file-size-ratchet');
 const { checkFrontModules } = require('./front-modules');
 const { checkFrontTestFolders } = require('./front-test-folders');
 const { checkGenerated } = require('./generated-files');
+const { checkInlineIcons } = require('./inline-icons');
 const { checkLayers, checkModuleCoverage } = require('./layers');
 const { lintFiles } = require('./lint-lists');
 const { checkModuleCycle } = require('./module-cycle');
@@ -74,6 +76,7 @@ const RULES = [
   ['screen-modules', (root) => checkScreenModules(root).map((p) => p.message)],
   ['front-modules', (root) => checkFrontModules(root).map((p) => p.message)],
   ['front-test-folders', (root) => checkFrontTestFolders(root).map((p) => p.message)],
+  ['inline-icons', (root) => checkInlineIcons(root).map((p) => p.message)],
   ['typecheck', async (root) => [
     ...checkRatchet({ root }).map((p) => p.message),
     ...checkSilenced({ root }).map((p) => p.message),
