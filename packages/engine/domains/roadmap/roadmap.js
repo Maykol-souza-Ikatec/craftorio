@@ -104,7 +104,7 @@ const { workflowFallbackField } = require('./roadmap-fallback');
 const { findingsField } = require('./roadmap-findings');
 const { reorganized } = require('./roadmap-reorganize');
 const { withoutRelease } = require('./roadmap-release-remove');
-const { said } = require('./roadmap-text'); // #519: an English `error`'s catalog key
+const { pausedBanner, said } = require('./roadmap-text'); // #519: an English `error`'s catalog key
 const {
   stackBase,
   stackOn,
@@ -807,12 +807,7 @@ function stageStep(r, at, { closed, canStart, open, now }) {
   }
   // a parked item that failed later (#395) never pauses the roadmap; #548: a partial one pauses it like a failure
   const failed = stage.items.find((x) => endedShort(x) && !isFinished(x));
-  if (failed) {
-    return {
-      roadmap: { ...r, state: 'paused', pausedBy: failed.id, error: `${stageName(r, at)}: ${refs(failed)} ${failed.status === 'partial' ? 'ended with tasks not done' : 'failed'}. Resume its run, retry or skip the item, or stop the roadmap. ${failed.error || ''}`.trim(), ...said(`paused_${failed.status === 'partial' ? 'partial' : 'failed'}${failed.error ? '_error' : ''}`, { stage: stageName(r, at), items: refs(failed), ...(failed.error ? { error: failed.error } : {}) }) },
-      start: [],
-    };
-  }
+  if (failed) return { roadmap: { ...r, state: 'paused', pausedBy: failed.id, ...pausedBanner(stageName(r, at), refs(failed), failed) }, start: [] };
   if (stage.items.every((x) => isFinished(x))) return null;
   // #368: what is left of the stage is runs the owner paused: the roadmap waits at it, paused, for Resume
   if (!stage.items.some((x) => ['planned', 'running'].includes(x.status)) && stage.items.some((x) => x.status === 'paused')) {

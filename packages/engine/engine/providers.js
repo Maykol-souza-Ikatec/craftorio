@@ -734,7 +734,8 @@ function mockValue(s, key, h) {
       const files = key === 'files_changed' && h.sequences?.files_changed;
       if (Array.isArray(files) && files.length) return [...files[Math.min(h.visit - 1, files.length - 1)]];
       if (key === 'screenshots' && s.items?.properties?.args) return mockScreens(h);
-      if (key === 'scenarios' && s.items?.properties?.status) return mockScenarios(h, s.items.properties.status.enum || []);      if (key === 'left_out') {
+      if (key === 'scenarios' && s.items?.properties?.status) return mockScenarios(h, s.items.properties.status.enum || []);
+      if (key === 'left_out') {
         const seq = h.sequences?.left_out;
         const count = Array.isArray(seq) && seq.length ? +seq[Math.min(h.visit - 1, seq.length - 1)] || 0 : 0;
         const gaps = Array.from({ length: count }, () => mockValue(s.items || { type: 'string' }, key, h));
