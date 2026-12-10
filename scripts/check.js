@@ -11,7 +11,7 @@
 // its budget of scenarios and step definitions (#219, scripts/e2e-budget.js), every screen file under
 // fronts/*/views/ in a suite's `sources` (#505, scripts/e2e-screen-files.js), every front source file
 // in exactly one module of fronts/modules.json with its globals and channels up to date (#239,
-// scripts/front-modules.js), every new front test file in its module's test folder, the root ones
+// scripts/front-modules.js), a screen module and its E2E suites agreeing on files (#248, scripts/e2e-screens.js), every new front test file in its module's test folder, the root ones
 // frozen in a shrinking list (#506, scripts/front-test-folders.js) and the typecheck (the
 // ratchet, with the rule for new files and the silenced lines of #52, and the checker). One line per finding (`<rule>: <what broke and how to fix it>`), then
 // `checks: pass` or `checks: N finding(s)` and exit 1. The suite still runs the rule tests.
@@ -27,6 +27,7 @@ const { checkDecisions, checkOracleCapabilities } = require('./doc-rules');
 const { checkDocs } = require('./docs');
 const { checkE2eBudget } = require('./e2e-budget');
 const { checkE2eScreenFiles } = require('./e2e-screen-files');
+const { checkScreenModules } = require('./e2e-screens');
 const { checkE2eSuites } = require('./e2e-suite-rule');
 const { checkFileSizes } = require('./file-size-ratchet');
 const { checkFrontModules } = require('./front-modules');
@@ -70,6 +71,7 @@ const RULES = [
   ['e2e-suites', (root) => checkE2eSuites(root).map((p) => p.message)],
   ['e2e-budget', (root) => checkE2eBudget(root).map((p) => p.message)],
   ['e2e-screen-files', (root) => checkE2eScreenFiles(root).map((p) => p.message)],
+  ['screen-modules', (root) => checkScreenModules(root).map((p) => p.message)],
   ['front-modules', (root) => checkFrontModules(root).map((p) => p.message)],
   ['front-test-folders', (root) => checkFrontTestFolders(root).map((p) => p.message)],
   ['typecheck', async (root) => [

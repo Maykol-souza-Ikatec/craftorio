@@ -161,3 +161,28 @@ gives the session's `agent` and `cwd`, and each `session.stream` event whose `it
 slash: make them relative to `cwd`. `sessions/<id>.jsonl` holds the same events per session; read
 `events.jsonl` so the upgrade applies. `scripts/docs-usage.js` does this (`npm run docs:usage`);
 its tests build fixture run folders (`test/docs-usage.test.js`).
+
+## Measuring the front's selection (#248)
+
+`node scripts/front-module-metrics.js` reads files only (no model call) and measures phase 2 of #172, as
+`scripts/module-metrics.js` does for the engine (#180); run it before a step and after, and post both.
+
+- `node scripts/front-module-metrics.js [--json]`: the module graph of `fronts/modules.json`: modules (and
+  the screen ones), uses between modules (requires + page globals, one per pair of files), uses against the
+  layers and the cycles.
+- `node scripts/front-module-metrics.js --runs <dir> --since <date> [--until <date>] [--json]`: `<dir>` is the
+  workspace (it holds `runs/<id>/events.jsonl`) or the runs folder. A **UI round** is one finished `suite`
+  step whose `selection.changed` holds a front file (`fronts/`, `packages/ui-kit/`, `packages/shared/`,
+  `packages/contract/`, `apps/*/renderer/`). Per round: the test files selected (`selection.files`) and the
+  suite time (the step's `duration_ms`); then their medians, and the share of the selected test files by the
+  area of the changed file that pulled them in (`selection.reasons`: engine, shared, catalogs, kit, screens,
+  page). A round that selected the whole suite lists no file: it counts as `wholeSuite`, out of the file median.
+- The study of #248 (86 UI rounds, 2026-11-25 to 2026-12-02): median 884 test files and 469 s per round; the
+  run of the script on that period must stay within 10% of it. A failure the nightly suite finds that a green
+  run missed is counted with `node scripts/module-metrics.js --runs <workspace>` (`escapedFailures`).
+
+The E2E side is one map with the modules: a screen module of `fronts/modules.json` is a screen suite of
+`e2e-suites.json`, so its `files` and its suites' `sources` must select each other. `npm run check` (rule
+`screen-modules`, `scripts/e2e-screens.js`) fails on a module file no `sources` of its suites matches, a suite
+with no file of its module in its `sources`, and a suite no module names (`shell/exploratory` apart);
+`moduleSuites(root, files)` gives the suites of the module that holds each file.
