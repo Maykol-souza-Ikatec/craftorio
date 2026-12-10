@@ -29,11 +29,17 @@ const RUNNER = [
   'packages/engine/engine/source-text.js', 'packages/engine/engine/test-reads.js',
   // #495: affected-tests.js shares the import rule of the move check
   'packages/engine/engine/import-specifiers.js',
+  // #244: affected-tests.js selects the front's tests by module
+  'packages/engine/engine/front-module-selection.js',
   // #444: affected-tests.js resolves a branch base in the order of the worktree's resolver
   'packages/engine/engine/base-ref.js',
   // T2b: the runner bridges the old MULTIAGENT_* names first
   'packages/engine/domains/workspace/legacy-env.js',
+  // #239: source-tree.js matches the fronts' globs with the shared helper
+  'packages/shared/globs.js',
 ];
+// the packages the runner requires by name, linked as npm's workspace install does
+const PACKAGES = { engine: 'packages/engine', shared: 'packages/shared' };
 
 const PROBE = `const test = require('node:test');
 const fs = require('fs');
@@ -60,9 +66,8 @@ function copyRunner(t) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.copyFileSync(path.join(root, f), path.join(dir, f));
   }
-  // the runner requires the engine package by name: link it as npm's workspace install does
   fs.mkdirSync(path.join(dir, 'node_modules', '@craftorio'), { recursive: true });
-  fs.symlinkSync(path.join(dir, 'packages', 'engine'), path.join(dir, 'node_modules', '@craftorio', 'engine'), 'junction');
+  for (const [name, folder] of Object.entries(PACKAGES)) fs.symlinkSync(path.join(dir, folder), path.join(dir, 'node_modules', '@craftorio', name), 'junction');
   fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'test', 'probe.test.js'), PROBE);
   fs.mkdirSync(path.join(dir, 'locks'), { recursive: true });

@@ -625,6 +625,7 @@ function paintGateApps() {
   });
 }
 window.paintGateApps = paintGateApps;
+Actions.register('paintGateApps', paintGateApps); // #245: the frame repaints them on local_preview events (app.js)
 
 function setRunPreview(runId, preview) {
   const v = state.runs.get(runId);

@@ -13,7 +13,7 @@
 // Uses app.js globals (esc, t), Estimates, RunProgress and RoadmapModel.
 (() => {
   const plural = (n, key) => t(key, { count: n }); // a plural catalog entry ({ one, other }) picked by n
-  const CLOCK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>'; // i18n-ignore
+  const clockIcon = () => window.Icons.icon('clock'); // #503: the kit's icon
   const money = (n, approx = false) => `${approx ? '≈ ' : ''}$${Number(n || 0).toFixed(2)}`; // approx (#72): it includes a cost the app does not know
   const mins = (n) => Estimates.formatMinutes(n);
   // #143: a cost in the unit of Settings › Show costs in, tokens by default (I18n.costsInTokens / formatTokenCost,
@@ -213,8 +213,8 @@
       ? '<circle class="rm-ring-bar" cx="19" cy="19" r="16"/><path class="rm-ring-check" d="m13 19.5 4 4 8-9"/>' // i18n-ignore
       : `<circle class="rm-ring-track" cx="19" cy="19" r="16"/>${pct ? `<circle class="rm-ring-bar" cx="19" cy="19" r="16" pathLength="100" stroke-dasharray="${pct} 100" transform="rotate(-90 19 19)"/>` : ''}`;
     return `<div class="rm-cell-progress" role="img" data-testid="roadmap-status" aria-label="${esc(tip)}" title="${esc(tip)}">
-            <span class="rm-ring st-${state}" data-testid="roadmap-ring" data-percent="${pct}"><svg viewBox="0 0 38 38" aria-hidden="true">${ring}</svg>${state === 'done' ? '' : `<span class="rm-ring-pct">${pct}%</span>`}</span>
-            <span class="rm-gauges">${barHtml('cost', s.cost, '<span class="rm-gauge-ico" aria-hidden="true">$</span>')}${barHtml('time', s.time, CLOCK)}</span>
+            <span class="rm-ring st-${state}" data-testid="roadmap-ring" data-percent="${pct}"><svg data-illustration viewBox="0 0 38 38" aria-hidden="true">${ring}</svg>${state === 'done' ? '' : `<span class="rm-ring-pct">${pct}%</span>`}</span>
+            <span class="rm-gauges">${barHtml('cost', s.cost, '<span class="rm-gauge-ico" aria-hidden="true">$</span>')}${barHtml('time', s.time, clockIcon())}</span>
             <span class="rm-over" data-rm-over="${s.cost ?? ''}">${overText(Math.max(s.cost ?? 0, s.time ?? 0))}</span>
           </div>`;
   }

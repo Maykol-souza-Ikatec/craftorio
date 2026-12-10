@@ -122,9 +122,9 @@
   // terminal's key); close: the key of an open terminal, for the trash can. Both show on hover/focus.
   function itemHtml({ provider, title, sub, time, open, exited, active, sessionAttr, rename, close }) {
     const pencil = rename ? `<button type="button" class="icon-btn sx-item-rename" ${rename} title="${t('sessions.rename')}" aria-label="${t('sessions.rename')}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg></button>` : '';
+        ${window.Icons.icon('pencil')}</button>` : '';
     const trash = close ? `<button type="button" class="icon-btn sx-item-close" data-close-tab="${esc(close)}" title="${t(exited ? 'common.close' : 'sessions.end_session')}" aria-label="${t(exited ? 'common.close' : 'sessions.end_session')}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg></button>` : '';
+        ${window.Icons.icon('trash')}</button>` : '';
     return `<div class="sx-item ${active ? 'active' : ''}" role="listitem" tabindex="0" ${sessionAttr}>
       ${badge(provider)}
       <span class="sx-item-body">
@@ -547,18 +547,18 @@
 
   registerView({
     id: 'sessions',
-    nav: { label: 'Sessions', order: 50, group: 'more', title: 'Claude Code, Codex and Grok sessions on this machine, in embedded terminals', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><polyline points="7 9 10 12 7 15" /><line x1="12.5" y1="15" x2="17" y2="15" /></svg>' },
+    nav: { label: 'Sessions', order: 50, group: 'more', title: 'Claude Code, Codex and Grok sessions on this machine, in embedded terminals', icon: window.Icons.icon('terminal') },
     markup: () => `
       <section id="view-sessions" class="view view-sessions hidden">
         <aside class="sx-side">
           <div class="sx-head">
             <h1>${t('sessions.sessions')}</h1>
             <button id="btn-sx-refresh" class="icon-btn" type="button" title="${t('sessions.reload_the_sessions_list')}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10" /><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10" /></svg>
+              ${window.Icons.icon('refresh')}
             </button>
           </div>
           <button id="btn-sx-new" class="btn primary btn-icon sx-new" type="button">
-            <svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+            ${window.Icons.icon('plus')}
             ${t('sessions.new_session')}
           </button>
           <input id="sx-search" class="sx-search" type="search" placeholder="${t('sessions.search_title_folder_model')}" aria-label="${t('sessions.search_sessions')}" />
@@ -568,7 +568,7 @@
         </aside>
         <section class="sx-main">
           <div id="sx-empty" class="sx-empty">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><polyline points="7 9 10 12 7 15" /><line x1="12.5" y1="15" x2="17" y2="15" /></svg>
+            ${window.Icons.icon('terminal')}
             <b>${t('sessions.pick_a_session_or_start_a')}</b>
             <p class="muted">${t('sessions.reopening_a_session_runs_its_cli')}<span class="mono">${t('sessions.claude')}</span>, <span class="mono">${t('sessions.codex')}</span> ${t('sessions.or')} <span class="mono">${t('sessions.grok')}</span>${t('sessions.in_the_session_s_folder_resuming')}</p>
             <button id="btn-sx-new-empty" class="btn primary" type="button">${t('sessions.new_session')}</button>
@@ -579,7 +579,7 @@
               <span class="sx-title-row">
                 <b id="sx-term-title"></b>
                 <button id="btn-sx-rename" class="icon-btn sx-rename" type="button" title="${t('sessions.rename_this_session')}">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+                  ${window.Icons.icon('pencil')}
                 </button>
               </span>
               <span id="sx-term-meta" class="muted small mono"></span>
@@ -617,7 +617,7 @@
         <label for="sx-folder">${t('sessions.folder')}</label>
         <div class="row">
           <input type="text" id="sx-folder" placeholder="${t('sessions.the_project_s_folder_or_your')}" />
-          <button type="button" id="btn-sx-pick" class="btn sm">…</button>
+          <button type="button" id="btn-sx-pick" class="btn sm" aria-label="${t('project.settings_pick_folder')}" title="${t('project.settings_pick_folder')}">${window.Icons.icon('folder')}</button>
         </div>
         <div class="hint">${t('sessions.where_the_cli_starts_it_works')}</div>
       </div>

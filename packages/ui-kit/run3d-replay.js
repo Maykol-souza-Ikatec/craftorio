@@ -1,5 +1,5 @@
 // The replay of the run's 3D view (run3d.js, the overlay; run3d/ draws it), pure like the model it
-// plays (run3d-model.js): no DOM, no three.js, no clock of its own (test/run3d-replay.test.js).
+// plays (run3d-model.js): no DOM, no three.js, no clock of its own (test/run-kit/run3d-replay.test.js).
 // A Run3DPlayer keeps every event of the run and two models:
 // - `head`: the fold of all the events, the run as it is now. While the player is at the head the
 //   views read it: a live run is shown live, a finished run on its final state, as before the replay.

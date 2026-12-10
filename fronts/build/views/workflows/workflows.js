@@ -52,10 +52,8 @@ function showWorkflowsTab(tab) {
   if (tab === 'builder') window.showBuilder?.();
 }
 
-const workflowRunsVisible = () => state.view === 'workflows' && state.workflowsTab === 'runs';
-
-// Workflows › Runs is the runs screen (views/workflows/workflows-runs.js): these names stay for the shell (app.js, run-list.js)
-function renderWorkflowRuns() { window.RunsBoard?.render(); }
+// Workflows › Runs is the runs screen (views/workflows/workflows-runs.js, which also defines
+// workflowRunsVisible and renderWorkflowRuns for the run lists, #245): these names stay for the shell
 function loadWorkflowRuns() { return window.RunsBoard?.load(); }
 // at most one read every 10 s from run events while the tab is visible
 function loadWorkflowRunsThrottled() { window.RunsBoard?.refreshSoon(); }
@@ -615,8 +613,8 @@ registerView({
   // #386: two menu entries, Workflows (the Catalog tab; Pipelines and Builder are its other tabs, the
   // Builder opened by "New workflow") under Automation and Runs under Work; app.js paintNav lights them
   nav: [
-    { label: 'Workflows', order: 60, group: 'automation', tab: 'definitions', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></svg>' },
-    { label: 'Runs', order: 46, group: 'work', tab: 'runs', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m10 8.5 5.5 3.5-5.5 3.5z" /></svg>' },
+    { label: 'Workflows', order: 60, group: 'automation', tab: 'definitions', icon: window.Icons.icon('document') },
+    { label: 'Runs', order: 46, group: 'work', tab: 'runs', icon: window.Icons.icon('circle-play') },
   ],
   markup: () => `
       <section id="view-workflows" class="view hidden">
@@ -758,5 +756,6 @@ registerView({
     // #488: Import (file, drop, URL, ?import=<url>) and its dialog
     wireWorkflowImport();
   },
-  show: () => showWorkflowsTab(state.workflowsTab),
+  // #245: showView('workflows', { tab }) opens that tab
+  show: (opts) => showWorkflowsTab(opts?.tab || state.workflowsTab),
 });

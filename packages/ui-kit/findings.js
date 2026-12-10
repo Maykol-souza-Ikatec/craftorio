@@ -19,7 +19,8 @@
 //   with the issue link, or "Sent" while the request waits for the owner's click in its drawer.
 // - Esc or Cancel closes it; nothing is saved unless Save or File as issue was clicked.
 // Findings.renderList(el): Settings › General's list of saved findings with their status.
-// Uses app.js's globals at call time (api, esc, errMsg, state) and window.CurrentProject; reads
+// Findings.usePageState(get) (#558): the getter of the page's state (view, tab, runId) app.js registers.
+// Uses app.js's globals at call time (api, esc, errMsg) and window.CurrentProject; reads
 // window.FindingsModel (packages/shared/findings-model.js, loaded before the renderer's files) as it loads.
 (() => {
   const M = window.FindingsModel;
@@ -35,7 +36,10 @@
   let button = null;
   let cur = null;
 
-  const g = () => (typeof state !== 'undefined' ? state : {});
+  // #558: the page's state (view, tab, runId) through the getter the frame registers (app.js calls
+  // Findings.usePageState as it boots): the design kit never reads the frame's `state` global
+  let pageState = () => ({});
+  const g = () => pageState() || {};
   const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
   // ---- where the owner is, and what they did ---------------------------------------------------
@@ -78,7 +82,7 @@
     button.className = 'nav-item nav-findings hidden';
     button.dataset.testid = 'findings-button';
     button.title = t('findings.findings_freeze_this_view_mark_what', { SHORTCUT: M.SHORTCUT });
-    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" /><line x1="12" y1="1.5" x2="12" y2="5" /><line x1="12" y1="19" x2="12" y2="22.5" /><line x1="1.5" y1="12" x2="5" y2="12" /><line x1="19" y1="12" x2="22.5" y2="12" /></svg><span>${t('findings.findings')}</span>${window.ViewRegistry?.LAB_BADGE || ''}`;
+    button.innerHTML = `${window.Icons.icon('crosshair')}<span>${t('findings.findings')}</span>${window.ViewRegistry?.LAB_BADGE || ''}`;
     // not a screen of the sidebar: app.js's navigation never sees this click
     button.addEventListener('click', (e) => { e.stopPropagation(); open(); });
     // #411 at the menu's end: entries registered later go before the highest order (view-registry.js)
@@ -330,7 +334,7 @@
       <li class="fd-mark">
         <span class="fd-mark-name" title="${esc(markLabel(m))}">${esc(markLabel(m))}</span>
         <input type="text" data-fd-note="${i}" value="${esc(m.note || '')}" placeholder="${t('findings.note_optional')}" aria-label="${t('findings.note_for_m', { m: esc(markLabel(m)) })}" />
-        <button type="button" class="link-btn" data-fd-remove="${i}" aria-label="${t('findings.remove_m', { m: esc(markLabel(m)) })}" title="${t('findings.remove_this_mark')}">✕</button>
+        <button type="button" class="link-btn" data-fd-remove="${i}" aria-label="${t('findings.remove_m', { m: esc(markLabel(m)) })}" title="${t('findings.remove_this_mark')}">${window.Icons.icon('close')}</button>
       </li>`).join('');
     renderPins();
   }
@@ -535,5 +539,6 @@
   });
   refresh();
 
-  window.Findings = { close, isOpen: () => !!cur, open, refresh, renderList };
+  const usePageState = (get) => { pageState = get; };
+  window.Findings = { close, isOpen: () => !!cur, open, refresh, renderList, usePageState };
 })();

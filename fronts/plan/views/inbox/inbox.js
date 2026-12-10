@@ -20,7 +20,7 @@
 (() => {
   const MAX_BYTES = 50 * 1024 * 1024; // the store's limit (discovery.MAX_ATTACHMENT_BYTES)
   const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
-  const CLIP = '<svg class="inbox-clip" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l8-8" /></svg>';
+  const CLIP = `<span class="inbox-clip">${window.Icons.icon('paperclip')}</span>`;
 
   // files: staged for the next capture ({ name, size, data }); open: the opened card with its thread;
   // previews: "<card id>/<name>" → what discovery:attachment returned (an image's data: URL)
@@ -112,7 +112,7 @@
       <span class="inbox-file" title="${esc(f.name)}">
         <span class="inbox-file-name">${esc(f.name)}</span>
         <span class="muted small">${esc(formatSize(f.size))}</span>
-        <button type="button" class="inbox-file-x" data-unstage="${i}" aria-label="${t('inbox.remove_name', { name: esc(f.name) })}">×</button>
+        <button type="button" class="inbox-file-x" data-unstage="${i}" aria-label="${t('inbox.remove_name', { name: esc(f.name) })}">${window.Icons.icon('close')}</button>
       </span>`).join('');
   }
 
@@ -575,7 +575,7 @@
       <span class="inbox-file${url ? ' image' : ''}" title="${esc(name)}">
         ${url ? `<img class="inbox-thumb" ${window.ImageViewer?.THUMB || 'tabindex="0" role="button"'} src="${esc(url)}" alt="${esc(name)}" data-detail="view" data-name="${esc(name)}" />` : ''}
         <button type="button" class="link-btn inbox-file-name" data-detail="view" data-name="${esc(name)}">${esc(name)}</button>
-        <button type="button" class="inbox-file-x" data-detail="unattach" data-name="${esc(name)}" aria-label="${t('inbox.remove_name', { name: esc(name) })}">×</button>
+        <button type="button" class="inbox-file-x" data-detail="unattach" data-name="${esc(name)}" aria-label="${t('inbox.remove_name', { name: esc(name) })}">${window.Icons.icon('close')}</button>
       </span>`;
     }).join('');
   }
@@ -842,7 +842,7 @@
     nav: {
       // lab (#215): in the menu only in Developer mode
       label: 'Inbox', order: 110, group: 'more', lab: true, title: 'Capture raw ideas privately and triage them',
-      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z" /></svg>',
+      icon: window.Icons.icon('inbox'),
     },
     markup: () => `
       <section id="view-inbox" class="view hidden">

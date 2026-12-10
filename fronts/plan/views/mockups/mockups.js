@@ -58,7 +58,7 @@
   const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new', active: [], kitRunIds: new Set(), mapEnded: null, ticks: 0, designer: null, env: [], estimateSeq: 0, kitBuild: null };
   // a run's status: stopped without success (RunProgress, packages/shared/run-progress-model.js)
   const runFailed = (status) => !!window.RunProgress?.runFailed?.(status);
-  const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 8h18M8 21h8M12 18v3" /></svg>';
+  const ICON = window.Icons.icon('desktop');
 
   const currentProjectId = async () => (await (window.CurrentProject?.resolve?.() ?? window.CurrentProject?.get?.())) || null;
   const errorLine = (msg) => { const p = $('#mockups-error'); if (p) p.textContent = msg || ''; };
@@ -571,8 +571,7 @@
       link.onclick = (ev) => {
         ev?.preventDefault?.();
         closeModal('#mockups-new-dialog');
-        showView('settings');
-        if (typeof showSettingsTab === 'function') showSettingsTab('execution');
+        showView('settings', { tab: 'execution' });
       };
     }
   }

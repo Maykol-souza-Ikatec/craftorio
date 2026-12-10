@@ -108,7 +108,7 @@
     <div class="header-right">
       <div class="notif-wrap">
         <button id="nav-notifications" class="btn ghost btn-icon header-bell" type="button" title="Notifications" data-i18n-title="shell.notifications" aria-haspopup="dialog" aria-expanded="false" aria-controls="notification-center">
-          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>
+          <span data-icon="bell"></span>
           <span class="sr-only" data-i18n="shell.notifications">Notifications</span>
           <span id="nav-notifications-count" class="nav-badge hidden"></span>
         </button>
@@ -116,7 +116,7 @@
           <div class="nc-head">
             <b data-i18n="shell.notifications">Notifications</b>
             <button id="nc-read-all" class="btn sm ghost" type="button" data-i18n="shell.mark_all_read">Mark all read</button>
-            <button id="nc-close" class="icon-btn" type="button" aria-label="Close" title="Close" data-i18n-aria-label="common.close" data-i18n-title="common.close">×</button>
+            <button id="nc-close" class="icon-btn" type="button" aria-label="Close" title="Close" data-i18n-aria-label="common.close" data-i18n-title="common.close"><span data-icon="close"></span></button>
           </div>
           <div id="nc-list" class="nc-list"></div>
         </div>
@@ -149,7 +149,7 @@
       <div class="sidebar-footer" data-testid="sidebar-footer">
         <!-- Keep awake (#162, keep-awake.js): shown while the computer is kept from sleeping -->
         <button id="nav-keep-awake" class="nav-item nav-keep-awake hidden" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /><line x1="3" y1="3" x2="21" y2="21" /></svg>
+          <span data-icon="coffee"></span>
           <span data-i18n="shell.keeping_awake">Keeping awake</span>
         </button>
         <button id="nav-run" class="nav-item nav-run st-idle hidden" data-view="run" title="No run in progress" data-i18n-title="shell.no_run_in_progress">
@@ -160,7 +160,7 @@
         </button>
         <!-- the run queue (#424, run-queue.js): "2 queued · 3 waiting", hidden at zero; a click opens the panel -->
         <button id="nav-run-queue" class="nav-item nav-run-queue hidden" type="button" data-testid="sidebar-queue-indicator" aria-expanded="false" aria-controls="run-queue-panel">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="20" y2="6" /><line x1="8" y1="12" x2="20" y2="12" /><line x1="8" y1="18" x2="20" y2="18" /><circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" /></svg>
+          <span data-icon="list"></span>
           <span class="nrq-text"></span>
         </button>
         <div id="run-queue-panel" class="run-queue-panel hidden" data-testid="run-queue-panel" role="dialog" aria-label="Run queue" data-i18n-aria-label="run_queue.panel_title"></div>
@@ -179,7 +179,7 @@
       <div class="drawer-head">
         <h2 class="drawer-title" data-i18n="shell.start_workflow">Start workflow</h2>
         <button id="btn-drawer-close" class="icon-btn" title="Close (Esc)" data-i18n-title="shell.close_esc">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+          <span data-icon="close"></span>
         </button>
       </div>
       <div class="drawer-body">
@@ -198,7 +198,7 @@
           <label for="project-select"><span data-i18n="shell.project">Project</span> <span id="project-req" class="req">*</span></label>
           <div class="row">
             <select id="project-select"></select>
-            <button id="btn-drawer-new-project" class="btn sm" type="button" title="New project" data-i18n-title="shell.new_project">+</button>
+            <button id="btn-drawer-new-project" class="btn sm" type="button" title="New project" aria-label="New project" data-i18n-title="shell.new_project" data-i18n-aria-label="shell.new_project"><span data-icon="plus"></span></button>
           </div>
           <p id="project-info" class="hint mono"></p>
         </div>
@@ -240,7 +240,7 @@
           <div id="sup-run" class="muted small"></div>
         </div>
         <button id="btn-sup-close" class="icon-btn" title="Close (Esc)" data-i18n-title="shell.close_esc">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+          <span data-icon="close"></span>
         </button>
       </div>
       <div id="sup-body" class="drawer-body sup-body">
@@ -283,10 +283,10 @@
       <div id="term-tabs" class="term-tabs" role="tablist"></div>
       <span id="term-msg" class="muted small term-msg" data-testid="term-dock-message"></span>
       <button id="btn-term-popout" class="icon-btn" type="button" title="Open this terminal in an external window" data-i18n-title="shell.term_popout">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
+        <span data-icon="open"></span>
       </button>
       <button id="btn-term-collapse" class="icon-btn" type="button" title="Collapse the terminal panel" data-i18n-title="shell.term_collapse">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+        <span data-icon="chevron-down"></span>
       </button>
     </div>
     <div id="term-body" class="term-body"></div>
@@ -413,9 +413,13 @@
   <script src="../../../packages/shared/workflow-compose.js"></script>
   <script src="../../../packages/ui-kit/actions.js"></script>
   <script src="../../../packages/ui-kit/date-range.js"></script>
+  <script src="../../../packages/ui-kit/dom.js"></script>
   <script src="../../../packages/ui-kit/home-cards.js"></script>
+  <script src="../../../packages/ui-kit/icons.js"></script>
   <script src="../../../packages/ui-kit/menu.js"></script>
   <script src="../../../packages/ui-kit/nav-groups.js"></script>
+  <script src="../../../packages/ui-kit/page-boot.js"></script>
+  <script src="../../../packages/ui-kit/page-state.js"></script>
   <script src="../../../packages/ui-kit/run-badges.js"></script>
   <script src="../../../packages/ui-kit/select-search.js"></script>
   <script src="../../../packages/ui-kit/select.js"></script>
@@ -446,7 +450,6 @@
   <script src="../../../packages/ui-kit/fork-sync.js"></script>
   <script src="../../../packages/ui-kit/gate-oracle.js"></script>
   <script src="../../../packages/ui-kit/gate-panel.js"></script>
-  <script src="../../../packages/ui-kit/icons.js"></script>
   <script src="../../../packages/ui-kit/image-sequence.js"></script>
   <script src="../../../packages/ui-kit/image-viewer-model.js"></script>
   <script src="../../../packages/ui-kit/image-viewer.js"></script>

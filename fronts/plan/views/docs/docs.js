@@ -302,7 +302,7 @@
     const folder = itemFolder(it, o.item, o.data?.source?.file); // #264 the documents' real folder
     $('#docs-editor-head').innerHTML = `
       <div class="docs-titlebar" data-testid="doc-titlebar">
-        <button type="button" class="btn sm ghost docs-back" data-docs-back aria-label="${t('docs.back_to_the_list')}" title="${t('docs.back_to_the_list')}">←</button>
+        <button type="button" class="btn sm ghost docs-back" data-docs-back aria-label="${t('docs.back_to_the_list')}" title="${t('docs.back_to_the_list')}">${window.Icons.icon('arrow-left')}</button>
         <span class="docs-titlebar-text" title="${esc(title)}">${t('docs.documents')} · ${esc(title)}</span>
         ${statusBadge(status, 'doc-status', 'docs-head-status')}
         <span class="mono muted small docs-version" data-testid="doc-version" title="${esc(o.data?.source?.file || '')}">${version}</span>
@@ -426,7 +426,7 @@
       <span class="docs-chip" data-testid="doc-selection-chip" title="${esc(s.text)}">
         <span class="badge">${esc(s.title || t('docs.selection'))}</span>
         <span class="docs-chip-text">${esc(s.text)}</span>
-        <button type="button" class="docs-chip-x" data-docs-unselect aria-label="${t('docs.clear_the_selection')}">×</button>
+        <button type="button" class="docs-chip-x" data-docs-unselect aria-label="${t('docs.clear_the_selection')}">${window.Icons.icon('close')}</button>
       </span>` : ''}${why || !s ? `<p class="muted small" data-testid="doc-send-why">${esc(why || t('docs.select_a_passage_on_the_page'))}</p>` : ''}`;
     writer.render(); // #328 the drawer's header, the selection's Apply now / Queue, the queue
   }
@@ -928,7 +928,7 @@
     id: 'docs',
     nav: {
       label: 'Documents', order: 112, group: 'more' /* #351: a regular screen, no longer lab (#215) */, title: 'Write the intent and the spec of a work item with the writer',
-      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6" /><path d="M8 13h8M8 17h5" /></svg>',
+      icon: window.Icons.icon('document'),
     },
     markup: () => `
       <section id="view-docs" class="view hidden">

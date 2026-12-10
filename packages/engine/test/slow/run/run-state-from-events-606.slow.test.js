@@ -1,7 +1,7 @@
 // #606 acceptance: a run's resume state is a pure function of its event log. Whole mock runs, each
 // recorded like the app records it; runStateFromEvents over the recorded events.jsonl (and
 // summary.json) must give the state the WorkflowRun held in memory. The seam is described in
-// test/run-state-606.js; the hand-written logs are in test/run/run-state-from-events-606.test.js.
+// test/run-state-606.js; the hand-written logs are in test/run-kernel/run-state-from-events-606.test.js.
 // This file: a small inline workflow (vars, a gate answered or left open by a pause) and the bundled
 // workflows that need no repository; run-state-from-events-dev-606.slow.test.js has the ones that do.
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.02';

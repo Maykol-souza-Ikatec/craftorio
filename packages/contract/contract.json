@@ -17,7 +17,8 @@
    "channel": "agents-window:open",
    "method": "openAgentsWindow",
    "params": "options",
-   "desktop": "The Agents window"
+   "desktop": "The Agents window",
+   "hash": "2adb183be3ed2448"
   },
   {
    "event": "agents-window:show",
@@ -34,7 +35,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "576b8c9e4f5cb93b"
   },
   {
    "channel": "agents:list",
@@ -46,7 +48,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "e60c394f2c55df32"
   },
   {
    "channel": "agents:remove",
@@ -62,7 +65,8 @@
      "description": "An agent id (agents/<id>)."
     },
     "result": {}
-   }
+   },
+   "hash": "6547fc748c6579c2"
   },
   {
    "channel": "agents:save",
@@ -94,7 +98,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "27ced549d77b078c"
   },
   {
    "channel": "analytics:agents",
@@ -110,7 +115,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "9e90cb55c23b8a45"
   },
   {
    "channel": "analytics:analyze",
@@ -126,7 +132,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "3b0159f0b54a0b04"
   },
   {
    "channel": "analytics:get",
@@ -142,7 +149,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "2ef5807b5afd456b"
   },
   {
    "channel": "analytics:occupancy",
@@ -158,7 +166,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "8978ec60a2ace53a"
   },
   {
    "channel": "analytics:performance",
@@ -174,7 +183,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "34442d0b8dc9269c"
   },
   {
    "channel": "analytics:plan",
@@ -190,7 +200,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "28bdec23832ad040"
   },
   {
    "channel": "analytics:run",
@@ -206,7 +217,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "1ba9661654c7a057"
   },
   {
    "channel": "app-update:back",
@@ -233,7 +245,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "e1e01a66e880c4e7"
   },
   {
    "channel": "app-update:dismiss",
@@ -242,7 +255,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "4b2aa9bed0cb16e2"
   },
   {
    "channel": "app-update:failed",
@@ -258,7 +272,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "acb8318fcdc1da07"
   },
   {
    "channel": "app-update:release-check",
@@ -281,7 +296,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "c1452c87ca3769e6"
   },
   {
    "channel": "app-update:release-state",
@@ -290,7 +306,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "7bece45955f00951"
   },
   {
    "channel": "app-update:release-update",
@@ -313,7 +330,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "bb07b10406f9af3f"
   },
   {
    "channel": "app-update:state",
@@ -336,7 +354,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "2bdca8cfc3973c74"
   },
   {
    "channel": "app:codeVersion",
@@ -345,7 +364,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "4dada3eb7b047dd1"
   },
   {
    "channel": "app:info",
@@ -396,7 +416,8 @@
       "simulationOnly"
      ]
     }
-   }
+   },
+   "hash": "92c80d34dedddbd4"
   },
   {
    "channel": "app:relaunch",
@@ -404,7 +425,8 @@
    "params": [
     "interruptRuns"
    ],
-   "desktop": "Restarting the app"
+   "desktop": "Restarting the app",
+   "hash": "a8c9c2c510e8b9fd"
   },
   {
    "channel": "app:version",
@@ -425,7 +447,8 @@
       "contract"
      ]
     }
-   }
+   },
+   "hash": "927a7d9792345a3b"
   },
   {
    "channel": "approval:resolve",
@@ -514,7 +537,8 @@
      ]
     },
     "result": {}
-   }
+   },
+   "hash": "8bb985a552d47fec"
   },
   {
    "channel": "architecture:agents",
@@ -801,7 +825,8 @@
       "collisions"
      ]
     }
-   }
+   },
+   "hash": "b11baee330550b03"
   },
   {
    "channel": "architecture:analyze",
@@ -976,7 +1001,8 @@
       "report"
      ]
     }
-   }
+   },
+   "hash": "3853e075f4a1040b"
   },
   {
    "channel": "architecture:city",
@@ -1116,7 +1142,8 @@
       "refresh"
      ]
     }
-   }
+   },
+   "hash": "abe24be23b3368ac"
   },
   {
    "channel": "architecture:createIssue",
@@ -1169,7 +1196,8 @@
       "filed"
      ]
     }
-   }
+   },
+   "hash": "52ce37b21d04ada8"
   },
   {
    "channel": "architecture:estimate",
@@ -1248,7 +1276,8 @@
       "estimate"
      ]
     }
-   }
+   },
+   "hash": "512580be39fbbd5d"
   },
   {
    "channel": "architecture:facts",
@@ -1349,7 +1378,8 @@
       "model"
      ]
     }
-   }
+   },
+   "hash": "2256424ae907b5e1"
   },
   {
    "channel": "architecture:impact",
@@ -1463,7 +1493,8 @@
       "history"
      ]
     }
-   }
+   },
+   "hash": "9522bf7676ef2a39"
   },
   {
    "channel": "architecture:release",
@@ -1595,7 +1626,8 @@
       "tags"
      ]
     }
-   }
+   },
+   "hash": "d2b7f3c22c29e584"
   },
   {
    "channel": "architecture:report",
@@ -1693,7 +1725,8 @@
       "gone"
      ]
     }
-   }
+   },
+   "hash": "bcd6cbfab22ef2c6"
   },
   {
    "channel": "architecture:reports",
@@ -1741,7 +1774,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "9c9c39068a1574a6"
   },
   {
    "channel": "architecture:savePlan",
@@ -1969,7 +2003,8 @@
       "history"
      ]
     }
-   }
+   },
+   "hash": "6fbae80035e72786"
   },
   {
    "channel": "architecture:setExclude",
@@ -2018,7 +2053,8 @@
       "exclude"
      ]
     }
-   }
+   },
+   "hash": "ab560a536805ed1a"
   },
   {
    "channel": "artifacts:evidence",
@@ -2050,7 +2086,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "dba02797b5fc8a77"
   },
   {
    "channel": "artifacts:list",
@@ -2148,7 +2185,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "e8ea6add3bde1aac"
   },
   {
    "channel": "artifacts:open",
@@ -2157,7 +2195,8 @@
     "path",
     "reveal"
    ],
-   "desktop": "Opening files with their app"
+   "desktop": "Opening files with their app",
+   "hash": "e08e30b18873913d"
   },
   {
    "channel": "artifacts:read",
@@ -2180,7 +2219,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b4b09880f67e04e2"
   },
   {
    "channel": "audio:downloadModel",
@@ -2207,7 +2247,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "a893f65c1423cc0d"
   },
   {
    "channel": "audio:status",
@@ -2216,7 +2257,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "a2d93c1ad9380b6f"
   },
   {
    "channel": "audio:transcribe",
@@ -2255,11 +2297,13 @@
       "text"
      ]
     }
-   }
+   },
+   "hash": "f14af7841e67af61"
   },
   {
    "channel": "auth:cancel",
-   "method": "cancelSignIn"
+   "method": "cancelSignIn",
+   "hash": "8d3a0c54e20d014c"
   },
   {
    "event": "auth:changed",
@@ -2267,20 +2311,24 @@
   },
   {
    "channel": "auth:refresh",
-   "method": "authRefresh"
+   "method": "authRefresh",
+   "hash": "d0fb88c5a181b8b2"
   },
   {
    "channel": "auth:signIn",
    "method": "signIn",
-   "params": "provider"
+   "params": "provider",
+   "hash": "f76c1781e9c42a87"
   },
   {
    "channel": "auth:signOut",
-   "method": "signOut"
+   "method": "signOut",
+   "hash": "5aef73896f7ef1bb"
   },
   {
    "channel": "auth:state",
-   "method": "authState"
+   "method": "authState",
+   "hash": "42cc70f283f857ff"
   },
   {
    "channel": "backlog:approve-outside",
@@ -2326,7 +2374,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "8c72b6e4a19f0501"
   },
   {
    "channel": "backlog:archive",
@@ -2405,7 +2454,8 @@
       "results"
      ]
     }
-   }
+   },
+   "hash": "10066c56f6ff4562"
   },
   {
    "channel": "backlog:assign",
@@ -2535,7 +2585,8 @@
      ],
      "description": "The Backlog with the issues planned in a new last roadmap stage (with the base question { confirm, baseCheck, stage } when Run now waits for it), or the kept-work question { confirm, kept, runId } (nothing planned)."
     }
-   }
+   },
+   "hash": "caec5721df17f22b"
   },
   {
    "channel": "backlog:auto-epic",
@@ -2570,7 +2621,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "d94b243e44a235e7"
   },
   {
    "event": "backlog:changed",
@@ -2606,7 +2658,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "ba52db0cdc5bad95"
   },
   {
    "channel": "backlog:close-issue",
@@ -2647,7 +2700,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "0d3c8a6e5dad8d6e"
   },
   {
    "channel": "backlog:create-issue",
@@ -2709,7 +2763,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "6f2fcd8c6de376eb"
   },
   {
    "channel": "backlog:dismiss-refresh",
@@ -2741,7 +2796,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "c98bd9c768382649"
   },
   {
    "channel": "backlog:file-local",
@@ -2818,7 +2874,8 @@
       "issues"
      ]
     }
-   }
+   },
+   "hash": "f7a09563c643069d"
   },
   {
    "channel": "backlog:get",
@@ -2850,7 +2907,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "7d79137a7d5ee83c"
   },
   {
    "channel": "backlog:local",
@@ -2897,7 +2955,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "48bf02c901043997"
   },
   {
    "channel": "backlog:progress",
@@ -2964,7 +3023,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "6da90da3b6ba99ec"
   },
   {
    "channel": "backlog:push",
@@ -3011,7 +3071,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "099df4f8dbe18477"
   },
   {
    "channel": "backlog:resolve-push",
@@ -3076,7 +3137,8 @@
       "runId"
      ]
     }
-   }
+   },
+   "hash": "514ca10556e76e9d"
   },
   {
    "channel": "backlog:restore",
@@ -3155,7 +3217,8 @@
       "results"
      ]
     }
-   }
+   },
+   "hash": "18a47d0a6ae4eb5b"
   },
   {
    "channel": "backlog:save-doc",
@@ -3206,7 +3269,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "a7446c0af68d42c5"
   },
   {
    "channel": "backlog:state",
@@ -3242,7 +3306,8 @@
      ],
      "description": "The light state: { projectId, roadmap: { state, updatedAt, scope, pausedBy, error, stages: [{ id, pause, items: [{ id, status, runId, runs, waiting, startedAt, elapsed, run?, pr? }] }] }, queue, refresh, baseCheck }; no issue bodies."
     }
-   }
+   },
+   "hash": "49f0c74b10eb1406"
   },
   {
    "channel": "backlog:sync",
@@ -3292,7 +3357,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "7bea46ac19fd4802"
   },
   {
    "channel": "backlog:unpushed",
@@ -3304,7 +3370,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "999f8fb83bfdffcc"
   },
   {
    "channel": "backlog:update-issue",
@@ -3367,7 +3434,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "fb5a14d66247dca3"
   },
   {
    "channel": "backlog:update-push",
@@ -3414,7 +3482,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "6bac1aa555d4baef"
   },
   {
    "channel": "backlog:watching",
@@ -3423,7 +3492,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "063dd92b7df025fa"
   },
   {
    "event": "baseCheck:changed",
@@ -3463,7 +3533,8 @@
      ],
      "description": "The project's base check as last announced, null when none ran since the engine started."
     }
-   }
+   },
+   "hash": "0c51bb78590ad91d"
   },
   {
    "channel": "buildCache:clear",
@@ -3494,7 +3565,8 @@
       "dir"
      ]
     }
-   }
+   },
+   "hash": "90f30811eda527bc"
   },
   {
    "channel": "buildCache:info",
@@ -3516,7 +3588,8 @@
       "dir"
      ]
     }
-   }
+   },
+   "hash": "5f860910f9e93bc8"
   },
   {
    "channel": "builder:clone",
@@ -3547,7 +3620,8 @@
       "file"
      ]
     }
-   }
+   },
+   "hash": "2244f30db0cf78d6"
   },
   {
    "channel": "builder:clone-repository",
@@ -3595,7 +3669,8 @@
       "file"
      ]
     }
-   }
+   },
+   "hash": "c1d9a081abdd7ea8"
   },
   {
    "channel": "builder:load",
@@ -3631,7 +3706,8 @@
       "spec"
      ]
     }
-   }
+   },
+   "hash": "de2b1e9e890ba8a3"
   },
   {
    "channel": "builder:load-repository",
@@ -3684,7 +3760,8 @@
       "spec"
      ]
     }
-   }
+   },
+   "hash": "0507c6d4b683a65a"
   },
   {
    "channel": "builder:save",
@@ -3755,7 +3832,8 @@
       "file"
      ]
     }
-   }
+   },
+   "hash": "6f34d1342e8a9558"
   },
   {
    "channel": "chain:drop",
@@ -3798,7 +3876,8 @@
       "chain"
      ]
     }
-   }
+   },
+   "hash": "51c2ce5c52be3377"
   },
   {
    "channel": "chain:estimate",
@@ -3825,7 +3904,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "1dec21225bee7276"
   },
   {
    "channel": "chain:get",
@@ -3860,7 +3940,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "80fb55b8290732d8"
   },
   {
    "channel": "chain:resume",
@@ -3895,7 +3976,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "7c2085996c4a0c79"
   },
   {
    "channel": "chain:set",
@@ -3940,7 +4022,8 @@
       "chain"
      ]
     }
-   }
+   },
+   "hash": "2ae443cdb636c9a1"
   },
   {
    "channel": "chat:cancel",
@@ -3971,7 +4054,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "ce9e7d1f59543528"
   },
   {
    "event": "chat:progress",
@@ -4008,7 +4092,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "479a694ace966a7d"
   },
   {
    "channel": "cli-setup:status",
@@ -4033,7 +4118,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "933ec9929eb5b86f"
   },
   {
    "channel": "cliSessions:list",
@@ -4054,7 +4140,8 @@
       "sessions"
      ]
     }
-   }
+   },
+   "hash": "e56e907a70f5d0ed"
   },
   {
    "channel": "cliSessions:rename",
@@ -4109,7 +4196,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "fe19b5282f032659"
   },
   {
    "channel": "clipboard:discardImage",
@@ -4129,12 +4217,14 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "f5e4eb12a42541be"
   },
   {
    "channel": "clipboard:read",
    "method": "clipboardRead",
-   "desktop": "The clipboard"
+   "desktop": "The clipboard",
+   "hash": "eb5696c4175e91c0"
   },
   {
    "channel": "clipboard:saveImage",
@@ -4172,7 +4262,8 @@
       "path"
      ]
     }
-   }
+   },
+   "hash": "7c3c02ba914e20ae"
   },
   {
    "channel": "clipboard:write",
@@ -4180,7 +4271,8 @@
    "params": [
     "text"
    ],
-   "desktop": "The clipboard"
+   "desktop": "The clipboard",
+   "hash": "7fe3803e85b2b1ab"
   },
   {
    "channel": "clipboard:writeFile",
@@ -4188,7 +4280,8 @@
    "params": [
     "path"
    ],
-   "desktop": "Copying a file"
+   "desktop": "Copying a file",
+   "hash": "abce38ad99b4360c"
   },
   {
    "channel": "clipboard:writeImage",
@@ -4196,7 +4289,8 @@
    "params": [
     "path"
    ],
-   "desktop": "Copying an image"
+   "desktop": "Copying an image",
+   "hash": "f186251bf3482d4e"
   },
   {
    "event": "control:changed",
@@ -4205,7 +4299,8 @@
   {
    "channel": "control:state",
    "method": "controlChannelState",
-   "desktop": "The control channel for outside sessions"
+   "desktop": "The control channel for outside sessions",
+   "hash": "06a2fb92b2c32f48"
   },
   {
    "channel": "depsCache:clear",
@@ -4234,7 +4329,8 @@
       "dir"
      ]
     }
-   }
+   },
+   "hash": "c6b74829f74d0bc8"
   },
   {
    "channel": "depsCache:info",
@@ -4256,12 +4352,14 @@
       "dir"
      ]
     }
-   }
+   },
+   "hash": "342ffdc79df67b33"
   },
   {
    "channel": "dialog:pickFolder",
    "method": "pickFolder",
-   "desktop": "Picking a folder"
+   "desktop": "Picking a folder",
+   "hash": "56245fcde4ea27d6"
   },
   {
    "channel": "discovery:add-attachment",
@@ -4309,7 +4407,8 @@
     "result": {
      "type": "string"
     }
-   }
+   },
+   "hash": "f56b1c199a63cd88"
   },
   {
    "channel": "discovery:append-conversation",
@@ -4349,7 +4448,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "e9d04315964b77cd"
   },
   {
    "channel": "discovery:archive",
@@ -4398,7 +4498,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "5f1f296cbb46eea1"
   },
   {
    "channel": "discovery:attachment",
@@ -4464,7 +4565,8 @@
       "name"
      ]
     }
-   }
+   },
+   "hash": "c5f71a9972be31b1"
   },
   {
    "channel": "discovery:board",
@@ -4492,7 +4594,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "192cb0e03346a023"
   },
   {
    "channel": "discovery:commit",
@@ -4569,7 +4672,8 @@
       "issues"
      ]
     }
-   }
+   },
+   "hash": "3304b5f36819f876"
   },
   {
    "channel": "discovery:commit-proposal",
@@ -4629,7 +4733,8 @@
       "split"
      ]
     }
-   }
+   },
+   "hash": "5cb8e1d89c98c782"
   },
   {
    "channel": "discovery:conversation",
@@ -4670,7 +4775,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "6efae036dbe0669c"
   },
   {
    "channel": "discovery:create",
@@ -4735,7 +4841,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "a006d1f9fc74f298"
   },
   {
    "channel": "discovery:get",
@@ -4773,7 +4880,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "0b4bf47bbee7caf4"
   },
   {
    "channel": "discovery:grill",
@@ -4830,7 +4938,8 @@
       "card"
      ]
     }
-   }
+   },
+   "hash": "a749f073fd4aab30"
   },
   {
    "channel": "discovery:grill-answer",
@@ -4891,7 +5000,8 @@
       "card"
      ]
     }
-   }
+   },
+   "hash": "90a4fd66f3a4ee86"
   },
   {
    "channel": "discovery:import",
@@ -4949,7 +5059,8 @@
       "skipped": {}
      }
     }
-   }
+   },
+   "hash": "cd55c4be7464f4f5"
   },
   {
    "channel": "discovery:import-edit",
@@ -4998,7 +5109,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "861ce52ad724b54b"
   },
   {
    "channel": "discovery:import-split",
@@ -5054,7 +5166,8 @@
       "items"
      ]
     }
-   }
+   },
+   "hash": "0c231b5fd359d9f7"
   },
   {
    "channel": "discovery:list",
@@ -5097,7 +5210,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "16db852b500fe476"
   },
   {
    "channel": "discovery:merge",
@@ -5145,7 +5259,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "ae5f3a52a75f2ee3"
   },
   {
    "channel": "discovery:move",
@@ -5199,7 +5314,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "493106515a53b472"
   },
   {
    "channel": "discovery:move-anyway",
@@ -5248,7 +5364,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "0ee0f05b3d9d982f"
   },
   {
    "channel": "discovery:record-result",
@@ -5310,7 +5427,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f07070e0e2f7172e"
   },
   {
    "channel": "discovery:remove-attachment",
@@ -5352,7 +5470,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "eaf0a6a9dcf652ed"
   },
   {
    "channel": "discovery:restore",
@@ -5390,7 +5509,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f8440586c974e7e8"
   },
   {
    "channel": "discovery:restore-version",
@@ -5432,7 +5552,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "8b7a64335c169f8b"
   },
   {
    "channel": "discovery:run-automation",
@@ -5499,7 +5620,8 @@
       "runId"
      ]
     }
-   }
+   },
+   "hash": "c8c0755c8d233216"
   },
   {
    "channel": "discovery:set-automation",
@@ -5536,7 +5658,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "8dd0d2a55cefd88c"
   },
   {
    "channel": "discovery:set-clarity-bar",
@@ -5594,7 +5717,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "501cf13793dff8e8"
   },
   {
    "channel": "discovery:set-wip",
@@ -5629,7 +5753,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b90dbe29c0b1486e"
   },
   {
    "channel": "discovery:update",
@@ -5678,7 +5803,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "18c0f1876ffe0578"
   },
   {
    "channel": "discovery:version",
@@ -5720,7 +5846,8 @@
     "result": {
      "type": "string"
     }
-   }
+   },
+   "hash": "0b2cab2d1ae2322e"
   },
   {
    "channel": "discovery:versions",
@@ -5761,7 +5888,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "e2725ad979066df2"
   },
   {
    "channel": "discovery:waiting",
@@ -5792,7 +5920,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "b9036b96ec7146ca"
   },
   {
    "channel": "docs:accept",
@@ -5848,7 +5977,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "231911fc77703da7"
   },
   {
    "channel": "docs:apply-draft",
@@ -5920,7 +6050,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f62e7abfbba1875c"
   },
   {
    "channel": "docs:apply-request",
@@ -6057,7 +6188,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "da0442a9052bf8e2"
   },
   {
    "channel": "docs:changes",
@@ -6137,7 +6269,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "6874d6a0c33a72c3"
   },
   {
    "channel": "docs:create",
@@ -6204,7 +6337,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "312b4d1dfaaade8e"
   },
   {
    "channel": "docs:intents",
@@ -6235,7 +6369,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "0be6b9afb3de7d83"
   },
   {
    "channel": "docs:list",
@@ -6266,7 +6401,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "815ddd0251e98d9c"
   },
   {
    "channel": "docs:location",
@@ -6294,7 +6430,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "fb27d59bd1c8d41c"
   },
   {
    "channel": "docs:mark-reviewed",
@@ -6328,7 +6465,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "ce04bfd533e063bc"
   },
   {
    "channel": "docs:place-issues",
@@ -6366,7 +6504,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "fada73f9e8b2638c"
   },
   {
    "channel": "docs:plan-signoff",
@@ -6423,7 +6562,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "0d86ca08aea5c07c"
   },
   {
    "channel": "docs:read",
@@ -6479,7 +6619,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "708758c5f0f11ae0"
   },
   {
    "channel": "docs:read-at",
@@ -6541,7 +6682,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "7fec3f498e605ae9"
   },
   {
    "channel": "docs:signoff-choose",
@@ -6609,7 +6751,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b56c8a157a7fce0f"
   },
   {
    "channel": "docs:undo",
@@ -6659,12 +6802,14 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "447459c25f1d6fb1"
   },
   {
    "channel": "engine:openConnection",
    "method": "openEngineConnection",
-   "desktop": "Choosing where the engine runs"
+   "desktop": "Choosing where the engine runs",
+   "hash": "c4c96164a1d505c3"
   },
   {
    "channel": "env:check",
@@ -6710,7 +6855,8 @@
       "grok"
      ]
     }
-   }
+   },
+   "hash": "e48c1fad740d27cc"
   },
   {
    "channel": "env:details",
@@ -6722,7 +6868,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "fbc117a8464fe64f"
   },
   {
    "channel": "findings:file",
@@ -6794,7 +6941,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "4795921626cc2c0d"
   },
   {
    "channel": "findings:list",
@@ -6806,7 +6954,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "114b5dde2084a9ba"
   },
   {
    "channel": "findings:save",
@@ -6834,7 +6983,8 @@
       "id"
      ]
     }
-   }
+   },
+   "hash": "fac03a2d2c84e560"
   },
   {
    "channel": "gate:changes",
@@ -6907,7 +7057,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "c405ce83fb76357f"
   },
   {
    "channel": "gates:interrupted",
@@ -6919,7 +7070,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "5cec483261d9c2b2"
   },
   {
    "channel": "index:rebuild",
@@ -6934,7 +7086,8 @@
       "runs": {}
      }
     }
-   }
+   },
+   "hash": "47d08d4cc2453a0a"
   },
   {
    "channel": "index:status",
@@ -6968,7 +7121,8 @@
       "runs"
      ]
     }
-   }
+   },
+   "hash": "35bb1bdab49fa8ae"
   },
   {
    "event": "keepAwake:changed",
@@ -6977,7 +7131,8 @@
   {
    "channel": "keepAwake:state",
    "method": "keepAwakeState",
-   "desktop": "Keeping the computer awake"
+   "desktop": "Keeping the computer awake",
+   "hash": "687dd84895dcb8bb"
   },
   {
    "channel": "localPreview:info",
@@ -7019,7 +7174,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "26d77d6e8b2f53f4"
   },
   {
    "channel": "localPreview:list",
@@ -7031,7 +7187,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "868aaa3b1c493f9b"
   },
   {
    "channel": "localPreview:save",
@@ -7109,7 +7266,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "50ff462c514fbe62"
   },
   {
    "channel": "localPreview:start",
@@ -7222,7 +7380,8 @@
       "id"
      ]
     }
-   }
+   },
+   "hash": "f9f4b5822b68b3a9"
   },
   {
    "channel": "localPreview:stop",
@@ -7250,7 +7409,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "3e8640dbc4cbaf96"
   },
   {
    "channel": "localPreview:suggest",
@@ -7277,7 +7437,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "d9741969f8502159"
   },
   {
    "event": "main-window:navigate",
@@ -7304,7 +7465,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "dfb0809928270457"
   },
   {
    "channel": "memory:strays",
@@ -7316,7 +7478,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "5eb8896ea8256c2b"
   },
   {
    "event": "mockups-window:show",
@@ -7360,7 +7523,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b38aa5b645c9844d"
   },
   {
    "channel": "mockups:build-kit",
@@ -7388,7 +7552,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "bec69ba50561f9cb"
   },
   {
    "channel": "mockups:chat",
@@ -7488,7 +7653,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "997f2dbf21b47fad"
   },
   {
    "channel": "mockups:chat-history",
@@ -7525,7 +7691,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "5958b420f9074616"
   },
   {
    "channel": "mockups:compare",
@@ -7590,7 +7757,8 @@
       "changed"
      ]
     }
-   }
+   },
+   "hash": "cc4dee51c89a4842"
   },
   {
    "channel": "mockups:create-screen",
@@ -7664,7 +7832,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "5d8d32c7150aba95"
   },
   {
    "channel": "mockups:create-variant",
@@ -7698,7 +7867,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b0e40c59ed3f19f7"
   },
   {
    "channel": "mockups:crops",
@@ -7749,7 +7919,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "8769ab07f33ddba5"
   },
   {
    "channel": "mockups:delete-screen",
@@ -7783,7 +7954,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "18063bac00c45f92"
   },
   {
    "channel": "mockups:documents",
@@ -7814,7 +7986,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "3a1460ca61e3291a"
   },
   {
    "channel": "mockups:estimate",
@@ -7891,7 +8064,8 @@
       "max"
      ]
     }
-   }
+   },
+   "hash": "1ed9d6f393e65997"
   },
   {
    "channel": "mockups:export",
@@ -7919,7 +8093,8 @@
     "result": {
      "type": "string"
     }
-   }
+   },
+   "hash": "5c2081d82384ff73"
   },
   {
    "channel": "mockups:export-repo",
@@ -7960,7 +8135,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "e1e16a52d0926dbf"
   },
   {
    "channel": "mockups:figma-import",
@@ -8011,7 +8187,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "c9cb81f745d77bdc"
   },
   {
    "channel": "mockups:flow",
@@ -8045,7 +8222,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "50f8cdf454b7827f"
   },
   {
    "channel": "mockups:flows",
@@ -8076,7 +8254,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "386098ec930d07fa"
   },
   {
    "channel": "mockups:freeze",
@@ -8116,7 +8295,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "985d6d1cc1151c87"
   },
   {
    "channel": "mockups:keep-variant",
@@ -8150,7 +8330,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "8b5f430300e9450a"
   },
   {
    "channel": "mockups:kit",
@@ -8185,7 +8366,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "80ac1e8faf689d13"
   },
   {
    "channel": "mockups:kit-map",
@@ -8237,7 +8419,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "a974aa96661d538e"
   },
   {
    "event": "mockups:kit-progress",
@@ -8293,7 +8476,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "facc47df8fbabcbb"
   },
   {
    "channel": "mockups:list",
@@ -8324,7 +8508,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "c64fb7aa2dfd9c63"
   },
   {
    "channel": "mockups:live-link",
@@ -8363,7 +8548,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "197079d793f368d6"
   },
   {
    "channel": "mockups:open-editor",
@@ -8415,7 +8601,8 @@
       "opened"
      ]
     }
-   }
+   },
+   "hash": "83ee1160f8d8b159"
   },
   {
    "channel": "mockups:promote",
@@ -8461,7 +8648,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "6103c8fb31cd2a9d"
   },
   {
    "channel": "mockups:recreate",
@@ -8524,7 +8712,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "41e96f903715c65f"
   },
   {
    "channel": "mockups:restore",
@@ -8564,7 +8753,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "056cce498af0fb03"
   },
   {
    "channel": "mockups:retry-screen",
@@ -8598,7 +8788,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "7ba207e1fc0024ea"
   },
   {
    "channel": "mockups:review",
@@ -8639,7 +8830,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "9a4b8e444c8c9955"
   },
   {
    "channel": "mockups:save-flow",
@@ -8680,7 +8872,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "3a98e283f82e9f92"
   },
   {
    "channel": "mockups:save-ref",
@@ -8719,7 +8912,8 @@
     "result": {
      "type": "string"
     }
-   }
+   },
+   "hash": "f881a4a4e3959e2a"
   },
   {
    "channel": "mockups:save-turn",
@@ -8764,7 +8958,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "983f070b603e4d3e"
   },
   {
    "channel": "mockups:screen",
@@ -8798,7 +8993,8 @@
     "result": {
      "type": "string"
     }
-   }
+   },
+   "hash": "6e7968fe282cfd9f"
   },
   {
    "channel": "mockups:source",
@@ -8832,7 +9028,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "79a45a4981b2db57"
   },
   {
    "channel": "mockups:storybook",
@@ -8860,7 +9057,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f581de6532e285af"
   },
   {
    "channel": "mockups:switch-variant",
@@ -8894,7 +9092,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "fcd138d9eb0925fc"
   },
   {
    "channel": "mockups:variants",
@@ -8922,7 +9121,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "e3cb8153c866dc79"
   },
   {
    "channel": "mockups:versions",
@@ -8959,7 +9159,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "2ec426f151130f29"
   },
   {
    "channel": "monitor:automation",
@@ -9036,7 +9237,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "2092723dd5993287"
   },
   {
    "channel": "monitor:diagnose",
@@ -9117,7 +9319,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "08fff3819ecc536b"
   },
   {
    "channel": "monitor:poll",
@@ -9242,7 +9445,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "643be2b922b1172c"
   },
   {
    "channel": "monitor:propose-fix",
@@ -9302,7 +9506,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "9939778634613d51"
   },
   {
    "channel": "monitor:save-source",
@@ -9360,7 +9565,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "2389b3dc03196427"
   },
   {
    "channel": "monitor:state",
@@ -9532,7 +9738,8 @@
       "automation"
      ]
     }
-   }
+   },
+   "hash": "f8d845308489aef2"
   },
   {
    "channel": "monitor:webhook",
@@ -9584,7 +9791,8 @@
       "enabled"
      ]
     }
-   }
+   },
+   "hash": "b30764df567b9b4a"
   },
   {
    "channel": "nightwatch:limits",
@@ -9635,7 +9843,8 @@
       "permissions"
      ]
     }
-   }
+   },
+   "hash": "3366b051c84d7d3d"
   },
   {
    "channel": "nightwatch:morning",
@@ -9659,7 +9868,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "1512a3bfc773045b"
   },
   {
    "channel": "nightwatch:permissions",
@@ -9700,7 +9910,8 @@
       "permissions"
      ]
     }
-   }
+   },
+   "hash": "afc5f34a788cd8ab"
   },
   {
    "channel": "nightwatch:replay",
@@ -9720,7 +9931,8 @@
       "nights"
      ]
     }
-   }
+   },
+   "hash": "bb57114611a11d99"
   },
   {
    "channel": "nightwatch:report",
@@ -9740,7 +9952,8 @@
       "nights"
      ]
     }
-   }
+   },
+   "hash": "eb20bc7a68193364"
   },
   {
    "channel": "nightwatch:state",
@@ -9764,7 +9977,8 @@
       "permissions"
      ]
     }
-   }
+   },
+   "hash": "4fd3a7d17825e812"
   },
   {
    "event": "notifications:changed",
@@ -9817,7 +10031,8 @@
       "unread"
      ]
     }
-   }
+   },
+   "hash": "24c97c3e43db1e21"
   },
   {
    "channel": "notifications:read",
@@ -9858,7 +10073,8 @@
       "unread"
      ]
     }
-   }
+   },
+   "hash": "3535a1f1f13f4b02"
   },
   {
    "send": "notify:context",
@@ -9890,7 +10106,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "f69f91530aee3f09"
   },
   {
    "channel": "onboarding:analyze",
@@ -9918,7 +10135,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "68142a68b8992e2a"
   },
   {
    "event": "onboarding:changed",
@@ -9974,7 +10192,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "9595f3b5baba034e"
   },
   {
    "channel": "onboarding:finish",
@@ -10002,7 +10221,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "4d0337d7716ad16f"
   },
   {
    "channel": "onboarding:fork",
@@ -10030,7 +10250,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "45f54e28f6229c31"
   },
   {
    "channel": "onboarding:inspect-folder",
@@ -10063,7 +10284,8 @@
       "state"
      ]
     }
-   }
+   },
+   "hash": "23fd1c4df302d911"
   },
   {
    "channel": "onboarding:install-deps",
@@ -10091,7 +10313,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "22626532ce5e57c2"
   },
   {
    "channel": "onboarding:log-tail",
@@ -10131,7 +10354,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "552203ef0b41a806"
   },
   {
    "channel": "onboarding:repos",
@@ -10167,7 +10391,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "fc33d78ec38fc821"
   },
   {
    "channel": "onboarding:retry",
@@ -10195,7 +10420,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "d645c741071238db"
   },
   {
    "channel": "onboarding:save-wizard",
@@ -10231,7 +10457,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "de4ea2620be19ea0"
   },
   {
    "channel": "onboarding:setup-git",
@@ -10259,7 +10486,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "47a23e50962d50dd"
   },
   {
    "channel": "onboarding:start",
@@ -10288,7 +10516,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "7380e19ab1588406"
   },
   {
    "channel": "onboarding:status",
@@ -10316,7 +10545,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "139e3f1876d9984e"
   },
   {
    "channel": "onboarding:switch-ssh",
@@ -10344,7 +10574,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "724ab5aec59e2c27"
   },
   {
    "channel": "onboarding:work-locally",
@@ -10372,7 +10603,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "d3e6f50c77fd8bd1"
   },
   {
    "channel": "oracle:act",
@@ -10421,7 +10653,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "36e4e9ed4b4cc743"
   },
   {
    "channel": "oracle:ask",
@@ -10495,7 +10728,8 @@
       "messages"
      ]
     }
-   }
+   },
+   "hash": "7054a14854704d9e"
   },
   {
    "channel": "oracle:attachment",
@@ -10515,7 +10749,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "0c7f54ca3dece576"
   },
   {
    "event": "oracle:changed",
@@ -10554,7 +10789,8 @@
       "ref": {}
      }
     }
-   }
+   },
+   "hash": "b9143a918a2015b6"
   },
   {
    "channel": "oracle:dismiss",
@@ -10599,7 +10835,8 @@
       "messages"
      ]
     }
-   }
+   },
+   "hash": "bbca354ce57928b7"
   },
   {
    "channel": "oracle:history",
@@ -10611,7 +10848,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "b347cfa5dce1cd73"
   },
   {
    "channel": "oracle:importMemory",
@@ -10650,7 +10888,8 @@
       "text"
      ]
     }
-   }
+   },
+   "hash": "e7b9359d0a7bf2ca"
   },
   {
    "channel": "oracle:markRead",
@@ -10672,7 +10911,8 @@
       "readAt": {}
      }
     }
-   }
+   },
+   "hash": "7adff2e90ea3e300"
   },
   {
    "channel": "oracle:memory",
@@ -10699,7 +10939,8 @@
       "text"
      ]
     }
-   }
+   },
+   "hash": "5a688f12e04d78f1"
   },
   {
    "channel": "oracle:mute",
@@ -10731,7 +10972,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "cd3dd021bb151bd9"
   },
   {
    "channel": "oracle:nightWatch",
@@ -10772,7 +11014,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "69162928346482c8"
   },
   {
    "channel": "oracle:propose",
@@ -10805,7 +11048,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "6e818b50b873392f"
   },
   {
    "channel": "oracle:requestAgent",
@@ -10876,7 +11120,8 @@
       "pending": {}
      }
     }
-   }
+   },
+   "hash": "afca8060bdc6873c"
   },
   {
    "channel": "oracle:reset",
@@ -10906,7 +11151,8 @@
       "messages"
      ]
     }
-   }
+   },
+   "hash": "75f0d15c655ce333"
   },
   {
    "channel": "oracle:saveMemory",
@@ -10919,7 +11165,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "4c9fd00cdbb6e990"
   },
   {
    "channel": "oracle:state",
@@ -10928,7 +11175,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "4b2987d936a09781"
   },
   {
    "channel": "oracle:tools",
@@ -10951,7 +11199,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "54d158ae4d12b806"
   },
   {
    "channel": "oracle:undo",
@@ -10996,7 +11245,8 @@
       "messages"
      ]
     }
-   }
+   },
+   "hash": "a3bc9f5f69c4b96d"
   },
   {
    "channel": "oracle:wakeNow",
@@ -11012,7 +11262,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "f06c34aa14abd2df"
   },
   {
    "channel": "oracle:wakeState",
@@ -11021,7 +11272,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "d808326efd0efd5e"
   },
   {
    "channel": "oracle:watch",
@@ -11083,13 +11335,15 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "a9fbb65f76d63bd7"
   },
   {
    "channel": "path:open",
    "method": "openPath",
    "params": "path",
-   "desktop": "Opening folders"
+   "desktop": "Opening folders",
+   "hash": "ae2f4a89d153ea12"
   },
   {
    "channel": "phonegates:check",
@@ -11120,7 +11374,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "076dc10a497eb31a"
   },
   {
    "channel": "phonegates:configure",
@@ -11209,7 +11464,8 @@
       "devices"
      ]
     }
-   }
+   },
+   "hash": "3ca71dbe843958eb"
   },
   {
    "channel": "phonegates:pair",
@@ -11284,7 +11540,8 @@
       "state"
      ]
     }
-   }
+   },
+   "hash": "afee4b88c57868af"
   },
   {
    "channel": "phonegates:revoke",
@@ -11355,7 +11612,8 @@
       "devices"
      ]
     }
-   }
+   },
+   "hash": "ed5c23e21ae64559"
   },
   {
    "channel": "phonegates:state",
@@ -11412,7 +11670,8 @@
       "devices"
      ]
     }
-   }
+   },
+   "hash": "0546dbe2e447082e"
   },
   {
    "channel": "pipelines:estimate",
@@ -11440,7 +11699,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "9a471be492ec26d3"
   },
   {
    "channel": "pipelines:get-run",
@@ -11468,7 +11728,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "4559ce50c13ec562"
   },
   {
    "channel": "pipelines:restore",
@@ -11486,7 +11747,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "d97f26093d46e6b7"
   },
   {
    "channel": "pipelines:run",
@@ -11596,7 +11858,8 @@
      },
      "description": "The started pipeline, or the base question { confirm, baseCheck } (#805, nothing started)."
     }
-   }
+   },
+   "hash": "3e49a7d675a40378"
   },
   {
    "channel": "pipelines:save",
@@ -11669,7 +11932,8 @@
       "file"
      ]
     }
-   }
+   },
+   "hash": "be07ba15aa911cdf"
   },
   {
    "channel": "po:ask",
@@ -11756,7 +12020,8 @@
       "messages"
      ]
     }
-   }
+   },
+   "hash": "e03071329ee95902"
   },
   {
    "channel": "po:attach",
@@ -11806,7 +12071,8 @@
       "path"
      ]
     }
-   }
+   },
+   "hash": "1bb517c29302a7a6"
   },
   {
    "channel": "po:clear",
@@ -11837,7 +12103,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "c277c9af64747965"
   },
   {
    "channel": "po:decongest",
@@ -11884,7 +12151,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "3b0c7183b2c2b3de"
   },
   {
    "channel": "po:discard",
@@ -11923,7 +12191,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "98aaf2a60429f0c3"
   },
   {
    "channel": "po:epic",
@@ -11972,7 +12241,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b28e2c814fdae177"
   },
   {
    "channel": "po:file",
@@ -12059,7 +12329,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "358792470d6b7dd7"
   },
   {
    "channel": "po:file-spec",
@@ -12102,7 +12373,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "8f0a102bc893b4ce"
   },
   {
    "channel": "po:history",
@@ -12133,7 +12405,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "b7982cfe04d37ea8"
   },
   {
    "channel": "po:request",
@@ -12199,7 +12472,8 @@
       "pending": {}
      }
     }
-   }
+   },
+   "hash": "458bad110442ed82"
   },
   {
    "channel": "po:requestAct",
@@ -12254,7 +12528,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "b3805a3aab4d776f"
   },
   {
    "channel": "po:split",
@@ -12299,7 +12574,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "4a2ac675388f50bc"
   },
   {
    "channel": "project:readFile",
@@ -12345,7 +12621,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b6225729b48a85e0"
   },
   {
    "event": "projects:changed",
@@ -12362,7 +12639,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "db2b69a385cf11c0"
   },
   {
    "channel": "projects:inputHints",
@@ -12382,7 +12660,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f8530f4fa0a297e3"
   },
   {
    "channel": "projects:list",
@@ -12394,7 +12673,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "9e91cda55d19ee86"
   },
   {
    "channel": "projects:manifest",
@@ -12422,7 +12702,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "8c459696906efebe"
   },
   {
    "channel": "projects:read-file",
@@ -12478,7 +12759,8 @@
       "binary"
      ]
     }
-   }
+   },
+   "hash": "ee4012c788657f93"
   },
   {
    "channel": "projects:remove",
@@ -12534,7 +12816,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "5dc8c0a72df5ac98"
   },
   {
    "channel": "projects:runs",
@@ -12587,7 +12870,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "391a06537d1da1f7"
   },
   {
    "channel": "projects:update",
@@ -12619,7 +12903,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "bd213244602d5d68"
   },
   {
    "channel": "pulls:close",
@@ -12654,7 +12939,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "5816613518548650"
   },
   {
    "channel": "pulls:comment",
@@ -12710,7 +12996,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "245abae93bf30ae9"
   },
   {
    "channel": "pulls:detail",
@@ -13251,7 +13538,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "abb7f54be9c27012"
   },
   {
    "channel": "pulls:draft",
@@ -13327,7 +13615,8 @@
       "comments"
      ]
     }
-   }
+   },
+   "hash": "0c619727b5999d31"
   },
   {
    "channel": "pulls:draftAdd",
@@ -13435,7 +13724,8 @@
       "comments"
      ]
     }
-   }
+   },
+   "hash": "77f70d954031e639"
   },
   {
    "channel": "pulls:draftRemove",
@@ -13518,7 +13808,8 @@
       "comments"
      ]
     }
-   }
+   },
+   "hash": "d0ab38686085ea6e"
   },
   {
    "channel": "pulls:files",
@@ -13693,7 +13984,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "5fe2e8ce74ebef05"
   },
   {
    "channel": "pulls:fixRun",
@@ -13758,7 +14050,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "f2f1046103e20fc3"
   },
   {
    "channel": "pulls:list",
@@ -14103,7 +14396,8 @@
       "projects"
      ]
     }
-   }
+   },
+   "hash": "928f73e469eec1fb"
   },
   {
    "channel": "pulls:merge",
@@ -14145,7 +14439,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "7da34d084ea2f72c"
   },
   {
    "channel": "pulls:reply",
@@ -14208,7 +14503,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "398dd077e2ac6d42"
   },
   {
    "channel": "pulls:rerunCheck",
@@ -14315,7 +14611,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "ba498816498dda43"
   },
   {
    "channel": "pulls:resolveThread",
@@ -14378,7 +14675,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "6a599a01e84b3587"
   },
   {
    "channel": "pulls:sendToAgents",
@@ -14430,7 +14728,8 @@
       "queued"
      ]
     }
-   }
+   },
+   "hash": "d9702021d91528e8"
   },
   {
    "channel": "pulls:submitReview",
@@ -14522,7 +14821,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "61e7e7fe29c95470"
   },
   {
    "channel": "pulls:viewed",
@@ -14569,7 +14869,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "0003880ddb3eb198"
   },
   {
    "channel": "refactor:add",
@@ -14631,7 +14932,8 @@
       "status"
      ]
     }
-   }
+   },
+   "hash": "30eb6ce7e5b928f5"
   },
   {
    "channel": "refactor:addToRoadmap",
@@ -14714,7 +15016,8 @@
       "stage"
      ]
     }
-   }
+   },
+   "hash": "1521250c8453a04b"
   },
   {
    "channel": "refactor:applyPrioritized",
@@ -14761,7 +15064,8 @@
       "stages"
      ]
     }
-   }
+   },
+   "hash": "1be55d450a74b49b"
   },
   {
    "channel": "refactor:cadence",
@@ -14844,7 +15148,8 @@
       "nextIn"
      ]
     }
-   }
+   },
+   "hash": "30796d4481155753"
   },
   {
    "channel": "refactor:dismiss",
@@ -14906,7 +15211,8 @@
       "status"
      ]
     }
-   }
+   },
+   "hash": "9f532f33c7565e52"
   },
   {
    "channel": "refactor:file",
@@ -14986,7 +15292,8 @@
       "proposal"
      ]
     }
-   }
+   },
+   "hash": "7cd48aa67927acdf"
   },
   {
    "channel": "refactor:planPrioritized",
@@ -15032,7 +15339,8 @@
       "plan"
      ]
     }
-   }
+   },
+   "hash": "5caff436186ea18d"
   },
   {
    "channel": "refactor:prioritize",
@@ -15086,7 +15394,8 @@
       "ranking"
      ]
     }
-   }
+   },
+   "hash": "d3ecc1bb71e7c48c"
   },
   {
    "channel": "refactor:prioritizedQueue",
@@ -15133,7 +15442,8 @@
       "estimate"
      ]
     }
-   }
+   },
+   "hash": "70fa00bb5f4d8bf7"
   },
   {
    "channel": "refactor:proposals",
@@ -15164,7 +15474,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "0aa8b6ce2a11dd3b"
   },
   {
    "channel": "refactor:setCadence",
@@ -15257,7 +15568,8 @@
       "nextIn"
      ]
     }
-   }
+   },
+   "hash": "c92ea5f870beab75"
   },
   {
    "event": "release:changed",
@@ -15308,7 +15620,8 @@
       "findings"
      ]
     }
-   }
+   },
+   "hash": "0941a1ca1e6d2459"
   },
   {
    "channel": "releases:apply-suggestion",
@@ -15368,7 +15681,8 @@
       "issue"
      ]
     }
-   }
+   },
+   "hash": "3053e01286064289"
   },
   {
    "channel": "releases:hold",
@@ -15466,7 +15780,8 @@
       "releases"
      ]
     }
-   }
+   },
+   "hash": "e0b54111474648c8"
   },
   {
    "channel": "releases:list",
@@ -15559,7 +15874,8 @@
       "releases"
      ]
     }
-   }
+   },
+   "hash": "817f6b7f2e4b2b5e"
   },
   {
    "channel": "releases:notes",
@@ -15655,7 +15971,8 @@
       "releases"
      ]
     }
-   }
+   },
+   "hash": "ef1b0e4c7cb16c4d"
   },
   {
    "channel": "releases:overview",
@@ -15756,7 +16073,8 @@
       "releases"
      ]
     }
-   }
+   },
+   "hash": "33610f9420ae59f0"
   },
   {
    "channel": "releases:promote",
@@ -15859,7 +16177,8 @@
       "releases"
      ]
     }
-   }
+   },
+   "hash": "e024dead783f058f"
   },
   {
    "channel": "releases:start",
@@ -15935,7 +16254,8 @@
       "runId"
      ]
     }
-   }
+   },
+   "hash": "db3a7c3e2e731ca7"
   },
   {
    "channel": "releases:summary",
@@ -16000,7 +16320,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "21c8c8de87b44021"
   },
   {
    "channel": "roadmap:budget",
@@ -16037,7 +16358,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "f805dae97491f4d3"
   },
   {
    "channel": "roadmap:cancel-pause",
@@ -16069,7 +16391,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "5f78077044d3bd56"
   },
   {
    "channel": "roadmap:clear",
@@ -16097,7 +16420,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "10aac639bde423fb"
   },
   {
    "channel": "roadmap:get",
@@ -16125,7 +16449,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "243147757704b191"
   },
   {
    "channel": "roadmap:item",
@@ -16184,7 +16509,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "bfcd0bb14aa41d01"
   },
   {
    "channel": "roadmap:live",
@@ -16223,7 +16549,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "ce17bdd451f07ed9"
   },
   {
    "channel": "roadmap:park-stage",
@@ -16261,7 +16588,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "b0af930971b6a6f9"
   },
   {
    "channel": "roadmap:pause",
@@ -16316,7 +16644,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "3e4d1a058f1168f6"
   },
   {
    "channel": "roadmap:pause-stage",
@@ -16354,7 +16683,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "3037ddceac1fd8ec"
   },
   {
    "channel": "roadmap:propose",
@@ -16391,7 +16721,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "eddeb4f41f0dae6d"
   },
   {
    "channel": "roadmap:remove-release",
@@ -16447,7 +16778,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "4f6bba068959d425"
   },
   {
    "channel": "roadmap:reorganize",
@@ -16480,7 +16812,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "53721f5791a38249"
   },
   {
    "channel": "roadmap:restore-version",
@@ -16516,7 +16849,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "5a4c922f8239322f"
   },
   {
    "channel": "roadmap:save",
@@ -16566,7 +16900,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "5179f6ee704b9c6d"
   },
   {
    "channel": "roadmap:start",
@@ -16635,7 +16970,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "60692d2bacb93b84"
   },
   {
    "channel": "roadmap:undo",
@@ -16675,7 +17011,8 @@
      ],
      "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
-   }
+   },
+   "hash": "26959772edb83df0"
   },
   {
    "channel": "roadmap:versions",
@@ -16720,7 +17057,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "f6bc70d2c13339fd"
   },
   {
    "channel": "run:cancel-pause",
@@ -16745,7 +17083,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "1fd5ad1337b6b4f5"
   },
   {
    "channel": "run:diff",
@@ -16805,7 +17144,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f1cff015f785fa82"
   },
   {
    "channel": "run:diffFile",
@@ -16873,7 +17213,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "b6de181bca3601bb"
   },
   {
    "event": "run:event",
@@ -16889,7 +17230,8 @@
    "params": [
     "runId"
    ],
-   "desktop": "Opening the log folder"
+   "desktop": "Opening the log folder",
+   "hash": "1597473ff61cb797"
   },
   {
    "channel": "run:pause",
@@ -16914,7 +17256,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "9776cc341ece53c5"
   },
   {
    "channel": "run:request-edit",
@@ -17019,7 +17362,8 @@
      ]
     },
     "result": {}
-   }
+   },
+   "hash": "0b0a74fdcfe0934d"
   },
   {
    "channel": "run:start",
@@ -17180,7 +17524,8 @@
      },
      "description": "A started run { runId, runDir } (baseCheck: it went on from a local base behind origin or diverged), the kept-work question { confirm, kept, runId }, or the base question { confirm, baseCheck }."
     }
-   }
+   },
+   "hash": "c1ce637361020b1e"
   },
   {
    "channel": "run:stop",
@@ -17205,7 +17550,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "af05d8afb17b82f4"
   },
   {
    "channel": "runs:active",
@@ -17217,7 +17563,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "5c0fec9d26e51afe"
   },
   {
    "channel": "runs:askFix",
@@ -17265,7 +17612,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "729e0294bb392495"
   },
   {
    "channel": "runs:board",
@@ -17377,7 +17725,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "c8d649774b95ac1e"
   },
   {
    "channel": "runs:board-detail",
@@ -17412,7 +17761,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "deb008e58e3799f0"
   },
   {
    "channel": "runs:closePr",
@@ -17440,7 +17790,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "e26f5d7ba1d29383"
   },
   {
    "channel": "runs:events",
@@ -17478,7 +17829,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "1a85e879a3716425"
   },
   {
    "channel": "runs:list",
@@ -17531,7 +17883,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "e61529fefcb3641a"
   },
   {
    "channel": "runs:logTail",
@@ -17577,7 +17930,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "eed085e4fce4616b"
   },
   {
    "channel": "runs:mergePr",
@@ -17612,7 +17966,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "7bf9050fc9374c80"
   },
   {
    "channel": "runs:prState",
@@ -17647,7 +18002,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "4095dffaf0d3b872"
   },
   {
    "channel": "runs:queue",
@@ -17701,7 +18057,8 @@
       "waiting"
      ]
     }
-   }
+   },
+   "hash": "bb11666a2c3fb879"
   },
   {
    "channel": "runs:resume",
@@ -17822,7 +18179,8 @@
       "runId"
      ]
     }
-   }
+   },
+   "hash": "837ba7ee3f28f804"
   },
   {
    "channel": "runs:resumeOptions",
@@ -17850,7 +18208,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "1155dbe6a4698d0a"
   },
   {
    "channel": "runs:scratch",
@@ -17894,7 +18253,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "e70cc5eb9ed48ada"
   },
   {
    "channel": "runs:setTitle",
@@ -17944,7 +18304,8 @@
       "runId"
      ]
     }
-   }
+   },
+   "hash": "88d0583d85c51659"
   },
   {
    "channel": "runs:slots",
@@ -17996,7 +18357,8 @@
       "waiting"
      ]
     }
-   }
+   },
+   "hash": "4db3555523366e7d"
   },
   {
    "channel": "security:acceptRisk",
@@ -18252,7 +18614,8 @@
       "ran"
      ]
     }
-   }
+   },
+   "hash": "5e29052f243fdbb0"
   },
   {
    "channel": "security:addReviewFinding",
@@ -18552,7 +18915,8 @@
       "ran"
      ]
     }
-   }
+   },
+   "hash": "2e860dab3336491e"
   },
   {
    "channel": "security:createIssue",
@@ -18614,7 +18978,8 @@
       "ids"
      ]
     }
-   }
+   },
+   "hash": "b874db810bddb81e"
   },
   {
    "channel": "security:createPackageIssue",
@@ -18680,7 +19045,8 @@
       "ids"
      ]
     }
-   }
+   },
+   "hash": "de9b0b797aa14720"
   },
   {
    "channel": "security:findings",
@@ -18915,7 +19281,8 @@
       "ran"
      ]
     }
-   }
+   },
+   "hash": "47289152d4759bef"
   },
   {
    "channel": "security:installTool",
@@ -18979,7 +19346,8 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "3bf56287e7108b19"
   },
   {
    "channel": "security:packages",
@@ -19089,7 +19457,8 @@
       "packages"
      ]
     }
-   }
+   },
+   "hash": "1a9179c2c1405d84"
   },
   {
    "channel": "security:reopen",
@@ -19331,7 +19700,8 @@
       "ran"
      ]
     }
-   }
+   },
+   "hash": "e0094015a357ae5a"
   },
   {
    "channel": "security:run",
@@ -19563,7 +19933,8 @@
       "counts"
      ]
     }
-   }
+   },
+   "hash": "3923bf2219305f89"
   },
   {
    "channel": "security:tools",
@@ -19805,7 +20176,8 @@
       "running"
      ]
     }
-   }
+   },
+   "hash": "53faa1efafa1a677"
   },
   {
    "channel": "seeds:estimate",
@@ -19874,7 +20246,8 @@
       "free"
      ]
     }
-   }
+   },
+   "hash": "23d9c9d575ffcaba"
   },
   {
    "channel": "seeds:history",
@@ -19959,7 +20332,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "f4ac5cb65431705f"
   },
   {
    "channel": "seeds:list",
@@ -20109,7 +20483,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "f9e631cebd8b660f"
   },
   {
    "channel": "seeds:makeTool",
@@ -20173,7 +20548,8 @@
       "body"
      ]
     }
-   }
+   },
+   "hash": "61bf5535ec0e478f"
   },
   {
    "channel": "seeds:result",
@@ -20231,7 +20607,8 @@
       "model"
      ]
     }
-   }
+   },
+   "hash": "ae47445d2bd79af1"
   },
   {
    "channel": "seeds:run",
@@ -20312,7 +20689,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "a0d38a801908f0d1"
   },
   {
    "channel": "seeds:setTool",
@@ -20376,7 +20754,8 @@
       "tool"
      ]
     }
-   }
+   },
+   "hash": "482426c1590cdae4"
   },
   {
    "channel": "session:terminal",
@@ -20386,7 +20765,8 @@
     "mode",
     "runId"
    ],
-   "desktop": "External terminal windows"
+   "desktop": "External terminal windows",
+   "hash": "49095e4d7d06569e"
   },
   {
    "channel": "settings:accountStatus",
@@ -20433,7 +20813,8 @@
       "loginCommand"
      ]
     }
-   }
+   },
+   "hash": "20fada252d6e98e1"
   },
   {
    "event": "settings:changed",
@@ -20446,7 +20827,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "280b1ae7b25afcb5"
   },
   {
    "channel": "settings:machineProfile",
@@ -20498,7 +20880,8 @@
       "line"
      ]
     }
-   }
+   },
+   "hash": "1467cdbdf36eba41"
   },
   {
    "channel": "settings:set",
@@ -20514,7 +20897,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f4a8b311faeed18a"
   },
   {
    "channel": "skills:create",
@@ -20527,7 +20911,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "d82c0559661d74fa"
   },
   {
    "channel": "skills:list",
@@ -20539,7 +20924,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "546a88be44230096"
   },
   {
    "channel": "skills:remove",
@@ -20551,7 +20937,8 @@
      "maxLength": 200
     },
     "result": {}
-   }
+   },
+   "hash": "21551a7852834f1e"
   },
   {
    "channel": "skills:save",
@@ -20583,7 +20970,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "45441d46e575b601"
   },
   {
    "channel": "supervisor:analyze",
@@ -20654,7 +21042,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "69ac616f74b3623a"
   },
   {
    "channel": "supervisor:chat",
@@ -20707,7 +21096,8 @@
       "messages"
      ]
     }
-   }
+   },
+   "hash": "089ef5dde1c78984"
   },
   {
    "channel": "supervisor:chatClear",
@@ -20719,7 +21109,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "bfb63f1c3fc5a00d"
   },
   {
    "channel": "supervisor:chatHistory",
@@ -20731,7 +21122,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "263c5aea61da2c45"
   },
   {
    "channel": "supervisor:request",
@@ -20778,7 +21170,8 @@
       "pending": {}
      }
     }
-   }
+   },
+   "hash": "7c69dd9bcd3992dd"
   },
   {
    "channel": "supervisor:requestAct",
@@ -20822,7 +21215,8 @@
       }
      }
     }
-   }
+   },
+   "hash": "2903815728b4c983"
   },
   {
    "channel": "supervisor:resume",
@@ -20923,7 +21317,8 @@
       "runId"
      ]
     }
-   }
+   },
+   "hash": "43508fd9aaf1b32f"
   },
   {
    "channel": "supervisor:tools",
@@ -20946,7 +21341,8 @@
       ]
      }
     }
-   }
+   },
+   "hash": "539b7469ac47e644"
   },
   {
    "event": "supervisor:watch",
@@ -20982,7 +21378,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "8bbc4eb8afddd07b"
   },
   {
    "channel": "supervisor:watchRun",
@@ -21028,7 +21425,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "21a83f2bbdeb18b5"
   },
   {
    "channel": "supervisor:watchState",
@@ -21046,7 +21444,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "c8351f22e677549b"
   },
   {
    "event": "term:data",
@@ -21112,7 +21511,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "d438e2c0c5b3c722"
   },
   {
    "channel": "term:open",
@@ -21140,7 +21540,8 @@
       "id"
      ]
     }
-   }
+   },
+   "hash": "0eb51289b0de8272"
   },
   {
    "send": "term:resize",
@@ -21203,7 +21604,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "efe8012fe6d92229"
   },
   {
    "channel": "usage:actions",
@@ -21226,7 +21628,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "ead5939ed0bb623a"
   },
   {
    "channel": "usage:get",
@@ -21253,7 +21656,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "a066e1d3cb95b7bb"
   },
   {
    "channel": "usage:setBudget",
@@ -21290,7 +21694,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "d2326edfb8535d67"
   },
   {
    "channel": "usage:setPrice",
@@ -21323,7 +21728,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "ab50b4dc2f52adb6"
   },
   {
    "channel": "voice:mic-access",
@@ -21343,12 +21749,14 @@
       "ok"
      ]
     }
-   }
+   },
+   "hash": "6cd0b8ce2a1b756a"
   },
   {
    "channel": "window:capture",
    "method": "captureWindow",
-   "desktop": "Capturing the window"
+   "desktop": "Capturing the window",
+   "hash": "5e9bcc1b19a42241"
   },
   {
    "channel": "workflows:accept",
@@ -21387,7 +21795,8 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "92a6d6e21bfd2e49"
   },
   {
    "channel": "workflows:compose",
@@ -21433,7 +21842,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "d3cc5e4ef6283574"
   },
   {
    "channel": "workflows:export",
@@ -21451,7 +21861,8 @@
     "result": {
      "type": "string"
     }
-   }
+   },
+   "hash": "e92aba2d4ef798ea"
   },
   {
    "channel": "workflows:export-repository",
@@ -21486,7 +21897,8 @@
     "result": {
      "type": "string"
     }
-   }
+   },
+   "hash": "7e2055ca79fa6dac"
   },
   {
    "channel": "workflows:import",
@@ -21569,7 +21981,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "5f9462841fe85a5f"
   },
   {
    "channel": "workflows:interview",
@@ -21595,7 +22008,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "29f1272f75f42682"
   },
   {
    "channel": "workflows:interviewLast",
@@ -21632,7 +22046,8 @@
       }
      ]
     }
-   }
+   },
+   "hash": "2575a202fa4483b9"
   },
   {
    "channel": "workflows:interviewState",
@@ -21658,7 +22073,8 @@
     "result": {
      "type": "object"
     }
-   }
+   },
+   "hash": "f2482069e20f3484"
   },
   {
    "channel": "workflows:list",
@@ -21712,7 +22128,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "b666bb100f545b36"
   },
   {
    "channel": "workflows:pipelines",
@@ -21724,7 +22141,8 @@
       "type": "object"
      }
     }
-   }
+   },
+   "hash": "80cd3d0ccafa6174"
   },
   {
    "channel": "workflows:restore",
@@ -21742,12 +22160,14 @@
     "result": {
      "type": "boolean"
     }
-   }
+   },
+   "hash": "245aa5d9316f75c0"
   },
   {
    "channel": "workspace:change",
    "method": "changeWorkspace",
-   "desktop": "Changing the workspace"
+   "desktop": "Changing the workspace",
+   "hash": "3797e1a556a22e9d"
   },
   {
    "channel": "workspace:get",
@@ -21764,12 +22184,14 @@
       "root"
      ]
     }
-   }
+   },
+   "hash": "9a244a72719eec14"
   },
   {
    "channel": "workspace:open",
    "method": "openWorkspace",
-   "desktop": "Opening the workspace folder"
+   "desktop": "Opening the workspace folder",
+   "hash": "e789c3df32a5aa7c"
   }
  ]
 }

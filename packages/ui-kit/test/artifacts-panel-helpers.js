@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
+const { withIcons } = require('./kit-icons');
 
 const panelSrc = () => fs.readFileSync(path.join(__dirname, '..', 'artifacts-panel.js'), 'utf8');
 
@@ -35,7 +36,7 @@ function loadPanel(opts = {}) {
     setTimeout, clearTimeout, Date,
   };
   withI18n(sandbox);
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(panelSrc(), sandbox);
   return { ArtifactsPanel: sandbox.window.ArtifactsPanel, calls };
 }

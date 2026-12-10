@@ -106,7 +106,7 @@
       `<h3 class="docs-writer-title">${esc(t('docs.writer_open'))}</h3>` + // i18n-ignore
       `<span class="docs-writer-sel" data-testid="docs-writer-selection">${section}${sep}${passage}</span>` + // i18n-ignore
       toggleHtml(queueCount, queueOpen) +
-      `<button type="button" class="icon-btn docs-writer-close" data-testid="docs-writer-close" data-docs-writer-close title="${tip}" aria-label="${tip}">×</button>` + // i18n-ignore
+      `<button type="button" class="icon-btn docs-writer-close" data-testid="docs-writer-close" data-docs-writer-close title="${tip}" aria-label="${tip}">${window.Icons.icon('close')}</button>` + // i18n-ignore
       '</div>';
   }
 
@@ -132,7 +132,7 @@
         (q.error ? `<span class="error small docs-queue-error" title="${esc(q.error)}">${esc(q.error)}</span>` : '') + // i18n-ignore
         '<span class="docs-queue-actions">' + // i18n-ignore
         `<button type="button" class="btn sm ghost" data-docs-queue-edit="${id}">${esc(t('docs.queue_edit'))}</button>` + // i18n-ignore
-        `<button type="button" class="docs-chip-x" data-docs-queue-remove="${id}" aria-label="${esc(t('docs.remove_from_queue'))}" title="${esc(t('docs.remove_from_queue'))}">×</button>` + // i18n-ignore
+        `<button type="button" class="docs-chip-x" data-docs-queue-remove="${id}" aria-label="${esc(t('docs.remove_from_queue'))}" title="${esc(t('docs.remove_from_queue'))}">${window.Icons.icon('close')}</button>` + // i18n-ignore
         '</span></li>'; // i18n-ignore
     }).join('');
     const whyText = send.ok ? '' : send.text || t(send.why || ''); // send.text: already in the interface's words (#332)

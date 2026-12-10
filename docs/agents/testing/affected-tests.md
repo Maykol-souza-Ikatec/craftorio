@@ -20,7 +20,7 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   added under `fronts/plan/views/` selects `apps/desktop/test/view-folders.test.js`). A name the code
   cannot know is a glob: a template with an unknown part names the files it may be
   (`path.join(ROOT, 'workflows', `${name}.yaml`)` → `workflows/*.yaml`, so a changed workflow selects
-  `packages/ui-kit/test/workflow-inputs-localized-28.test.js`; `i18n/${lang}.json` → the catalogs'
+  `packages/ui-kit/test/run-kit/workflow-inputs-localized-28.test.js`; `i18n/${lang}.json` → the catalogs'
   readers), and an unknown last argument after a literal folder names that folder's files
   (`path.join(ROOT, 'docs', 'agents', f)` → `docs/agents/*`, not its subfolders; a spread, everything
   under it). A read keeps a literal segment: `path.join(ROOT, f)` or a temp folder, an environment
@@ -73,7 +73,9 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
 - **`scope: module`** (#175, step 3 of #172; feature.yaml's default through the `suite_scope` input):
   with the engine's module map (`packages/engine/modules.json`, `{ modules: { <name>: { layer, paths } } }`,
   paths relative to `packages/engine`; #520: generated from the layer rule by `node scripts/layers.js
-  --write-map`, `npm run check` keeps it in sync, and it holds only the modules that own a test folder),
+  --write-map`, `npm run check` keeps it in sync; #528: every engine source file is in a module, each
+  domain folder its own unless `MODULE_PATHS` of `scripts/layers.js` groups it, and `npm run check`'s
+  `module-map` rule names a file left out with the module to add it to),
   each round runs the test files owned by each changed module
   (`packages/engine/test/<module>/`, reason `module backlog`) and by the modules whose source files
   require one of its files directly (`consumer of backlog: po`; never the consumers' consumers; a direct
@@ -94,6 +96,20 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   consumers (`contract of backlog: consumer po`); a changed hash, or none on the base, runs the
   consumers' whole tests as above. Either way a changed module adds the `contract.test.js` of the
   modules it consumes (`contract of backlog: consumes workspace`). How to write a contract test: `module-contracts.md`.
+  #244 (step 6 of phase 2 of #172): the front's modules (`fronts/modules.json`) join the same rule
+  (`frontModuleSelection`): a changed file of a front module (not a test, helper, fixture or i18n
+  catalog) runs every test under its module's `tests` folder, page tests included (`module a/two`);
+  its direct consumers (a module whose source requires one of its files, or uses one of its `globals`
+  as a page global without declaring it) run only `<tests>/contract.test.js` when its public globals
+  are the same on the merge base (`entry_hash`, or the `globals` list without an entry;
+  `contract of base/run-kit: consumer build/run`), else their whole tests (`consumer of
+  base/design-kit: build/run (its public globals changed)`); one level up only. The tests importing
+  the file directly or reading it from disk run too; the page tests the harness reaches do not. Such a
+  file is no seed of the import graph, also when the engine's map owns it (`packages/shared`: its
+  engine consumers by #175, no transitive reach). A changed `fronts/modules.json` whose only changes
+  are the generated `entry_hash`/`globals`/`channels` is told by the modules' files; any other change
+  of the map, a front file in no module and an untold catalog stay seeds (today's selection). Channel
+  schemas (#247) and catalog keys (#243) add their screens' and namespaces' tests in both scopes.
   Inside `scripts/test.js` no test file is on a child's command line (#597): the whole suite, a
   selection in its arguments, a `CRAFTORIO_TEST_FILES` list and `--workspace` alike, each time-budget
   group's files, concurrency, timeout and reporters go to a JSON file in its temp folder, and the
@@ -145,3 +161,34 @@ gives the session's `agent` and `cwd`, and each `session.stream` event whose `it
 slash: make them relative to `cwd`. `sessions/<id>.jsonl` holds the same events per session; read
 `events.jsonl` so the upgrade applies. `scripts/docs-usage.js` does this (`npm run docs:usage`);
 its tests build fixture run folders (`test/docs-usage.test.js`).
+
+## Measuring the front's selection (#248)
+
+`node scripts/front-module-metrics.js` reads files only (no model call) and measures phase 2 of #172, as
+`scripts/module-metrics.js` does for the engine (#180); run it before a step and after, and post both.
+
+- `node scripts/front-module-metrics.js [--json]`: the module graph of `fronts/modules.json`: modules (and
+  the screen ones), uses between modules (requires + page globals, one per pair of files), uses against the
+  layers and the cycles. Since #558 the page globals come from the layers rule's scanner
+  (`scripts/source-scan.js` `globalReads`, through `scripts/front-modules.js` `globalEdges`, the edges of
+  `scripts/dep-map.js` `globalUseEdges`): a call, a member read or a `typeof` guard of a global another
+  module defines is a use; a parameter, a declared or destructured name, a property, an object key, a
+  string or a comment is not. A use against the layers is one the rule refuses (`frontAllowed`: a higher
+  layer, or another module of the same layer but 0), so the script, `node scripts/dep-map.js --modules`
+  and `npm run check` count the same uses.
+- `node scripts/front-module-metrics.js --runs <dir> --since <date> [--until <date>] [--json]`: `<dir>` is the
+  workspace (it holds `runs/<id>/events.jsonl`) or the runs folder. A **UI round** is one finished `suite`
+  step whose `selection.changed` holds a front file (`fronts/`, `packages/ui-kit/`, `packages/shared/`,
+  `packages/contract/`, `apps/*/renderer/`). Per round: the test files selected (`selection.files`) and the
+  suite time (the step's `duration_ms`); then their medians, and the share of the selected test files by the
+  area of the changed file that pulled them in (`selection.reasons`: engine, shared, catalogs, kit, screens,
+  page). A round that selected the whole suite lists no file: it counts as `wholeSuite`, out of the file median.
+- The study of #248 (86 UI rounds, 2026-11-25 to 2026-12-02): median 884 test files and 469 s per round; the
+  run of the script on that period must stay within 10% of it. A failure the nightly suite finds that a green
+  run missed is counted with `node scripts/module-metrics.js --runs <workspace>` (`escapedFailures`).
+
+The E2E side is one map with the modules: a screen module of `fronts/modules.json` is a screen suite of
+`e2e-suites.json`, so its `files` and its suites' `sources` must select each other. `npm run check` (rule
+`screen-modules`, `scripts/e2e-screens.js`) fails on a module file no `sources` of its suites matches, a suite
+with no file of its module in its `sources`, and a suite no module names (`shell/exploratory` apart);
+`moduleSuites(root, files)` gives the suites of the module that holds each file.

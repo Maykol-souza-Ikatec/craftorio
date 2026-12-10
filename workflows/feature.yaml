@@ -135,6 +135,8 @@
 #   Tests that also fail on the base (the test writer's preexisting_failures) never count.
 #   #175: the scope comes from `suite_scope` (default module: the changed modules' tests and their
 #   direct consumers'; affected as above; full: a run that asks for the whole suite, every round).
+#   #244: module covers the front too (fronts/modules.json: a module's tests, its direct consumers'
+#   contract.test.js, their whole tests when its public globals changed).
 #
 # Rules (as in software-development):
 #   - Agents never talk to each other: the engine delegates fixes to the developer.

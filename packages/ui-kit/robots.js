@@ -179,7 +179,7 @@
     const tx = 256 - sc * (BB.x0 + BB.x1) / 2, ty = 262 - sc * (BB.y0 + BB.y1) / 2;
     const robot = `<g class="${v.motion || ''}"><g transform="translate(${f(tx)},${f(ty)}) scale(${f(sc)})">${inner}</g></g>`;
     const flip = (x) => (v.mirror ? `<g transform="translate(512,0) scale(-1,1)">${x}</g>` : x);
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+    return `<svg data-illustration xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
 <defs>
 <filter id="glow-${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
@@ -336,7 +336,7 @@ ${flip(v.overlay || '')}
   }
   // An emblem alone, for pickers: an <svg> with a 20x20 viewBox in `color` (a brand's logo too).
   const emblem = (name, color = 'currentColor') =>
-    `<svg viewBox="-11 -11 22 22" aria-hidden="true" focusable="false">${Object.hasOwn(LOGOS, name) ? LOGOS[name](10, color) : ''}</svg>`;
+    `<svg data-illustration viewBox="-11 -11 22 22" aria-hidden="true" focusable="false">${Object.hasOwn(LOGOS, name) ? LOGOS[name](10, color) : ''}</svg>`;
 
   let uid = 0;
   // `variant` is a name from VARIANTS or a variant object (see fromAppearance).
@@ -400,7 +400,7 @@ ${flip(v.overlay || '')}
   }
   function scene(inner, id, extraDefs = '') {
     const pad = 12, w = BB.x1 - BB.x0 + pad * 2, h = BB.y1 - BB.y0 + pad * 2;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(BB.x0 - pad)} ${f(BB.y0 - pad)} ${f(w)} ${f(h)}" aria-hidden="true" focusable="false">` +
+    return `<svg data-illustration xmlns="http://www.w3.org/2000/svg" viewBox="${f(BB.x0 - pad)} ${f(BB.y0 - pad)} ${f(w)} ${f(h)}" aria-hidden="true" focusable="false">` +
       `<defs><filter id="glow-${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>${extraDefs}</defs>${inner}</svg>`;
   }
 
@@ -498,7 +498,7 @@ ${flip(v.overlay || '')}
     const ask = kind === 'ask';
     const inner = person(0, 0, 0, { shirt: ask ? '#E0A93B' : '#4F7CC9', pants: '#56648a', hair: '#6b4a38', sign: ask ? 'ask' : 'check' });
     const size = 148, cx = (BB.x0 + BB.x1) / 2, y0 = BB.y0 - 14;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(cx - size / 2)} ${f(y0)} ${size} ${size}" aria-hidden="true" focusable="false">${inner}</svg>`;
+    return `<svg data-illustration xmlns="http://www.w3.org/2000/svg" viewBox="${f(cx - size / 2)} ${f(y0)} ${size} ${size}" aria-hidden="true" focusable="false">${inner}</svg>`;
   }
 
   // An approval gate, same style as the desks. `reviewer: 'human'` (default): an amber arch with a

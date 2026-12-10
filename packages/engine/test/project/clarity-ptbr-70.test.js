@@ -1,7 +1,7 @@
 // #70 acceptance, written before the code: the clarity rubric and Grill me (packages/engine/domains/
 // discovery/clarity.js, discovery.js) with the interface in pt-BR. What the screen shows (the questions,
 // the gaps, "Clarity rubric") is asserted where it is drawn, whichever side translates it:
-// fronts/plan/test/discovery-commit-ptbr-70.test.js. Here, what must not change with the language: the
+// fronts/plan/test/discovery/discovery-commit-ptbr-70.test.js. Here, what must not change with the language: the
 // score, the English texts, and the document, which stays in the language the person answers in.
 const test = require('node:test');
 const assert = require('node:assert/strict');

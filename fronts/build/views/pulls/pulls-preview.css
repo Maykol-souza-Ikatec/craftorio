@@ -16,7 +16,7 @@
 .pulls-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pulls-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .pulls-ext { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--text); }
-.pulls-ext svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
+.pulls-ext svg { width: 13px; height: 13px; }
 
 /* pills and dots by tone */
 .pulls-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; }

@@ -15,7 +15,7 @@
 // to file them with the preview's choices (request(o): the issues, their language, epic and roadmap stage).
 // Pure part (Node and page): suggestEpic({ item, epics }), preview({ issues, language, epic, stage, roadmap }),
 // done({ created, epic, stage }), steps({ source, translation, title }), stepName(step): a step's short name, as the
-// issue's title carries it (fronts/plan/test/docs-signoff-331.test.js).
+// issue's title carries it (fronts/plan/test/documents/docs-signoff-331.test.js).
 // #376 frame C5b: the preview replaces the document's area (docs.js) under the heading "When you accept, these issues
 // will be created", the review's score band over it ("score 9.7 · Ready to accept", scoreBand(score)), Português first
 // in the language toggle and chosen by default for a pt-BR interface (defaultLanguage(uiLang, settings, repoLang):

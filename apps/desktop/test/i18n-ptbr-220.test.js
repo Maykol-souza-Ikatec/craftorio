@@ -4,7 +4,7 @@
 // whose journeys walk in English. Each test names the E2E scenario it replaces and checks the same texts at
 // their source: the pt-BR catalog value of the key the screen shows (it has no English left over), or the
 // shared function the screen calls with the interface in Português (Brasil).
-// The screens' own renderer tests (e.g. fronts/ai/test/renderer-nightwatch-ptbr-110.test.js) stay as they are.
+// The screens' own renderer tests (e.g. fronts/ai/test/night-watch/renderer-nightwatch-ptbr-110.test.js) stay as they are.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -146,7 +146,7 @@ test('#730 a project\'s page tabs read in Portuguese, in order, with no Refactor
 });
 
 // the date in Portuguese ("29/11/2026") is checked on the rendered list by
-// fronts/plan/test/renderer-docs-dated-items-182.test.js; here, the name and date the list reads from the folder
+// fronts/plan/test/documents/renderer-docs-dated-items-182.test.js; here, the name and date the list reads from the folder
 test('#182 an item in a dated folder shows its name without the date (was "In Português (Brasil), an item in a dated folder shows its name without the date and its creation date")', () => {
   const id = '2026-11-29-modular-monolith';
   assert.equal(DocModel.itemLabel(id), 'modular-monolith');

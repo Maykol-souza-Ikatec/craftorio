@@ -51,9 +51,9 @@
   const readable = (id) => String(id || '').replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
   const stationName = (st) => (st.gate ? t('backlog_roadmap.your_check') : st.grouped ? RunProgress.groupName(st.name, t) : readable(st.name));
   const ICON = {
-    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>',
-    cross: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>',
-    caret: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>',
+    check: window.Icons.icon('check'),
+    cross: window.Icons.icon('close'),
+    caret: window.Icons.icon('chevron-right'),
   };
   const SEP = ' · ';
   // the timeline's dot of each station state (the others: a hollow dot)
@@ -508,3 +508,8 @@
 
   window.RunsBoard = { load, query: () => ({ ...rb.query }), refreshSoon, render: () => { if (visible()) render(); }, setQuery, show, showRun };
 })();
+
+// #245: the run lists (run-list.js renderRunListsSoon) and the frame repaint Workflows › Runs while it
+// shows: these live here, in the run kit, so the kit never reads the Workflows screen (workflows.js)
+const workflowRunsVisible = () => state.view === 'workflows' && state.workflowsTab === 'runs';
+function renderWorkflowRuns() { window.RunsBoard?.render(); }

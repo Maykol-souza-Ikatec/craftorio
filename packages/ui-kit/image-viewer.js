@@ -51,17 +51,17 @@
         <div class="iv-title"><b data-testid="image-viewer-title"></b>${nav ? '<span class="badge iv-counter" data-testid="image-viewer-counter" aria-live="polite"></span>' : ''}<span class="iv-caption muted small"></span></div>
         <div class="iv-tabs-slot"></div>
         <div class="iv-zoom">
-          <button type="button" class="btn sm ghost" data-iv-zoom="out" title="${t('image_viewer.zoom_out')}" aria-label="${t('image_viewer.zoom_out_2')}">−</button>
+          <button type="button" class="btn sm ghost" data-iv-zoom="out" title="${t('image_viewer.zoom_out')}" aria-label="${t('image_viewer.zoom_out_2')}">${window.Icons.icon('minus')}</button>
           <span class="iv-pct mono small" aria-live="polite"></span>
-          <button type="button" class="btn sm ghost" data-iv-zoom="in" title="${t('image_viewer.zoom_in')}" aria-label="${t('image_viewer.zoom_in_2')}">+</button>
+          <button type="button" class="btn sm ghost" data-iv-zoom="in" title="${t('image_viewer.zoom_in')}" aria-label="${t('image_viewer.zoom_in_2')}">${window.Icons.icon('plus')}</button>
           <button type="button" class="btn sm ghost" data-iv-zoom="fit" title="${t('image_viewer.fit_to_the_window_0')}">${t('image_viewer.fit')}</button>
           <button type="button" class="btn sm ghost" data-iv-zoom="actual" title="${t('image_viewer.actual_size_1')}">100%</button>
         </div>
-        <button type="button" class="btn sm ghost iv-close" data-iv-close title="${t('image_viewer.close_esc')}" aria-label="${t('common.close')}">✕</button>
+        <button type="button" class="btn sm ghost iv-close" data-iv-close title="${t('image_viewer.close_esc')}" aria-label="${t('common.close')}">${window.Icons.icon('close')}</button>
       </div>
       <div class="iv-stage"><img class="iv-img" alt="" draggable="false" /><p class="iv-msg muted hidden"></p>${nav ? `
-        <button type="button" class="iv-arrow iv-prev" data-iv-nav="prev" aria-label="${t('image_viewer.previous_image')}" title="${t('image_viewer.previous_image_home_the_first')}">‹</button>
-        <button type="button" class="iv-arrow iv-next" data-iv-nav="next" aria-label="${t('image_viewer.next_image')}" title="${t('image_viewer.next_image_end_the_last')}">›</button>` : ''}</div>`;
+        <button type="button" class="iv-arrow iv-prev" data-iv-nav="prev" aria-label="${t('image_viewer.previous_image')}" title="${t('image_viewer.previous_image_home_the_first')}">${window.Icons.icon('chevron-left')}</button>
+        <button type="button" class="iv-arrow iv-next" data-iv-nav="next" aria-label="${t('image_viewer.next_image')}" title="${t('image_viewer.next_image_end_the_last')}">${window.Icons.icon('chevron-right')}</button>` : ''}</div>`;
     document.body.appendChild(el);
     cur = { el, seq, item: -1, image: -1, view: null, size: null, opener: document.activeElement, drag: null, load: 0 };
     const stage = el.querySelector('.iv-stage');

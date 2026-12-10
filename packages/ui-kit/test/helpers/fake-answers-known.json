@@ -1,0 +1,103 @@
+{
+ "about": "#247: the page tests whose fake answers were outside their channels' result schemas when the check landed, per file and method. The harness does not fail them; fix a fake, then remove its line. Never add one.",
+ "known": {
+  "fronts/build/test/project-wizard/project-next-steps-642.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/project-wizard/project-wizard-analysis-725.test.js": [
+   "architectureFacts"
+  ],
+  "fronts/build/test/project-wizard/project-wizard-costs-74.test.js": [
+   "architectureCity",
+   "architectureReport"
+  ],
+  "fronts/build/test/project-wizard/project-wizard-manual-analyses-20.test.js": [
+   "architectureCity",
+   "architectureReport"
+  ],
+  "fronts/build/test/project-wizard/project-wizard-new-project-850.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/project-wizard/project-wizard-review-641.test.js": [
+   "architectureEstimate"
+  ],
+  "fronts/build/test/projects/project-accept-workflows-40.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/projects/project-next-steps-744.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/projects/project-next-steps-no-repo-25.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/projects/project-next-steps-onboarding-22.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/projects/project-push-notice-198.test.js": [
+   "onboardingStatus",
+   "switchToSshOnboarding"
+  ],
+  "fronts/build/test/projects/project-screen-tabs.test.js": [
+   "listSeeds"
+  ],
+  "fronts/build/test/projects/project-screenshots-kind-internals-75.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/projects/project-sync-fork-197.test.js": [
+   "onboardingStatus"
+  ],
+  "fronts/build/test/projects/project-tabs-730.test.js": [
+   "architectureCity"
+  ],
+  "fronts/build/test/projects/projects-resume-741.test.js": [
+   "architectureEstimate"
+  ],
+  "fronts/build/test/projects/renderer-projects-354.test.js": [
+   "architectureReport"
+  ],
+  "fronts/plan/test/documents/renderer-docs-c1-362.test.js": [
+   "markDocReviewed"
+  ],
+  "fronts/plan/test/documents/renderer-docs-changes-326.test.js": [
+   "markDocReviewed"
+  ],
+  "fronts/plan/test/documents/renderer-docs-redesign-319.test.js": [
+   "docsLocation"
+  ],
+  "fronts/plan/test/documents/renderer-docs-start-opens-364.test.js": [
+   "docsLocation"
+  ],
+  "fronts/plan/test/documents/renderer-docs-suggested-title-363.test.js": [
+   "docsLocation"
+  ],
+  "fronts/plan/test/mockups/renderer-mockups-designer-344.test.js": [
+   "compareMockupVersions"
+  ],
+  "fronts/plan/test/mockups/renderer-mockups-shell-343.test.js": [
+   "addDiscoveryAttachment",
+   "compareMockupVersions"
+  ],
+  "packages/ui-kit/test/frame/app-split-pin-245.test.js": [
+   "appInfo"
+  ],
+  "packages/ui-kit/test/frame/lab-shortcuts-215.test.js": [
+   "monitorState"
+  ],
+  "packages/ui-kit/test/setup-and-clis/renderer-setup-codex-models-111.test.js": [
+   "machineProfile"
+  ],
+  "packages/ui-kit/test/setup-and-clis/renderer-setup-ptbr-110.test.js": [
+   "machineProfile"
+  ],
+  "packages/ui-kit/test/setup-and-clis/setup-machine-line-ptbr-23.test.js": [
+   "machineProfile"
+  ],
+  "packages/ui-kit/test/setup-and-clis/setup-two-steps-69.test.js": [
+   "machineProfile"
+  ],
+  "packages/ui-kit/test/shell-and-home/home-redesign.test.js": [
+   "listPullRequests",
+   "monitorState"
+  ]
+ }
+}

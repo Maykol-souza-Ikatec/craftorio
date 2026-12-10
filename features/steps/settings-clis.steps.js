@@ -12,7 +12,7 @@
 //                               on an element with data-state, "checking" while it is checked), its
 //                               version and account when found, and its buttons "▶ Install" / "▶ Sign in";
 //                               a data-highlight attribute on the CLI the section was opened for only
-//                               (the same contract as packages/ui-kit/test/renderer-settings-clis-740.test.js)
+//                               (the same contract as packages/ui-kit/test/settings/renderer-settings-clis-740.test.js)
 //   cli-console                 the console panel of a running or ended Install / Sign in: its output,
 //                               data-state="running" | "ended"
 //   wizard-cli-warning          the wizard's CLI warning (data-error="cli-missing" | "cli-signed-out"),

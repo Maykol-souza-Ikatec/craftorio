@@ -55,7 +55,7 @@ function renderSkillList() {
       <td data-testid="skill-used-by">${users.length ? users.map((n) => `<span class="badge">${esc(n)}</span>`).join(' ') : `<span class="muted small">${t('skills.used_by_none')}</span>`}</td>
       <td class="skills-cell-actions">
         <button type="button" class="btn sm ghost" data-act="edit">${t('skills.edit')}</button>
-        <button type="button" class="btn sm ghost" data-act="menu" data-testid="skill-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" title="${esc(more)}">⋯</button>
+        <button type="button" class="btn sm ghost" data-act="menu" data-testid="skill-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" title="${esc(more)}">${window.Icons.icon('more')}</button>
       </td>
     </tr>`;
   }).join('')}</tbody></table>`;
@@ -123,7 +123,7 @@ async function saveSkill(e) {
 
 registerView({
   id: 'skills',
-  nav: { label: 'Skills', order: 80, group: 'automation', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>' },
+  nav: { label: 'Skills', order: 80, group: 'automation', icon: window.Icons.icon('zap') },
   markup: () => `
       <section id="view-skills" class="view hidden">
         <div class="page-head">

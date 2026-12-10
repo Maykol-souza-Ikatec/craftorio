@@ -515,7 +515,7 @@
         <div class="rl-row rl-wrap rl-end">
           <div class="rl-grow1"><h1>${t('releases_screen.compare_title')}</h1><p class="muted small">${t('releases_screen.compare_subtitle')}</p></div>
           <div class="field"><label for="rel-base">${t('releases_screen.base')}</label>${pick('rel-base', 'base', lab.base)}</div>
-          <button type="button" class="btn sm" data-rl-swap aria-label="${t('releases_screen.swap')}" title="${t('releases_screen.swap')}">⇄</button>
+          <button type="button" class="btn sm" data-rl-swap aria-label="${t('releases_screen.swap')}" title="${t('releases_screen.swap')}">${window.Icons.icon('arrow-left-right')}</button>
           <div class="field"><label for="rel-target">${t('releases_screen.target')}</label>${pick('rel-target', 'target', lab.target)}</div>
         </div>
         <section class="rl-card rl-table rl-cmp" data-testid="rl-compare-table">
@@ -753,7 +753,7 @@
 
   registerView({
     id: 'releases',
-    nav: { label: 'Releases', order: 48, group: 'work', title: 'What shipped and what the next release holds: checked by the release workflow, pushed only on your Ship', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>' },
+    nav: { label: 'Releases', order: 48, group: 'work', title: 'What shipped and what the next release holds: checked by the release workflow, pushed only on your Ship', icon: window.Icons.icon('tag') },
     markup: () => `
       <section id="view-releases" class="view hidden">
         <div id="rel-body" class="rl-body"></div>

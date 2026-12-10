@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { withIcons } = require('@craftorio/ui-kit/test/kit-icons');
 
 const load = () => require('@craftorio/engine/domains/chat/mic-permission');
 const SETTINGS_HINT = 'System Settings › Privacy & Security › Microphone';
@@ -77,7 +78,7 @@ function loadVoice(micAccess) {
     setInterval, clearInterval, setTimeout, clearTimeout,
   };
   sandbox.window = sandbox;
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(voiceSrc, sandbox);
   const ta = fakeEl();
   ta.parentElement = fakeEl();

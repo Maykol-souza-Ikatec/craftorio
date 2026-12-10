@@ -83,7 +83,7 @@
 
   registerView({
     id: 'pulls',
-    nav: { label: 'PRs', order: 47, group: 'work', title: 'Every open pull request of the project, by what it needs from you', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-4" /><path d="m13 4-2 2 2 2" /></svg>' },
+    nav: { label: 'PRs', order: 47, group: 'work', title: 'Every open pull request of the project, by what it needs from you', icon: window.Icons.icon('pull-request') },
     markup: () => `
       <section id="view-pulls" class="view hidden" data-testid="pulls-screen">
         <div class="page-head pulls-head">

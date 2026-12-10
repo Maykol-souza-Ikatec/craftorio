@@ -84,7 +84,7 @@
     }).join('');
     const every = Math.ceil(days.length / 10);
     const labels = days.map((d, i) => (i % every === 0 ? `<span style="left:${((i + 0.5) / days.length) * 100}%">${esc(fmtDay(d.day))}</span>` : '')).join('');
-    return `<div class="an-chart" data-testid="an-occ-days"><div class="an-ymax muted small">24 h</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t('analytics_occupancy.active_and_idle_hours_per_day')}">${bars}</svg><div class="an-xlabels">${labels}</div></div>`;
+    return `<div class="an-chart" data-testid="an-occ-days"><div class="an-ymax muted small">24 h</div><svg data-illustration viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t('analytics_occupancy.active_and_idle_hours_per_day')}">${bars}</svg><div class="an-xlabels">${labels}</div></div>`;
   }
 
   // a 24-hour strip per day, newest first: the share of each local hour with a run active, as one of
@@ -138,7 +138,7 @@
     const xy = pts.map((v, i) => (v == null ? null : [((i + 0.5) / days.length) * W, H - 6 - (v / max) * (H - 12)]));
     const path = xy.filter(Boolean).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
     const dots = xy.map((p, i) => (p ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" class="an-trend-dot"><title>${esc(fmtDay(days[i].day, true))}${t('analytics_occupancy.value_per_active_hour', { value: fmtUsd(pts[i]) })}</title></circle>` : '')).join('');
-    return `<div class="an-chart"><div class="an-ymax muted small">${fmtUsd(max)}/h</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t('analytics_occupancy.cost_per_active_hour_per_day')}"><path d="${path}" class="an-trend" />${dots}</svg></div>`;
+    return `<div class="an-chart"><div class="an-ymax muted small">${fmtUsd(max)}/h</div><svg data-illustration viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t('analytics_occupancy.cost_per_active_hour_per_day')}"><path d="${path}" class="an-trend" />${dots}</svg></div>`;
   }
 
   function costCard(o) {
@@ -218,7 +218,7 @@
         const cause = b.dataset.occHint;
         if (cause === 'noWork') showView('roadmap');
         else if (cause === 'gate') showView('nightwatch');
-        else { showView('settings'); if (typeof showSettingsTab === 'function') showSettingsTab('execution'); }
+        else showView('settings', { tab: 'execution' });
       };
     });
   }

@@ -30,7 +30,7 @@
 .wb-back { font-size: 11px; color: var(--yellow); }
 .wb-brief { opacity: .8; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .wb-arrow { flex: none; height: 30px; color: var(--muted); }
-.wb-arrow svg { display: block; width: 14px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wb-arrow svg { display: block; width: 14px; height: 30px; }
 .wb-insert { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .wb-insert .btn { min-width: 132px; border-style: dashed; color: var(--muted); }
 .wb-insert .btn:hover { color: var(--text); border-color: var(--accent); }

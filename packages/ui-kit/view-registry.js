@@ -16,14 +16,28 @@
 // of `markup`: that screen places it in its own section, or draws an empty `#view-<id>` placeholder
 // when the panel's screen registers later (a front's screen loads after the shell's, phase 3), which
 // the panel then takes the place of.
-// `mount()` runs once, right after the markup is in place; `show()` each time showView opens it.
+// `mount()` runs once, right after the markup is in place; `show(opts)` each time showView opens it, with
+// showView's options (#245: navigation by view id and tab, `showView('settings', { tab: 'budget' })`).
 // `fromMenu()`: runs before show() when the sidebar's entry is clicked (not when another screen opens
 // it): a screen with a detail of its own goes back to its top level there (Documents: the list).
 // #329 the interface language: `markup` may be a function (drawn again when the language changes,
 // redrawMarkup); the menu's texts come from the catalog (packages/shared/i18n.js) by key, `nav.<id>`
 // (`nav.<id>.<tab>` for a tab, `nav.<id>.title` for the hover text, `nav.group.<id>` for a group's
 // title), else the entry's own text, so the views keep their English `nav`; relabelNav repaints them.
+// #503 the shell's own icons: index.html marks each with `<span data-icon="name">` (its bell, the drawers'
+// close buttons, the terminal dock's buttons…), which fillPageIcons swaps for the kit's icon once the page is
+// parsed (any name of Icons.names(); an unknown name is reported, never left empty); every menu entry gives its
+// `nav.icon` as the kit's markup (Icons.icon(name)).
 const viewRegistry = new Map();
+
+function fillPageIcons(root = document) {
+  const names = window.Icons.names();
+  for (const el of root.querySelectorAll('[data-icon]')) {
+    if (names.includes(el.dataset.icon)) el.outerHTML = window.Icons.icon(el.dataset.icon);
+    else console.warn(`index.html: data-icon="${el.dataset.icon}" is not a kit icon (packages/ui-kit/icons.js)`);
+  }
+}
+document.addEventListener?.('DOMContentLoaded', () => fillPageIcons());
 const navGroupBoxes = new Map(); // a group's id → the element that holds its entries
 
 // The catalog's text of a key, else `fallback` (a view without a catalog entry keeps its English).
@@ -50,7 +64,7 @@ function navGroupBox(menu, group) {
   const title = document.createElement('button');
   title.type = 'button';
   title.className = 'nav-group-title';
-  title.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
+  title.innerHTML = window.Icons.icon('chevron-down');
   const label = document.createElement('span');
   label.textContent = navText(`nav.group.${group.id}`, group.title);
   title.append(label);
@@ -265,3 +279,43 @@ window.ViewRegistry = {
   relabelNav,
   repaintNodes,
 };
+
+// #245 navigation by view id and tab, out of app.js: showView opens a screen (and passes `opts`, e.g.
+// `{ tab }`, to its show()), paintNav lights its menu entry, and a lab screen hidden while Developer mode
+// is off is not opened by a link either (labScreenBlocked, labHiddenReason). They read the page's state
+// (page-state.js) when called.
+// opts (#245): what the screen opens on, passed to its show(): `{ tab }` a tab of Settings or of Workflows
+function showView(view, opts) {
+  // #215: a lab screen hidden from the menu is not opened by a link elsewhere either (a Home card,
+  // a notification): Home instead, with a toast that says it is a lab screen and how to open it
+  if (labScreenBlocked(view)) view = 'dashboard';
+  state.view = view;
+  const def = viewRegistry.get(view);
+  // a screen drawn in another one's section (#254: the Roadmap, in the Backlog's)
+  const section = def?.section || view;
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.id !== `view-${section}`));
+  def?.show?.(opts);
+  paintNav();
+  window.reportNotifyContext?.(); // the frame tells the engine what the window shows (app.js)
+}
+// The open screen's menu entry (a screen without one names it in `menu`); a Workflows entry is its tab's.
+// #386: the Workflows entry (tab `definitions`) stands for the tabs without an entry (Pipelines, Builder).
+const NAV_TAB_OF = { builder: 'definitions', pipelines: 'definitions' };
+function paintNav() {
+  const lit = viewRegistry.get(state.view)?.menu || state.view;
+  const tab = NAV_TAB_OF[state.workflowsTab] || state.workflowsTab;
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active',
+    b.dataset.view === lit && (!b.dataset.tab || b.dataset.tab === tab)));
+}
+/** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
+function labScreenBlocked(view) {
+  if (developerMode() || !window.ViewRegistry?.isLabView(view)) return false;
+  showToast(t('settings.execution.developer_lab_screen'), labHiddenReason(view));
+  return true;
+}
+/** Why a shortcut to the lab screen `view` is disabled: it names the screen and the switch (#215). */
+function labHiddenReason(view) {
+  const key = `nav.${view}`;
+  const name = t(key);
+  return t('settings.execution.developer_lab_hidden', { screen: name && name !== key ? name : view });
+}

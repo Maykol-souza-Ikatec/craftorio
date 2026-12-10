@@ -144,7 +144,7 @@
       a.skills?.length > 4 ? `<span class="muted small">+${a.skills.length - 4}</span>` : ''}`;
   }
   // #409: my agent's ⋯ button (its rare actions, the shared menu)
-  const moreButton = (a) => `<button type="button" class="btn sm ghost" data-act="menu" data-testid="agent-menu-button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('agents.more_actions_for', { name: a.name }))}" title="${esc(t('agents.more_actions_for', { name: a.name }))}">⋯</button>`;
+  const moreButton = (a) => `<button type="button" class="btn sm ghost" data-act="menu" data-testid="agent-menu-button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('agents.more_actions_for', { name: a.name }))}" title="${esc(t('agents.more_actions_for', { name: a.name }))}">${window.Icons.icon('more')}</button>`;
 
   // One agent card: avatar, name, description and skills. Shared with the builder's agent picker
   // (window.AgentCards), where the card itself is the control (tabindex, role=button). `actions`: the
@@ -622,7 +622,7 @@
 
   registerView({
     id: 'agents',
-    nav: { label: 'Agents', order: 70, group: 'automation', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4" /><circle cx="12" cy="3.5" r="1" /><circle cx="9" cy="14" r="1.2" /><circle cx="15" cy="14" r="1.2" /><path d="M2 13v3M22 13v3" /></svg>' },
+    nav: { label: 'Agents', order: 70, group: 'automation', icon: window.Icons.icon('bot') },
     markup: () => `
       <section id="view-agents" class="view hidden">
         <div class="page-head">
