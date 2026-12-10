@@ -37,13 +37,13 @@
 
   /** Opens project `id`'s City tab (the Project screen's own; #430: "Show on the map" opens the city modal). */
   function openCity(id) {
-    openProjectView(id, { tab: 'city' });
+    window.Actions.call('openProject', id, { tab: 'city' });
   }
 
   /** Opens project `id`'s Health tab (#730; #430: the city modal's "Show the facts"), with `file`'s hotspot row marked when given. */
   function openFacts(id, file) {
     if (file) window.ProjectHealth?.focus(id, file);
-    openProjectView(id, { tab: 'health' });
+    window.Actions.call('openProject', id, { tab: 'health' });
   }
 
   const stepLabel = (id) => (STEP_LABELS.has(id) ? t(`project_architecture.step_${id}`) : id ? t('project_architecture.step_id', { id }) : t('project_architecture.starting_the_run'));

@@ -68,7 +68,8 @@ Look at the open issues that touch the same files (their bodies name files, or t
 ## 7. Follow-ups
 
 Smells noticed while analysing (a stray folder, a wrong-language output, a dead option) are
-listed as **separate suggestions**, never bundled into this issue.
+listed as **separate suggestions**, never bundled into this issue. Whatever you write for a
+person (the analysis, a suggestion) follows the `human-writing` skill (#432).
 
 ## Labels
 

@@ -23,6 +23,7 @@
 // - (#741) the old project dialog (data-testid="project-dialog") is gone: a step checks it is never shown.
 
 const fs = require('fs');
+const path = require('path');
 const { expect } = require('@playwright/test');
 const { When, Then } = require('../../../../features/steps/fixtures');
 
@@ -297,4 +298,41 @@ Then('the folder of the project {string} is gone from the disk', async ({ e2e },
   const folder = e2e.projectFolders?.[name];
   if (!folder) throw new Error(`choose Remove on the project "${name}" first`);
   await expect.poll(() => fs.existsSync(folder), { message: `the folder ${folder} is deleted`, timeout: LOAD_TIMEOUT }).toBe(false);
+});
+
+// ---- #420: the repository fixes the language of its content ---------------------------------------------
+// A repository's .craftorio/project.yaml may say `language: <BCP-47>` (e.g. `en`): the language Craftorio writes
+// the repository's issues, PRs, commits, branch names and documents in, whatever the person's interface language.
+// The project page tells it, with the reason; without `language` the line is not shown (the assumption: the
+// issue leaves "not shown" or "the person's choice" open, not shown is the quieter one).
+// What the project page exposes (NEW, the developer adds it):
+// - data-testid="project-repo-language": inside the project page (project-page), on the Summary tab or the page's
+//   header, the line "Repository content: <language name>" (pt-BR "Conteúdo do repositório: <nome>"), the name in
+//   the interface language ("English" for `en` in English), and next to it, visible (not only a tooltip), why: the
+//   repository's .craftorio/project.yaml sets it (the file's path is named in the text). Absent without `language`.
+// The project page reads the file when the app (re)loads: the scenario reloads the app after writing it.
+const repoLanguage = (page) => visible(projectPage(page).getByTestId('project-repo-language'));
+
+// writes `language: <code>` into the project's .craftorio/project.yaml (created when the repository has none; the
+// demo project's folder is a plain folder and stays one: no git init, the Conflict map still says so)
+When('the repository of the project {string} sets its content language to {string}', async ({ e2e }, name, code) => {
+  const folder = await e2e.window.evaluate(async (n) => (await window.api.listProjects()).find((p) => p.name === n)?.folder || null, name);
+  if (!folder) throw new Error(`the project "${name}" has no folder`);
+  const dir = path.join(folder, '.craftorio');
+  const file = path.join(dir, 'project.yaml');
+  fs.mkdirSync(dir, { recursive: true });
+  const kept = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() && !/^language\s*:/.test(l)) : ['version: 1'];
+  fs.writeFileSync(file, [...kept, `language: ${code}`, ''].join('\n'));
+});
+
+Then("the project page says its repository's content is written in {string}, set by the repository's project file", async ({ e2e }, language) => {
+  const line = repoLanguage(e2e.window).first();
+  await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(line).toContainText(language);
+  await expect(line).toContainText('.craftorio/project.yaml');
+});
+
+Then("the project page does not say which language its repository's content is written in", async ({ e2e }) => {
+  await expect(projectPage(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(repoLanguage(e2e.window)).toHaveCount(0);
 });

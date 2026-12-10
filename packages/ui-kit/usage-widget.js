@@ -117,7 +117,7 @@ function renderUsageAll() {
   renderUsageWidget();
   if (!$('#usage-pop').classList.contains('hidden')) renderUsagePopover();
   if (state.view === 'usage') window.renderUsage?.(); // the Usage screen's, when its front is shipped (#579)
-  if (state.view === 'dashboard') paintHome(); // Home's "Cost today"
+  if (state.view === 'dashboard') Actions.call('paintHome'); // Home's "Cost today", when Home is on the page (#242, #245)
 }
 
 function renderUsageWidget() {
@@ -259,3 +259,13 @@ function initUsageWidget() {
   // own title, with the month and the brand, comes back in the new language
   globalThis.I18n?.onChange?.(() => { if (state.usage) renderUsageAll(); });
 }
+
+// #245: the frame starts the widget through the registries (page-boot.js PageBoot, actions.js): wired
+// at boot, its slow reads asked once Home is drawn (#389, deferSlowReads); a run event reloads the usage,
+// Esc closes the popover.
+let askSlowReads = null;
+PageBoot.register('start', () => { initUsageWidget(); askSlowReads = deferSlowReads(10000); }, { name: 'initUsageWidget' });
+PageBoot.register('home', () => askSlowReads?.(), { name: 'askSlowReads' });
+Actions.register('closeUsagePopover', closeUsagePopover);
+Actions.register('loadUsage', loadUsage);
+Actions.register('loadUsageThrottled', loadUsageThrottled);

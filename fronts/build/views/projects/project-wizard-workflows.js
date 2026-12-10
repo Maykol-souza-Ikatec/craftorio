@@ -310,8 +310,8 @@
       return cost ? `<span class="muted small" data-testid="wizard-workflows-choice-cost">${esc(cost)}</span>` : '';
     };
     // a card's icon (16px strokes, as the create step's tiles): a magnifier for Analyze, sliders for Define manually
-    const CHOICE_ICON = { analyze: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.5 10.5 14 14', manual: 'M2.5 4.5h4M10.5 4.5h3M2.5 11.5h3M9.5 11.5h4M8.5 3v3M7.5 10v3' };
-    const choiceIcon = (id) => `<span class="wizard-tile-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="${CHOICE_ICON[id]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    const CHOICE_ICON = { analyze: 'search', manual: 'sliders' };
+    const choiceIcon = (id) => `<span class="wizard-tile-icon" aria-hidden="true">${window.Icons.icon(CHOICE_ICON[id])}</span>`;
     const choiceButton = (id, inline = false) => `<button type="button" class="${inline ? 'btn' : 'card wizard-workflows-choice'}" data-act="workflows-${id}" data-testid="wizard-workflows-choice-${id}">
         ${inline ? '' : choiceIcon(id)}<strong>${esc(t(`onboarding.workflows_choice_${id}`))}${id === 'analyze' ? recommended() : ''}</strong>${inline ? '' : `<span class="muted small">${esc(t(`onboarding.workflows_choice_${id}_hint`))}</span>`}${choiceCost(id, inline)}</button>`;
     // #127: the arrow back to the two ways in, on the rows (manual, analyzed); a new project never shows the
@@ -319,7 +319,7 @@
     const backArrow = () => {
       if (cur().model.source === 'new' || !['manual', 'analyzed'].includes(columnState())) return '';
       const label = esc(t('onboarding.workflows_back'));
-      return `<button type="button" class="btn ghost wizard-workflows-back" data-act="workflows-choose" data-testid="wizard-workflows-back" aria-label="${label}" title="${label}"><svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M13 8H3M7.5 3.5 3 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+      return `<button type="button" class="btn ghost wizard-workflows-back" data-act="workflows-choose" data-testid="wizard-workflows-back" aria-label="${label}" title="${label}">${window.Icons.icon('arrow-left')}</button>`;
     };
 
     // by its state: the two choices first; then the rows, dimmed under a loading notice while the profile
@@ -454,11 +454,11 @@
       const control = window.Select.markup(attrs, kinds, value);
       // the kinds as tiles (an icon, the name, one line), the picked one aria-pressed; the select stays for
       // assistive tech and the tests, not shown. "Detect from the files" spans the row while no kind is known
-      const KIND_ICON = { '': 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.5 10.5 14 14', docs: 'M4 2.5h8v11H4zM6.5 6h3M6.5 9h3' };
+      const KIND_ICON = { '': 'search', docs: 'document' };
       const tile = ([v, label]) => {
         const key = `onboarding.tile_kind_${String(v).replace(/[^a-z0-9]+/gi, '_')}`;
         return `<button type="button" class="wizard-workflow-tile${v ? '' : ' wide'}" title="${esc(label)}" data-act="pick-kind" data-value="${esc(v)}" data-testid="wizard-kind-tile" aria-pressed="${v === value}">
-          <span class="wizard-tile-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="${KIND_ICON[v] ?? icons?.()?.kind?.[v] ?? ''}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="wizard-tile-icon" aria-hidden="true">${window.Icons.icon(KIND_ICON[v] ?? icons?.()?.kind?.[v] ?? '')}</span>
           <span class="wizard-tile-title">${esc(v ? t(key) : label)}</span>${v ? `<span class="wizard-tile-text">${esc(t(`${key}_text`))}</span>` : ''}</button>`;
       };
       const tiles = `<div class="wizard-kind-tiles" role="group" aria-label="${esc(t('ways_of_working.f_kind'))}">${kinds.map(tile).join('')}</div>`;

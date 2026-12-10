@@ -7,6 +7,7 @@
 // "same pattern elsewhere?" for each review finding, and the code reviewer receives the table to
 // verify it. Checked on the loaded bundled Feature workflow (no run): #306, it is what the local and the
 // remote AI Development heroes became (input mode), and their copies in .craftorio/workflows/ are gone.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

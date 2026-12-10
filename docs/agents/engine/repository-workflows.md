@@ -1,6 +1,6 @@
 # Repository workflows (#485)
 
-A repository's `.craftorio/project.yaml`: the workflows a project is worked on with, how a name resolves, and why a repository's own workflow is accepted per commit and capped. Craftorio's own repository declares none (#306): it runs on the bundled workflows only.
+A repository's `.craftorio/project.yaml`: the workflows a project is worked on with, how a name resolves, and why a repository's own workflow is accepted per commit and capped; its `language` field sets the language Craftorio writes into the repository (#420). Craftorio's own repository declares none (#306): it runs on the bundled workflows only.
 
 - **The manifest** (`packages/engine/domains/project/project-manifest.js`, pure): `workflows: [{ name, file?, category?, description? }]`,
   `version`, `requires` (an app version range, e.g. `>=1.2`). `{ name }` names a bundled or workspace
@@ -83,3 +83,19 @@ A repository's `.craftorio/project.yaml`: the workflows a project is worked on w
   file keeps two apps from starting it twice. It keeps the seen ids in `<workspace>/backlog/triggers/<id>.json`. A trigger never
   answers a gate or merges; under `CRAFTORIO_SIMULATION_ONLY=1` it neither reads nor writes the
   platform. Channel `triggers:status { projectId }` feeds the project page's Triggers card.
+- **Content language** (#420): `language: <BCP-47>` (`en`, `pt-BR`) is the language Craftorio writes into
+  the repository in: issue titles and bodies, PR/MR titles and bodies, commit messages, branch names and
+  the documents' source file, whatever the person's Settings › Language. The tag is case-insensitive and
+  maps to a language Craftorio writes in by its primary subtag (`pt-PT` is written as Português (Brasil));
+  absent: the person's choice, as before; not a language tag, or a language Craftorio does not write in
+  (`ru`): an error naming `language` (it voids the manifest's workflows like any error). Documents: the
+  documents flow always writes an English source (`<doc>.md`) and a translation, so only `language: en`
+  rules the documents' source; another repository language leaves the documents in the agents' language.
+  The engine adds it as `settings.language.repository` (`withRepositoryLanguage`): a run reads its
+  worktree's (else `repo_path`'s) manifest once per folder (`sessions.js` `languageSetting`), the Product
+  Owner, Plan sign-off, Discovery commit and Findings channels read the project folder's;
+  `Language.issuesLanguage` then follows it and the [Language] line names it. The Documents screen's plan
+  sign-off picks the repository's language for the issues and locks its toggle, saying why. The agents'
+  chat language stays the person's. The project page shows "Repository content: <language>, set by the repository's
+  .craftorio/project.yaml" (`project-repo-language`). This repository sets `language: en`. The commit_check
+  guard does not detect a message's language (not deterministic).

@@ -4,9 +4,10 @@
 // and fills the values. Uses window.Select, the catalog's t and settings.js's selfHealingHtml and
 // appUpdateHtml, at call time.
 // A page of sections, as the project's Settings (#267): the menu on the left (data-testid="settings-tabs",
-// its items .settings-tab[data-stab], each an icon, a name and a summary, settings-summary-<id>; the open
-// one aria-current="page"; pills at a narrow window) under three captions (App, Factory, System), beside
-// the open section (.settings-page[data-spage]): its title and lead, then its groups under quiet captions.
+// its items .settings-tab[data-stab], each one line, an icon and a name, its summary in the tooltip (#412); the
+// open one aria-current="page"; pills at a narrow window) under three captions (App, Factory, System) and a
+// "Search settings" field (#set-search, its empty state settings-search-empty), beside the open section
+// (.settings-page[data-spage]): its title, lead and the "saved automatically" note, then its groups under quiet captions.
 // The sections: general (workspace, time zone, languages), interface (appearance, starting and stopping,
 // voice input), notifications (the desktop's, phone gates), agents (CLIs, fallbacks, accounts, limits),
 // execution (engine, keep awake, concurrent runs, memory guard, base check, platform triggers), backlog
@@ -25,29 +26,30 @@
     ['factory', ['agents', 'execution', 'backlog', 'budget', 'oracle']],
     ['system', ['data', 'advanced', 'about']],
   ];
-  // the sections' icons (24px strokes, as the project's Settings)
+  // the sections' icons: the kit's (icons.js, #503)
   const ICON = {
-    general: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6',
-    interface: 'M3 5h18v12H3zM8 21h8M12 17v4',
-    notifications: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
-    agents: 'M12 3v3M5 8h14v11H5zM9 13v2M15 13v2M2 12v4M22 12v4',
-    execution: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5v7l6-3.5z',
-    backlog: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-    budget: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 2 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.5-3-1.5M12 6v2M12 16v2',
-    oracle: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
-    data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
-    advanced: 'M4 17l6-5-6-5M12 19h8',
-    about: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
+    about: 'info',
+    advanced: 'terminal',
+    agents: 'bot',
+    backlog: 'list',
+    budget: 'gauge',
+    data: 'folder',
+    execution: 'circle-play',
+    general: 'settings',
+    interface: 'desktop',
+    notifications: 'bell',
+    oracle: 'eye',
   };
   const FIRST = NAV[0][1][0];
-  const svg = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  // a menu item: named by its label alone (the summary is not part of its name)
-  const tab = (id) => `<button type="button" class="settings-tab sec-nav-item${id === FIRST ? ' active' : ''}" data-stab="${id}" aria-label="${t(`settings.tabs.${id}`)}"${id === FIRST ? ' aria-current="page"' : ''}>
-              <span class="sec-nav-icon">${svg(ICON[id])}</span><b>${t(`settings.tabs.${id}`)}</b>
-              <span class="sec-nav-summary muted small" data-testid="settings-summary-${id}">${t(`settings.summary.${id}`)}</span></button>`;
+  const svg = (name) => window.Icons.icon(name);
+  // a menu item, one line (#412): named by its label alone, its summary in the tooltip
+  const tab = (id) => `<button type="button" class="settings-tab sec-nav-item${id === FIRST ? ' active' : ''}" data-stab="${id}" aria-label="${t(`settings.tabs.${id}`)}" title="${t(`settings.summary.${id}`)}"${id === FIRST ? ' aria-current="page"' : ''}>
+              <span class="sec-nav-icon">${svg(ICON[id])}</span><b>${t(`settings.tabs.${id}`)}</b></button>`;
   const menu = () => NAV.map(([group, ids]) => `<h2 class="settings-nav-group">${t(`settings.nav.${group}`)}</h2>${ids.map(tab).join('')}`).join('');
+  // #412: changes save by themselves, said once in each section's header
+  const savedNote = () => `<p class="muted small settings-saved" data-testid="settings-saved-note">${t('settings.saved_automatically')}</p>`;
   // a section's title and what it is for
-  const head = (id) => `<div class="sec-head"><h2 class="settings-title">${t(`settings.tabs.${id}`)}</h2><p class="muted small">${t(`settings.lead.${id}`)}</p></div>`;
+  const head = (id) => `<div class="sec-head"><h2 class="settings-title">${t(`settings.tabs.${id}`)}</h2><p class="muted small">${t(`settings.lead.${id}`)}</p>${savedNote()}</div>`;
 
   // a long description (a plain <span> of a row's label): its first sentence, the rest behind "more"
   const FIRST_SENTENCE = /^(.{20,160}?(?<!\b(?:e\.g|i\.e|ex|vs))[.!?])\s+(.+)$/s;
@@ -62,6 +64,9 @@
         <div class="settings">
           <aside class="settings-nav" data-testid="settings-tabs" aria-label="${t('settings.nav.label')}">
             <h1>${t('settings.title')}</h1>
+            <!-- #412: finds a setting by name across the sections (settings.js searchSettings) -->
+            <input type="search" id="set-search" class="list-search settings-search" aria-label="${t('settings.search.label')}" placeholder="${t('settings.search.placeholder')}" autocomplete="off" data-testid="settings-search" />
+            <p class="muted small settings-search-empty" data-testid="settings-search-empty" hidden>${t('settings.search.empty')}</p>
             ${menu()}
           </aside>
           <div class="settings-body">
@@ -177,9 +182,10 @@
                 <div class="row settings-clis-head">
                   <h2 id="settings-clis-title" class="settings-title">${t('settings.tabs.agents')}</h2>
                   <span class="spacer"></span>
-                  <button type="button" id="btn-settings-clis-close" class="icon-btn" data-testid="settings-clis-close" aria-label="${t('settings.agents.close')}" title="${t('settings.agents.close')}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+                  <button type="button" id="btn-settings-clis-close" class="icon-btn" data-testid="settings-clis-close" aria-label="${t('settings.agents.close')}" title="${t('settings.agents.close')}">${svg('close')}</button>
                 </div>
                 <p class="muted small">${t('settings.agents.intro')}</p>
+                ${savedNote()}
                 <!-- #97: which AI leads the runs (settings.orchestratorProvider), the Setup's radios -->
                 <div id="set-orchestrator" class="s-group settings-orchestrator" role="radiogroup" aria-label="${t('settings.agents.orchestrator')}" data-testid="settings-orchestrator"></div>
                 <div id="set-tools" class="s-group"><div class="s-row"><div class="s-label"><span>${t('settings.checking')}</span></div></div></div>
@@ -272,6 +278,14 @@
                 <div class="s-row mg-opt">
                   <div class="s-label"><b>${t('settings.memory.floor')}</b><span>${t('settings.memory.floor_help')}</span></div>
                   <div class="s-ctrl"><input type="number" id="set-mg-floor" data-testid="memory-guard-floor" min="0" max="50" step="1" class="s-num" aria-label="${t('settings.memory.floor_label')}" /></div>
+                </div>
+              </div>
+              <!-- #309: the context guard rail (settings.contextGuardRail, tokens; shown in millions) -->
+              <h3 class="s-subtitle">${t('settings.context.title')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.context.guard_rail')}</b><span>${t('settings.context.guard_rail_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-context-guard-rail" data-testid="setting-context-guard-rail" min="10" max="10000" step="10" class="s-num" aria-label="${t('settings.context.guard_rail_label')}" /></div>
                 </div>
               </div>
               <h3 class="s-subtitle">${t('settings.base.title')}</h3>

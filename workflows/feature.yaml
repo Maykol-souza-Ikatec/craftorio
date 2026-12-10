@@ -76,7 +76,10 @@
 #     resolve_merge: the developer rebases onto the local <base> and resolves the conflicts (test
 #     files included: protect_files accepts a protected test file that only combines both sides,
 #     #380). A test conflict that needs new or changed test lines is left in the rebase and handed
-#     to the test writer (`test_conflict`), then the developer finishes the rebase. Then only what the resolution changed is checked again (`vars.recheck ==
+#     to the test writer (`test_conflict`), then the developer finishes the rebase; when the developer
+#     resolves such a file itself, the engine hands it over (back in conflict) instead of refusing the
+#     turn, one route budget per replayed commit (`visits_per`), and a failure or a gate never leaves
+#     the rebase in progress (#252). Then only what the resolution changed is checked again (`vars.recheck ==
 #     'resolution'`): code_review reviews the rebase against the last approved commit (git
 #     range-diff), test runs the tests related to the files the resolution touched plus a smoke
 #     check (the full suite past 5 files), build runs, evidence is kept, verify_change re-checks only the claims
@@ -85,9 +88,9 @@
 #     concurrent runs go one at a time. At most 3 rounds; only what the developer can't fix (e.g.
 #     uncommitted changes in the checkout where <base> is checked out: the user's) or running out
 #     of rounds stops at merge_blocked.
-#   - orchestrator.limits.context_per_point (#147): the run's context allowance is 8M per complexity
-#     point of its issues (3 without a label), between 60M and 120M; past it the run pauses before
-#     its next agent turn; Continue allows another block of the same size, Stop ends it (branch kept).
+#   - the context guard rail (#309, Settings › Execution, 200M by default): past that much context read
+#     the run pauses before its next agent turn; Continue allows another block of the same size, Stop
+#     ends it (branch kept).
 #   - Commits end with "Closes #<n>" for the run's issues: GitHub closes them when you push <base>.
 # Push whenever you want: `git push origin <base>` from the repository.
 #
@@ -115,18 +118,25 @@
 #   scenarios (@issue-<n>) plus the @smoke journeys after the suite (`e2e_command`, log in
 #   logs/e2e-<round>.log). Green: no agent. Red: the healer (trace + accessibility snapshot; fixes
 #   locators and waits only, never an assertion) heals it, or sends a product bug to the developer;
-#   2 rounds, then test_failed. An engine, docs or refactor issue gets no scenario: no e2e step.
+#   2 rounds, then test_failed. An engine, docs or refactor issue gets no scenario: no e2e step,
+#   unless the branch changed a file every screen loads (#522: e2e-suites.json `everyScreen`, e.g.
+#   packages/shared/): then e2e runs with every suite.
 #   build, evidence, verify_change and the local merge always run. Nothing is reported as tested
 #   when it was off: verify_failed and the verifier get `tests_plan` ("Unit tests: Off (workflow
 #   default)"), and the run summary records it. Test later, all together: test-backfill.yaml.
 #   suite (no agent, #177), `scope: affected` (#304, as #212): each round runs the test files the
 #   change reaches (import graph since the base, plus the files that failed before), log in
-#   logs/suite-<round>.log; when they pass and the whole suite has not run yet in the run, the
-#   whole suite (`test_command`, else found from the project's files) runs once right after
-#   (logs/suite-<round>-full.log), at most once per run (#553: after it, the files affected since it
-#   plus those that failed); a shared root or a project without a JS/TS graph runs it all. Failing
-#   tests go back to the test writer with the failures and the log (2 rounds, then test_failed).
+#   logs/suite-<round>.log. #521 (owner 2026-12-09): the selection is the run's gate, no whole
+#   suite follows it; the whole suite (`test_command`, else found from the project's files) runs
+#   only when the selection reaches everything (a shared root, more than half of the test files, a
+#   project without a JS/TS graph, a selection that cannot be computed), at release and at night
+#   (.github/workflows/unit-nightly.yml). Failing tests go back to the test writer with the failures
+#   and the log (2 rounds, then test_failed).
 #   Tests that also fail on the base (the test writer's preexisting_failures) never count.
+#   #175: the scope comes from `suite_scope` (default module: the changed modules' tests and their
+#   direct consumers'; affected as above; full: a run that asks for the whole suite, every round).
+#   #244: module covers the front too (fronts/modules.json: a module's tests, its direct consumers'
+#   contract.test.js, their whole tests when its public globals changed).
 #
 # Rules (as in software-development):
 #   - Agents never talk to each other: the engine delegates fixes to the developer.
@@ -465,13 +475,24 @@ inputs:
     group: Tests
     project: true
     description: "The project's whole-suite command the orchestrator runs once per test round (e.g. npm test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
-  # T6: the command of the suite step's whole round (once per run, after the affected test files pass)
+  # T6: the command of the suite step's whole round (#521: when an Affected selection reaches everything)
   whole_test_command:
     type: string
     default: ""
     label: Whole-round test command
     group: Tests
-    description: "What the suite step runs for its whole round, once per run after the affected test files pass (e.g. npm run test:affected in a Turborepo monorepo: every test of the workspaces the change reaches, from the cache where nothing changed). Empty: the test command runs whole."
+    description: "What the suite step runs for its whole round, when an Affected selection reaches the whole suite (e.g. npm run test:affected in a Turborepo monorepo: every test of the workspaces the change reaches, from the cache where nothing changed). Empty: the test command runs whole."
+  # #175 (owner 2026-11-29): a run tests the changed modules' tests and their direct consumers'; the whole
+  # suite runs at release. module falls back to affected without packages/engine/modules.json
+  # #521 (owner 2026-12-09): the selected tests are the run's gate; full is a run that asks for the whole suite
+  suite_scope:
+    type: string
+    enum: [module, affected, full]
+    default: module
+    label: Suite scope
+    group: Tests
+    options: { module: By module, affected: Affected, full: Whole suite }
+    description: "By module: each round runs the tests of the changed modules and of the modules that use them directly (packages/engine/modules.json; only their contract tests when the changed module's contract hash is unchanged and they use only its entry); a project without that map, or a changed file in no module, selects as Affected. Affected: the test files the change reaches through imports. Either way the selected tests are the run's gate: the whole suite runs only when the selection reaches more than half of the test files or none of the changed code, or cannot be computed (Affected: with the whole-round test command), and at release and at night. Whole suite: every round runs the whole suite."
   # #404: the project's fast rule checks, run after each develop commit (rule_check)
   check_command:
     type: string
@@ -614,13 +635,10 @@ orchestrator:
     # owner 2026-10-04: 120 (was 60) so a run whose developer is on Fable 5.1 (2.5x per token) fits
     max_total_cost_usd: 120
     # context the agents read (input + cache), summed over every turn: past it the run pauses
-    # before the next agent turn until you choose Continue (another block) or Stop. #147: the
-    # allowance is complexity × 8M, between 100M and 200M (max_total_context sets a fixed one)
-    context_per_point: 8M
-    # owner 2026-12-02: floor 60M (was 20M); 24M for complexity 3 stopped most day runs at a gate
-    # owner 2026-12-06: floor 100M, ceiling 200M (#319 paused at 61M in a healthy review round; #324 replaces this with a health check)
-    context_floor: 100M
-    context_ceiling: 200M
+    # before the next agent turn until you choose Continue (another block) or Stop. #309 (owner
+    # 2026-12-05): no context keys here, so the run gets the context guard rail of Settings ›
+    # Execution (200M by default), a pause only against an agent going wild or looping
+    # (max_total_context or context_per_point/floor/ceiling would set the workflow's own allowance)
 
 # -----------------------------------------------------------------------------
 # Agents. `capabilities` is what each agent may use; the engine turns it into each CLI's flags
@@ -1366,11 +1384,10 @@ steps:
       {# #301: the first implementation starts from the Warm Up step's map (none after a failed or timed-out Warm Up) #}
       {% set wmap = steps.warm_up.output.map if not steps.develop.output and steps.warm_up.output and steps.warm_up.output.map else '' %}
       {% if wmap %}
-      The Warm Up step mapped the code for you (read-only, before your turn). Start from this map:
-      read only the files the map names, at the lines it points to; start an exploration sub-agent
-      only for something the map lacks; never re-map the code yourself. Tests to run before
-      committing: the map's run-tests blocks (the acceptance tests and the tests that reach each
-      file it names), focused, never the whole suite.
+      The Warm Up step mapped the code for you. Start from this map: read only the files the map
+      names, at its lines; an exploration sub-agent only for what the map lacks; never re-map the
+      code yourself. Tests to run before committing: the map's run-tests blocks, focused, never the
+      whole suite.
       <warm_up_map>
       {{ wmap }}
       </warm_up_map>
@@ -1401,12 +1418,11 @@ steps:
       Criteria and their tests: {{ (acc.criteria or []) | to_yaml }}
       {% if (acc.not_testable or []) | length %}Not testable automatically (say in `summary` how you checked them): {{ acc.not_testable | join('; ') }}{% endif %}
       Implement until they pass. NEVER edit, delete, skip or weaken an acceptance test file: the
-      orchestrator refuses a turn that changes one. If one contradicts the task, say why in
-      `summary` and leave it (the reviewer decides). You may add your own tests for internal
-      details, in new test files: write them with the code, so your own tests go into the
+      orchestrator refuses the turn. One that contradicts the task: say why in `summary` and leave
+      it (the reviewer decides). Your own tests for internal details go in new test files, in the
       implementation commit. To check, end your turn with a ```run-tests block listing the
-      acceptance and related test files (the orchestrator runs them and resumes you with a short
-      summary); never the whole suite (the orchestrator runs it after the review).
+      acceptance and related test files (the orchestrator runs them and resumes you with a
+      summary); never the whole suite.
       {% elif acc %}
       The test writer wrote no acceptance test: {{ acc.summary }}
       {% endif %}
@@ -2330,7 +2346,9 @@ steps:
         set: { ui_review_sent: "yes", ui_review_returned: "yes", table_returned: "no" }
       # #203: unit tests written after the review → the test writer; only the existing suite → no
       # test writer. #223: the E2E scenarios were written first (acceptance_tests): the machine runs
-      # them (e2e) after the suite, or right after the review when there is no suite.
+      # them (e2e) after the suite, or right after the review when there is no suite. #522: so does a
+      # branch that changed a file every screen loads (e2e-suites.json `everyScreen`, `e2e_wide`), with no
+      # scenario of its own: its --changed selection is every suite.
       # #81: no test command, decided when the run started (`no_test_command`, so acceptance_tests wrote
       # no test file): the test writer and the suite are skipped, the build and the verification run.
       # Test files written anyway (the task adds a runner) or no_tests: ask: the routes below, as before.
@@ -2344,7 +2362,7 @@ steps:
         goto: test
       - when: "output.results.reviewer.verdict == 'approved' and inputs.unit_tests == 'run_existing'"
         goto: suite
-      - when: "output.results.reviewer.verdict == 'approved' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "output.results.reviewer.verdict == 'approved' and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
       - when: "output.results.reviewer.verdict == 'approved' and (inputs | light_path(vars))"
         goto: verify_change
@@ -2378,7 +2396,7 @@ steps:
         goto: test
       - when: "approved and inputs.unit_tests == 'run_existing'"
         goto: suite
-      - when: "approved and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "approved and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
       - when: "approved and (inputs | light_path(vars))"
         goto: verify_change
@@ -2557,24 +2575,27 @@ steps:
   # found (#81, `not_run` + `no_command`) always go on to the build. No timeout: it comes from the
   # project's recent suite durations (#210).
   # scope affected (#212, #304): each round runs the test files the change reaches (import graph since
-  # the base, plus the files that failed before); when they pass, the whole suite runs once in the run.
-  # #553: at most once, pass or fail: later rounds run the files affected since it plus the files that
-  # failed (a shared root changed: the whole suite again); a selection over the command line goes to
-  # scripts/test.js as a list (CRAFTORIO_TEST_FILES) and still runs filtered.
+  # the base, plus the files that failed before). #521: they are the run's gate, no whole suite follows;
+  # a selection that reaches everything (a shared root, more than half of the test files, an error)
+  # runs the whole suite (#553: later rounds run the files affected since it plus the files that
+  # failed); a selection over the command line goes to scripts/test.js as a list (CRAFTORIO_TEST_FILES)
+  # and still runs filtered.
+  # #175 scope module (the default of suite_scope): the same rounds by module;
+  # whole_command only serves scope affected.
   - id: suite
     display: Run suite (Unit)
     type: suite
     command: "{{ inputs.test_command }}"
-    scope: affected
+    scope: "{{ inputs.suite_scope }}"
     # T6: its whole round (empty: `command` runs whole)
     whole_command: "{{ inputs.whole_test_command }}"
     # #225: node's coverage (an npm script's <name>:coverage, or a plain node --test) as a Tests artifact,
-    # measured by the whole-suite round only (the affected rounds run bare)
+    # measured by a whole-suite round only (the selected rounds run bare)
     coverage: true
     transitions:
       # #223: the issue's scenarios, written first, run after the suite
       # (#396: a green suite clears an earlier "not tested green")
-      - when: "output.status == 'pass' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "output.status == 'pass' and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
         set: { tested: "" }
       # build: after a merge-conflict resolution it goes on to verify_change (evidence kept)
@@ -2610,7 +2631,7 @@ steps:
       # suite-step.js) goes on like a green one, recorded as not tested green (summary.json `tested`,
       # the build and verify prompts). Affected rounds only run files of the change, so such a red
       # comes from the whole-suite run, the step's last round. A failure in the change goes on below.
-      - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
+      - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and inputs.e2e_tests == 'write_and_run' and (steps.acceptance_tests.output.e2e_scope == 'scenarios' or (inputs.e2e_selection != 'smoke' and (worktree_dir | e2e_wide(inputs.base_branch)) | length))"
         goto: e2e
         set: { tested: "not green" }
       - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and (inputs | light_path(vars))"
@@ -3173,10 +3194,16 @@ steps:
     # #418: loaded here, on each visit, instead of in the developer's first-turn system part
     skills: [merge-conflict-resolver]
     prompt: |
-      Merging branch `{{ steps.develop.output.branch }}` into the local `{{ inputs.base_branch }}` failed:
+      {% if vars.push_rejected and (vars.push_rejected_after or '') == (action_error.at if action_error else '') %}Branch `{{ steps.develop.output.branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it was
+      rejected: origin/{{ inputs.base_branch }} moved during the run (#370). The engine fetched it and put the local
+      {{ inputs.base_branch }} back on origin/{{ inputs.base_branch }} (`{{ vars.push_rejected }}`); your branch still has every commit of
+      the run. Bring the change onto it as for a conflict below (`git rebase {{ inputs.base_branch }}`): the resolution is then
+      reviewed, tested and verified, merged and pushed again by the engine.
+      {% else %}Merging branch `{{ steps.develop.output.branch }}` into the local `{{ inputs.base_branch }}` failed:
       {{ action_error.message if action_error else 'unknown error' }}
+      {% endif %}
 
-      If it is a conflict with the local {{ inputs.base_branch }} (another run merged into it meanwhile):
+      If it is a conflict with the local {{ inputs.base_branch }} (another run merged into it meanwhile, or origin's new commits):
       first note the branch's current commit (`git rev-parse HEAD`{% if action_error and action_error.head %}, should be `{{ action_error.head }}`{% endif %}):
       it is the one that was reviewed, tested and verified; answer it as `previous_head`. Then on your
       branch run `git rebase {{ inputs.base_branch }}`, resolve every conflict following the
@@ -3190,12 +3217,15 @@ steps:
       than that (new or changed test lines, e.g. both sides edited the same step), do not write
       them: leave that file conflicted (do not `git add` it), stop the rebase there (no
       `--continue`, no `--abort`) and answer `test_conflict` with each such file, the conflicting
-      hunk and both sides; the test writer resolves it, then you finish the rebase.
+      hunk and both sides; the test writer resolves it, then you finish the rebase. A protected test
+      file you resolve with lines neither side has is handed to the test writer by the engine (put back
+      in conflict), never accepted (#252).
       {% if delegate_result %}
-      The test writer resolved the test conflict you handed over:
+      The test writer resolved the test conflict handed over:
       {{ delegate_result.text }}
       Finish the rebase (`git status` shows where it stands): resolve what is left outside the
-      tests, `git rebase --continue`, and answer as above (`previous_head` is the commit you noted).
+      tests, `git rebase --continue`, and answer as above (`previous_head` is the commit you noted);
+      name in `summary` each test file and scenario the test writer combined.
       {% endif %}
       In `files_changed`, list only the files where you resolved a conflict (not every file of the
       change). Answer `behaviour_changed: true` when the resolution does more than combine both
@@ -3216,13 +3246,18 @@ steps:
         previous_head:     { type: string }
         head:              { type: string }
         behaviour_changed: { type: boolean }
-        # #380: a test conflict that needs new or changed test lines (files, hunks, both sides)
+        # #380: a test conflict that needs new or changed test lines (files, hunks, both sides);
+        # #252: also written by the engine when the developer resolved a protected test file itself
         test_conflict:     { type: string }
+        # #252: written by the engine: the commit the rebase is replaying when the turn ends mid-rebase
+        rebase_commit:     { type: string }
     transitions:
       - when: "output.blocked"
         goto: merge_blocked
       # #380: the developer never writes tests; the test writer resolves the test conflict in the
-      # rebase the developer left open, then the developer finishes it
+      # rebase the developer left open, then the developer finishes it. #252: the engine routes here by
+      # itself (rebase-guard.js), and the budget is per replayed commit, so a branch whose commits keep
+      # touching one test file goes on; leaving the step mid-rebase aborts the rebase.
       - when: "output.test_conflict"
         delegate:
           agent: test_writer
@@ -3233,11 +3268,15 @@ steps:
             {{ output.test_conflict }}
             Resolve only the conflicted test files (`git diff --name-only --diff-filter=U`): keep
             the intent of both sides (`git show :2:<file>` is the base's, `:3:<file>` the branch's),
-            then `git add` them. Do not resolve conflicts outside the tests and do not run
+            then `git add` them. A scenario both runs extended (a shared feature file) keeps both:
+            the tags of both issues on one tag line (never two tag lines), each run's steps, comments
+            and title kept. Do not resolve conflicts outside the tests and do not run
             `git rebase --continue` or `--abort`: the developer finishes the rebase. Run only the
-            tests of the files you resolved, and say what you changed and why.
+            tests of the files you resolved, and say what you changed and why, naming each scenario
+            you combined.
         goto: resolve_merge
         max_visits: 2
+        visits_per: "{{ output.rebase_commit }}"
         on_exhausted: merge_blocked
       # #138: the rebase changed the base under the acceptance files (a renamed tab, selector or test
       # id): the test writer rechecks them before the review; the visit count is the route's below
@@ -3279,7 +3318,8 @@ steps:
     message: |
       {% filter translated('engine.merge_blocked_message', { branch: steps.develop.output.branch, base: inputs.base_branch }) %}Branch `{{ steps.develop.output.branch }}` could not be merged into the local `{{ inputs.base_branch }}`:{% endfilter %}
       {{ action_error.message if action_error else '' }}
-      {% if steps.resolve_merge.output %}{{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary }}{% endif %}
+      {% if steps.push_main and steps.push_main.output and steps.push_main.output.moved %}{{ steps.push_main.output.summary }}
+      {% endif %}{% if steps.resolve_merge.output %}{{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary }}{% endif %}
       {% filter translated('engine.merge_blocked_fix', { base: inputs.base_branch }) %}Fix what is in the way (e.g. commit or stash the changes where {{ inputs.base_branch }} is checked out), then retry.{% endfilter %}
     choices:
       - { id: retry, label: "Retry the merge", label_key: engine.merge_blocked_retry, help: "Tries the merge into the local base branch again; a conflict goes back to the developer.", help_key: engine.merge_blocked_retry_help }

@@ -4,7 +4,7 @@
 // callbacks, child runs, the PR probe, peer sessions) stay in runs.js.
 //
 //   runOptionsFromSettings({ settings, ws, mock, activeRuns }) -> { memoryGuard, idleWarnMs, models, fallbacks,
-//     accounts, accountCooldownMs, language, testWorkers, suiteWorkers, orchestrator }
+//     accounts, accountCooldownMs, language, testWorkers, suiteWorkers, orchestrator, contextGuardRail }
 //     activeRuns (#272): () => the real runs active in the engine now (missing: the run is alone)
 //   configureGuardFromSettings(settings) -> the shared memory guard (#276), or null when turned off
 //
@@ -68,6 +68,8 @@ function runOptionsFromSettings({ settings, ws, mock, activeRuns = null }) {
     suiteWorkers: () => suiteWorkers(settings, readMachine(), { activeRuns: typeof activeRuns === 'function' ? activeRuns() : 1 }),
     // #97: the orchestrator AI chosen in the Setup, read once at the start (a change reaches the next run)
     orchestrator: orchestratorOf(settings.orchestratorProvider),
+    // #309: Settings › Execution's context guard rail (tokens; the engine's 200M when unset)
+    contextGuardRail: settings.contextGuardRail ?? null,
   };
 }
 

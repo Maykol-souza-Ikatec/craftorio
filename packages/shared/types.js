@@ -277,6 +277,7 @@
  * @property {{ agent: string, prompt?: string }} [delegate]
  * @property {{ name?: string, max_iterations?: number, on_exhausted?: string }} [loop]
  * @property {number} [max_visits]
+ * @property {string} [visits_per] a template max_visits counts per value of, e.g. the commit a rebase replays (issue 252)
  * @property {string} [on_exhausted]
  * @property {string} [on_error]
  * @property {string[]} [recover]

@@ -20,7 +20,8 @@
 // - Review: the changed files with their fix round, one file's diff with a comment for the agent or the platform, the
 //   review draft. #230: on GitLab the words are GitLab's (MR, !<iid>: window.PullsView.platformText / platformOf).
 // Uses app.js globals (api, esc, errMsg, t, showToast, showView, window.showRun), window.CurrentProject,
-// window.PrCard (fmtK), window.PullsActions, window.PullsView, #421 window.PullsCraftorioReview (pulls-review.js).
+// window.PrCard (fmtK), window.PullsActions, window.PullsView, #421 window.PullsCraftorioReview (pulls-review.js),
+// #317 window.PullsReviewAs (pulls-review-as.js: the verdicts one may give on the PR, a refused review in words).
 // Browser: window.PullsPreview = { open, reload, render }.
 
 (() => {
@@ -56,7 +57,7 @@
     draft: /** @type {{ comments: any[] } | null} */ (null), draftFor: /** @type {string | null} */ (null), file: /** @type {string | null} */ (null),
     composer: /** @type {{ path: string, line: number, to: string, body: string, error?: string } | null} */ (null),
     expanded: new Set(), replies: /** @type {Record<string, string>} */ ({}), threadError: /** @type {Record<string, string>} */ ({}),
-    reviewKind: 'comment', reviewBody: '', reviewError: /** @type {string | null} */ (null), busy: false,
+    reviewKind: 'comment', reviewBody: '', reviewError: /** @type {string | null} */ (null), reviewDetails: /** @type {string | null} */ (null), busy: false,
     // #229: a check's last refusal (by name); the checks seen failed ("<url>\n<name>": rerun, they keep "Open a fix run")
     checkError: /** @type {Record<string, string>} */ ({}), failedSeen: new Set(),
   };
@@ -66,7 +67,7 @@
   const platform = () => window.PullsView?.platformOf?.(ui.platform) || null;
   const num = (n) => `${platform()?.request?.sign || '#'}${n}`;
   const pill = (tone, text, testid = '') => `<span class="pulls-pill pulls-tone-${esc(tone)}"${testid ? ` data-testid="${testid}"` : ''}>${esc(text)}</span>`;
-  const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+  const ICON_OUT = window.Icons.icon('open');
   const githubLink = (p, testid = 'pulls-preview-github') => `<a class="btn sm pulls-ext" data-testid="${testid}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">${esc(platform()?.label || '')}${ICON_OUT}</a>`;
   const fmtK = (n) => (window.PrCard?.fmtK ? window.PrCard.fmtK(n) : String(n));
   const base = (path) => String(path || '').split('/').pop();
@@ -93,7 +94,7 @@
   }
   // #226: the parts pulls:detail gives; #227: and the files, diffs, commits and sinceReview (null: the owner never
   // reviewed the PR); #228: threads, reviews; #229: checks
-  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError', 'threads', 'reviews', 'checks'];
+  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError', 'threads', 'reviews', 'checks', 'reviewAs'];
   // what a PR's details give: pulls:detail's parts once read (empty before); #228: the review draft is pulls:draft's
   function detailOf(p) {
     /** @type {Record<string, any>} the channel's shapes (packages/contract) */
@@ -477,20 +478,19 @@
   function draftHtml(d) {
     const comments = d.reviewDraft.comments;
     const off = ui.busy ? ' disabled' : '';
-    const list = comments.length ? comments.map((c) => `<div class="pulls-note" data-testid="pr-draft-comment" data-path="${esc(c.path)}" data-line="${esc(c.line ?? '')}" data-to="${esc(c.to)}"><div class="pulls-note-head"><span class="mono muted small text-cut" title="${esc(c.path)}:${esc(c.line ?? '')}">${esc(base(c.path))}:${esc(c.line ?? '')}</span>${pill(c.to === 'agent' ? 'run' : 'idle', L(`draft_to.${c.to}`))}<button type="button" class="link-btn pulls-push" data-pp-act="draft-remove" data-value="${esc(c.id)}" aria-label="${esc(L('draft_remove', { line: c.line ?? '' }))}" title="${esc(L('draft_remove', { line: c.line ?? '' }))}"${off}>×</button></div><span class="text-prose">${esc(c.body)}</span></div>`).join('')
+    const list = comments.length ? comments.map((c) => `<div class="pulls-note" data-testid="pr-draft-comment" data-path="${esc(c.path)}" data-line="${esc(c.line ?? '')}" data-to="${esc(c.to)}"><div class="pulls-note-head"><span class="mono muted small text-cut" title="${esc(c.path)}:${esc(c.line ?? '')}">${esc(base(c.path))}:${esc(c.line ?? '')}</span>${pill(c.to === 'agent' ? 'run' : 'idle', L(`draft_to.${c.to}`))}<button type="button" class="link-btn pulls-push" data-pp-act="draft-remove" data-value="${esc(c.id)}" aria-label="${esc(L('draft_remove', { line: c.line ?? '' }))}" title="${esc(L('draft_remove', { line: c.line ?? '' }))}"${off}>${window.Icons.icon('close')}</button></div><span class="text-prose">${esc(c.body)}</span></div>`).join('')
       : `<p class="muted small">${esc(L('draft_empty'))}</p>`;
     const fixed = requestsOf(d).filter((r) => r.answer).length;
-    const noChanges = platform()?.requestsChanges === false; // #230: none on GitLab (the engine refuses it too)
-    if (noChanges && ui.reviewKind === 'request_changes') ui.reviewKind = 'comment';
-    const kinds = [['comment', 'comment_label'], ['approve', 'approve'], ...(noChanges ? [] : [['request_changes', 'request_changes']])]
-      .map(([v, key]) => `<label class="pulls-kind-pick"><input type="radio" name="pp-review-kind" value="${v}" data-pp-kind${ui.reviewKind === v ? ' checked' : ''}> ${esc(L(key))}</label>`).join('');
-    const error = ui.reviewError ? `<p class="pulls-error" role="alert" data-testid="pr-review-error">${esc(ui.reviewError)}</p>` : '';
+    // #317: the verdicts the signed-in account may give (pulls-review-as.js); #230: no request changes on GitLab
+    const kinds = window.PullsReviewAs.kindsHtml(selected(), d, { L, kind: ui.reviewKind, noChanges: platform()?.requestsChanges === false });
+    ui.reviewKind = kinds.kind;
+    const error = window.PullsReviewAs.errorHtml(ui.reviewError, ui.reviewDetails, L);
     const agents = d.run ? `<button type="button" class="btn sm pulls-acc" data-testid="pr-send-agents" data-pp-act="send-agents"${off}>${esc(L(ui.busy ? 'sending' : 'send_agents', { round: d.fixRounds.used + 1, max: d.fixRounds.max }))}</button>` : '';
     return `<aside class="pulls-draft" data-testid="pr-review-draft" aria-label="${esc(L('draft_title'))}">
           <div class="pulls-draft-head"><b>${esc(L('draft_title'))} <span class="badge" data-testid="pr-draft-count">${comments.length}</span></b><span class="muted small">${esc(L('draft_hint'))}</span></div>
           <div class="pulls-draft-body">${list}${fixed ? `<div class="pulls-fixed">${esc(L('fixed_threads', { count: fixed }))} <button type="button" class="link-btn" data-pp-act="details">${esc(L('see_resolve'))}</button></div>` : ''}</div>
           <div class="pulls-draft-foot">
-            <fieldset class="pulls-kinds"><legend class="pulls-label">${esc(L('review_kind_label'))}</legend>${kinds}</fieldset>
+            <fieldset class="pulls-kinds"><legend class="pulls-label">${esc(L('review_kind_label'))}</legend>${kinds.html}</fieldset>
             <label class="pulls-sr" for="pulls-pp-review-body">${esc(L('review_body_label'))}</label><textarea id="pulls-pp-review-body" rows="2" data-pp-review-body placeholder="${esc(L('review_body_label'))}">${esc(ui.reviewBody)}</textarea>
             ${error}
             <div class="pulls-btns">${agents}<button type="button" class="btn sm primary" data-testid="pr-publish" data-pp-act="publish"${off}>${esc(L(ui.busy ? 'sending' : 'publish_github'))}</button></div>
@@ -713,7 +713,7 @@
 
   // #228: another PR: what was being written and the last refusals belong to the previous one
   function resetWrites() {
-    Object.assign(ui, { file: null, composer: null, replies: {}, threadError: {}, reviewError: null, reviewBody: '', reviewKind: 'comment', checkError: {} });
+    Object.assign(ui, { file: null, composer: null, replies: {}, threadError: {}, reviewError: null, reviewDetails: null, reviewBody: '', reviewKind: 'comment', checkError: {} });
     ui.expanded.clear();
   }
 
@@ -800,7 +800,7 @@
     const p = selected();
     if (!p || ui.busy) return;
     ui.busy = true;
-    ui.reviewError = null;
+    ui.reviewError = ui.reviewDetails = null;
     draw(box);
     const r = await attempt(() => (act === 'publish'
       ? api.submitPullRequestReview(projectOf(), p.url, ui.reviewKind, ui.reviewBody)
@@ -818,7 +818,7 @@
       await loadDraft(p);
       return;
     }
-    ui.reviewError = r.error || L('error', { error: '' });
+    Object.assign(ui, { reviewError: window.PullsReviewAs.refusalText(r, L) || L('error', { error: '' }), reviewDetails: r.details || null });
     draw(box);
   }
 

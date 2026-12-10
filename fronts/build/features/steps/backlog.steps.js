@@ -86,6 +86,15 @@ Then('the issue {string} shows the breaking badge', async ({ e2e }, title) => {
   await expect(holder.getByTestId('issue-breaking-badge').first()).toBeVisible();
 });
 
+// #381: an issue with dependency links (its body's `## Depends on` / `## Blocks` sections) shows them on its
+// visible Board card/row (backlog-issue), in data-testid="backlog-issue-links": "depends on #n · blocks #m"
+Then('the issue {string} shows the dependencies {string}', async ({ e2e }, title, links) => {
+  const page = e2e.window;
+  const holder = page.getByTestId('backlog-issue').filter({ hasText: title }).filter({ visible: true }).first();
+  await expect(holder).toBeVisible();
+  await expect(holder.getByTestId('backlog-issue-links').first()).toHaveText(links);
+});
+
 // the demo roadmap's item whose start was refused (#196)
 const refused = (page) => page.getByTestId('roadmap-item').filter({ has: page.getByRole('button', { name: 'Retry', exact: true }) }).first();
 

@@ -94,7 +94,11 @@ const parse = (s, fallback = null) => {
 };
 const now = () => new Date().toISOString();
 
-/** The open store whose workspace has `dir` as its runs or backlog folder, or null. */
+/**
+ * The open store whose workspace has `dir` as its runs or backlog folder, or null.
+ * @param {string | null | undefined} dir
+ * @returns {Record<string, any> | null} the store (openStore), its methods
+ */
 function storeFor(dir) {
   if (!dir) return null;
   const key = norm(dir);

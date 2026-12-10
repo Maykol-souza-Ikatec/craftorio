@@ -33,6 +33,8 @@
 // readCheckLog reads one check's. #230 GitLab: the checks are the MR's head pipeline's jobs (gitlab.js jobBucket, the
 // duration GitLab's), a failed job's log the end of its trace (traceExcerpt: no ANSI escapes nor section markers),
 // readPullChecks answers the MR's source branch, state and fork flag the same way.
+// #317: reviewAs ({ author, login, own, approve, requestChanges }): the signed-in account (`gh api user` / `glab api
+// user`) and the verdicts the platform lets it give on this PR (reviewAsOf), so the screen never offers a dead one.
 
 const path = require('path');
 const {
@@ -269,6 +271,30 @@ const reviewsOf = (raw) => list(raw.reviews).filter((r) => r && typeof r === 'ob
   id: String(r.id || ''), author: actorOf(r.author?.login), state: String(r.state || ''), body: String(r.body || ''), at: r.submittedAt || null,
 }));
 
+// #317: the signed-in account's login on the PR's platform (`gh api user` / `glab api user`), null when unread
+async function readLogin(t, platform, reader) {
+  const args = platform === github.id ? ['api', 'user', ...github.apiHostArgs({ host: t.host })]
+    : platform === gitlab.id ? ['api', ...gitlab.apiHostArgs({ host: t.host }), 'user'] : null;
+  if (!args) return null;
+  try {
+    const user = await reader(resolvePlatform(platform).cli, args);
+    const login = user?.login ?? user?.username;
+    return login ? String(login) : null;
+  } catch { return null; }
+}
+
+// #317: who reviews → pulls:detail's reviewAs { author, login, own, approve, requestChanges }. GitHub refuses Approve
+// and Request changes on one's own PR (only a comment); GitLab has no "request changes" here, and its approvals
+// answer whether the account may approve (canApprove: the project's rules, an author's own MR included). Unread
+// (no login): every verdict stays offered, the platform's refusal is then said in words
+function reviewAsOf(platform, raw, login) {
+  const by = raw.author?.login ?? raw.author?.username;
+  const author = by ? String(by) : null;
+  const own = !!login && !!author && login.toLowerCase() === author.toLowerCase();
+  if (platform === gitlab.id) return { author, login, own, approve: raw.canApprove !== false, requestChanges: false };
+  return { author, login, own, approve: !(own && platform === github.id), requestChanges: !(own && platform === github.id) };
+}
+
 // both sides in one list by time (a stable sort: same-time events keep the run's first)
 function mergeTimeline(...sides) {
   const ms = (e) => { const t = Date.parse(e.at); return Number.isNaN(t) ? Infinity : t; };
@@ -306,17 +332,19 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   // #229: the checks and their failed logs, in parallel too (#230: a GitLab MR's head pipeline's jobs)
   const checksRead = platform === github.id ? checksOf(t, raw, runner) : platform === gitlab.id ? glChecksOf(t, mr, reader, runner) : Promise.resolve([]);
   const reviews = reviewsOf(raw);
+  // #317: who reviews, read in parallel too
+  const reviewAsRead = readLogin(t, platform, reader).then((login) => reviewAsOf(platform, raw, login));
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
-    const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError: changesError })]);
-    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), threads: threadsOf(rawThreads, null), reviews, checks, ...changes };
+    const [rawThreads, checks, changes, reviewAs] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError: changesError }), reviewAsRead]);
+    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), threads: threadsOf(rawThreads, null), reviews, checks, reviewAs, ...changes };
   }
   const evs = runEventsOfPull(r, runsDir, events);
   const gates = gatesOf(evs);
   const fixes = fixesOf(evs, url);
   const run = { id: String(r.runId ?? r.id), workflow: r.workflow || null, issue: r.issues?.[0]?.number ?? null, gates };
   // #227: the files, diffs, commits and sinceReview from the platform; each file's fix round from the run's rounds
-  const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError: changesError, rounds: fixes.rounds })]);
+  const [rawThreads, checks, changes, reviewAs] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError: changesError, rounds: fixes.rounds }), reviewAsRead]);
   return {
     body, labels, reviewers, run,
     fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },
@@ -324,6 +352,7 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
     threads: threadsOf(rawThreads, askedRounds(evs, url)),
     reviews,
     checks,
+    reviewAs,
     ...changes,
   };
 }

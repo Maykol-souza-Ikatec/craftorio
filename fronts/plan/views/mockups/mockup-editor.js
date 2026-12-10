@@ -744,7 +744,7 @@
     return `
       <div class="mockup-review" role="group" aria-label="${esc(t('mockups.review_findings'))}">
         <p class="small"><strong>${t('mockups.review_findings')}</strong> <span class="muted">${esc(summary)}</span>
-          <button type="button" class="btn sm ghost" data-mockup-review-cancel aria-label="${esc(t('common.close'))}">×</button></p>
+          <button type="button" class="btn sm ghost" data-mockup-review-cancel aria-label="${esc(t('common.close'))}">${window.Icons.icon('close')}</button></p>
         ${findings.length ? `<ul class="mockup-review-list">${items}</ul>` : `<p class="muted small">${t('mockups.review_none')}</p>`}
       </div>`;
   }

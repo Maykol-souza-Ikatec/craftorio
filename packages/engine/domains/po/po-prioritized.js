@@ -46,7 +46,7 @@ const { WORKFLOW } = require('../refactor/refactor-issues');
 const {
   packageProblem,
   SECURITY_WORKFLOW,
-} = require('../security/security-workflow');
+} = require('../security');
 
 const WORKFLOWS = Object.freeze({
   quality: { workflow: WORKFLOW, workflowName: 'Refactor' },

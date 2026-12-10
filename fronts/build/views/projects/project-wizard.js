@@ -52,7 +52,7 @@
 //   saved as the project's kind) with their wizard-chip buttons (aria-pressed on the
 //   pick, OnboardingModel.CREATE_ANSWERS / CREATE_DEFAULTS). Next (api.createOnboarding) creates it, ready at
 //   once: step 3 ("Workflows") without the clone; a private repository not made shows wizard-remote-warning.
-// - #304 where the documents live (wizard-docs, data-question="docs"), on both repository steps: project-wizard-docs.js; Finish saves `docs`.
+// - #304 where the documents live (wizard-docs, data-question="docs"), on both repository steps: project-wizard-docs.js; Finish saves `docs` (#475 its default by source).
 // - errors: wizard-error data-error="no-access" | "clone-failed" with the engine's reason and Retry
 //   (api.retryOnboarding); no-access also offers Edit the URL (wizard-edit-repo: the fields open again for a new
 //   import, the failed one stays in the tray); #107: an import refused before anything was made (no projectId)
@@ -76,8 +76,7 @@
   const PAID = ['projectMap'];
   // mock-2's toggle: the registry's platforms with a CLI (#351: no platform literal outside the adapters)
   const providers = () => (window.Platforms?.PLATFORMS || []).filter((p) => p.cli).map((p) => p.id);
-  const svg = (d) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const ICON = { check: svg('M3.5 8.5l3 3 6-7'), download: svg('M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10'), plus: svg('M8 3v10M3 8h10'), folder: svg('M1.5 4.5v8h13V6h-6L7.5 4.5z') };
+  const svg = (name) => window.Icons.icon(name); // #503: the kit's icons
   // the engine's statuses past the clone: the repository step goes on to the analysis by itself
   const CLONED = ['ready', 'analyzing', 'analyzed'];
   const ACTIVE = ['cloning', 'analyzing'];
@@ -152,7 +151,7 @@
     // #632 (mock-3): a new project has no analysis to run, its step 3 is its workflows
     const label = (s) => (s.id === 'analysis' && cur.model.source === 'new' ? t('onboarding.step_analysis_new') : t(`onboarding.step_${s.id}`));
     const pill = (s, i) => `<li data-step="${s.id}" data-testid="wizard-step-pill" class="wizard-step${i < at ? ' done' : ''}"${i === at ? ' aria-current="step"' : ''}>
-        <span class="wizard-step-num">${i < at ? ICON.check : i + 1}</span> ${esc(label(s))}</li>`;
+        <span class="wizard-step-num">${i < at ? svg('check') : i + 1}</span> ${esc(label(s))}</li>`;
     return `<ol class="wizard-steps" data-testid="wizard-steps">${M.STEPS.map(pill).join('')}</ol>`;
   }
 
@@ -173,13 +172,13 @@
       <p class="muted">${esc(t('onboarding.start_line'))}</p>
       <div class="wizard-sources">
         <button type="button" class="card wizard-source${picked('new')}" data-act="source-new" data-testid="wizard-source-new" aria-pressed="${source === 'new'}">
-          ${sourceCard('new', ICON.plus, '')}
+          ${sourceCard('new', svg('plus'), '')}
         </button>
         <button type="button" class="card wizard-source${picked('import')}" data-act="source-import" data-testid="wizard-source-import" aria-pressed="${source === 'import'}">
-          ${sourceCard('import', ICON.download, '')}
+          ${sourceCard('import', svg('download'), '')}
         </button>
         <button type="button" class="card wizard-source${picked('folder')}" data-act="source-folder" data-testid="wizard-source-folder" aria-pressed="${source === 'folder'}">
-          ${sourceCard('folder', ICON.folder, '')}
+          ${sourceCard('folder', svg('folder'), '')}
         </button>
       </div>
       <p class="wizard-other muted" data-testid="wizard-other-sources">${esc(t('onboarding.other_sources'))}
@@ -289,7 +288,7 @@
               <input id="wizard-name" data-testid="wizard-name" type="text" value="${esc(cur.model.name)}"${locked}></label>
             <div class="wizard-field" role="group" aria-labelledby="wizard-folder-label"><span id="wizard-folder-label">${esc(t('onboarding.folder_label'))}</span>
               <div class="wizard-folder">
-                <span class="wizard-folder-box">${ICON.folder}<code class="wizard-folder-path" data-testid="wizard-folder-path" title="${esc(path)}">${esc(path)}</code></span>
+                <span class="wizard-folder-box">${svg('folder')}<code class="wizard-folder-path" data-testid="wizard-folder-path" title="${esc(path)}">${esc(path)}</code></span>
                 <button type="button" class="btn sm" data-act="pick-folder" data-testid="wizard-folder-change"${cur.projectId || cur.busy ? ' disabled' : ''}>${esc(t('onboarding.folder_change'))}</button>
               </div>
               <input id="wizard-repo" data-testid="wizard-repo" type="hidden" value="${esc(cur.model.repository)}">
@@ -373,18 +372,18 @@
     return window.Select.markup(attrs, options, remoteProvider());
   }
 
-  // the answers' icons (16px strokes) by question and value: the shared tiles' (workflow-tiles.js, #267; a declaration, read at load)
+  // the answers' icons (kit icon names) by question and value: the shared tiles' (workflow-tiles.js, #267; a declaration, read at load)
   function answerIcons() { return window.WorkflowTiles?.ICONS || {}; }
 
   // one question of the right column: its title and its answers as tiles (icon, title, one line), the picked one
-  // aria-pressed, a tile named by the answer's label; #304 `plain` label-only chips, `act` their click, `picked` the value
-  function question(q, locked, { answers = M.CREATE_ANSWERS[q], picked = cur.answers[q], act = 'answer', plain = false, title = '' } = {}) {
+  // aria-pressed, a tile named by the answer's label; #304 `plain` label-only chips, `act` their click, `picked` the value, #475 `lines` + _text
+  function question(q, locked, { answers = M.CREATE_ANSWERS[q], picked = cur.answers[q], act = 'answer', plain = false, lines = false, title = '' } = {}) {
     const k = q.replace(/-/g, '_'); // #304 docs-repo → onboarding.new_docs_repo
     const tile = (v) => {
       const key = `onboarding.tile_${k}_${String(v).replace(/[^a-z0-9]+/gi, '_')}`;
       const label = answerLabel(k, v);
       const icon = answerIcons()[q]?.[v];
-      const body = plain ? `<span class="wizard-tile-title">${esc(label)}</span>` : `<span class="wizard-tile-icon" aria-hidden="true">${icon ? svg(icon) : ''}</span>
+      const body = plain ? `<span class="wizard-tile-title">${esc(label)}</span>${lines ? `<span class="wizard-tile-text">${esc(t(`${key.replace('.tile_', '.new_')}_text`))}</span>` : ''}` : `<span class="wizard-tile-icon" aria-hidden="true">${icon ? svg(icon) : ''}</span>
           <span class="wizard-tile-title">${esc(t(key))}</span><span class="wizard-tile-text">${esc(t(`${key}_text`))}</span>`;
       return `<button type="button" class="wizard-chip" data-act="${act}" data-question="${q}" data-value="${esc(v)}" data-testid="wizard-chip" aria-label="${esc(label)}" aria-pressed="${picked === v}"${locked}>${body}</button>`;
     };
@@ -477,7 +476,7 @@
   // an analysis was asked for: it runs or ran, or the engine waits for the clone to start it (#100, #102)
   const analysisAsked = () => ['analyzing', 'analyzed'].includes(cur.onboarding?.status) || !!cur.onboarding?.wanted;
 
-  const review = window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur: () => cur, jobOf: (id) => jobOf(id), jobReason, kindField, platformOfRepo, profileOf,
+  const review = window.ProjectWizardReview({ activity, analysisAsked, column, costs, cur: () => cur, docsWhere: () => (docs.declared() ? 'manifest' : docs.where()), jobOf: (id) => jobOf(id), jobReason, kindField, platformOfRepo, profileOf,
     pushNotice, render: () => render(), renderSoon: () => renderSoon(), retryButton, spinner: SPINNER }); // the review step (project-wizard-review.js)
   const { createIssue, reviewStep } = review;
 
@@ -524,7 +523,7 @@
     root.innerHTML = `<div class="wizard-panel wizard-at-${step}" data-testid="wizard-panel" tabindex="-1">
         <header class="wizard-head">
           ${stepper()}
-          <button type="button" class="btn ghost wizard-close" data-act="close" data-testid="wizard-close" aria-label="${esc(t('common.close'))}">×</button>
+          <button type="button" class="btn ghost wizard-close" data-act="close" data-testid="wizard-close" aria-label="${esc(t('common.close'))}">${window.Icons.icon('close')}</button>
         </header>
         <section class="wizard-body">${cur.exists ? resume.existsBody() : BODY[step]()}</section>
         <footer class="wizard-foot" data-testid="wizard-footer">${cur.exists ? back : foot}</footer>
@@ -941,7 +940,7 @@
       document.body.appendChild(root);
     }
     // Import is selected when the wizard opens (mock-1); #632: the create step's choices start at mock-3's
-    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: { where: 'project' }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
+    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: {}, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
     root.hidden = false;
     render();
     tray.refresh(); // #724: hidden while the wizard is open

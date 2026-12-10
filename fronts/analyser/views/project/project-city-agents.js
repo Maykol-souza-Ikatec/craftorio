@@ -279,4 +279,6 @@
     attach,
     replay,
   };
+  // #245: the Run screen (another screen) replays a finished run on the map through actions.js
+  window.Actions.register('replayRunOnMap', replay);
 })();

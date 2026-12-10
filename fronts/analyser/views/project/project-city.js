@@ -27,10 +27,10 @@
   const MISSING = 'The City view is not built: run `npm run build:3d` (or `npm install`) and reload. The Facts view has the same numbers, as tables.';
   // #23: Colour by's modes in the interface's language, read at render time
   const colourLabel = (k) => ({ churn: t('project_city.colour_churn'), quadrant: t('project_city.colour_quadrant'), zone: t('project_city.colour_zone') })[k] ?? '';
-  const ICON_CITY = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="7" width="4" height="8" rx="1"/><rect x="6" y="2" width="4" height="13" rx="1"/><rect x="11" y="5" width="4" height="10" rx="1"/></svg>';
-  const ICON_EXPAND = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>', ICON_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13"/></svg>'; // i18n-ignore
-  // #450's switches (fronts/analyser/poc/city-modes.html's icons: a tree and a lamp, a sun's rays): the flag, its test id and label key, its icon
-  const FLAGS = { cityLife: ['life', 'city_life', '<path d="M5 14V9M5 9a3.2 3.2 0 1 1 0-6.4A3.2 3.2 0 0 1 5 9zM11 14V5M11 5l-2.2 1.2M11 5l2.2 1.2M8.8 2.6h4.4"/>'], glow: ['glow', 'glow', '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>'] }; // i18n-ignore
+  const ICON_CITY = window.Icons.icon('building');
+  const ICON_EXPAND = window.Icons.icon('expand'), ICON_CLOSE = window.Icons.icon('close'); // i18n-ignore
+  // #450's switches (trees, a sun's rays): the flag, its test id and label key, its kit icon (packages/ui-kit/icons.js)
+  const FLAGS = { cityLife: ['life', 'city_life', 'trees'], glow: ['glow', 'glow', 'sun'] }; // i18n-ignore
   let bundle = null; // the bundle's load, once
   let gl = null; // why WebGL cannot draw here ('' = it can, else { e }), checked once
   let shown = null; // the city on screen (the overlay API's)
@@ -192,13 +192,13 @@
         <div class="r3d-brand"><i>${ICON_CITY}</i></div>
         <div class="r3d-run"><b title="${esc(title)}" data-testid="city-mode-title">${esc(title)}</b> <small title="${esc(facts1)}" data-testid="project-city-facts">${esc(facts1)}</small></div>
         <span class="r3d-grow"></span>
-        <label class="r3d-search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
+        <label class="r3d-search">${window.Icons.icon('search')}
           <input type="search" role="searchbox" list="pc-targets-${esc(projectId)}" placeholder="${t('project_city.fly_to_a_file_or_a')}" aria-label="${t('project_city.search_the_city')}" data-pc-search data-testid="project-city-search" /></label>
         <datalist id="pc-targets-${esc(projectId)}">${targets.map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
         <label class="r3d-chip"><span>${t('project_city.colour_by')}</span><select data-pc-colour aria-label="${t('project_city.colour_by')}" data-testid="project-city-colour">${options}</select></label>
         <label class="r3d-chip" title="${t('project_city.show_or_hide_the_test_files')}"><input type="checkbox" data-pc-tests data-testid="project-city-tests" ${c.tests ? 'checked' : ''} /> ${t('project_city.tests')}</label>
-        ${Object.entries(FLAGS).map(([k, [id, key, icon]]) => `<button type="button" class="r3d-close pc-flag" data-pc-flag="${k}" data-testid="project-city-${id}" aria-pressed="${c[k]}" aria-label="${t(`project_city.${key}`)}" title="${t(`project_city.${key}_title`)}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg></button>`).join('')}
-        <button type="button" class="r3d-close" data-pc-theme data-testid="project-city-theme" aria-label="${light ? t('project_city.dark_theme') : t('project_city.light_theme')}" title="${light ? t('project_city.switch_to_dark_theme') : t('project_city.switch_to_light_theme')}">${light ? '☾' : '☀'}</button>
+        ${Object.entries(FLAGS).map(([k, [id, key, icon]]) => `<button type="button" class="r3d-close pc-flag" data-pc-flag="${k}" data-testid="project-city-${id}" aria-pressed="${c[k]}" aria-label="${t(`project_city.${key}`)}" title="${t(`project_city.${key}_title`)}">${window.Icons.icon(icon)}</button>`).join('')}
+        <button type="button" class="r3d-close" data-pc-theme data-testid="project-city-theme" aria-label="${light ? t('project_city.dark_theme') : t('project_city.light_theme')}" title="${light ? t('project_city.switch_to_dark_theme') : t('project_city.switch_to_light_theme')}">${window.Icons.icon(light ? 'moon' : 'sun')}</button>
         <button type="button" class="r3d-close r3d-theme" data-pc-expand data-testid="project-city-expand" aria-pressed="${c.expanded}" aria-label="${c.expanded ? t('project_city.close_the_full_screen') : t('project_city.expand_to_the_whole_window')}" title="${c.expanded ? t('project_city.back_into_the_tab_esc') : t('project_city.expand_the_city_over_the_whole')}">${c.expanded ? ICON_CLOSE : ICON_EXPAND}</button>
       </div>`;
     }
@@ -231,9 +231,9 @@
       hud.innerHTML = `${headerHtml(model, a.validation)}${notesHtml(model, a.validation)}
         <div class="r3d-card pc-legend" data-testid="project-city-legend" data-city-panel="legend"></div>${window.ProjectCityPanels?.legendOpen() || ''}
         <div class="r3d-zoom r3d-card" role="toolbar" aria-label="${t('project_city.camera')}">
-          <button type="button" title="${t('project_city.zoom_in')}" aria-label="${t('project_city.zoom_in')}" data-pc-zoom="in">+</button>
-          <button type="button" title="${t('project_city.zoom_out')}" aria-label="${t('project_city.zoom_out')}" data-pc-zoom="out">−</button>
-          <button type="button" title="${t('project_city.the_whole_city')}" aria-label="${t('project_city.the_whole_city')}" data-pc-home data-testid="project-city-home">⌂</button>
+          <button type="button" title="${t('project_city.zoom_in')}" aria-label="${t('project_city.zoom_in')}" data-pc-zoom="in">${window.Icons.icon('plus')}</button>
+          <button type="button" title="${t('project_city.zoom_out')}" aria-label="${t('project_city.zoom_out')}" data-pc-zoom="out">${window.Icons.icon('minus')}</button>
+          <button type="button" title="${t('project_city.the_whole_city')}" aria-label="${t('project_city.the_whole_city')}" data-pc-home data-testid="project-city-home">${window.Icons.icon('house')}</button>
         </div>
         <div class="r3d-hint r3d-card">${t('project_city.drag_to_pan_right_drag_to')}</div>
         <div class="r3d-card pc-hover hidden" data-pc-hover data-testid="project-city-hover"></div>
@@ -271,7 +271,7 @@
       if (!box) return;
       const html = c.pinned && c.layout ? cardHtml(c.pinned, true) : '';
       box.classList.toggle('hidden', !html);
-      box.innerHTML = html ? `<button type="button" class="pc-detail-close" data-pc-unpin aria-label="${t('project_city.close_the_card')}" title="${t('common.close')}">×</button>${html}` : '';
+      box.innerHTML = html ? `<button type="button" class="pc-detail-close" data-pc-unpin aria-label="${t('project_city.close_the_card')}" title="${t('common.close')}">${window.Icons.icon('close')}</button>${html}` : '';
       renderHover();
     }
 

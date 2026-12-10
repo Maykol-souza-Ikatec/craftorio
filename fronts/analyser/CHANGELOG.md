@@ -1,5 +1,25 @@
 # @craftorio/front-analyser
 
+## 1.11.1
+
+No changes in this release.
+
+## 1.11.0
+
+No changes in this release.
+
+## 1.10.0
+
+### Minor Changes
+
+- 218712c: Auto-merge per project (#422): turn it on in Project Settings (or `auto_merge` in `.craftorio/project.yaml`) and Craftorio merges a run's PR/MR itself, with the project's merge method, once every required check is green and no review is pending; it never bypasses branch protection, says on the run and the PRs screen why the platform refused, sends a red check back to the CI fix path, and never merges a Fork + PR run.
+- 62aeac7: Repository content language (#420): `language: <BCP-47>` in `.craftorio/project.yaml` sets the language Craftorio writes into the repository (issues, PR/MR texts, commit messages, branch names, the documents' English source), whatever the person's interface language; the project page says it and why, and the plan sign-off locks the issues' language on it.
+
+### Patch Changes
+
+- aa38703: Project Settings › Workflows (#433): the Mode tiles of the "Workflow per issue type" table no longer overlap each other or spill their labels over the next tile and "What proves it"; they sit at most two a row (feat's four as a 2×2 grid) and stack one a row in a narrow cell instead of shrinking.
+- 48fd4c8: The Feature cards of the new-project wizard's step 3 and of the project's Workflows settings say what the run does: "tests first" (the acceptance tests from the issue before the code) and "code first", with "· with E2E" only when the project has an E2E suite; a project without one gets one Fix card per mode instead of an "…, then E2E" card that runs the same, and its reason line says code first writes the acceptance tests after the code (#316). Saved projects and runs keep their variants.
+
 ## 1.9.0
 
 ### Minor Changes

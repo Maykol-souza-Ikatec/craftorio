@@ -55,7 +55,7 @@ The views, the first-run Setup dialog and one folder per screen (the sidebar, ad
     #474 warning, the name and Replace, the loader's reasons in `workflow-import-errors`), then written as custom;
     `?import=<url>` in `location.search` starts it once Definitions has loaded, the hook of a future public page.
     The Builder, `shared/workflow-compose.js` and `engine/run/field-rules.js` load in a page without Node
-    (UMD globals, `test/browser-load-488.test.js`));
+    (UMD globals, `test/checks/browser-load-488.test.js`));
   - `views/run/`: Run Details (no sidebar entry: the Run item and the runs menu are the shell's): the
     failure banner, the gate cards (`renderRunGates`), the summary, the steps, the sessions and the tabs;
     `app.js`'s `render()` calls its `renderRunScreen()` while it shows;

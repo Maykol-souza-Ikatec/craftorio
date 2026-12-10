@@ -3,8 +3,10 @@
 // was chosen ("imports packages/engine/domains/roadmap/roadmap.js", "reads fronts/plan/views/docs/docs.js"
 // for a path the test reads from disk, #695); a shared root (package.json, ...) or a project without a JS
 // graph prints "the whole suite". --json prints the whole selection; --files only the paths (one per
-// line, for `npm test -- <files>`).
-//   node scripts/affected-tests.js [--base main] [--root <dir>] [--json | --files]
+// line, for `npm test -- <files>`). #175 --scope module: the changed modules' tests and their direct
+// consumers' ("module backlog", "consumer of backlog: po"), from packages/engine/modules.json; #244 the
+// front's too, from fronts/modules.json ("module a/two", "contract of base/run-kit: consumer a/one").
+//   node scripts/affected-tests.js [--base main] [--root <dir>] [--scope affected|module] [--json | --files]
 
 const path = require('path');
 const { affectedTests, selectionLines } = require('@craftorio/engine/engine/affected-tests');
@@ -12,8 +14,8 @@ const { affectedTests, selectionLines } = require('@craftorio/engine/engine/affe
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
 const root = path.resolve(opt('--root', process.cwd()));
-const sel = affectedTests({ root, base: opt('--base', 'main') });
+const sel = affectedTests({ root, base: opt('--base', 'main'), scope: opt('--scope', 'affected') });
 
 if (args.includes('--json')) console.log(JSON.stringify(sel, null, 2));
-else if (args.includes('--files')) { if (sel.mode === 'affected') console.log(sel.files.join('\n')); else console.log('(all)'); }
+else if (args.includes('--files')) { if (sel.mode !== 'all') console.log(sel.files.join('\n')); else console.log('(all)'); }
 else console.log(selectionLines(sel).join('\n'));

@@ -44,6 +44,12 @@ Then('the Seeds section lists the seed {string} as {string}', async ({ e2e }, id
   await expect(status(e2e.window, id)).toContainText(text, { timeout: LOAD_TIMEOUT });
 });
 
+// #507: the lead line above the cards (data-testid="seed-lead")
+Then("the Seeds section's lead says {string}", async ({ e2e }, text) => {
+  await expect(section(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(section(e2e.window).getByTestId('seed-lead')).toContainText(text, { timeout: LOAD_TIMEOUT });
+});
+
 When('I run the seed {string}', async ({ e2e }, id) => {
   const button = row(e2e.window, id).getByTestId(`seed-run-${id}`);
   await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });

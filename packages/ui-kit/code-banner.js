@@ -1,7 +1,8 @@
 /* global api */
 // The code banner (#83): the code on disk changed while the app runs, with a safe restart (it
 // lists the runs in progress first); after a restart, the runs it interrupted, each with Resume.
-// initCodeBanner() runs from app.js's init(), once the runs in progress are known. Also the banner of
+// initCodeBanner() runs at boot once the runs in progress are known (#245: PageBoot 'runs',
+// view-registry.js; the run kit's, as it reads the runs and offers Resume). Also the banner of
 // an app update whose new code did not start (#279, checkFailedAppUpdate), and the stable branch's
 // "new version" banner (#171, checkRelease, drawn by release-banner.js).
 
@@ -175,3 +176,4 @@ function initCodeBanner() {
   window.addEventListener('focus', checkCodeVersion);
   api.onReconnect?.(checkCodeVersion);
 }
+PageBoot.register('runs', initCodeBanner);

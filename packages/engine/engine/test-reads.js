@@ -17,6 +17,9 @@
 // read as any code, so a helper reading `workflows/${name}.yaml` reads `workflows/*.yaml` whatever its
 // calls pass (a call with a literal still names its own file). A read always keeps a literal segment:
 // `path.join(ROOT, f)`, `path.join(__dirname, dir)` and `read(name)` over `path.join(ROOT, rel)` read nothing.
+// #242 pageLoadsOf: which modules of the page (fronts/modules.json) a page test's loader calls name
+// (`loadApp({ modules: ['build/backlog'] })`), or that it loads the whole page; functionBodies finds a
+// helper's functions that load it.
 // Used by the affected-test selection (affected-tests.js: a test is selected when a path it reads
 // changes) and by `npm run check`'s rule that tests never read live documents (scripts/test-fixture-rule.js).
 
@@ -244,6 +247,53 @@ function readsOf(file, text) {
     .sort((a, b) => a.index - b.index);
 }
 
+// #242 the page a test loads: the calls in `text` (code) of `loaders` (functions taking `{ modules: [...] }`,
+// e.g. loadApp / loadPage) and of `wrappers` (functions that load the whole page) → { calls, modules (the
+// literal names passed), whole (a loader call without a literal `modules` list, or a wrapper call) }.
+function pageLoadsOf(text, { loaders = [], wrappers = [] } = {}) {
+  const mask = stringMask(text);
+  const out = { calls: 0, modules: [], whole: false };
+  const callsOf = (name) => [...text.matchAll(new RegExp(`(^|[^.\\w$])${escapeRegExp(name)}\\s*\\(`, 'g'))]
+    .map((m) => ({ at: m.index + m[1].length, open: m.index + m[0].length - 1 }))
+    .filter(({ at }) => !mask[at] && !/function\s+$/.test(text.slice(Math.max(0, at - 12), at)));
+  for (const name of wrappers) {
+    if (callsOf(name).length) { out.calls++; out.whole = true; }
+  }
+  for (const name of loaders) {
+    for (const { open } of callsOf(name)) {
+      out.calls++;
+      // only the first argument's own `modules` property (a nested `{ modules: [...] }` is a value, not the page)
+      const first = splitArgs(inside(text, open) || '')[0] || '';
+      const props = first.startsWith('{') ? splitArgs(inside(first, 0) || '') : [];
+      const value = /^modules\s*:\s*(\[[\s\S]*)$/.exec(props.find((p) => /^modules\s*:/.test(p)) || '')?.[1];
+      const list = value ? inside(value, 0) : null;
+      if (list === null) { out.whole = true; continue; }
+      for (const item of splitArgs(list)) {
+        const lit = LITERAL.exec(item);
+        if (lit) out.modules.push(lit[2]); else out.whole = true;
+      }
+    }
+  }
+  out.modules = [...new Set(out.modules)];
+  return out;
+}
+
+// #242 the function declarations of `text` (code): Map(name → body), `function name(…) { body }`.
+function functionBodies(text) {
+  const mask = stringMask(text);
+  const out = new Map();
+  for (const m of text.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g)) {
+    if (mask[m.index]) continue;
+    const params = m.index + m[0].length - 1;
+    const close = inside(text, params);
+    if (close === null) continue;
+    const open = text.indexOf('{', params + close.length + 2);
+    const body = open < 0 ? null : inside(text, open);
+    if (body !== null) out.set(m[1], body);
+  }
+  return out;
+}
+
 // A read path → a RegExp matching a file at it or under it (`**` = any folders; `*` in a segment = any
 // text but `/`). A last segment with `*` names files, not folders: `packages/shared/*` does not reach
 // `packages/shared/i18n/en.json`.
@@ -256,6 +306,8 @@ function readPattern(p) {
 }
 
 module.exports = {
+  functionBodies,
+  pageLoadsOf,
   readPattern,
   readsOf,
 };

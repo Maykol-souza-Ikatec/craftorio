@@ -7,7 +7,10 @@ Feature: Runs and gates
   # #423: a run waiting at a human gate holds no run slot: the Run screen says it waits, out of the
   # queue, and Runs shows the slots in use against the runs waiting. A simulated run never holds a
   # slot (countSimulations is off by default), so 0 working holds; the run at its gate is the 1 waiting.
-  @issue-222 @issue-759 @smoke @issue-423
+  # #424: Runs lists that run under "Waiting" (for a person's answer) with a link to its gate, and the
+  # sidebar's queue indicator next to the Run item counts it ("1 waiting"; nothing is queued).
+  # #503: the Run screen draws its icons with the UI kit's icon set
+  @issue-222 @issue-759 @smoke @issue-423 @issue-424 @issue-503
   Scenario: A simulated run starts and reaches a gate
     Given the app is open
     When I open the Start panel
@@ -16,8 +19,13 @@ Feature: Runs and gates
     Then the run is running
     And a gate card waits for my approval
     And the run says it is waiting, out of the run queue
+    And every icon on the screen comes from the kit
     When I open "Runs" in the sidebar
     Then the run slots show 0 working and 1 waiting
+    And the Waiting list of the runs shows "Add a /health endpoint" waiting for a person's answer, with a link to its gate
+    And the sidebar's queue indicator reads "1 waiting"
+    When I open the gate of "Add a /health endpoint" from the Waiting list
+    Then a gate card waits for my approval
 
   # #438: the Run screen's details show the gate as a full-width band in a fixed shape: what happened as
   # its title, the options in a fixed order (move forward first, the corrective one in the middle, "Stop

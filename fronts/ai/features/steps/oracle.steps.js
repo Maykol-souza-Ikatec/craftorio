@@ -149,6 +149,55 @@ Then('the Oracle\'s status shows the {word} {string}', async ({ e2e }, part, val
   await expect(oraclePanel(e2e.window).getByTestId(ORACLE_STATUS[part])).toContainText(value, { timeout: 30000 });
 });
 
+// ---- #416 ------------------------------------------------------------------------------------------
+// The question box's visible label (its accessible name), its keyboard hint as a line below it
+// (data-testid="oracle-question-hint", NEW) rather than in its placeholder, the suggested questions as
+// buttons (data-testid="oracle-suggestion"), and a finished run told as a sentence naming its issue
+// (data-testid="oracle-run-event", NEW; key and title as a link), runs that finish together in one.
+// Budget (e2e-suites.json, agents-and-oracle-oracle): +1 scenario (the runs of issues finishing), +5 step
+// definitions: these 3 (no step of the suite reads the question box, the suggestions or a run message) and
+// app.steps.js "the demo roadmap holds only one stage…" and local-backlog-simulation.steps.js "I run stage
+// {int} of the roadmap as a simulation", reused, new to the suite.
+
+Then('the Oracle\'s question box is labelled {string}, with the hint {string} below it, not in its placeholder', async ({ e2e }, label, hint) => {
+  const panel = oraclePanel(e2e.window);
+  const box = panel.getByRole('textbox', { name: label, exact: true });
+  await expect(box).toBeVisible();
+  // a visible label, not only an aria-label
+  await expect(panel.getByText(label, { exact: true })).toBeVisible();
+  const line = panel.getByTestId('oracle-question-hint');
+  await expect(line).toBeVisible();
+  await expect(line).toContainText(hint);
+  const b = await box.boundingBox();
+  const h = await line.boundingBox();
+  expect(h.y, 'the hint is below the question box').toBeGreaterThanOrEqual(b.y + b.height - 1);
+  expect(await box.getAttribute('placeholder') || '', 'the placeholder holds no keyboard hint').not.toMatch(/Enter/);
+});
+
+Then('the Oracle starts the conversation with the suggested question {string} as a button', async ({ e2e }, question) => {
+  const button = oraclePanel(e2e.window).getByRole('button', { name: question, exact: true });
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute('data-testid', 'oracle-suggestion');
+  await expect(button).toBeEnabled();
+});
+
+// the stage's two simulated runs, then the wake-up window (WAKE_TIMEOUT), before the message is posted
+const RUNS_TIMEOUT = 300000;
+Then('the Oracle tells in one message {string}, linking {string} and {string}', async ({ e2e, $testInfo }, sentence, first, second) => {
+  $testInfo.setTimeout($testInfo.timeout + RUNS_TIMEOUT + WAKE_TIMEOUT);
+  const events = oraclePanel(e2e.window).getByTestId('oracle-run-event');
+  const message = events.filter({ hasText: sentence });
+  await expect(message).toHaveCount(1, { timeout: RUNS_TIMEOUT + WAKE_TIMEOUT });
+  for (const issue of [first, second]) {
+    await expect(message.getByRole('link', { name: issue, exact: true })).toBeVisible();
+  }
+  // the issues name the runs, not their ids (e.g. 20261208-090825-ab12)
+  await expect(message).not.toContainText(/\b\d{8}-\d{6}\b/);
+  // grouped: no other run message names these issues
+  await expect(events.filter({ hasText: first })).toHaveCount(1);
+  await expect(events.filter({ hasText: second })).toHaveCount(1);
+});
+
 // ---- #184 ------------------------------------------------------------------------------------------
 
 // the memory panel (data-testid="oracle-memory"): its saved view, or its form with the "Memory" text box

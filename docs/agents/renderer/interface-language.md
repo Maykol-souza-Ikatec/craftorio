@@ -20,3 +20,15 @@ Visible text through `t()` (#329), the catalogues, number and date formats, and 
   (except where the YAML names a catalog key: `label_key`, `help_key`, a gate's `translated` filter, #70),
   skills, agents' messages, engine errors and logs. Captures: `npm run screenshot -- --lang pt-BR`,
   `npx electron scripts/smoke.js <out.png> --lang pt-BR`; both default to English.
+- **Where a new key goes** (#243): a key's namespace is its prefix before the first dot
+  (`backlog.empty` → `backlog`). Put a new key in the namespace of the module whose screen shows it
+  (the one its `namespaces` list in `fronts/modules.json` already names); a text several screens share
+  goes in `common.`. The two catalogs stay one file per language.
+- **How a namespace gets an owner** (#243): list it (sorted) in `namespaces` in `fronts/modules.json`:
+  under the one to three modules whose code uses it, or under `base/i18n` when more than three use it
+  or none does. Add it to `engine_namespaces` too when `packages/engine` uses it.
+- **What the catalog check fails on** (#243, `apps/desktop/test/i18n-catalog-check-329.test.js` (d)):
+  a key whose namespace nobody owns, naming the key, and a declared namespace `en.json` lacks.
+- **What a catalog change selects** (#243, `affected-tests.js` catalogSelection): the owner modules'
+  tests (slow ones included), the modules whose code names a changed key, the engine tests for an
+  engine namespace, the catalog guards, and for a common namespace the `shell/language` tests.

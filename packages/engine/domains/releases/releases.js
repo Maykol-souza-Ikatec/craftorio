@@ -46,6 +46,7 @@ const {
 const { parseCommitMessage } = require('../../engine/conventional-commits');
 const { projectVersion } = require('../../engine/project-version');
 const {
+  closeLeftOpen,
   closingCommits,
   defaultBase,
   NO_REMOTE,
@@ -845,6 +846,8 @@ function testResults(steps = {}) {
 
 module.exports = {
   candidatesSinceStable,
+  // #467: after that push, the run's issues still open closed (local-push.js), the same way into the domains
+  closeLeftOpen,
   compareSemver,
   historyError,
   historyText,

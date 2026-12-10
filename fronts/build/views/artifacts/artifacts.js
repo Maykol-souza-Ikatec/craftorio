@@ -237,7 +237,6 @@ function paintArtToggleAll(runs, searching) {
   b.setAttribute('aria-label', t('artifacts.label_run_groups', { label }));
   b.setAttribute('aria-pressed', String(!anyOpen)); // pressed: everything is collapsed
   b.querySelector('span').textContent = label;
-  b.querySelector('polyline').setAttribute('points', anyOpen ? '18 15 12 9 6 15' : '6 9 12 15 18 9');
 }
 
 // Every listed group to the same state, each remembered as if toggled by hand (setArtGroupOpen).
@@ -444,7 +443,7 @@ registerView({
               <input type="text" id="art-search" placeholder="${t('artifacts.search_files_workflows_tasks')}" aria-label="${t('artifacts.search')}" />
         <!-- Collapse all / Expand all the run groups (#126): label, icon and state set by renderArtifactList -->
         <button type="button" id="art-toggle-all" class="btn sm ghost btn-icon art-toggle-all" aria-pressed="false">
-          <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="18 15 12 9 6 15" /></svg>
+          ${window.Icons.icon('chevron-up')}
           <span>${t('artifacts.collapse_all')}</span>
         </button>
               <label class="check small sim-only"><input type="checkbox" id="art-show-sim" /><span>${t('artifacts.show_simulated')}</span></label>
@@ -461,7 +460,7 @@ registerView({
         </div>
       </section>`,
   mount() {
-    $('#art-tab-runs').onclick = () => showWorkflowsTab('runs');
+    $('#art-tab-runs').onclick = () => showView('workflows', { tab: 'runs' });
     $('#btn-art-refresh').onclick = () => loadArtifacts();
     $('#art-project').onchange = (e) => { state.art.projectId = e.target.value; loadArtifacts(); };
     // the service searches every run's files (#200): asked once the typing pauses

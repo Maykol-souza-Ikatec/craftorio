@@ -49,14 +49,14 @@ validated (no runtime cost).
 
 ## Contract tests over HTTP and the version handshake (#339)
 
-The same contract, seen from outside as a client sees it: `packages/engine/test/contract/contract.test.js` calls
-each channel of `packages/engine/test/contract/fixtures.js` with `POST /api/<channel>` and checks the status, the
+The same contract, seen from outside as a client sees it: `packages/engine/test/service/contract/contract.test.js` calls
+each channel of `packages/engine/test/service/contract/fixtures.js` with `POST /api/<channel>` and checks the status, the
 result against the engine's own `schema.result` (from `GET /api/manifest`) and a 400 for one invalid
 argument. The JS engine's answers are the reference a second engine (the Rust phases) must match.
 
 - **Which engine**: `ENGINE_URL` (+ `ENGINE_TOKEN`, the server's token) names one, e.g.
   `npm run serve -- --port 7300` with `CRAFTORIO_SERVER_TOKEN` set, then
-  `ENGINE_URL=http://127.0.0.1:7300 ENGINE_TOKEN=<token> node --test packages/engine/test/contract/`. Without it the
+  `ENGINE_URL=http://127.0.0.1:7300 ENGINE_TOKEN=<token> node --test packages/engine/test/service/contract/`. Without it the
   suite starts `node packages/engine/bin/craftorio-engine.js` itself on a scratch workspace in simulation, with no account,
   and stops it after; that is how it runs in `npm test` (about 10 s). Never point it at a workspace
   you use: fixtures create projects, cards, agents, skills and simulated runs.
@@ -65,10 +65,50 @@ argument. The JS engine's answers are the reference a second engine (the Rust ph
   suite runs in any order and twice in a row against the same engine. Desktop-only channels are
   skipped, as the browser skips them.
 - **Coverage ratchet**: the suite prints `contract tests: N of M channels with a schema`;
-  `packages/engine/test/contract-harness-339.test.js` fails on a channel with a schema and no fixture unless
-  `packages/engine/test/contract/channels-without-fixture.js` lists it with its reason. The list only shrinks.
+  `packages/engine/test/workspace/contract-harness-339.test.js` fails on a channel with a schema and no fixture unless
+  `packages/engine/test/service/contract/channels-without-fixture.js` lists it with its reason. The list only shrinks.
 - **The handshake**: `GET /api/version` (and the `app:version` channel over IPC) answers
   `{ app, contract }`, `contract` being `contractHash` of the manifest (`packages/engine/service/contract.js`):
   any change to a channel, its params or its schemas changes it. `GET /api/manifest` carries the
   same `contract`; the browser UI (`apps/web/renderer/api-http.js`) compares them on every WebSocket
   connection and shows a Reload banner when the engine speaks another contract.
+
+## Screen contract tests (#247)
+
+The contract between a screen and the engine is `packages/contract`'s entries (owner's decision,
+2026-12-02). Every screen module (layer 4 of `fronts/modules.json`) has a `contract.test.js` in its
+test folder (`fronts/<front>/test/<suite>/contract.test.js`, `packages/ui-kit/test/<module>/contract.test.js`
+for the shell screens): one line, `screenContractTests('<screen>')` from the helper
+`packages/ui-kit/test/helpers/screen-contract.js`.
+
+- **Channels exist**: `checkScreenChannels(screen)` scans the screen's files for `api.X(` calls (the
+  scan `fronts/modules.json`'s `channels` come from) and fails on a method `contract.json` does not
+  have, naming the screen, the file and the method. Fix the screen or add the channel to the engine
+  (then `npm run contract`), never the check.
+- **Fakes match**: the page harness (`packages/ui-kit/test/renderer-app-harness.js`) records what a
+  test's own `api` overrides answer, per method and in call order (`app.answersTo(name)`; the
+  harness's defaults are not recorded). When a page test file's process is done (`beforeExit`, so a
+  file loading the harness inside a test is checked whole) a hook checks them with
+  `checkFakeAnswers` against the channel's `schema.result`; a mismatch fails the file, naming the
+  test (`loadApp({ test })`, else the test file) and the field (`result.title: required`). A
+  channel without a result schema accepts anything.
+- **The ratchet**: `packages/ui-kit/test/helpers/fake-answers-known.json` lists, per page test file,
+  the methods whose fakes had drifted when the check landed. It only shrinks: fix a fake, remove
+  its line; the screen's contract test fails on a listed file that no longer exists.
+- **Hash per channel and selection**: `npm run contract` writes a `hash` on every channel entry
+  (`channelHash` in `scripts/contract.js`: its method, params and schema). The contract's overall
+  hash and the version handshake ignore it. `changedChannelScreens({ before, after, modules, beforeModules })`
+  (`packages/engine/engine/affected-tests.js`, re-exported by `scripts/contract.js`) names the
+  screens that call a channel whose hash changed, that is new, or that is gone (the base's
+  `fronts/modules.json` names who still called it).
+- **When it runs**: the suite's `affected` and `module` scopes (`affectedTests`): a changed
+  `contract.json` selects every test in the folder of each screen `changedChannelScreens` names
+  (its `contract.test.js` and its page tests, which run the fakes' check), and only those screens;
+  a changed file of a screen module selects that screen's `contract.test.js`
+  (`screenTestSelection`). The whole suite runs them all.
+- **In or outside the change**: `classifyFailures` (#396) counts a failing test of that selection as
+  in the change, like one that imports a changed file. The suite step has no base there, so a changed
+  `contract.json` puts every screen's tests in the change.
+- **Channel scan**: a file that declares its own `api` object (a UMD module's `const api = factory()`)
+  has its `<object>.api.X(` calls checked (`window.api`, `root.api`, `g.api`), not its bare `api.X(`;
+  `const api = g.api` is an alias of the page's API, whose `api.X(` calls count.

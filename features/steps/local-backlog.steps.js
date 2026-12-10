@@ -9,7 +9,8 @@
 // - data-testid="backlog-platform" / "backlog-platform-select" (exist): hidden for a project with no repository;
 // - data-testid="backlog-issue", "backlog-state-open" / "backlog-state-closed" (exist): the list and its state chips;
 // - data-testid="input-pill" (exists): the run's choices;
-// - data-testid="issue-type-picker" (NEW, #277): New issue's type picker in the Start panel (35-local-backlog.feature);
+// - data-testid="issue-type-picker" (NEW, #277): New issue's type picker, in the New issue drawer since #403
+//   (35-local-backlog.feature); the New issue drawer itself: see "New issue (#403)" below;
 // - data-testid="backlog-issue-state" (NEW, #404): a row's state as text ("Open", "Closed", "Archived") beside its colour;
 // - data-testid="backlog-list-header" (NEW, #404, or a role columnheader): the list's column headers ("Updated");
 // - data-testid="backlog-epics-help" (NEW, #404): the Epics view's help (a local project's names no git platform).
@@ -182,22 +183,80 @@ Then('the Backlog offers {string} once', async ({ e2e }, name) => {
   await expect(buttons).toHaveCount(1);
 });
 
-// ---- the issue run -----------------------------------------------------------------------------------
+// ---- New issue (#403) ------------------------------------------------------------------------------------
+//
+// #403: the Backlog's "New issue" is its primary button (class "primary", the convention of
+// workflows-are-code.steps.js and roadmap.steps.js) and opens its own drawer, no longer the Start panel: a
+// role="dialog" whose heading is its title ("New issue") and which names the project and the backlog kind
+// ("in garden-log · local backlog"), a field with a visible <label> ("What needs to be done?"), the type as radios
+// (data-testid="issue-type-picker", Feature / Fix / Other), "Breaks compatibility", a collapsed "How the issue is
+// created" section, ONE primary button ("Create issue", class "primary"), "Create and write another" and Cancel.
+// "Create issue" starts the issue workflow's run as the Start panel did (in simulation here: the app runs with
+// CRAFTORIO_SIMULATION_ONLY=1, and a run started from the app then is a simulated one, as state.simulationOnly makes
+// the Backlog's other runs) and opens it, so the run's review steps (local-backlog-simulation.steps.js) follow.
+//
+// e2e budget (#403): backlog-local's stepDefinitions went 90 -> 91 (+1). The suite no longer uses "the Start panel
+// opens on the workflow {string}", "I start the issue run in simulation with the request {string}", "I write the
+// request {string} in the Start panel", "the Start panel offers the checkbox {string}, unticked" and "the Backlog
+// offers {string}, enabled" (the old Start panel path of New issue, -5); it uses six new ones: "the Backlog's primary
+// button is {string}", "the {string} drawer opens, naming {string}", "the {string} drawer has a single primary button
+// {string}", "I write {string} in the {string} field of the {string} drawer" (it also checks the field's visible
+// label), "I click {string} in the {string} drawer" and "the {string} drawer offers the checkbox {string}, unticked".
+// No step said "primary", "a drawer by its title" or "a field by its label" in other words, and the field check is
+// already merged into the writing step.
 
-When('I start the issue run in simulation with the request {string}', async ({ e2e }, request) => {
+const drawer = (page, title) => page.getByRole('dialog').filter({ visible: true })
+  .filter({ has: page.getByRole('heading', { name: title, exact: true }) }).first();
+
+// the button is the Backlog's only primary one, enabled
+Then("the Backlog's primary button is {string}", async ({ e2e }, name) => {
   const page = e2e.window;
-  await page.getByTestId('start-main-input').fill(request);
-  await page.getByRole('checkbox', { name: /Simulation mode/ }).check();
-  await page.getByTestId('start-workflow').click();
+  const button = openScreen(page).getByRole('button', { name, exact: true }).filter({ visible: true });
+  await expect(button).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await expect(button).toHaveClass(/\bprimary\b/);
+  const primaries = await openScreen(page).getByRole('button').filter({ visible: true })
+    .evaluateAll((els) => els.filter((el) => el.classList.contains('primary')).map((el) => el.textContent.trim()));
+  expect(primaries, "the Backlog's primary buttons").toEqual([name]);
 });
 
-// #277: the request of the issue workflow typed in the Start panel (not started), as a person types it, so the
-// panel can suggest the issue's type from it
-When('I write the request {string} in the Start panel', async ({ e2e }, request) => {
-  const input = e2e.window.getByTestId('start-main-input');
-  await expect(input).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await input.fill('');
-  await input.pressSequentially(request);
+// the drawer is a dialog titled `title`, which says `where` (the project and the backlog kind), and not the Start panel
+Then('the {string} drawer opens, naming {string}', async ({ e2e }, title, where) => {
+  const page = e2e.window;
+  const dialog = drawer(page, title);
+  await expect(dialog).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(dialog).toContainText(where);
+  await expect(page.getByTestId('start-workflow').filter({ visible: true }), 'the Start panel is not open').toHaveCount(0);
+});
+
+// the drawer's only primary button is the one named `name`; the others (Cancel, …) are secondary
+Then('the {string} drawer has a single primary button {string}', async ({ e2e }, title, name) => {
+  const dialog = drawer(e2e.window, title);
+  await expect(dialog).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(dialog.getByRole('button', { name, exact: true })).toHaveClass(/\bprimary\b/);
+  const primaries = await dialog.getByRole('button').filter({ visible: true })
+    .evaluateAll((els) => els.filter((el) => el.classList.contains('primary')).map((el) => el.textContent.trim()));
+  expect(primaries, `the primary buttons of the "${title}" drawer`).toEqual([name]);
+});
+
+// the field is named by a <label> shown in the drawer (not a placeholder or an aria-label alone), and the text is
+// typed as a person types it, so the drawer can suggest the issue's type from it (#277)
+When('I write {string} in the {string} field of the {string} drawer', async ({ e2e }, text, label, title) => {
+  const dialog = drawer(e2e.window, title);
+  await expect(dialog).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const field = dialog.getByLabel(label, { exact: true });
+  await expect(field).toBeEditable({ timeout: LOAD_TIMEOUT });
+  const labels = await field.evaluate((el) => [...(el.labels || [])].map((l) => l.innerText.trim()));
+  expect(labels, `the field "${label}" has a <label>`).toContain(label);
+  await expect(dialog.getByText(label, { exact: true }).first(), 'the label is visible').toBeVisible();
+  await field.fill('');
+  await field.pressSequentially(text);
+});
+
+When('I click {string} in the {string} drawer', async ({ e2e }, name, title) => {
+  const button = drawer(e2e.window, title).getByRole('button', { name, exact: true });
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await button.click();
 });
 
 // #277: New issue's "what is this issue?" picker (data-testid="issue-type-picker", a select or a radiogroup):
@@ -220,10 +279,10 @@ Then('the issue type picker offers {string}, with {string} selected', async ({ e
   await expect.poll(async () => (await read()).filter((o) => o.checked).some((o) => is(o, chosen)), { timeout: LOAD_TIMEOUT }).toBe(true);
 });
 
-// #288: a checkbox of the Start panel by its label, offered unticked and enabled, e.g. New issue's "Breaking change"
-// (data-testid="issue-breaking-checkbox", role checkbox)
-Then('the Start panel offers the checkbox {string}, unticked', async ({ e2e }, label) => {
-  const box = e2e.window.getByRole('checkbox', { name: label, exact: true }).filter({ visible: true }).first();
+// #288, #403: a checkbox of the drawer by its label, offered unticked and enabled, e.g. New issue's "Breaks
+// compatibility" (data-testid="issue-breaking-checkbox", role checkbox)
+Then('the {string} drawer offers the checkbox {string}, unticked', async ({ e2e }, title, label) => {
+  const box = drawer(e2e.window, title).getByRole('checkbox', { name: label, exact: true });
   await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(box).toBeEnabled();
   await expect(box).not.toBeChecked();

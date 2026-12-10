@@ -207,6 +207,15 @@ function commandGuide(caps, runDir, agentVars = AGENT_ENV, shotsDir = null) {
   ].join('\n');
 }
 
+// #353: told to every agent on a Windows host, with commands or read-only (Codex reads files through its
+// shell): Windows PowerShell 5.1 decodes a UTF-8 file without a BOM as the ANSI code page, and a
+// reviewer once scored valid pt-BR documents down as "corrupted". No environment variable changes
+// Get-Content's default (the CLIs start PowerShell with -NoProfile), so the agent is told. '' elsewhere.
+function encodingGuide(platform = process.platform) {
+  if (platform !== 'win32') return '';
+  return '- Files are UTF-8. Windows PowerShell 5.1 reads a file without a BOM as the ANSI code page (accents come out as `Ã£`, `Ã§`): read with your file tool, Git Bash, or `Get-Content -Raw -Encoding UTF8 <file>`, and never report a file as corrupted from what plain `Get-Content` shows.';
+}
+
 // TOML inline value (codex -c): JSON strings, numbers, booleans and arrays are valid TOML.
 function toml(v) {
   if (v && typeof v === 'object' && !Array.isArray(v)) {
@@ -302,6 +311,7 @@ module.exports = {
   dedupeFlags,
   DEPS_DENIED_COMMANDS,
   describe,
+  encodingGuide,
   merge,
   normalize,
   platformsOf,

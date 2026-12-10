@@ -129,7 +129,7 @@
         <div class="row ag-chart-controls"><div class="an-legend" data-testid="agents-cost-per-day-legend">${AGENTS.map((g) => `<span><i style="background:${g.color}"></i>${esc(g.name)}</span>`).join('')}</div>
         <div class="seg sm" role="radiogroup" aria-label="${t('analytics_agents.cost_per_day')}">${unit('usd', 'US$')}${unit('tokens', t('analytics_agents.unit_tokens'))}</div></div>
       </div>
-      <div class="an-chart"><div class="an-ymax muted small">${esc(fmt(max))}</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t(tokens ? 'analytics_agents.tokens_per_day_stacked' : 'analytics_agents.cost_per_day_stacked')}">${bars}</svg><div class="an-xlabels">${labels}</div></div>
+      <div class="an-chart"><div class="an-ymax muted small">${esc(fmt(max))}</div><svg data-illustration viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t(tokens ? 'analytics_agents.tokens_per_day_stacked' : 'analytics_agents.cost_per_day_stacked')}">${bars}</svg><div class="an-xlabels">${labels}</div></div>
     </div>`;
   }
 

@@ -26,6 +26,9 @@
   const STEPS = [10, 25, 33, 50, 67, 75, 90, 100, 125, 150, 200];
   const icon = (name) => window.Icons.icon(name);
 
+  // a frame's icon: MockupModel.FRAMES' `icon`, a kit icon's name (desktop for a frame without one)
+  const frameIcon = (f) => f.icon || 'desktop';
+
   const frameOf = (ed) => window.MockupModel.FRAMES.find((f) => f.id === ed.frame) || window.MockupModel.FRAMES[0];
 
   // one button with its icon: named by its visible text (text: true, the label shown) or else by aria-label;
@@ -42,7 +45,7 @@
   // with its label
   function markup(ed) {
     const frames = window.MockupModel.FRAMES.map((f, i) => tool({
-      label: f.label, title: `${f.label} ${f.width}`, keys: String(i + 1), iconName: f.icon || 'desktop', text: true, cls: 'mockups-seg-btn',
+      label: f.label, title: `${f.label} ${f.width}`, keys: String(i + 1), iconName: frameIcon(f), text: true, cls: 'mockups-seg-btn',
       attrs: `data-mockup-frame="${esc(f.id)}"`, pressed: f.id === ed.frame,
     })).join('');
     const menuItem = (value, label, keys, iconName) => tool({ label, keys, iconName, text: true, cls: 'mockups-zoom-item', attrs: `role="menuitem" data-mockups-zoom="${value}"` });

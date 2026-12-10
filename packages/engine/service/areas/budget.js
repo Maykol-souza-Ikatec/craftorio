@@ -59,7 +59,7 @@ module.exports = (ctx) => {
     } else {
       throw new Error(`Unknown budget action: ${action}`);
     }
-    await ctx.dispatchRoadmaps();
+    await ctx.dispatchRoadmaps?.();
     return roadmaps.readRoadmap(ws.backlog, id);
   }
 

@@ -5,6 +5,7 @@
 // Seams: overlayParams over a project whose folder holds the manifest; a WorkflowRun built on workflows/feature.yaml
 // (mock, not started) with those inputs; its prompts rendered with the run's own scope; recordStart's event;
 // supervisor.resumeSpec over a recorded workflow.started.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

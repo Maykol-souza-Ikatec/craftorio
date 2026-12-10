@@ -12,7 +12,8 @@ Feature: Workflows a repository declares
   # the repository's own copy of a workflow (category "intake").
   # journey (#220): a repository's own workflow, off until accepted (#485); what waits for the owner's
   # acceptance shows in the menu and on top of the Definitions page (#794)
-  @issue-485 @issue-794
+  # #503: the Workflows screen draws its icons with the UI kit's icon set
+  @issue-485 @issue-794 @issue-503
   Scenario: A repository's own workflow is counted in the menu and highlighted, off until accepted, then listed under its category
     Given the app is open
     And the project's repository declares its own workflow "repo-triage" in the "Intake" category
@@ -21,6 +22,7 @@ Feature: Workflows a repository declares
     Then the workflow "repo-triage" is not accepted
     And the workflow "repo-triage" is highlighted first, saying which commit changed it
     And the Definitions tab shows 1 workflow waiting for acceptance
+    And every icon on the screen comes from the kit
     When I accept the workflow "repo-triage"
     Then the workflow "repo-triage" is accepted
     And the workflow "repo-triage" is no longer highlighted

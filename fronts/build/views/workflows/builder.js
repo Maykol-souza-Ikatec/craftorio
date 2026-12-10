@@ -103,7 +103,7 @@
     sel.value = '';
   }
 
-  const ARROW = '<div class="wb-arrow" aria-hidden="true"><svg viewBox="0 0 16 34"><path d="M8 2v28M3 25l5 6 5-6"/></svg></div>';
+  const ARROW = `<div class="wb-arrow" aria-hidden="true">${window.Icons.icon('arrow-down')}</div>`;
   function renderCanvas() {
     const steps = b.spec.steps;
     const sub = (s) => {

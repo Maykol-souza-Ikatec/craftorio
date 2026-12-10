@@ -109,12 +109,12 @@ test('the unit_tests x e2e_tests matrix of software-development runs once, from 
   const matrix = 'x e2e_tests=';
   const holders = testFiles().filter((f) => f !== __filename && fs.readFileSync(f, 'utf8').includes(matrix)).map(rel);
   assert.equal(holders.length, 1, `one test file holds the matrix, found: ${holders.join(', ') || 'none'}`);
-  assert.match(holders[0], /^packages\/engine\/test\/slow\/[^/]+\.slow\.test\.js$/, 'the matrix (nine whole simulated runs) is a slow file');
+  assert.match(holders[0], /^packages\/engine\/test\/slow\/[^/]+\/[^/]+\.slow\.test\.js$/, 'the matrix (nine whole simulated runs) is a slow file');
   assert.equal(fs.readFileSync(path.join(engineTestDir, 'engine-helpers.js'), 'utf8').includes(matrix), false, 'test/engine-helpers.js no longer holds it');
 });
 
 test('the software-development whole runs are split by theme into at least four slow files', () => {
-  const parts = fs.readdirSync(path.join(engineTestDir, 'slow')).filter((f) => /^engine-software-development.*\.slow\.test\.js$/.test(f));
+  const parts = testFiles().map((f) => path.basename(f)).filter((f) => /^engine-software-development.*\.slow\.test\.js$/.test(f));
   assert.ok(parts.length >= 4, `test/slow/engine-software-development*.slow.test.js: ${parts.length} file(s): ${parts.join(', ')}`);
 });
 

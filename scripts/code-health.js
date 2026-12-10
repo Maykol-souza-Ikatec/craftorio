@@ -19,7 +19,7 @@
 // score are the Architecture tab's pure core (packages/shared/architecture-model.js, #356). Output
 // is deterministic: sorted JSON keys, dates from the commits; churn git cannot read (a shallow
 // clone, no repository) is `null` and named in `missing`, never 0. How to read it and how to split
-// a function: docs/agents/testing/code-health.md ("Code health"). Checked by test/code-health-344.test.js.
+// a function: docs/agents/testing/code-health.md ("Code health"). Checked by test/checks/code-health-344.test.js.
 //
 //   node scripts/code-health.js [--json] [--root <dir>]    distribution and the top 20 functions
 //   node scripts/code-health.js --hotspots [--json]         complexity x churn, files and functions
@@ -91,7 +91,6 @@ const COMPLEXITY_EXCEPTIONS = {
   'packages/engine/engine/run/sessions.js:agentTurn': 103,
   'packages/engine/engine/run/transitions.js:finishStep': 32,
   'packages/engine/engine/run/turns.js:invokeTurn': 42,
-  'packages/engine/engine/source-text.js:withoutComments': 27,
   'packages/engine/engine/suite-failures.js:parseFailures': 51,
   'packages/engine/engine/suite-step.js:runSuite': 71,
   'packages/engine/engine/workflow.js:constructor': 47,
@@ -111,7 +110,6 @@ const COMPLEXITY_EXCEPTIONS = {
   'fronts/build/views/backlog/backlog.js:onclick(#bl-list)': 27,
   'fronts/build/views/backlog/backlog.js:render': 36,
   'fronts/plan/views/discovery/discovery.js:onDetailClick': 28,
-  'fronts/ai/views/nightwatch/nightwatch.js:switchHtml': 28,
   'fronts/ai/views/oracle/oracle.js:messageHtml': 38,
   'fronts/ai/views/oracle/oracle.js:render': 36,
   'fronts/build/views/run/run.js:renderChainBanner': 53,

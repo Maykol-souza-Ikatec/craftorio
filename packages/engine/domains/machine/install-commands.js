@@ -160,6 +160,12 @@ const optsFor = (id, opts) => {
 };
 
 // The command that installs a tool on this platform, or null when there is none.
+/**
+ * @param {string} id
+ * @param {string} [platform]
+ * @param {{ brew?: boolean, python?: string | false | null, pipx?: boolean, [k: string]: any }} [opts]
+ * @returns {string | null}
+ */
 function installCommand(id, platform = process.platform, opts = {}) {
   return installCommands(platform, optsFor(id, opts))[id] || null;
 }
@@ -180,6 +186,12 @@ function installDownload(id, platform = process.platform, opts = {}) {
 }
 
 // What to show for a tool that is missing: its install command, else the prose.
+/**
+ * @param {string} id
+ * @param {string} [platform]
+ * @param {{ brew?: boolean, python?: string | false | null, pipx?: boolean, [k: string]: any }} [opts]
+ * @returns {string | null}
+ */
 function installHint(id, platform = process.platform, opts = {}) {
   return installCommand(id, platform, opts) || (platform === 'darwin' && MAC_NO_BREW_TEXT[id]) || INSTALL_TEXT[id] || null;
 }

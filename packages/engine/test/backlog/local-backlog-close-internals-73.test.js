@@ -1,5 +1,6 @@
 // #73 internals: which local issues a merged run closes (local-backlog.js closeMergedLocalIssues), what a restore
 // drops, and the push step's text (machine-steps.js runPushBaseStep) with no remote and with an error that ends in a dot.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

@@ -19,7 +19,7 @@ Turn timeouts, per-run agent overrides, fallback chains, limits per model, retri
   its adapter's parser, or the simulation. The adapters are dual-load modules: the renderer gets
   `window.Providers` (`window.ChatModels` and `RunChatModel.providerType` read it). The workflow
   YAML's `providers:` and `agents.<name>.provider` formats did not change, and
-  `test/provider-args-snapshot-348.test.js` holds every command line built per provider, capability
+  `test/providers/provider-args-snapshot-348.test.js` holds every command line built per provider, capability
   set and session mode. Adding a provider: the code map's "A provider".
 - **Where a turn's cost comes from (#369)**: the CLI's own figure when it reports one (Claude Code's
   `total_cost_usd`, the difference with the session's previous total, #233; Grok), else the tokens ×

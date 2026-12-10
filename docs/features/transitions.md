@@ -27,3 +27,6 @@ transitions:
   kept so the run can be resumed, and the UI shows it as failed/cancelled.
 - `goto: fail` still ends the run as `failed` with "retry limit reached"; it is the default of
   `on_exhausted`.
+- `visits_per: "<template>"` (#252) counts `max_visits` per value of the template, rendered over the
+  step's output: feature's `resolve_merge` hands a test conflict to the test writer at most twice per
+  commit the rebase replays (`visits_per: "{{ output.rebase_commit }}"`), not twice per rebase.

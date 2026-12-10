@@ -5,6 +5,7 @@
 //   the refactor proposals only (the old refactor-proposals), never both;
 // - its refactor steps find the project's folder in repo_path, and still in project_path (the input of
 //   an old refactor-proposals run).
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

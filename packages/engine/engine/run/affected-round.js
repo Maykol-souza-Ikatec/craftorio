@@ -3,28 +3,62 @@
 // affectedRound uses both): `affectedRoundSelection` (the affected files since the run's whole suite, plus the
 // slow files the changes reach, #736) and `cratesFirstRound` (#200, cargo-affected.js: a Cargo workspace's
 // whole-suite round runs the crates the change reaches first).
+// #521: the selection is the run's gate; a selection that reaches most of the suite or none of the changed
+// code (mostOfSuite), or cannot be computed, runs the whole suite instead.
 
 'use strict';
 
 const path = require('path');
+const { isTest } = require('../affected-tests');
 const { render } = require('./templates');
+
+// #521: a selection listing more than this share of the project's test files runs the whole suite
+// (one command, no list to pass, the same tests); below it, the selection is the run's gate
+const MOST_OF_SUITE = 0.5;
+
+// #521: changed files no test can cover (prose, images): an empty selection for these only is a real "nothing to run"
+const NOT_CODE = /(^|\/)(docs?)\/|\.(md|mdx|txt|rst|png|jpe?g|gif|svg|webp|ico)$/i;
+
+// #521: the reasons machine-actions.js affectedTests gives the files it adds to every selection
+const NOT_REACHED = /^(repository-wide guard|failed in an earlier round$)/;
+
+/** #521: a listed selection that reaches most of the suite (`total`, affected-tests.js), or none of the changed code, becomes the whole suite @param {any} selection */
+function mostOfSuite(selection) {
+  if (!selection || selection.mode === 'all') return selection;
+  // nothing selected while code changed: the import graph missed it (a file read only by a .vue, another language), not a gate;
+  // a changed test file left out of the selection was deleted (#234): nothing to run for it
+  const code = (selection.changed || []).filter((f) => !NOT_CODE.test(f) && !isTest(f));
+  // the guards and an earlier round's failures (machine-actions.js affectedTests) run in every selection: they do not reach the change
+  const reached = selection.files.filter((f) => !NOT_REACHED.test(selection.reasons?.[f] || ''));
+  if (!reached.length && !(selection.slow || []).length && code.length) {
+    return { ...selection, mode: 'all', files: [], slow: [], why: `no test file reaches the ${code.length} changed code file(s) (${code.slice(0, 3).join(', ')}${code.length > 3 ? ', …' : ''}): the whole suite` };
+  }
+  const total = Number(selection.total) || 0;
+  if (!total) return selection;
+  const count = selection.files.length;
+  if (count / total <= MOST_OF_SUITE) return selection;
+  return { ...selection, mode: 'all', files: [], slow: [], why: `${count} of the ${total} test files are selected (most of the suite): the whole suite` };
+}
 
 const methods = {
   // affectedRound's selection: the affected files (since the run's whole suite, when one ran) plus the
   // slow files the changes reach (#736); a failed listing falls back to the whole suite
   // #234 `red` ({ round, commit, failed }, newer than `whole`): the latest red round with a file list;
   // the changes count from its commit and only its failed files run again with them.
-  /** @param {any} whole @param {{ round: number, commit: string, failed: string[] } | null} [red] */
-  affectedRoundSelection(whole, red = null) {
+  // #175 `scope`: 'module' selects by module; its selection (mode 'module') is a file list as an affected one.
+  /** @param {any} whole @param {{ round: number, commit: string, failed: string[] } | null} [red] @param {string} [scope] */
+  affectedRoundSelection(whole, red = null, scope = 'affected') {
     const from = red || whole;
     let selection;
-    try { selection = this.affectedSelection(red ? { since: red.commit, failed: red.failed } : whole ? { since: whole.commit } : {}); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
-    const slow = selection.mode === 'affected' ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
+    try { selection = this.affectedSelection({ ...(red ? { since: red.commit, failed: red.failed } : whole ? { since: whole.commit } : {}), scope }); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
+    selection = mostOfSuite(selection);
+    const listed = selection.mode !== 'all';
+    const slow = listed ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
     const why = slow.length ? `${selection.why.replace(/; \d+ slow file\(s\) reach it too/, '')}; ${slow.length} slow file(s) run with them` : selection.why;
     const since = red ? `round ${red.round}'s red run (${red.commit.slice(0, 7)})` : whole ? `round ${whole.round}'s whole suite (${whole.commit.slice(0, 7)})` : '';
     const reasons = { ...selection.reasons, ...Object.fromEntries(slow.map((f) => [f, 'slow, reaches the change'])) };
     // #234: the files that failed in that round, named as such (and why they are affected too, when they are)
-    const again = red && selection.mode === 'affected' ? red.failed.filter((f) => reasons[f]) : [];
+    const again = red && listed ? red.failed.filter((f) => reasons[f]) : [];
     for (const f of again) reasons[f] = reasons[f] === 'failed in an earlier round' ? `failed in round ${red?.round}` : `failed in round ${red?.round}; ${reasons[f]}`;
     // named in the reason itself: the log shows only the first file lines, alphabetical
     const named = again.length ? ` (${again.slice(0, 5).join(', ')}${again.length > 5 ? ', …' : ''})` : '';
@@ -33,7 +67,7 @@ const methods = {
       ...selection,
       files: [...selection.files, ...slow],
       reasons,
-      why: !from ? why : selection.mode === 'affected' ? `since ${since}: ${why}${redWhy}` : `${selection.why} again, after ${since}`,
+      why: !from ? why : listed ? `since ${since}: ${why}${redWhy}` : `${selection.why} again, after ${since}`,
     };
   },
 
@@ -61,4 +95,6 @@ const methods = {
 
 module.exports = {
   methods,
+  MOST_OF_SUITE,
+  mostOfSuite,
 };

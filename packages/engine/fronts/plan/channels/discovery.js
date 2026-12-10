@@ -28,10 +28,11 @@ const discovery = require('@craftorio/engine/domains/discovery/discovery');
 const Language = require('@craftorio/shared/language');
 const productOwner = require('@craftorio/engine/domains/po/product-owner');
 const projects = require('@craftorio/engine/domains/project/projects');
-const releases = require('@craftorio/engine/domains/releases/releases');
+const releases = require('@craftorio/engine/domains/releases');
 const simulation = require('@craftorio/engine/engine/simulation');
 const workspace = require('@craftorio/engine/domains/workspace/workspace');
 const { clientError, requireText } = require('@craftorio/engine/service/common');
+const { withRepositoryLanguage } = require('@craftorio/engine/domains/project/project-manifest');
 const {
   ANY,
   args,
@@ -276,7 +277,8 @@ module.exports = (ctx) => {
         const repo = data.repo || project?.repo || null; // a synced cache keeps its repository
         const local = repo ? {} : { backlogDir: ctx.ws.backlog };
         const simulated = simulation.simulationOnly();
-        const issuesLanguage = Language.issuesLanguage(workspace.readSettings(ctx.ws)); // #328
+        // #328; #420: the project's repository language wins
+        const issuesLanguage = Language.issuesLanguage(withRepositoryLanguage(workspace.readSettings(ctx.ws), project?.folder));
         if (preview && !simulated) return commits.commitCard({ dir: dir(), projectId, cardId, split, platform, repo, preview: true, issuesLanguage, ...local });
         const key = `${id}/${cardId}`;
         if (committing.has(key)) throw new Error('This card is being committed: its issues are being filed.');

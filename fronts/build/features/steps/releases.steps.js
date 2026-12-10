@@ -191,7 +191,8 @@ Then('the gate card shows the release summary with {string}, {string}, {string} 
   const card = gateCard(e2e.window);
   const summary = card.getByTestId('release-summary');
   await expect(summary).toBeAttached({ timeout: SUMMARY_TIMEOUT });
-  if (!(await summary.isVisible())) await card.getByText('Details', { exact: true }).click();
+  // #481: the Details summary counts its facts since #438 ("Details · 16 items"): opened by its test id
+  if (!(await summary.isVisible())) await card.getByTestId('gate-details').locator(':scope > summary').click();
   await expectReleaseSummary(summary, [a, b, c, d]);
 });
 

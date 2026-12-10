@@ -1,9 +1,10 @@
 // @ts-check
 // Types only, no page loads this file: the globals the page scripts share without a module (#52), so
 // a screen can opt in to the type checker. A `var` of a script is a global for the checker, also as
-// `window.X`. A module of packages/shared has its own type; a kit's or a front's global has none yet
-// (any) until its file opts in. Add a global here when a screen that opts in uses it. Only
-// the page scripts see these names and the browser's: jsconfig.pages.json, not jsconfig.json.
+// `window.X`. A module of packages/shared has its own type; a front module with an entry (#246,
+// fronts/modules.json `entry`) types the globals it offers from its entry, below; another kit's or
+// front's global has none yet (any) until its file opts in. Add a global here when a screen that opts in
+// uses it. Only the page scripts see these names and the browser's: jsconfig.pages.json, not jsconfig.json.
 /* eslint no-unused-vars: 0 */
 
 // ---- packages/shared ----
@@ -48,6 +49,19 @@ var TimeZone;
 /** @type {Record<string, (...args: any[]) => any>} */
 var api;
 
+// ---- the front modules' entries (#246): the globals each offers, typed from its entry ----
+// Each offered global keeps the type of the script that defines it; a module's public globals as one
+// type, e.g. `RunKitGlobals['runLabel']` (an entry offering a name no script defines fails here).
+/** @typedef {typeof DesignKitEntry} DesignKitGlobals */
+/** @typedef {typeof FrameEntry} FrameGlobals */
+/** @typedef {typeof RunKitEntry} RunKitGlobals */
+/** @typedef {typeof PageApiEntry} PageApiGlobals */
+/** @typedef {typeof BacklogEntry} BacklogGlobals */
+/** @typedef {typeof RunScreenEntry} RunScreenGlobals */
+/** @typedef {typeof RoadmapEntry} RoadmapGlobals */
+/** @typedef {typeof DiscoveryEntry} DiscoveryGlobals */
+/** @typedef {typeof CityAndQualityEntry} CityAndQualityGlobals */
+
 // ---- the UI kit and the fronts (no types of their own yet) ----
 /** @typedef {Record<string, any>} PageObject */
 /** @typedef {(...args: any[]) => any} PageFunction */
@@ -60,6 +74,7 @@ var api;
 /** @type {PageObject} */ var BacklogActions;
 /** @type {PageObject} */ var BacklogIssueType;
 /** @type {PageObject} */ var BacklogLive;
+/** @type {PageObject} */ var BacklogNewIssue;
 /** @type {PageObject} */ var BacklogOutside;
 /** @type {PageObject} */ var BacklogPO;
 /** @type {PageObject} */ var BacklogPoOptions;
@@ -108,6 +123,7 @@ var api;
 /** @type {PageObject} */ var PullsCraftorioReview;
 /** @type {PageObject} */ var PullsDiff;
 /** @type {PageObject} */ var PullsPreview;
+/** @type {PageObject} */ var PullsReviewAs;
 /** @type {PageObject} */ var PullsView;
 /** @type {PageFunction} */ var ProjectWizardActivity;
 /** @type {PageFunction} */ var ProjectWizardCli;
@@ -127,6 +143,7 @@ var api;
 /** @type {PageObject} */ var ReleaseName;
 /** @type {PageObject} */ var ReleasesSource; // fronts/build/views/releases/releases-source.js (#270)
 /** @type {PageFunction} */ var renderSupervisorFab;
+/** @type {PageObject} */ var RunQueue; // packages/ui-kit/run-queue.js (#424: the sidebar's queue indicator)
 /** @type {PageObject} */ var RunsBoard; // fronts/build/views/workflows/workflows-runs.js (Workflows › Runs)
 /** @type {PageObject} */ var RunsBoardData; // fronts/build/views/workflows/workflows-runs-data.js
 /** @type {PageObject} */ var RoadmapBaseNotice;

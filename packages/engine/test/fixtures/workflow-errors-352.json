@@ -99,7 +99,7 @@
     "name": "agent: edits_tests not a boolean",
     "kind": "type",
     "yaml": "agents:\n  dev:\n    provider: mock\n    edits_tests: 'yes'\n  rev:\n    provider: mock\nsteps:\n  - id: build\n    agent: dev\n    prompt: Build it.\n    transitions:\n      - goto: gate\n  - id: gate\n    type: human_approval\n    transitions:\n      - when: approved\n        goto: end\n",
-    "error": "Agent \"dev\": edits_tests must be true or false."
+    "error": "Agent \"dev\": edits_tests must be true, false or \"paths\"."
   },
   {
     "name": "agent: protect_files not a file list",
@@ -153,7 +153,7 @@
     "name": "step: edits_tests not a boolean",
     "kind": "type",
     "yaml": "agents:\n  dev:\n    provider: mock\n  rev:\n    provider: mock\nsteps:\n  - id: build\n    agent: dev\n    prompt: Build it.\n    transitions:\n      - goto: gate\n    edits_tests: 'no'\n  - id: gate\n    type: human_approval\n    transitions:\n      - when: approved\n        goto: end\n",
-    "error": "Step \"build\": edits_tests must be true or false."
+    "error": "Step \"build\": edits_tests must be true, false or \"paths\"."
   },
   {
     "name": "step: protect_files not a file list",
@@ -249,7 +249,7 @@
     "name": "suite step: scope unknown",
     "kind": "type",
     "yaml": "agents:\n  dev:\n    provider: mock\n  rev:\n    provider: mock\nsteps:\n  - id: build\n    agent: dev\n    prompt: Build it.\n    transitions:\n      - goto: gate\n  - transitions:\n      - goto: gate\n    id: suite\n    type: suite\n    scope: some\n  - id: gate\n    type: human_approval\n    transitions:\n      - when: approved\n        goto: end\n",
-    "error": "Step \"suite\": scope must be affected, failed or full."
+    "error": "Step \"suite\": scope must be affected, failed, module or full."
   },
   {
     "name": "suite step: scope as a template",
@@ -741,7 +741,7 @@
     "name": "a step: edits_tests before protect_files",
     "kind": "order",
     "yaml": "agents:\n  dev:\n    provider: mock\n  rev:\n    provider: mock\nsteps:\n  - id: build\n    agent: dev\n    prompt: Build it.\n    transitions:\n      - goto: gate\n  - id: gate\n    type: human_approval\n    transitions:\n      - when: approved\n        goto: end\n    edits_tests: x\n    protect_files:\n      - a.js\n",
-    "error": "Step \"gate\": edits_tests must be true or false."
+    "error": "Step \"gate\": edits_tests must be true, false or \"paths\"."
   },
   {
     "name": "a step: unknown agent before goal",

@@ -248,10 +248,14 @@ steps:
     fragment: local-merge-pipeline
     agent: developer
     prompt: |
-      Merging branch `{{ steps.develop.output.branch }}` (it carries the merge of the original's
+      {% if vars.push_rejected and (vars.push_rejected_after or '') == (action_error.at if action_error else '') %}Branch `{{ steps.develop.output.branch }}` was merged into the local `{{ inputs.base_branch }}`, but pushing it to
+      the fork was rejected: origin/{{ inputs.base_branch }} moved during the sync (#370). The engine fetched it and put the
+      local {{ inputs.base_branch }} back on origin/{{ inputs.base_branch }} (`{{ vars.push_rejected }}`); your branch still has every commit.
+      Bring the sync onto it as below (`git merge {{ inputs.base_branch }}`): the engine merges and pushes again.
+      {% else %}Merging branch `{{ steps.develop.output.branch }}` (it carries the merge of the original's
       `{{ inputs.base_branch }}`) into the local `{{ inputs.base_branch }}` failed:
       {{ action_error.message if action_error else 'unknown error' }}
-      If it is a conflict with the local {{ inputs.base_branch }} (it moved while the sync waited): on your branch run
+      {% endif %}If it is a conflict with the local {{ inputs.base_branch }} (it moved while the sync waited): on your branch run
       `git merge {{ inputs.base_branch }}` (a merge, never a rebase: a rebase would replay the original's commits
       as copies and lose the conflict resolutions), resolve every conflict keeping the intent of both sides,
       commit the merge, run the focused tests of the files you resolved and make sure everything is committed.

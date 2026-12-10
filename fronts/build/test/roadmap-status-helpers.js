@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const pieces = require('@craftorio/ui-kit/test/page-pieces');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 
 const { read, exists, esc, displayName, agentLabel, NOW, installClock, evalStatusPill, loadRunList, findEl, findAll } = pieces;
 
@@ -56,7 +57,9 @@ function loadRoadmap({ listWorkflows, now = NOW, runTitle } = {}) {
   sandbox.clearInterval = () => {};
   sandbox.window = sandbox;
   sandbox.window.showRun = () => {};
+  sandbox.Icons = require('@craftorio/ui-kit/icons.js'); // the kit's icons, loaded early in the app (#503)
   if (runTitle) sandbox.runTitle = runTitle;
+  withRegistries(sandbox); // the kit's scripts loaded beside it (term-dock.js) register into PageBoot and Actions (#245)
   vm.createContext(withI18n(sandbox));
   const setNow = installClock(sandbox, now);
   // the run-list sandbox's clock follows too (its chips may read the time)
@@ -64,6 +67,7 @@ function loadRoadmap({ listWorkflows, now = NOW, runTitle } = {}) {
   evalStatusPill(sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'default-workflow.js'), sandbox);
+  sandbox.DefaultWorkflow.usePageState(() => sandbox.state); // #558: as packages/ui-kit/page-state.js registers it
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'roadmap-model.js'), sandbox); // the real RoadmapModel (#349)
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-inputs.js'), sandbox); // the real rule of a run's inputs (#792: the card's ending)
   vm.runInContext(read('workflow-inputs.js'), sandbox);

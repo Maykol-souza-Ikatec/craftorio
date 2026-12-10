@@ -96,7 +96,7 @@ module.exports = (ctx) => {
     for (const id of ids || []) {
       try { roadmaps.updateRoadmap(dir, id, (r) => (r.state === 'paused' && r.error === appUpdate.PAUSE_REASON ? { ...r, state: 'running', pausedBy: null, error: null } : null)); } catch (e) { console.error('app update resume:', id, e.message); }
     }
-    await ctx.dispatchRoadmaps();
+    await ctx.dispatchRoadmaps?.();
   }
 
   function startCycle({ sourceDir = null, apply } = {}) {

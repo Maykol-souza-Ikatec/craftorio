@@ -38,7 +38,9 @@ function cmdLine(file, args = []) {
   return [String(file).replace(META, '^$1'), ...args.map((a) => quoteArg(a))].join(' ');
 }
 
+/** @param {unknown} s @returns {string} */
 const shQuote = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+/** @param {unknown} s @returns {string} */
 const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 // one argument of a project's own command line run with `shell: true` (#649, #235): cmd.exe parses it once
 // on Windows, /bin/sh elsewhere

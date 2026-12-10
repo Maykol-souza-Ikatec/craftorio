@@ -19,7 +19,7 @@ const {
   compareSemver,
   newestStableSemver,
   releaseSemver,
-} = require('../releases/semver');
+} = require('../releases');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GIT_TIMEOUT_MS = 30000;

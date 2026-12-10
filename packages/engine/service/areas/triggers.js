@@ -29,8 +29,7 @@ const runPr = require('../../domains/run/run-pr');
 const runs = require('../../domains/run/runs');
 const simulation = require('../../engine/simulation');
 const { withProjectDefaults } = require('../seed-runs');
-const triggers = require('../../domains/triggers/triggers');
-const platformEvents = require('../../domains/triggers/platform-events');
+const triggers = require('../../domains/triggers');
 
 // how often the watchers are looked at (each polls on its own interval)
 const TICK_MS = 30 * 1000;
@@ -119,7 +118,7 @@ module.exports = (ctx) => {
     const repo = issues.parseRepoUrl(project.repo)?.path;
     return async ({ since }) => {
       if (simulation.simulationOnly() || !repo) return [];
-      return platformEvents.readEvents({ platform, repo, since, exec: issues.execCli });
+      return triggers.readEvents({ platform, repo, since, exec: issues.execCli });
     };
   }
 
@@ -130,7 +129,7 @@ module.exports = (ctx) => {
     const parsed = issues.parseRepoUrl(project.repo);
     return async (event) => {
       if (simulation.simulationOnly() || !parsed?.path) return false;
-      return platformEvents.authorizeActor({ platform, repo: parsed.path, host: parsed.host || null, event, exec: issues.execCli });
+      return triggers.authorizeActor({ platform, repo: parsed.path, host: parsed.host || null, event, exec: issues.execCli });
     };
   }
 

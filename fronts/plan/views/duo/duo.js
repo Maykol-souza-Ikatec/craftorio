@@ -40,7 +40,7 @@
   // Which role an agent / step of the workflow plays in the chat.
   const ROLE_OF_AGENT = { writer: 'writer', reviewer: 'reviewer', signoff: 'supervisor', supervisor: 'supervisor', _supervisor: 'supervisor' };
   const ROLE_OF_STEP = { write: 'writer', review: 'reviewer', signoff: 'supervisor' };
-  const ICON_DOC = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><polyline points="14 3 14 8 19 8" /></svg>';
+  const ICON_DOC = window.Icons.icon('document');
 
   // ---------------------------------------------------------------- robots
   // Robots on the left of the chat (writer, supervisor) are mirrored so they face the conversation.
@@ -771,7 +771,7 @@
         <div id="duo-setup" class="duo-setup">
           <div class="page-head">
             <div>
-              <h1>${t('duo.write_review')} <span class="duo-lab">${t('duo.lab')}</span> <button id="duo-help-open" class="duo-help-btn" type="button" title="${t('duo.how_write_review_works')}" aria-label="${t('duo.how_write_review_works')}">?</button></h1>
+              <h1>${t('duo.write_review')} <span class="duo-lab">${t('duo.lab')}</span> <button id="duo-help-open" class="duo-help-btn" type="button" title="${t('duo.how_write_review_works')}" aria-label="${t('duo.how_write_review_works')}">${window.Icons.icon('help')}</button></h1>
               <p class="muted small">${t('duo.a_writer_drafts_a_reviewer_scores')} <span class="mono">${t('duo.writer_reviewer')}</span> ${t('duo.workflow_past_runs_are_in_workflows')}</p>
             </div>
             <button id="duo-edit-workflow" class="btn ghost sm" type="button" title="${t('duo.open_the_workflow_yaml')}">${t('duo.writer_reviewer_yaml')}</button>
@@ -823,7 +823,7 @@
             </div>
 
             <div class="duo-link" aria-hidden="true">
-              <svg viewBox="0 0 48 24"><path d="M4 8h36l-5-5M44 16H8l5 5" /></svg>
+              ${window.Icons.icon('arrow-left-right')}
               <span class="muted small">${t('duo.draft')}<br />${t('duo.score_notes')}</span>
             </div>
 
@@ -852,7 +852,7 @@
             <label class="duo-switch sim-only" id="duo-scenario-wrap" title="${t('duo.what_the_simulated_agents_do')}">${t('duo.scenario')} <select id="duo-scenario"></select></label>
             <label class="duo-switch sim-only" title="${t('duo.simulated_agents_no_cli_is_called')}"><input id="duo-mock" type="checkbox" /> <span>${t('duo.simulation_no_model_calls')}</span></label>
             <button id="duo-run" class="btn primary btn-icon" type="button">
-              <svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" /></svg>
+              ${window.Icons.icon('play')}
               ${t('duo.run')}
             </button>
           </div>
@@ -862,7 +862,7 @@
         <div id="duo-chat" class="duo-chat hidden">
           <div class="duo-chat-main">
             <header class="duo-chat-head">
-              <button id="duo-back" class="icon-btn" type="button" title="${t('duo.back_to_setup')}"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <button id="duo-back" class="icon-btn" type="button" title="${t('duo.back_to_setup')}">${window.Icons.icon('chevron-left')}</button>
               <div class="duo-pair">
                 <span class="duo-cast"><span class="duo-robot head writer" data-cast="writer"></span><span data-cast-state="writer">${t('duo.idle')}</span></span>
                 <span class="duo-cast"><span class="duo-robot head reviewer" data-cast="reviewer"></span><span data-cast-state="reviewer">${t('duo.idle')}</span></span>
@@ -875,7 +875,7 @@
               <div class="spacer"></div>
               <div class="duo-round"><label class="muted small">${t('duo.round')}</label> <b id="duo-round" class="mono">0/5</b></div>
               <div class="duo-scores" id="duo-scores" title="${t('duo.reviewer_score_per_round')}"></div>
-              <button id="duo-help-open2" class="duo-help-btn sm" type="button" title="${t('duo.how_write_review_works')}" aria-label="${t('duo.how_write_review_works')}">?</button>
+              <button id="duo-help-open2" class="duo-help-btn sm" type="button" title="${t('duo.how_write_review_works')}" aria-label="${t('duo.how_write_review_works')}">${window.Icons.icon('help')}</button>
               <button id="duo-logs" class="btn ghost sm" type="button" title="${t('duo.open_the_run_folder_events_drafts')}">${t('duo.run_folder')}</button>
               <button id="duo-stop" class="btn danger sm hidden" type="button">${t('duo.stop')}</button>
             </header>
@@ -923,7 +923,7 @@
     <div class="modal-card duo-help-card">
       <div class="duo-help-head">
         <h3 id="duo-help-title">${t('duo.how_write_review_works')}</h3>
-        <button id="duo-help-close" class="icon-btn" type="button" title="${t('duo.close_esc')}" aria-label="${t('common.close')}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+        <button id="duo-help-close" class="icon-btn" type="button" title="${t('duo.close_esc')}" aria-label="${t('common.close')}">${window.Icons.icon('close')}</button>
       </div>
       <div class="duo-help-body">
         <p class="duo-help-lead">${t('duo.three_ai_agents_write_a_document')} <b class="c-writer">${t('duo.writer_2')}</b> ${t('duo.drafts_it_a')} <b class="c-reviewer">${t('duo.reviewer_2')}</b> ${t('duo.scores_it_against_your_goal_and')} <b class="c-supervisor">${t('duo.supervisor_2')}</b> ${t('duo.checks_the_result_and_asks_you')}</p>

@@ -97,7 +97,7 @@
     const busy = cur.batch || rows.some((r) => cur.running.has(r.id) || r.running);
     const stale = rows.filter(isStale).length;
     return `<div class="row seed-toolbar">
-      <p class="muted small seed-lead">${t('project_seeds.reports_lead')}</p>
+      <p class="muted small seed-lead" data-testid="seed-lead">${t('project_seeds.reports_lead')}</p>
       <span class="spacer"></span>
       <button type="button" class="btn" data-seed-run-stale data-testid="seed-run-stale" ${busy || !stale ? 'disabled' : ''}>${t('project_seeds.run_stale', { count: stale })}</button>
       <button type="button" class="btn primary" data-seed-run-all data-testid="seed-run-all" ${busy || !rows.length ? 'disabled' : ''}>${t(cur.batch ? 'project_seeds.running_all' : 'project_seeds.run_all')}</button>

@@ -9,7 +9,10 @@
 //   ISSUE_TYPES (id · name: meaning) under the Start panel's request, the suggestIssueType of the request
 //   pre-selected and followed as the owner types until they pick one by hand; it is the issue workflow's
 //   `issue_type` input (data-wi-input), so the advanced form's own field is removed; #288 then the "Breaking
-//   change" checkbox (data-testid="issue-breaking-checkbox", unticked), the workflow's `breaking` input;
+//   change" checkbox (data-testid="issue-breaking-checkbox", unticked), the workflow's `breaking` input; since #403
+//   only on "Use another workflow" (the Start drawer on the issue workflow);
+// - #403 typeRadiosHtml(name, checked) / typeChoice(text): the New issue drawer's (backlog-new-issue.js) type as
+//   radios Feature / Fix / Other (feat / fix / '', data-testid="issue-type-picker") and the one the request suggests;
 // - proposalHtml(g): the Product Owner's proposed type for a plan group's issues with no type label
 //   (g.types, po-kinds.js), data-testid="po-proposal-type", "feat: <reason>" (backlog-po.js groupHtml);
 // - draftHtml(d, ts): the type of a Product Owner draft (d.type, d.typeReason) beside its labels (issueHtml);
@@ -54,6 +57,21 @@
     let chosen = false;
     picker.addEventListener('change', () => { chosen = true; });
     main.addEventListener('input', () => { if (!chosen) picker.value = suggested(); });
+  }
+
+  // #403: the New issue drawer's three plain choices; Other sends no type (the issue workflow's writer picks it).
+  // feat and fix are named by the issue_types catalog (name(type)), as the type chip is
+  const TYPE_CHOICES = ['feat', 'fix', ''];
+  const choiceName = (value) => (value ? name(value) : t('backlog.new_issue_other'));
+  // the choice the request suggests: feat or fix (suggestIssueType), any other conventional type is Other
+  const typeChoice = (text) => {
+    const type = IssueTypes.suggestIssueType({ title: String(text || '').split('\n')[0], body: String(text || '') });
+    return TYPE_CHOICES.some((v) => v && v === type) ? type : '';
+  };
+  // the radios (data-testid="issue-type-picker", role radiogroup), each named by its label alone, its meaning on hover
+  function typeRadiosHtml(group, checked) {
+    const radio = (value) => `<label class="ni-type" title="${esc(value ? meaning(value) : t('backlog.new_issue_other_hint'))}"><input type="radio" name="${esc(group)}" value="${esc(value)}"${value === checked ? ' checked' : ''} />${esc(choiceName(value))}</label>`;
+    return `<div class="ni-types" role="radiogroup" aria-label="${esc(t('backlog.new_issue_type'))}" data-testid="issue-type-picker">${TYPE_CHOICES.map(radio).join('')}</div>`;
   }
 
   function proposalHtml(g) {
@@ -123,6 +141,8 @@
     fallbackHtml,
     proposalHtml,
     typeChip,
+    typeChoice,
+    typeRadiosHtml,
     typeWorkflow,
   };
 })();

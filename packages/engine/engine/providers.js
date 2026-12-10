@@ -178,6 +178,7 @@ function resolvePosixCommand(cmd) {
 }
 
 // The program to spawn for `cmd`: { file, shell }, or null when it is not installed (every OS).
+/** @param {string} cmd @returns {{ file: string, shell: boolean } | null} */
 function resolveCommand(cmd) {
   if (process.platform !== 'win32') return resolvePosixCommand(cmd);
   if (path.isAbsolute(cmd) && fs.existsSync(cmd)) return { file: cmd, shell: /\.(cmd|bat)$/i.test(cmd) };
@@ -303,6 +304,12 @@ function seedClaudeTotal(sessionId, totalUsd) {
 // The parsed turn runCli resolves with (the engine records it in session.message_received). #308:
 // `usage` is the whole turn; usage_main (the main conversation), subagents and model_calls only when
 // the CLI reports them (Claude), never zeros for the others.
+/**
+ * @typedef {{ text: string, usage: Record<string, number>, usage_main?: Record<string, number>, subagents?: any,
+ *   model_calls?: any, costUsd: number | null, cliTotalCostUsd?: number, unrecognized?: { model: string, cliVersion?: string },
+ *   providerSessionId: string | null, cut?: boolean, requests?: number }} TurnResult
+ */
+/** @param {Record<string, any>} acc what the CLI's parser gathered from the turn's stream @returns {TurnResult} */
 function turnResult(acc) {
   return {
     text: acc.text || acc.lastText,
@@ -361,6 +368,7 @@ const ATTACHMENT_LIMITS = { count: 10, bytes: 10 * 1024 * 1024 };
 const imageInput = (type) => registry.byType(type)?.imageInput || null;
 
 // The image format of a file's first bytes, or null.
+/** @param {Buffer} buf @returns {'png' | 'jpeg' | 'gif' | 'webp' | null} */
 function sniffImage(buf) {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpeg';
@@ -396,6 +404,7 @@ function checkAttachments(list) {
 }
 
 // Whether a file name is one of the image types a turn may carry (by extension only).
+/** @param {string | null | undefined} file @returns {boolean} */
 const isImagePath = (file) => !!IMAGE_TYPES[path.extname(String(file || '')).toLowerCase()];
 
 /**
@@ -889,6 +898,7 @@ async function runMock({ prompt, providerSessionId, model, hint, signal, onItem,
 // ---------------------------------------------------------------------------
 // opts.attachments: optional image files for this turn (paths or { path, name }), checked against
 // the limits before anything runs (checkAttachments); see "Image attachments" above.
+/** @param {any} opts the turn: { provider: { type }, prompt, model, onItem, attachments, ... } @returns {Promise<TurnResult & Record<string, any>>} */
 async function runTurn(opts) {
   if (opts.provider.type !== 'mock') refuseReal(`the ${opts.provider.type} provider`);
   // #728: a caller without an onItem (the refactor ranking did) must never crash the turn
@@ -901,6 +911,7 @@ async function runTurn(opts) {
 // A tool call refused by the agent's allowlist (cli_args) rather than a command that ran and
 // failed: Claude Code answers "This command requires approval" / "... you haven't granted it
 // yet" in headless mode; the other CLIs report sandbox or policy refusals.
+/** @param {{ kind?: string, is_error?: boolean, output?: unknown } | null | undefined} item @returns {boolean} */
 function isPermissionDenial(item) {
   if (item?.kind !== 'tool_result' || !item.is_error) return false;
   return /requires approval|haven't granted|permission[^.\n]{0,80}denied|denied by (?:the )?(?:policy|sandbox|user)|rejected by (?:the )?(?:policy|sandbox|user)|not allowed by/i.test(String(item.output || ''));
@@ -908,12 +919,14 @@ function isPermissionDenial(item) {
 
 // A command cut by the tool's own timeout (Claude Code's Bash tool: "Command timed out after 2m 0.0s";
 // its default is 120 s when the call passes no `timeout`): the command returned no result (#178).
+/** @param {{ kind?: string, output?: unknown } | null | undefined} item @returns {boolean} */
 function isToolTimeout(item) {
   if (item?.kind !== 'tool_result') return false;
   return /\bcommand timed out after\b/i.test(String(item.output || '').slice(-400));
 }
 
 // Request errors (invalid model, 4xx) are not worth retrying.
+/** @param {any} err an Error or its message @returns {boolean} */
 function isRetryable(err) {
   return !/"status":\s*4\d\d|invalid_request|not supported|not found|does not exist/i.test(String(err?.message || err));
 }
@@ -922,6 +935,7 @@ function isRetryable(err) {
 // moves on to the next entry of its fallback chain. The messages every CLI may print, plus the
 // CLI's own (`type`: its adapter's quotaPattern, e.g. Claude Code "5-hour limit reached ∙ resets 3pm").
 const QUOTA_COMMON = /usage limit|credit balance is too low|insufficient[_ ](?:quota|credits?)|quota exceeded|exceeded your (?:current )?quota|out of credits/i;
+/** @param {string} type @param {any} message an Error or its message @returns {boolean} */
 function isQuotaError(type, message) {
   const text = String(message?.message ?? message ?? '');
   return QUOTA_COMMON.test(text) || !!registry.byType(type)?.quotaPattern?.test(text);
@@ -932,6 +946,7 @@ const isAnyQuotaError = (message) => registry.list().some((a) => isQuotaError(a.
 
 // #312: when a CLI's usage limit resets (epoch ms), read from its message by its adapter, or null.
 // now: epoch ms or a Date, when the message was read (a clock time is its next occurrence)
+/** @param {string} type @param {any} message an Error or its message @param {number | Date} [now] @returns {number | null} */
 function quotaResetAt(type, message, now = Date.now()) {
   const text = String(message?.message ?? message ?? '');
   return registry.byType(type)?.quotaReset?.(text, +now) ?? null;
@@ -940,6 +955,7 @@ function quotaResetAt(type, message, now = Date.now()) {
 // #312: the CLI process's variable that selects an account ({ name, dir }): its config folder
 // through the adapter's configDirEnv; {} for no account or a CLI without one. Never agentEnv (printed
 // in prompts and allow rules)
+/** @param {string} type @param {{ name?: string, dir?: string } | null | undefined} account @returns {Record<string, string>} */
 function accountEnv(type, account) {
   const name = registry.byType(type)?.configDirEnv;
   return account?.dir && name ? { [name]: account.dir } : {};

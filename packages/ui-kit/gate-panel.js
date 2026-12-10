@@ -375,8 +375,9 @@ function gateOptionsHtml(g, rows, attrsOf, { answered = false, chosenOf = () => 
 window.gateOptionsHtml = gateOptionsHtml;
 
 // One Confirm (answers the selected option, the recommended one unless another was picked) and the
-// collapsed Details, one fact per item, then the gate's report and release notes (#290, #224) when it has them
-// (extraHtml) and its whole message folded once more (fullHtml, "Full message").
+// collapsed Details: the gate's report and release notes (#290, #224) first when it has them (extraHtml: the
+// release summary leads the Ship gate, #481), then one fact per item and its whole message folded once more
+// (fullHtml, "Full message").
 function gateFooterHtml(g, extraHtml = '', { answered = false, fullHtml = '' } = {}) {
   const shape = gateShapeOf(g), facts = shape.details;
   // the row stays when the gate is answered: the run chat's in-place redraw is positional (#206), so the
@@ -386,7 +387,7 @@ function gateFooterHtml(g, extraHtml = '', { answered = false, fullHtml = '' } =
   // disabled until an option is selected (a gate without a recommendation pre-selects none; gatePickOption enables it)
   const confirm = answered ? '' : `<button type="button" class="btn primary gate-confirm" data-gate-confirm data-testid="gate-confirm" aria-label="${esc(t('gate_panel.confirm'))}"${picked ? '' : ' disabled'}>${esc(picked ? `${t('gate_panel.confirm')}: ${picked}` : t('gate_panel.confirm'))}</button>`;
   return `<div class="gate-confirm-row">${confirm}</div><details class="run-gate-full gate-details" data-testid="gate-details"><summary class="small">${esc(facts.length ? t('gate_panel.details_count', { count: facts.length }) : t('gate_panel.details'))}</summary>`
-    + `${facts.length ? `<ul class="gate-details-list small">${facts.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}${extraHtml}`
+    + `${extraHtml}${facts.length ? `<ul class="gate-details-list small">${facts.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}`
     + `${fullHtml ? `<details class="gate-full-message"><summary class="small muted">${esc(t('gate_panel.full_message'))}</summary>${fullHtml}</details>` : ''}</details>`;
 }
 window.gateFooterHtml = gateFooterHtml;
@@ -624,6 +625,7 @@ function paintGateApps() {
   });
 }
 window.paintGateApps = paintGateApps;
+Actions.register('paintGateApps', paintGateApps); // #245: the frame repaints them on local_preview events (app.js)
 
 function setRunPreview(runId, preview) {
   const v = state.runs.get(runId);

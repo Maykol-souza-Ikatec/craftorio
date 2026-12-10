@@ -32,7 +32,8 @@
 # 6. approval: kept for the runs started before #366 (their edit gate went to the review, then here).
 # 7. file_issues (#651, spec R16, a plan only): once the accepted plan is merged, the issue filer
 #              files one issue per step of its Order of work (gh / glab, input git_platform); the
-#              Build workflows take those issues, the `issues` output hands them to a chain. #331 the
+#              Build workflows take those issues, the `issues` output hands them to a chain. #381 each
+#              issue carries `## Depends on` / `## Blocks` from the order of work's "after step n". #331 the
 #              plan's sign-off chose their language (the accept's feedback, #366 the edit gate's), their epic and roadmap
 #              stage: the service places them (packages/engine/fronts/plan/channels/plan-signoff.js).
 # The writer keeps one persistent session across the whole run (the requests build on each other)
@@ -240,12 +241,8 @@ agents:
       Documents service writes your answers into the files and commits them. Follow your skill's
       sections and rubric. Nobody answers questions during a turn: state an assumption, and give
       every open decision its **Recommended:** line.
-      Write for a person reading on a screen, in both files (#385): be brief, say each thing once,
-      no filler and no context repeated across sections. Paragraphs of at most 3 short lines, one
-      idea each; the first sentence of a section says its point. Three or more items (causes,
-      routes, users, requirements) are a bulleted list, each item starting with a **bold lead**.
-      Asides ("Why now", premises, assumptions) go on their own short line or list, never inside a
-      paragraph. Aim for a section you can read in under 30 seconds.
+      Write for a person reading on a screen, in both files: follow the human-writing skill (#385,
+      #432; its document rules too). Aim for a section you can read in under 30 seconds.
 
   # #648 Arena mode: the other writers of "Several writers", one per extra writer (ephemeral: each
   # drafts once, on its own); the writer above merges the best of their drafts.
@@ -633,11 +630,16 @@ steps:
       finds the step's Progress row by either name), a body
       with the step's text, the files the plan lists for it, the part of the Proof that shows it
       and a link to the plan ({{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md{% if inputs.docs_repo %}, in the project's documents repository{% endif %}); add the plan's issue (its
-      front matter's `issue`) as the parent or in a "Part of" line when it has one. Skip a step
+      front matter's `issue`) as the parent or in a "Part of" line when it has one.
+      Dependency links (#381): when a step says it comes after other steps ("after step 2", "after
+      steps 1 and 2", "depends on step 1"), end its issue's body with a `## Depends on` section, one
+      `- #<n>` line per issue of those steps; steps "in parallel" or without such words get none.
+      Then edit each issue another one depends on to add a `## Blocks` section with the same `- #<n>`
+      lines in reverse (keep the rest of its body). Skip a step
       the plan's Progress already marks done or that already names its issue, and list it in your
       `summary`. Label each issue `enhancement`, the label the sign-off showed the owner
       (fronts/plan/views/docs/docs-signoff.js); create no label: without it in the repository, file the issue unlabelled.
-      {% set signoff_feedback = (steps.edit.output.feedback if steps.edit.output else '') or (steps.approval.output.feedback if steps.approval.output else '') %}{% if signoff_feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ signoff_feedback }}): `en` English, `pt-BR` Brazilian Portuguese: with `pt-BR`, each title's short name comes from plan.pt-BR.md's step of the same number (plan.md's only when the translation has no such step), never translated by you. For these issues this choice wins over the [Language] line.
+      {% set signoff_feedback = (steps.edit.output.feedback if steps.edit.output else '') or (steps.approval.output.feedback if steps.approval.output else '') %}{% if signoff_feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ signoff_feedback }}): `en` English, `pt-BR` Brazilian Portuguese: with `pt-BR`, each title's short name comes from plan.pt-BR.md's step of the same number (plan.md's only when the translation has no such step), never translated by you. For these issues this choice wins over the [Language] line, unless that line names the repository's language (.craftorio/project.yaml, #420): then the repository's language wins.
       {% endif %}The Documents screen puts the issues you create under the plan's epic and on the Roadmap stage the owner chose (#331): do neither yourself.
       Answer with `filed` (each issue created: action, number, url, title) and `summary` (one
       sentence for the owner).

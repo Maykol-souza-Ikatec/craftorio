@@ -82,7 +82,9 @@ function demoOracleActions(dir, at, run) {
       backup: 'A copy of the roadmap file, taken before the change (Undo puts it back).', why: `${failedRun} failed on invalid outputs, not on the code: a retry usually passes (2 of the last 3 did).`,
     }),
     // #244: a routine event is a code-only notice (no model call)
-    { id: 'nt1', ts: at(17), role: 'system', kind: 'notice', runId: '20260119-231000-7c2d1e90', status: 'succeeded', runCostUsd: 2.14, text: 'Run 20260119-231000-7c2d1e90 finished succeeded, cost $2.14.' },
+    // #416: runs of issues that finished together read as one message, each issue the link to its run
+    { id: 'nt1', ts: at(17), role: 'system', kind: 'notice', runId: '20260119-231000-7c2d1e90', status: 'success', runCostUsd: 2.14, issueKey: '#14', issueTitle: 'Report export', text: 'Run 20260119-231000-7c2d1e90 of #14 Report export finished Success, cost $2.14.' },
+    { id: 'nt2', ts: at(17), role: 'system', kind: 'notice', runId: '20260119-231500-9e8f7a6b', status: 'success', runCostUsd: 1234.5, issueKey: 'L-3', issueTitle: 'Show the planting calendar on a narrow window, with the long title cut', text: 'Run 20260119-231500-9e8f7a6b of L-3 finished Success, cost $1234.50.' },
     { id: 'd1', ts: at(15), role: 'system', kind: 'delegation', to: 'product-owner', question: 'Which planned items of demo-app can run in parallel without merge conflicts?', text: 'Stage 2 can split in two: #15 and #18 touch disjoint folders (src/export, src/settings); #16 must wait for #15 (same report module).', costUsd: 0.6342, model: 'claude-opus-5-5', failed: false, ref: 'the Product Owner\'s conversation of demo-app' },
     card('c2', 12, {
       kind: 'issue.update', label: 'Update an issue', params: { projectId: 'demo-app', number: 14, body: '…', mode: 'comment' }, requestedBy: 'content', source: 'issue #14 body',

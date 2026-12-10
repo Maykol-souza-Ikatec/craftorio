@@ -3,10 +3,13 @@
 // branch on the fork, and its pull request waits for the parent to merge upstream (then it is rebased onto
 // the synced default branch: worktree.js restackOnBase) or opens at once with "Depends on #<PR>", per the
 // project's fork.dependentPr setting. roadmap.js checks the order on every save and re-exports dependencyBase.
+// #381: a new item's dependsOn is filled from its issues' `## Depends on` links (fillIssueDependencies).
+const { parseIssueLinks } = require('@craftorio/shared/issue-links');
 const {
   isFinished,
   isRelease,
 } = require('@craftorio/shared/roadmap-model');
+const { itemIssues } = require('../backlog/issues');
 
 /** @typedef {import('@craftorio/shared/types').Roadmap} Roadmap */
 
@@ -98,6 +101,42 @@ function forgetGoneParents(stages, previousIds) {
 }
 
 /**
+ * #381: the stages with a new item's `dependsOn` filled from its issues' links (`links`, else the body's
+ * `## Depends on`): the first item of an earlier stage holding an issue it depends on. An item kept from before
+ * (its dependency set or removed by the owner) and an item with a dependency already are left as they are; a link
+ * to the item's own stage or a later one is not a dependency (assertEarlierDependencies), the schedule orders it.
+ * @param {any[]} stages
+ * @param {Map<string, any>} previous the items before the change, by id
+ */
+function fillIssueDependencies(stages, previous) {
+  const numbersOf = (x) => itemIssues(x).filter((i) => !i.local).map((i) => i.number);
+  const earlier = [];
+  return stages.map((s) => {
+    if (isRelease(s)) return s;
+    const items = s.items.map((x) => {
+      if (x.dependsOn || previous.has(x.id)) return x;
+      const deps = itemIssues(x).flatMap((i) => (i.links || parseIssueLinks(i.body)).dependsOn || []);
+      const parent = deps.map((d) => earlier.find((e) => numbersOf(e).includes(d))).find(Boolean);
+      return parent ? { ...x, dependsOn: parent.id } : x;
+    });
+    earlier.push(...items);
+    return { ...s, items };
+  });
+}
+
+/**
+ * The stages a save keeps: the new items' dependencies filled from their issues (#381), the dependencies on a gone
+ * item dropped (#738), then checked (an item depends only on an earlier stage's item).
+ * @param {any[]} stages
+ * @param {Map<string, any>} previous the items before the change, by id
+ */
+function checkedDependencies(stages, previous) {
+  const kept = forgetGoneParents(fillIssueDependencies(stages, previous), previous.keys());
+  assertEarlierDependencies(kept);
+  return kept;
+}
+
+/**
  * The base of a dependent item's run: the parent's run branch on the fork, whether the parent merged
  * upstream, and the project's policy for its pull request: 'wait-and-rebase' (the default: it opens once
  * the parent merged) or 'depends-on' (it opens at once, its body saying "Depends on #<parent's PR>").
@@ -124,8 +163,10 @@ function dependencyBase(roadmap, itemId, { runOf, policy = 'wait-and-rebase' }) 
 
 module.exports = {
   assertEarlierDependencies,
+  checkedDependencies,
   dependencyBase,
   dependsOnField,
+  fillIssueDependencies,
   forgetGoneParents,
   parentField,
   parentOfItem,

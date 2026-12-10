@@ -10,6 +10,7 @@
 //   project's CONTRIBUTING.md / PR template; that step, or one it goes to, waits for the PR's CI (wait probe
 //   pr_checks).
 // Each test loads the workflow itself: before the code exists each test fails on its own.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

@@ -298,7 +298,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #647 "Undoing a change in the unreviewed queue brings the previous text back" (was @quarantine):
   # dropped (#220). Run out of quarantine on 2026-12-02, the change row has no "Undo this change"
   # button (doc-undo-change): a possible regression of the app, which this suite does not change, reported in
-  # docs/agents/backlog.md. The button is still checked by fronts/plan/test/renderer-docs-mockups-671.test.js
+  # docs/agents/backlog.md. The button is still checked by fronts/plan/test/documents/renderer-docs-mockups-671.test.js
   # (doc-undo-change reads "Undo this change"); the #647 scenarios above keep the selection, the request and the
   # change list checks.
 

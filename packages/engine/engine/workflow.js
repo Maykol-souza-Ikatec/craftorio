@@ -19,6 +19,8 @@
 // (the run's worktree, deps, scratch, processes) · machine-steps (screenshots, suite, test_ids, child workflows,
 // evidence) · test-requests (run-tests requests, the test map, refused test edits) · resume (what a resumed run
 // reuses). A change touches the module of its area; this file only changes with the run loop.
+// The machine steps' modules join through one entry, run/steps.js (#179), which the run's composition hands the run
+// (run/step-registry.js, packages/engine/domains/run/run-steps.js): the kernel requires no step module.
 
 const fs = require('fs');
 const path = require('path');
@@ -28,6 +30,7 @@ const { bundledDir } = require('../domains/workspace/app-root');
 const { resolveSkill, skillPrompt } = require('../domains/agents/skills');
 const evidence = require('../domains/evidence/evidence');
 const { writeResultSummary } = require('../domains/evidence/result-summary');
+const { slopRewriter } = require('./run/human-text'); // #432: a step's `human_text` fields pass the slop check
 const { stopProcessesIn } = require('./processes');
 const { sharedMemoryGuard } = require('./memory-guard');
 const machineActions = require('./machine-actions');
@@ -40,6 +43,7 @@ const { ending } = require('@craftorio/shared/default-workflow');
 const chain = require('@craftorio/shared/chain-model');
 const { DOCS_FOLDER } = require('./work-item'); // #290
 const { breakingRun, commitPrefix } = require('./conventional-commits'); // #279, #288
+const { editsTestsOf, shownContract, workflowContract } = require('./refactor-contract'); // #495
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
 const { BUNDLED_SKILLS, methods: sessionsMethods } = require('./run/sessions');
@@ -75,29 +79,17 @@ const {
   turnWatchLimits,
 } = require('./run/turns');
 const { methods: accountsMethods } = require('./run/accounts');
-const { methods: affectedRoundMethods } = require('./run/affected-round');
 const { runCost } = require('@craftorio/shared/session-cost');
 const { childRunCost, childRunTotal, methods: costsMethods } = require('./run/costs');
 const { methods: gatesMethods } = require('./run/gates');
-const { methods: historyGuardMethods } = require('./run/history-guard');
-const { gateScope, methods: supervisionMethods } = require('./run/supervision');
+const { methods: supervisionMethods } = require('./run/supervision');
 const { methods: checkoutMethods } = require('./run/checkout');
-const { methods: commitCheckStepMethods } = require('./run/commit-check-step');
-const { methods: dependencyCheckStepMethods } = require('./run/dependency-check-step');
-const { methods: formatCheckStepMethods } = require('./run/format-check-step');
-const { methods: machineStepsMethods } = require('./run/machine-steps');
-const { methods: measureStepMethods } = require('./run/measure-step');
-const { methods: projectMapStepsMethods } = require('./run/project-map-steps');
-const { methods: recordReleaseStepMethods } = require('./run/record-release-step');
-const { methods: refactorProposalsStepsMethods } = require('./run/refactor-proposals-steps');
-const { methods: releaseStepsMethods } = require('./run/release-steps');
-const { methods: secretScanStepMethods } = require('./run/secret-scan-step');
-const { methods: securityRerunStepMethods } = require('./run/security-rerun-step');
-const { methods: testRequestsMethods } = require('./run/test-requests');
+const rebaseGuard = require('./run/rebase-guard');
 const { methods: resumeMethods, pausedError, runIdFor } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
-const { PLAIN_MACHINE_STEPS } = require('./run/plain-machine-steps'); // machine steps: type → method
+// the run's machine steps (#179): their methods and the type → method table come with the run's composition
+const stepRegistry = require('./run/step-registry');
 const { schemaText } = require('./run/schema-text');
 
 // The run's machine actions (#353): the given ones, else real() or simulated() by `mock`; one that does
@@ -124,11 +116,8 @@ const testedFailures = (steps) => Object.entries(steps)
 // transition's `set: { tested: "not green" }`: the owner's policy or Continue at the gate; #71 "no tests":
 // the project has none), else {}
 const testedSummary = (ctx) => (ctx.vars?.tested ? { tested: ctx.vars.tested, tested_failures: testedFailures(ctx.steps) } : {});
-// the gates the supervisor on call tries first: an escalation, or one an exhausted loop leads to;
-// never a human_edit gate (#647), which only the person ends
-const supervisedGate = (step, exhausted) => step.type === 'human_approval' && (step.kind === 'escalation' || !!exhausted);
 
-/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof commitCheckStepMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof formatCheckStepMethods & typeof gatesMethods & typeof historyGuardMethods & typeof machineStepsMethods & typeof measureStepMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
+/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof checkoutMethods & typeof costsMethods & typeof gatesMethods & typeof outputsMethods & typeof resumeMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof transitionsMethods & typeof turnsMethods & import('./run/steps').StepParts} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
   // budget: { [provider id]: { name, limitUsd, limitTokens, blockOnLimit, usedUsd, usedTokens } }
   // (this month's usage before this run, see packages/engine/domains/usage/usage.js); prices: USD per 1M tokens by model.
@@ -196,7 +185,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   of packages/engine/domains/oracle/oracle.js) and its agent, for a `type: project_map` step's analyze action
   //   (packages/engine/engine/run/project-map-steps.js); null = no Oracle (a simulation needs none).
   // refactorPriorityOptions (#378): (projectId) => the Product Owner's turn options (refactor:prioritize's),
-  //   for a `type: refactor_proposals` step's prioritize action (packages/engine/engine/run/refactor-proposals-steps.js);
+  //   for a `type: refactor_proposals` step's prioritize action (packages/engine/domains/refactor/refactor-proposals-steps.js);
   //   null = no Product Owner (a simulation needs none).
   // language (#327): () => the settings' language ({ agents, issues }) or null, called at each turn: every
   //   turn's [Language] line and the output instruction follow it (packages/shared/language.js); null = English.
@@ -204,7 +193,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   its own id at its last finished turn (packages/engine/engine/run/resume.js seedRecovery); not a resume
   // orchestrator, bundledWorkflow (#97): settings.orchestratorProvider and whether the file is a bundled
   //   default (undefined = by the workflow's name); a resumed/recovered run keeps its recorded one (run/orchestrator-choice.js).
-  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, waitForSlot, fixRequest, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, testWorkers, suiteWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs }) {
+  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, waitForSlot, fixRequest, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, contextGuardRail, testWorkers, suiteWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs }) {
     super();
     refreshWindowsPath(); // actions (e.g. gh pr merge) need the refreshed PATH
     this.file = file;
@@ -265,9 +254,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.then = startThen(this, then); // #631, #702
     this.testsPlan = testsPlan(this.wf.inputs, inputs, this.inputs); // summary.tests_plan, ctx.tests_plan (#203)
     this.suiteRuns = { engine: 0, agents: 0 }; // whole-suite runs: suite steps vs agents' own commands (#177, summary.suite_runs)
-    // #212: the whole suite passed once in this run (scope: affected stops running it), and the
-    // test files that failed in a suite round (they join the next rounds' affected set)
-    this.fullSuitePassed = false;
+    // #212: the test files that failed in a suite round (they join the next rounds' affected set)
     this.suiteFailedFiles = [];
     this.wholeSuiteRun = null; // #553: { round, commit } of the run's last whole suite (scope: affected), pass or fail
     this.suiteRedRound = null; // #234: { round, commit, failed } of the last red affected round with a file list
@@ -290,6 +277,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // #337: tonight's limits, read at each check (effectiveLimits); the highest granted so far stays
     this.nightLimits = typeof nightLimits === 'function' ? nightLimits : null;
     this.grantedLimits = null;
+    // #309: Settings › Execution's context guard rail (tokens), the allowance of a workflow without context keys
+    this.contextGuardRail = contextGuardRail; // guardRailOf reads a missing or invalid value as 200M
     this.dropDisabledAgents();
     // #111: a Codex model the account does not offer runs on its fallback, noted in the log (any orchestrator);
     // after dropDisabledAgents, so an agent left out of the run gets no note
@@ -309,6 +298,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       // how to run the worktree locally ({ install, command, url }) or null; gates' messages show it
       local_preview: null,
       run_branch: '', breaking: breakingRun({ inputs: this.inputs, issues: this.issues }), // #188 the PR steps' branch; #288 a breaking run (input or issue)
+      // #495: a workflow with a `contract` input (refactor.yaml): keep, move or change (input or issue label)
+      contract: workflowContract(this.wf, this.inputs, this.issues),
       auto_merge: this.runSettings.auto_merge || null, // #439: the project's auto-merge (run/pr-auto-merge.js), null when off
       // #427: the PR/MR body's Craftorio footer (fragments/pr-pipeline.yaml): the project's choice, the workflow, the run's cost
       pr_footer: prFooterOf(this.runSettings),
@@ -413,6 +404,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.emitEvent('workflow.started', {
       workflow: this.wf.metadata?.name, version: this.wf.metadata?.version, project_id: this.projectId,
       issues: this.issues || undefined, breaking: this.ctx.breaking || undefined, // #288 the run screens' badge (app.js runInfo)
+      contract: shownContract(this.ctx.contract), // #495 a move or change refactor
       file: path.basename(this.file), inputs: this.inputs, mock: this.mock, run_dir: this.runDir,
       run_settings: Object.keys(this.runSettings).length ? this.runSettings : undefined, // #439: resumeSpec gives them back
       // #233: each turn's cost_usd is its own (runs without it recorded Claude's cumulative totals)
@@ -590,7 +582,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     st.tools = { ran: 0, denials: 0, denied: [] }; // this visit's tool calls, for the blocked-loop check
     st.turnRecs = []; // this visit's turn records (turnLog), marked as waste when the visit was blocked
     this.noteRecoveredVisit(); // #10
-    this.emitEvent('step.started', { step_id: step.id, visit: st.visits, iteration: st.iteration, step_type: step.type || 'agent', agent: stepAgentLabel(step) });
+    // #451: the gate a recovery kept open: the visit its log started goes on (no second step.started)
+    const restored = GATE.includes(step.type) ? this.takeRestoredGate(step.id) : null;
+    if (!restored) this.emitEvent('step.started', { step_id: step.id, visit: st.visits, iteration: st.iteration, step_type: step.type || 'agent', agent: stepAgentLabel(step) });
 
     // a loop that ran out and sent the run here (finishStep handles the targets that are not gates)
     const exhausted = this.exhausted?.target === step.id ? this.exhausted : null;
@@ -599,21 +593,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     if (step.type === 'pr_monitor') return this.runPrMonitor(step, st, t0);
     let output, scope;
     if (GATE.includes(step.type)) {
-      // `kind: escalation`, or a gate an exhausted loop leads to: the supervisor on call tries first; else the gate opens with its diagnosis or
-      // the answer it may not take alone (#124). A decision gate: it may only send the run back. A human_edit gate (#647) is the person's.
-      const oc = supervisedGate(step, exhausted) ? await this.superviseEscalation(step, st, t0, { decision: step.kind !== 'escalation' }) : null;
-      if (oc?.goto) { exhausted?.refund(); return oc.goto; }
-      const routed = oc?.route !== undefined;
-      const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis);
-      if (gate.recover) return gate.recover; // #423: an answered gate already waited for a free slot (requestApproval)
-      const { answer, feedback } = gate;
-      // who answered (#260): a `ship:` transition only follows the owner's own answer
-      st.answeredBy = routed ? 'supervisor' : gate.by || 'unknown';
-      // #124: a gate the supervisor answered alone says who, why and the answer's label
-      ({ output, scope } = gateScope(this.ctx, step, answer, feedback, routed ? oc.answer : {}));
-      const picked = (step.choices || []).find((c) => c.id === answer);
-      if (picked?.then !== undefined) this.thenFromChoice(step, picked);
-      st.output = output;
+      const gate = await this.runGateStep(step, st, t0, exhausted, restored); // run/gates.js
+      if (gate.next) return gate.next;
+      ({ output, scope } = gate);
     } else if (step.type === 'screenshots') {
       // no agent, no supervisor: whatever fails is in the output, for the gate that follows (#144)
       try {
@@ -635,10 +617,10 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       if (this.abort.signal.aborted) throw new Error('Cancelled');
       st.output = output;
       scope = { ...this.ctx, output, iteration: st.iteration };
-    } else if (PLAIN_MACHINE_STEPS[step.type]) {
+    } else if (stepRegistry.plainMachineSteps()[step.type]) {
       // no agent, no model call: the output is the step's result, the transitions route it
       await this.depsBeforeStep(step); // #778: a check runs the project's scripts on a usable tree
-      output = await this[PLAIN_MACHINE_STEPS[step.type]](step, st);
+      output = await this[stepRegistry.plainMachineSteps()[step.type]](step, st);
       st.output = output;
       scope = { ...this.ctx, output, iteration: st.iteration };
     } else if (step.type === 'workflow') {
@@ -660,16 +642,22 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       }
       scope = { ...this.ctx, output, status: output.status, iteration: st.iteration };
     } else {
+      // a machine step reaches here only when the run was handed no composition: say so, not an agent's error
+      if (MACHINE_STEP_TYPES.includes(step.type)) stepRegistry.requireComposition(`${step.type} step`);
       if (step.base_worktree) await this.setupBaseWorktree();
       // #778: the build (an agent step) and its Retry start on a usable dependency tree
       await this.depsBeforeStep(step);
       const slow = this.watchSlowStep(step, st);
+      await rebaseGuard.claimRebase(this, step, st, again); // #252: a rebase resolve_merge starts is its own
       try {
         // #425 wip_guard: a branch with a WIP commit is never pushed (the turn skipped, back to clean_history)
         output = await this.agentAnswerUnlessWip(step, st); // #116: throws when a develop step did not commit
       } catch (e) {
         this.lastStepError = e.message;
         if (this.endsRun(e)) throw e;
+        // #252: never left mid-rebase: the branch is back on its last commit before the supervisor or a gate sees it
+        const aborted = await rebaseGuard.abortOwnRebase(this, step, st);
+        if (aborted) this.lastStepError = e.message = `${e.message} ${aborted}`;
         // the AI supervisor may fix the output, retry with an instruction, or go to an allowed step
         const r = e.idleInterrupt ? this.idleRetry(step, st, e) : await this.superviseFailure(step, st, e);
         if (r?.output) {
@@ -708,6 +696,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       if (step.wait) await this.afterAgentTurn(step, st);
     }
     const next = await this.finishStep(step, st, output, scope, t0);
+    // #252: leaving the step (a gate such as merge_blocked, an exhausted route) with its rebase still in progress
+    if (next !== step.id) await rebaseGuard.abortOwnRebase(this, step, st);
     return MACHINE_STEP_TYPES.includes(step.type) ? next : this.checkStalls(step, st, output, t0, next, again);
   }
 
@@ -775,16 +765,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       prompt += `\n\n---\n${st.lostTurns[agentName]}`;
       delete st.lostTurns[agentName];
     }
-    if (this.restoredWorkNote) {
-      prompt += `\n\n---\n${this.restoredWorkNote}`;
-      if (!step.agents) this.restoredWorkNote = null;
-    }
-    // #403: a suite round rebased the branch onto the moved base: the next single-agent turn is told
-    // (a fan-out, e.g. reviewers, sees it and leaves it for that turn)
-    if (this.baseSyncNote) {
-      prompt += `\n\n---\n${this.baseSyncNote}`;
-      if (!step.agents) this.baseSyncNote = null;
-    }
+    prompt += this.runNotes(step); // restored work, #403 base sync (gates.js)
     if (!step.agents) st.delegate_result = null; // consumed (in a fan-out, after all of them)
     // step skills go in the prompt itself; the name can be a template ("{{ inputs.document_skill }}")
     const skills = this.loadSkills(this.skillNames(step.skills || [], scope));
@@ -801,7 +782,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // images (#129): those of the inputs its prompt uses, and those of the last gate's feedback
     const attachments = [...this.stepAttachments(step.prompt), ...this.gateImages];
     if (!step.agents) this.gateImages = []; // consumed (in a fan-out, after all of them)
-    const opts = { stepId: step.id, hint, skills, capabilities: step.capabilities, editsTests: step.edits_tests, editsCode: step.edits_code, protectFiles: step.protect_files, attachments };
+    const opts = { stepId: step.id, hint, skills, capabilities: step.capabilities, editsTests: editsTestsOf(step.edits_tests, scope), editsCode: step.edits_code, protectFiles: step.protect_files, handsOverTests: rebaseGuard.handsOverTests(step), attachments };
     const countTools = (r) => {
       // cutRecs: the turns of this visit cut by their request budget before this one (#302)
       for (const rec of [...(r.cutRecs || []), r.turnRec]) if (rec) st.turnRecs?.push(rec);
@@ -814,7 +795,10 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     let res = await this.sendToAgent(agentName, prompt, opts);
     countTools(res);
     st.lastAnswer = res.text;
+    // #432: the fields a person reads (`human_text`) pass the slop check, the hits sent back to the writer once
+    const slopRewrite = slopRewriter(this, { step, agentName, prompt, opts, last: () => res, answer: (r) => { res = r; countTools(r); st.lastAnswer = r.text; } });
     if (!schema) {
+      await slopRewrite.text();
       this.saveOutput(step, scope, res.text, { text: res.text });
       return { text: res.text };
     }
@@ -829,6 +813,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
         errs = [e.message];
       }
       if (!errs.length) {
+        // #432: the rewrite is validated again; it does not count as a schema retry
+        if (await slopRewrite(out)) { attempt--; continue; }
         // outside the try: a refused save_as (#473) fails the step, it is not an invalid output to retry
         this.saveOutput(step, scope, JSON.stringify(out, null, 2), out);
         return out;
@@ -863,6 +849,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       file: found, inputs, mock: this.mock, runsDir: this.ctx.runs_dir, skillsDirs: this.skillsDirs.filter((d) => d !== BUNDLED_SKILLS),
       budget: this.budget, prices: this.prices, projectId: this.projectId, worktreesDir: this.worktreesDir, parent,
       accounts: this.providerAccounts, accountCooldownMs: this.accountCooldownMs, orchestrator: this.orchestratorAI, // #97
+      contextGuardRail: this.contextGuardRail, // #309: the child pauses at the parent's guard rail
       ...(this.stopProcesses === null ? { stopProcesses: null } : {}), idleWarnMs: this.idleWarnMs, serverForegroundMs: this.serverForegroundMs, testWorkers: this.workers?.testWorkers, suiteWorkers: this.workers?.suite,
       notices: [{ level: 'info', message: `Child run of ${this.runId} (step ${parent.step_id}${label ? `, ${label}` : ''}).` }],
     });
@@ -894,6 +881,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       run_id: this.runId, workflow: this.wf.metadata?.name, project_id: this.projectId, issues: this.issues || undefined, status,
       started_at: new Date(this.startedAt).toISOString(), finished_at: new Date().toISOString(),
       duration_ms: Date.now() - this.startedAt, inputs: this.inputs, mock: this.mock, worktree: this.worktreeSummary(), breaking: this.ctx.breaking,
+      contract: shownContract(this.ctx.contract), // #495
       ...paused,
       // `merge: local`: what landed on the local base, not pushed (Backlog: "Local" column, Push)
       local_merge: this.ctx.local_merge ? { branch: this.ctx.local_merge.branch, base: this.ctx.local_merge.base, commit: this.ctx.local_merge.commit } : null,
@@ -959,26 +947,15 @@ mixin(WorkflowRun.prototype,
   sessionsMethods,
   turnsMethods,
   accountsMethods,
-  affectedRoundMethods,
   costsMethods,
   supervisionMethods,
   checkoutMethods,
-  historyGuardMethods,
-  commitCheckStepMethods,
-  dependencyCheckStepMethods,
-  formatCheckStepMethods,
-  machineStepsMethods,
-  measureStepMethods,
-  projectMapStepsMethods,
-  recordReleaseStepMethods,
-  refactorProposalsStepsMethods,
-  releaseStepsMethods,
-  secretScanStepMethods,
-  securityRerunStepMethods,
-  testRequestsMethods,
   resumeMethods,
   setupMethods,
 );
+// the steps, from the composition the run is handed at start (#177, #499: run/step-registry.js): the run's own
+// machine steps (run/steps.js, #179), then the ones the modules above the run own (security, releases, refactor)
+stepRegistry.onComposition(({ methods }) => mixin(WorkflowRun.prototype, ...methods));
 
 module.exports = {
   answeredKey,

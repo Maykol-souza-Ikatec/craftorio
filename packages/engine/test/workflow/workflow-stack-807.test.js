@@ -4,6 +4,7 @@
 // The interface these tests assume: outside fork mode, with inputs.parent_branch (set by the roadmap for a
 // stacked item) the step's prompt opens the PR against that branch (its base: `--base <parent_branch>`)
 // and names the parent PR (inputs.parent_pr) it builds on; without it, the base stays inputs.base_branch.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

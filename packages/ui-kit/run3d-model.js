@@ -1,7 +1,7 @@
 // The run's 3D view (run3d.js, the overlay; its scene is the run3d/ bundle) as a pure model: the
 // engine's raw events in (the recorded ones from runs:events with `activity: true`, then the live
 // run:event), the floor and what happens on it out. No DOM and no three.js: the scene and the HUD
-// only draw it, a test feeds it events (test/run3d-model.test.js).
+// only draw it, a test feeds it events (test/run-kit/run3d-model.test.js).
 // - Run3DModel: one reducer per engine event (the compaction of poc/embed-run.js folded into the
 //   replay's reducers of poc/run-3d.html): the steps' status and visits, a robot per agent and desk
 //   (thinking, reading, writing, done, waiting, error, sleeping), the supervisor, the gates asked,

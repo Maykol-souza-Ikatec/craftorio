@@ -219,6 +219,19 @@ button.bl-label { font-family: inherit; cursor: pointer; }
 .bl-breaking { font-family: var(--mono); font-size: 11px; padding: 0 6px; margin-left: 4px; color: var(--orange); white-space: nowrap; }
 .bl-breaking-field label { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
 .po-draft-meta .bl-type-picker { max-width: 220px; font-size: 12px; }
+/* #403: the New issue drawer (backlog-new-issue.js): where it files, the type as radios in a row, the workflow folded */
+.ni-drawer .drawer-head { align-items: flex-start; gap: 12px; }
+.ni-where { margin-top: 4px; }
+.ni-drawer textarea { width: 100%; resize: vertical; }
+.ni-label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.ni-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.ni-type { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; cursor: pointer; }
+.ni-type:has(input:checked) { border-color: var(--accent); color: var(--text); }
+.ni-type input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ni-how { margin-top: 16px; font-size: 12px; }
+.ni-how summary { cursor: pointer; color: var(--muted); }
+.ni-how p { margin: 8px 0; }
+.ni-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .bl-type-detail { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .bl-tasks { display: flex; align-items: center; gap: 6px; }
 .bl-bar { flex: 1; height: 5px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
@@ -486,7 +499,7 @@ select.po-wf { width: auto; max-width: 220px; padding: 3px 6px; font-size: 12px;
 .rm-timer-warn { color: var(--yellow); }
 .rm-timer-over { color: var(--red); }
 .rm-run-summary { display: grid; gap: 1px; font-size: 11px; line-height: 1.45; }
-.rm-mode-seg svg { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.rm-mode-seg svg { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; }
 .rm-mode-seg button.rm-mode-validated.active { color: var(--accent); }
 .rm-mode-seg button { display: inline-flex; align-items: center; }
 .rm-mode-seg button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
@@ -579,7 +592,7 @@ button.rm-disabled-badge:focus-visible { outline: var(--focus-ring); outline-off
 .rm-items:hover, .rm-items:focus-within { z-index: 2; }
 .rm-group { border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); min-width: 0; }
 .rm-group-head { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; min-width: 0; padding: 10px 16px; border-bottom: 1px solid var(--border); }
-.rm-group-head > svg { flex: none; width: 16px; height: 16px; color: var(--accent); stroke-width: 1.5; }
+.rm-group-head > svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
 .rm-wf-name { min-width: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-group-rows { min-width: 1040px; }
 @container rm-card (max-width: 1041px) { .rm-group-scroll { overflow-x: auto; } }
@@ -696,10 +709,10 @@ a.rm-title:hover { text-decoration: underline; }
 .rm-gauge[data-level="over"] .rm-gauge-track > i { background: var(--red); }
 .rm-gauge[data-level="over"] { color: var(--red); }
 .rm-gauge-ico { font: 10px/10px var(--mono); }
-.rm-gauge svg { width: 10px; height: 10px; stroke-width: 1.8; }
+.rm-gauge svg { width: 10px; height: 10px; }
 .rm-over { width: 38px; color: var(--red); font: 600 11.5px var(--mono); }
 .rm-open { align-self: center; justify-self: center; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
-.rm-open svg { width: 16px; height: 16px; stroke-width: 1.6; }
+.rm-open svg { width: 16px; height: 16px; }
 .rm-open:hover { background: var(--panel); color: var(--text); }
 .rm-open[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .rm-open[aria-expanded="true"] svg { transform: rotate(180deg); }

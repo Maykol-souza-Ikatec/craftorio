@@ -95,7 +95,7 @@ function providerCard(p, u) {
   return `
     <div class="card usage-card" data-testid="usage-provider-card" data-provider="${esc(p.id)}">
       <div class="card-head">
-        <span class="card-icon p-${esc(p.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="5 16 10 11 5 6" /><line x1="12" y1="18" x2="19" y2="18" /></svg></span>
+        <span class="card-icon p-${esc(p.id)}">${window.Icons.icon('terminal')}</span>
         <b class="card-title">${esc(p.name)}</b>
         <span class="conn ${p.installed ? 'on' : 'off'}"><span class="conn-dot"></span>${p.installed ? I18n.t('usage.installed') : I18n.t('usage.not_installed')}</span>
         <span class="spacer"></span>
@@ -143,7 +143,7 @@ function actionsCard() {
   const a = state.actionsUsage;
   const fmtMin = (n) => I18n.formatNumber(Math.round(Number(n) || 0));
   const head = (status) => `<div class="card-head">
-      <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15 14" /></svg></span>
+      <span class="card-icon">${window.Icons.icon('clock')}</span>
       <b class="card-title">${t('usage.github_actions')}</b>
       <span class="spacer"></span>
       ${status ? `<span class="u-status st-${esc(status)}"><span class="u-dot st-${esc(status)}"></span>${esc(ACTIONS_STATUS_TEXT[status] || status)}</span>` : ''}
@@ -272,7 +272,7 @@ function renderUsageRuns() {
 
 registerView({
   id: 'usage',
-  nav: { label: 'Usage', order: 90, group: 'ai', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 17a9 9 0 1 1 17 0" /><path d="m12 14 4-5" /><circle cx="12" cy="14.5" r="1.3" /></svg>' },
+  nav: { label: 'Usage', order: 90, group: 'ai', icon: window.Icons.icon('gauge') },
   markup: () => `
       <section id="view-usage" class="view hidden">
         <div class="page-head">

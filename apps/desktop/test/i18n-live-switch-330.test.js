@@ -206,7 +206,7 @@ test('#330 a live switch repaints a markup a mount drew elsewhere with ViewRegis
       mounts += 1;
       sandbox.ViewRegistry.draw(document.dash, () => `<aside id="oracle-dock" aria-label="${tr('oracle.oracle_2')}">`
         + `<button id="oracle-memory" title="${tr('oracle.the_owner_s_standing_decisions_read')}">${tr('oracle.memory')}</button>`
-        + `<textarea id="oracle-input" placeholder="${tr('oracle.ask_the_oracle_enter_to_send')}"></textarea></aside>`);
+        + `<textarea id="oracle-input" placeholder="${tr('oracle.ask_the_oracle')}"></textarea></aside>`);
     },
   });
   const memory = document.getElementById('oracle-memory');
@@ -217,7 +217,7 @@ test('#330 a live switch repaints a markup a mount drew elsewhere with ViewRegis
   assert.equal(memory.textContent, pt('oracle.memory'));
   assert.notEqual(memory.textContent, 'Memory');
   assert.equal(memory.getAttribute('title'), pt('oracle.the_owner_s_standing_decisions_read'));
-  assert.equal(document.getElementById('oracle-input').getAttribute('placeholder'), pt('oracle.ask_the_oracle_enter_to_send'));
+  assert.equal(document.getElementById('oracle-input').getAttribute('placeholder'), pt('oracle.ask_the_oracle'));
   assert.equal(document.dash.childNodes.length, 1, 'the dock is repainted, not drawn a second time');
   assert.equal(mounts, 1);
 

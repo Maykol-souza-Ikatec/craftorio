@@ -3,6 +3,7 @@ name: plan-writing
 description: Writes and scores the plan of a work item (docs/work/<item>/plan.md and its pt-BR translation) - the files that change, the order of work, the risks and the proof, plus the rubric the reviewer scores it with. Use in the write-doc workflow for the plan stage, once the spec is signed off; the accepted plan replaces the developer's brief and the issues of the Code & Build runs are filed from it.
 summary: "Plan structure (files that change, order of work, risks, proof) and scoring rubric"
 used_by: "write-doc (`document: plan`)"
+uses: [human-writing]
 ---
 
 # Plan

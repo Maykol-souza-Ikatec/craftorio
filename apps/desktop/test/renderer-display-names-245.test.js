@@ -23,6 +23,7 @@
 // Run screen (views/run/run.js), which need the whole app.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 // a page file by its page-relative name, in whichever layer holds it (the UI kit, a front, the page folder)
@@ -33,6 +34,7 @@ const yaml = require('js-yaml');
 const AgentColors = require('@craftorio/ui-kit/agent-colors.js');
 const { displayName } = require('@craftorio/shared/display-name.js');
 const { fakeRoot, waitTick } = require('@craftorio/ui-kit/test/artifacts-panel-helpers');
+const { withIcons } = require('@craftorio/ui-kit/test/kit-icons');
 
 const WORKFLOWS = path.join(__dirname, '..', '..', '..', 'workflows');
 const read = (...p) => fs.readFileSync(pageFileOf(p.join('/')), 'utf8');
@@ -90,7 +92,8 @@ function tooltipText(html) {
 
 function loadRobots() {
   const sandbox = { window: {} };
-  vm.createContext(withI18n(sandbox));
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('robots.js'), sandbox);
   return sandbox.window.Robots;
 }
@@ -112,7 +115,8 @@ function loadRunList() {
     requestAnimationFrame: () => 0,
   };
   sandbox.window = sandbox;
-  vm.createContext(withI18n(sandbox));
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('run-list.js'), sandbox);
@@ -156,7 +160,8 @@ function loadRoadmap() {
   sandbox.clearTimeout = clearTimeout;
   sandbox.window = sandbox;
   sandbox.window.showRun = () => {};
-  vm.createContext(withI18n(sandbox));
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'default-workflow.js'), sandbox);
@@ -194,7 +199,8 @@ function loadPanel({ ev, files }) {
     document: {},
     setTimeout, clearTimeout, Date,
   };
-  vm.createContext(withI18n(sandbox));
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('artifacts-panel.js'), sandbox);
   return sandbox.window.ArtifactsPanel;
 }
