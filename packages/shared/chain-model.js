@@ -243,6 +243,20 @@
   }
 
   /**
+   * #312 the thens of a release run that ended: once Ship is accepted and the tag pushed (`status`
+   * 'success'), one sdlc-release per initiative whose issues the release holds (`items`, found by the
+   * engine in the documents' location, domains/releases releaseItems), with the version as input, so the
+   * initiative reaches Released on its own (record_release's rule: only with its last issue). A Hold, a
+   * failed Deploy, a stopped run, no version or no item: none. Invalid or repeated item names are dropped.
+   */
+  function releaseThens({ status, version, items } = {}) {
+    const v = String(version ?? '').trim();
+    if (status !== 'success' || !v || !Array.isArray(items)) return [];
+    const names = [...new Set(items.map((i) => String(i ?? '')))].filter((i) => docModel()?.isItemName(i));
+    return names.map((item) => ({ action: 'workflow', workflow: 'sdlc-release.yaml', map: {}, inputs: { item, version: v } }));
+  }
+
+  /**
    * Why a finished run's chain does not go on ('' = it goes on): only a success continues, and a
    * workflow that declares `merged_commit` (a development workflow) must have merged. Simulated runs
    * never touch git: the merge is not required of them.
@@ -388,6 +402,7 @@
     planItem,
     producedIssues,
     queueBatches,
+    releaseThens,
     runChain,
     thenLabel,
     withPipelineId,

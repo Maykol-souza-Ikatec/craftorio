@@ -10,6 +10,8 @@
 //   .md files) lists the issue under `issues:` (an inline or a block list) or `issue:`, else null (the chain of
 //   sdlc-record for an issue no plan path names, workflow.js); a local issue (L-12) never matches.
 // - listedIssues(text) (#290) → [{ repo, number }] a document's front matter lists (record-docs-step.js withStage).
+// - issueKey(issue), sameIssue(a, b) (#312) → an issue's { repo, number } and findItemByIssue's matching rule
+//   (domains/releases/release-items.js: every initiative a shipped release holds an issue of).
 // @ts-check
 'use strict';
 
@@ -89,6 +91,12 @@ function listedIssues(text) {
   });
 }
 
+// #290 a listed ref and an issue's key name the same issue: the same number, and the same repository when both name one
+/** @param {{ repo: string | null, number: number }} a @param {{ repo: string | null, number: number }} b @returns {boolean} */
+function sameIssue(a, b) {
+  return a.number === b.number && (!a.repo || !b.repo || a.repo.toLowerCase() === b.repo.toLowerCase());
+}
+
 /**
  * #290 the item folder (under <dir>/<folder>) whose front matter lists the issue, intent.md first, then its other
  * .md files; null when none does. A bare `#n` entry matches any repository, `owner/repo#n` only that repository's
@@ -98,8 +106,7 @@ function listedIssues(text) {
 function findItemByIssue(dir, issue, folder = DOCS_FOLDER) {
   const key = issueKey(issue);
   if (!dir || !key) return null;
-  const same = (/** @type {{ repo: string | null, number: number }} */ e) => e.number === key.number
-    && (!e.repo || !key.repo || e.repo.toLowerCase() === key.repo.toLowerCase());
+  const same = (/** @type {{ repo: string | null, number: number }} */ e) => sameIssue(e, key);
   for (const name of workItemNames(dir, folder)) {
     if (!DocModel.isItemName(name)) continue;
     const at = path.join(folderPath(dir, folder), name);
@@ -118,8 +125,11 @@ function findItemByIssue(dir, issue, folder = DOCS_FOLDER) {
 module.exports = {
   DOCS_FOLDER,
   findItemByIssue,
+  folderPath,
+  issueKey,
   listedIssues,
   newWorkItem,
+  sameIssue,
   workItemFolder,
   workItemNames,
 };

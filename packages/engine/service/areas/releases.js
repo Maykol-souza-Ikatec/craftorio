@@ -4,7 +4,8 @@
 // (`startRelease`: the bundled release workflow with the history since the last release, started
 // from the screen or by a roadmap's cut line, `roadmapRelease`) and what a release run that ended
 // leaves (`afterRelease`): a shipped one is recorded in the history with its issues, runs, cost,
-// test results and notes, and its cut line lets the roadmap go on; one that did not ship (Hold, a
+// test results and notes, and (#312) chains sdlc-release once per initiative whose issues it holds
+// (`chainSdlcRelease`), and its cut line lets the roadmap go on; one that did not ship (Hold, a
 // failure) pauses the roadmap at the line. A release run named like the waiting cut line is that
 // line's run, whoever started it. Nothing here pushes: Ship is the run's own gate and the engine's
 // `ship:` transition. A simulated release run records nothing; its Ship only opens the cut line of
@@ -42,6 +43,7 @@ const backlog = require('../../domains/backlog/backlog');
 const { ensureLabel } = require('../../domains/backlog/issues');
 const localBacklog = require('../../domains/backlog/local-backlog');
 const { simulatedExec } = require('../../domains/discovery/discovery-commit');
+const ChainModel = require('@craftorio/shared/chain-model');
 const IssueTypes = require('@craftorio/shared/issue-types');
 const { tagPrefixOf } = require('@craftorio/shared/release-version');
 const { tokenFigure } = require('@craftorio/shared/session-cost');
@@ -51,6 +53,7 @@ const {
 } = require('../common');
 const { CLOSING_LOG_FORMAT, parseClosingLog } = require('../../domains/local/local-push');
 const night = require('../../domains/night/night-watch');
+const { docsLocation } = require('../../domains/project');
 const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites, projectRunDefaults } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
@@ -702,7 +705,45 @@ module.exports = (ctx) => {
     if (run.mock) return;
     const release = outcome === 'shipped' ? ev.summary.release : null;
     if (release) ctx.notify({ kind: 'run', event: 'succeeded', title: `Release ${release.tag} shipped`, body: `The local ${release.base} and the tag ${release.tag} are on origin.`, target: { view: 'releases', projectId: run.projectId } }, { projectId: run.projectId });
+    if (release) await chainSdlcRelease(run, ev.summary, release);
     await ctx.refreshLocal(run.projectId, { fetch: false, base: release?.base || run.inputs?.base_branch || null });
+  }
+
+  // #312 a shipped release starts sdlc-release once per initiative of the documents' location whose `issues:` hold
+  // one of its issues (releases.releaseItems, ChainModel.releaseThens), with its version; each shows on the Run screen
+  // as started by this run's chain. The issues are the recorded release's (found by its tag, like markCards: the
+  // pushed commits' list is empty when the base was already on origin), the run's own as a fallback. A Hold or a run
+  // that failed (red release CI, a build failing after the tag) starts nothing; one that cannot start is told to the owner.
+  async function chainSdlcRelease(run, summary, release) {
+    const version = String(summary?.steps?.version?.output?.version || release.tag || '').trim();
+    let thens = [];
+    let project = null;
+    try {
+      project = projects.readProject(ctx.ws.projects, idOf(run.projectId));
+      const recorded = releases.readReleases(ctx.ws.releases, run.projectId).releases.find((r) => r.tag === release.tag);
+      const issues = [...new Set([...(recorded?.issues || []).map((i) => i?.number ?? i), ...(release.issues || [])])];
+      const loc = docsLocation(ctx.ws.projects, project);
+      const items = loc.missing ? [] : releases.releaseItems(loc.repo || project.folder, { issues, version, folder: loc.folder });
+      thens = ChainModel.releaseThens({ status: summary?.status, version, items });
+    } catch (e) {
+      console.warn(`Release ${release.tag}: no sdlc-release chained: ${e.message}`);
+      return;
+    }
+    for (const then of thens) {
+      try {
+        await ctx.startWorkflowRun({
+          file: then.workflow, mock: false, projectId: run.projectId,
+          inputs: { project_path: project.folder, base_branch: release.base || run.inputs?.base_branch || 'main', ...then.inputs },
+          from: { run_id: run.runId, workflow: run.workflow || 'release' },
+          notices: [{ level: 'info', message: `Started by the chain of run ${run.runId} (release ${release.tag}): records the release of ${then.inputs.item}.` }],
+        });
+      } catch (e) {
+        console.warn(`Release ${release.tag}: sdlc-release for ${then.inputs.item} not started: ${e.message}`);
+        // told like a paused chain (chain.js pause): the item stays Building until the owner starts it
+        const message = `Release ${release.tag}: sdlc-release for ${then.inputs.item} was not started (${e.message}). Start it from the Workflows screen with item ${then.inputs.item} and version ${version}.`;
+        ctx.notify({ kind: 'run', event: 'failed', title: `sdlc-release not started: ${then.inputs.item}`, body: message.slice(0, 180), target: { runId: run.runId, workflow: run.workflow || 'release' } }, { projectId: run.projectId });
+      }
+    }
   }
 
   // #285: a ci run that applied a release-flow template ended with its pull request merged: the project's release

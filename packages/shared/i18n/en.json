@@ -10417,6 +10417,8 @@
   "workflow_texts.sdlc_release_step_push_docs": "push docs",
   "workflow_texts.sdlc_release_step_record": "record",
   "workflow_texts.sdlc_release_step_release": "release",
+  "workflow_texts.sdlc_release_version_desc": "The version or tag the release shipped; empty, the recorder finds it in the tags.",
+  "workflow_texts.sdlc_release_version_label": "Version",
   "workflow_texts.sdlc_test_base_branch_desc": "The local branch the run starts from and merges into at the accept.",
   "workflow_texts.sdlc_test_base_branch_label": "Base branch",
   "workflow_texts.sdlc_test_e2e_command_desc": "The project's E2E command (empty: npm run test:e2e).",

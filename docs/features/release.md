@@ -69,6 +69,18 @@ notes) in `<workspace>/releases/<project>.json` and marks its issues **Released*
 The discovery cards linked to one of those issues (`links.issues`) are marked Released too: their
 `links.release` becomes the release's version, and a card keeps the first release that shipped it.
 
+**Initiatives reach Released** (#312). Once Ship is accepted and the tag pushed, the release starts
+`sdlc-release` once per initiative (an item with an `intent.md` in the project's documents' location,
+`docs/work` or a separate documents repository) whose `issues:` hold an issue of the release, with the
+version as its `version` input. The issues are the recorded release's, so a base already on origin still
+counts. Each run shows on the Run screen as started by the release run's chain;
+its accept stays your gate. The initiative moves to `stage: released` only when the release holds its last
+issue (`record_release`); one with issues still open gets its `deploy.md` row and stays `building`.
+Issue-only items, a project with no intent, a Hold and a release run that failed (a red release CI, a
+build failing after the tag) start nothing, and an initiative already released with this version is
+skipped. A run that cannot start (one run at a time and a slot taken) is told to you in a notification
+naming the item and the version, to start it by hand.
+
 **Products** (#46). A repository that releases more than one thing declares them in
 `.craftorio/project.yaml`:
 

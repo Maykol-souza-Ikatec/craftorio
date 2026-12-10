@@ -10417,6 +10417,8 @@
   "workflow_texts.sdlc_release_step_push_docs": "Enviar documentos",
   "workflow_texts.sdlc_release_step_record": "Registrar",
   "workflow_texts.sdlc_release_step_release": "Lançado",
+  "workflow_texts.sdlc_release_version_desc": "A versão ou tag que a release publicou; vazio, o registrador a encontra nas tags.",
+  "workflow_texts.sdlc_release_version_label": "Versão",
   "workflow_texts.sdlc_test_base_branch_desc": "A branch local de onde a execução parte e onde faz o merge ao aceitar.",
   "workflow_texts.sdlc_test_base_branch_label": "Branch base",
   "workflow_texts.sdlc_test_e2e_command_desc": "O comando E2E do projeto (vazio: npm run test:e2e).",
