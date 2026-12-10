@@ -55,6 +55,9 @@ test.before(async () => {
     if (had) process.env.CRAFTORIO_E2E_CLI_READY = previous;
     else delete process.env.CRAFTORIO_E2E_CLI_READY;
   }
+  // the texts the service writes (release notes) follow the computer's language when none is chosen (#424): the
+  // English pinned here, so the expectations hold on a pt-BR machine too
+  await call('settings:set', { language: { agents: 'interface', issues: 'interface', interface: 'en' } });
 }, LIMIT);
 
 test.after(async () => {
