@@ -140,12 +140,13 @@ const page = () => {
   return app;
 };
 
-test('#246 the whole page runs without errors and adds 816 globals to the window', () => {
+// #386 adds two: newInBuilder (the Catalog's New workflow opens the Builder) and renderSpentToday (the labelled spend chip)
+test('#246 the whole page runs without errors and adds 818 globals to the window', () => {
   const full = page();
   assert.equal(full.errors.length, 0, full.errors.map((e) => `${e.script}: ${e.message}`).join('\n'));
   const before = new Set(Object.keys(loadApp({ only: () => false }).sandbox));
   const added = Object.keys(full.sandbox).filter((k) => !before.has(k));
-  assert.equal(added.length, 816);
+  assert.equal(added.length, 818);
 });
 
 for (const [mod, byType] of Object.entries(PAGE_GLOBALS)) {

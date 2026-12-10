@@ -1726,8 +1726,10 @@
       "tests": "packages/ui-kit/test/composition",
       "namespaces": [
         "connection",
+        "occupancy_chip",
         "run_queue",
-        "shell"
+        "shell",
+        "usage_widget"
       ],
       "files": [
         "apps/desktop/renderer/**",
