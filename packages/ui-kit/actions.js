@@ -14,7 +14,16 @@
 // openArtifactsAt({ projectId, runId, path, mock }) (the Artifacts screen at a file), agentCard(agent,
 // opts) (an agent's card markup), openPoIssue(projectId) (#744: the Product Owner's chat in issue mode on a
 // project, backlog-po.js), planPrioritized(projectId) (#161: the Product Owner plans the prioritized queue,
-// backlog-po.js). Browser: window.Actions; Node: module.exports (tested without a DOM).
+// backlog-po.js), openProjectWizard(opts), renderProject() (redraws the project's page),
+// replayRunOnMap / showReleaseOnMap (the project city's panels, for run.js), renderHome / paintHome /
+// paintHomeTabs (dashboard.js). #245, what the frame (app.js) calls up instead of naming the run kit:
+// renderRunListsSoon, refreshRunRow (run-list.js), editRunTitle, issuesOfRun, noteRunMeta,
+// renderNavRuns, runLabel (run-meta.js), closeDrawer, oneRunAtATime, setStartDisabled
+// (start-drawer.js), closeSupervisor (supervisor-drawer.js), openTerminal, renderTermTabs
+// (term-dock.js), closeUsagePopover, loadUsage, loadUsageThrottled (usage-widget.js), paintGateApps
+// (gate-panel.js), cancelChoiceDialog (kept-work-dialog.js, for confirmDialog in dom.js, #511); the frame offers openToastTarget({ runId, gate }) (toast.js). Inits at boot go
+// through PageBoot (page-boot.js), not here.
+// Browser: window.Actions; Node: module.exports (tested without a DOM).
 (function (root) {
   const actions = new Map();
 

@@ -17,8 +17,8 @@
     unknown: 'state unknown',
   };
 
-  // git-pull-request (Octicons, MIT)
-  const PR_GLYPH = '<svg class="run-pr-glyph" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z"/></svg>';
+  // the kit's git-pull-request icon (#503), looked up when drawn
+  const prGlyph = () => (typeof module === 'object' && module.exports ? require('./icons.js') : root.Icons).icon('pull-request');
 
   const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -43,8 +43,8 @@
     const tip = escHtml(prTooltip(pr));
     const cls = `run-pr run-pr-${escHtml(st)}${compact ? ' compact' : ''}`;
     return pr.url
-      ? `<a class="${cls}" href="${escHtml(pr.url)}" target="_blank" rel="noopener" data-pr-url="${escHtml(pr.url)}" title="${tip}">${PR_GLYPH}${warn}${label}</a>`
-      : `<span class="${cls}" title="${tip}">${PR_GLYPH}${warn}${label}</span>`;
+      ? `<a class="${cls}" href="${escHtml(pr.url)}" target="_blank" rel="noopener" data-pr-url="${escHtml(pr.url)}" title="${tip}">${prGlyph()}${warn}${label}</a>`
+      : `<span class="${cls}" title="${tip}">${prGlyph()}${warn}${label}</span>`;
   }
 
   // #207: "L-<n>" for a local issue, "#<n>" for the platform's (roadmap-model.js issueLabel)

@@ -8,6 +8,10 @@
 //   between 2026-11-01 and 2026-11-25, always in the suite);
 // - packages/contract/module-contracts.json holds each engine module's current contract hash (#178, its
 //   entry's exported names and types; scripts/contract.js moduleHashes): `npm run contract`;
+// - packages/engine/modules.json is the module map of scripts/layers.js (#520, moduleMap, the suite's
+//   `scope: module`): `node scripts/layers.js --write-map` (where packages/engine/domains exists);
+// - apps/<app>/renderer/index.html's script and stylesheet lists are generated from fronts/modules.json
+//   and the app's composition (#242, scripts/front-page.js checkPages): `npm run docs`;
 // - no doc of docs/agents/ grows over the size limit (200 lines; test/docs-topic-indexes-573.test.js) but
 //   the ones not split yet (DOCS_NOT_SPLIT_YET, the same list as that test's): split it into
 //   docs/agents/<topic>/ files and run `npm run docs`.
@@ -39,6 +43,12 @@ function checkGenerated(root = ROOT) {
     const contract = currentContract();
     problems.push(...[checkContract(contractFile, contract), checkPin(contract.hash), checkModuleHashes()].filter(Boolean));
   }
+  // #520: the suite's module map is the layer rule's (scripts/layers.js moduleMap)
+  const { checkModuleMap } = require('./layers');
+  const map = checkModuleMap(root);
+  if (map) problems.push(map);
+  // #242: the pages' script and stylesheet lists are generated from the module map (scripts/front-page.js)
+  problems.push(...require('./front-page').checkPages(root));
   if (fs.existsSync(path.join(root, 'docs', 'agents'))) {
     const { oversizedDocs } = require('./docs');
     for (const d of oversizedDocs(root)) {

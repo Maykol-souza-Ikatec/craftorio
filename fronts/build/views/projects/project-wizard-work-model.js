@@ -35,10 +35,10 @@
     // #851: Light, the default, carries the Recommended label, after a space: the radio's name reads
     // "Light Recommended …", not "LightRecommended …" (the badge is an inline element of the label)
     // each model a tile (an icon, its name, one line), the radio stretched invisible over it: one, two, three sheets
-    const MODEL_ICON = { light: 'M4 2.5h8v11H4zM6.5 6h3M6.5 9h3', standard: 'M5.5 4.5h8v9h-8zM3 11V2.5h8M8 8h3M8 10.5h3', full: 'M6.5 6.5h7.5v7.5H6.5zM4.5 11.5V4.5H12M2.5 9.5v-7H10M9 10.2l1.2 1.2 2-2.4' };
+    const MODEL_ICON = { full: 'file-stack', light: 'document', standard: 'files' };
     const choice = (id) => `<label class="wizard-choice wizard-model-tile${READY.includes(id) ? '' : ' disabled'}">
         <input type="radio" name="wizard-work-model" value="${esc(id)}" id="wizard-work-model-${esc(id)}" data-testid="wizard-work-model-${esc(id)}"${picked() === id ? ' checked' : ''}${READY.includes(id) ? '' : ' disabled'}>
-        <span class="wizard-tile-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="${MODEL_ICON[id] || ''}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="wizard-tile-icon" aria-hidden="true">${window.Icons.icon(MODEL_ICON[id] || '')}</span>
         <span><strong>${esc(t(`onboarding.work_model_${id}`))}${id === 'light' && recommended ? ` ${recommended()}` : ''}${soon(id)}</strong><span class="muted small">${esc(t(`onboarding.work_model_${id}_text`))}</span></span>
       </label>`;
 

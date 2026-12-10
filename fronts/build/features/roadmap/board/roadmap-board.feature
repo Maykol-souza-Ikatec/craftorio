@@ -18,7 +18,8 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
   # entry of the ⋮ menu; the Releases filter only shows once the project has shipped releases.
   # #405: the numbers say which is a total and which is left: "Planned" (what is left, in 4 stages), "Done",
   # "Forecast" and "Spent" (an amount with its unit); no "Stages" total next to "Left".
-  @issue-266 @issue-268 @issue-269 @issue-750 @issue-405
+  # #503: the Roadmap's header, filters and ⋮ menu draw their icons with the UI kit's icon set
+  @issue-266 @issue-268 @issue-269 @issue-750 @issue-405 @issue-503
   Scenario: The roadmap opens on the planned work of the last 24 hours, its header in bands, its filters on one row, its statuses as words
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -46,6 +47,7 @@ Feature: Roadmap › Board: its header, filters, alerts, chips and the ⋮ menu
     And every status on the roadmap reads as a capitalised label, not its id
     When I open the roadmap's ⋮ menu
     Then the roadmap's menu offers the "Simulated" switch
+    And every icon on the screen comes from the kit
     When I press Escape
     And I open "Runs" in the sidebar
     And I search the runs for "run00013"

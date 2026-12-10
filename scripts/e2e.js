@@ -105,7 +105,7 @@ function selection({ screens, changed }) {
   const unknown = screens.filter((s) => !screenSuites(known, s).length);
   if (unknown.length) return { error: `e2e: --screens names no suite of e2e-suites.json: ${unknown.join(', ')}` };
   const names = sel.suites.map((s) => s.suite);
-  for (const line of suiteLines(sel.suites, names.length ? suiteSizes(ROOT, names) : {})) console.log(line);
+  for (const line of suiteLines(sel.suites, names.length ? suiteSizes(ROOT, names) : {}, sel.wide)) console.log(line);
   return { suites: sel.suites.map((s) => s.suite) };
 }
 

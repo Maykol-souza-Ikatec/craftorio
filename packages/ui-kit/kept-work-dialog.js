@@ -19,6 +19,8 @@ function cancelChoiceDialog() {
   cancelOpenChoice();
   return true;
 }
+// #511: the design kit's confirmDialog (dom.js) cancels it through the actions registry
+Actions.register('cancelChoiceDialog', cancelChoiceDialog);
 
 function choiceDialog(title, message, choices, opts = {}) {
   cancelChoiceDialog();

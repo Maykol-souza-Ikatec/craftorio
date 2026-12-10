@@ -24,12 +24,14 @@ Feature: Project mockups in Plan & Design
 
   # #345 a mockup drawn in a project without a kit is a draft (design frame Ci): the canvas' chip says so, and
   # freezing never becomes the next step: the bottom bar's next step builds the kit and says why
-  @issue-625 @issue-345
+  # #503: the Mockups gallery draws its icons with the UI kit's icon set
+  @issue-625 @issue-345 @issue-503
   Scenario: A mockup created from a prompt without a UI kit shows as a card in the gallery, and its editor marks it a draft that cannot be frozen before the kit
     Given the app is open
     When I open "Mockups" in the sidebar
     And I create the mockup "Orders dashboard" from the prompt "A table of the latest orders with an Export button"
     Then the Mockups gallery shows the mockup "Orders dashboard"
+    And every icon on the screen comes from the kit
     When I open the mockup "Orders dashboard" in its editor window
     Then the mockup's canvas still shows v1 with the chip "Draft · no kit"
     And the mockup editor's next step is "Build the project's UI kit"

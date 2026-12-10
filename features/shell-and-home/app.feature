@@ -9,7 +9,8 @@ Feature: The app opens
   # either state). #76: starting the app warned of a listener leak (more than 10 listeners of run:event);
   # the log is recorded by features/support/electron-main.js. #264: no screen of the menu shows a
   # Supervisor button in the header (it visits every screen, so it comes last).
-  @smoke @issue-389 @issue-76 @issue-264
+  # #503: Home, the sidebar and the header draw their icons with the UI kit's icon set
+  @smoke @issue-389 @issue-76 @issue-264 @issue-503
   Scenario: The app opens with its sidebar and nothing running, loads its widgets after Home, with no leak warning and no Supervisor button
     Given the app is open
     Then Home shows its overview within 3 seconds
@@ -23,6 +24,7 @@ Feature: The app opens
     And the sidebar offers "Settings"
     And the run status shows "idle"
     And the Start a workflow button is enabled
+    And every icon on the screen comes from the kit
     And the app's log has no listener leak warning
     And no screen of the menu shows a "Supervisor" button in the header
 

@@ -39,7 +39,7 @@ function page({ start = CLONING, accounts = [], repos = {}, api = {} } = {}) {
       onboardingRepos: async (provider) => clone(repos[provider] || []),
       analyzeOnboarding: async (id) => ({ ...clone(ANALYZING), projectId: id }),
       retryOnboarding: async (id) => ({ ...clone(CLONING), projectId: id }),
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       ...api,
     },
   });

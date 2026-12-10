@@ -82,7 +82,7 @@
     const toFacts = (file) => {
       close();
       if (window.ProjectArchitecture?.openFacts) window.ProjectArchitecture.openFacts(projectId, typeof file === 'string' ? file : undefined);
-      else openProjectView(projectId, { tab: 'health' });
+      else window.Actions.call('openProject', projectId, { tab: 'health' });
     };
     const city = ProjectCity.create({ projectId, name, onOpenFacts: toFacts });
     el.querySelector('[data-city-modal-body]').appendChild(city.el);
@@ -102,7 +102,7 @@
       .catch(() => { /* the city is drawn without them */ });
     el.addEventListener('click', (e) => {
       if (e.target.closest('[data-city-modal-close]')) close();
-      else if (e.target.closest('[data-city-modal-open]')) { close(); openProjectView(projectId, { tab: 'city' }); }
+      else if (e.target.closest('[data-city-modal-open]')) { close(); window.Actions.call('openProject', projectId, { tab: 'city' }); }
       // a run of the agents layer, a collision's Conflict map link: their own handlers navigated, the modal
       // must not cover the screen they opened
       else if (cur === mine && e.target.closest('[data-pca-run], [data-pcm-link]')) close();

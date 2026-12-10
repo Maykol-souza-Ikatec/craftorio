@@ -11,6 +11,12 @@
 // it reads, or a file under a folder it lists (`readdirSync(path.join(ROOT, dir, 'views'))` is
 // reached by `fronts/plan/views/docs/docs.js`), whether or not other files import the changed one;
 // a read that cannot be resolved adds nothing.
+// #242 page tests: a page loader (a helper declaring loadApp / loadPage) runs the page's scripts, which
+// no require() shows. A script a page (an index.html of the map) lists from the base layers
+// (fronts/modules.json, layer < screen_layer), a JSON under its folder (the i18n catalogs), the page
+// itself and the map count as imported by every loader, so they reach every page test; a screen module's file is
+// read by the page tests that load that module (`loadApp({ modules: ['build/backlog'] })`), or by every
+// page test that loads the whole page (pageEdges; the reason says `loads`).
 // A test file the change deleted is never selected (there is nothing to run: the runner would fail
 // on the missing file), while the tests that still reach a deleted source stay selected.
 // A change to a shared root (package.json, a lockfile, the suite's runner scripts/test.js) selects
@@ -24,12 +30,32 @@
 // modules' own tests (packages/engine/test/<module>/) and their direct consumers' tests, the changed test
 // files, the tests reading a changed path, and the tests outside packages/engine by the import graph
 // (`mode: 'module'`, moduleSelection). The map itself is a shared root; no map, or a changed engine source
-// file in no module: today's selection. The whole suite runs at release (release.yaml's unit step).
+// file in no module: today's selection. The whole suite runs at release (release.yaml's unit step) and
+// at night (.github/workflows/unit-nightly.yml); #521: a run's selection is its gate.
+// #520: the map is generated from the layer rule's (scripts/layers.js moduleMap, `npm run check` keeps it in
+// sync); an engine source file in no module that requires a changed module's file adds what the import
+// graph reaches from it.
 // #178 (step 6 of #172): a changed module whose contract hash (packages/contract/module-contracts.json,
 // `npm run contract`: its entry's exported names and types) is the same on the base and on the branch
 // selects only test/<n>/contract.test.js of its consumers and of the modules it consumes; a changed hash,
 // or a module with no hash, selects its consumers' whole tests as above.
-// → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why }
+// #247 (step 9 of #172), both scopes: a changed packages/contract/contract.json selects every test of the
+// screens (fronts/modules.json) calling a channel whose schema hash changed, is new or is gone
+// (changedChannelScreens), and only those; a changed screen file selects its <tests>/contract.test.js
+// (screenTestSelection; classifyFailures counts those tests in the change).
+// #243 (step 5 of phase 2 of #172), both scopes: a changed i18n catalog (packages/shared/i18n/en.json,
+// pt-BR.json) selects by the keys the diff changes, not by the file: the tests of the modules owning their
+// namespaces (`namespaces` in fronts/modules.json; base/i18n's common ones the shell/language tests), of the
+// front modules whose code names a changed key, and the catalog guards (catalogSelection). A catalog it
+// cannot tell by keys stays a seed of the import graph.
+// #244 (step 6 of phase 2 of #172), `scope: 'module'`: the front's modules (fronts/modules.json) join #175's
+// rule (front-module-selection.js): a changed front module file selects its module's tests (page tests
+// included), its direct consumers' contract.test.js (their whole tests when its entry_hash, its public
+// globals, changed; one level up only), and the tests importing or reading it; it is no seed of the import
+// graph, so a base module (base/models, base/design-kit, shell/frame, base/run-kit) no longer reaches
+// every page test. A front file in no module stays a seed (today's selection).
+// → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why,
+//     total: the project's test files that are not slow (#521; absent when the files could not be listed) }
 // Used by the suite step's `scope: affected` / `module` and by agents' test requests (packages/engine/engine/suite-step.js,
 // packages/engine/engine/workflow.js); scripts/affected-tests.js prints it.
 // The same graph gives the static code → tests map (#219, `testMap` / `testMapMarkdown`: every source
@@ -46,7 +72,13 @@ const {
   escapeRegExp,
   withoutComments,
 } = require('./source-text');
-const { readPattern, readsOf } = require('./test-reads');
+const {
+  functionBodies,
+  pageLoadsOf,
+  readPattern,
+  readsOf,
+} = require('./test-reads');
+const { globListMatcher } = require('@craftorio/shared/globs');
 // #444: the base's refs in the order of worktree.js resolveBaseRef (base-ref.js: no other module, scripts/test.js loads this file)
 const { baseRefCandidates } = require('./base-ref');
 
@@ -60,14 +92,34 @@ const SHARED = [
   /^\.nvmrc$/,
   /^packages\/engine\/modules\.json$/, // #175: the module map the module scope selects with
 ];
-// #495: the import rule shared with test-paths.js (no other module either)
-const { IMPORT } = require('./import-specifiers');
+// #495: the import rule shared with test-paths.js (no other module either); #537: real imports only
+const { importSpecifiers } = require('./import-specifiers');
 // #175: the engine's module map (#173) and the folder its paths are relative to
 const ENGINE = 'packages/engine';
 const MODULE_MAP = `${ENGINE}/modules.json`;
 // #178: the modules' contract hashes (scripts/contract.js MODULES_FILE) and a module's contract test
 const MODULE_HASHES = 'packages/contract/module-contracts.json';
-const CONTRACT_TEST = 'contract.test.js';
+// #242: the front's module map (its screen_layer: the first layer of the screens, below it the base
+// layers) and the page loaders' functions (renderer-app-harness.js loadApp, agent-chat-page-harness.js loadPage);
+// #244: the front's selection by module, and a module's contract test
+const {
+  CONTRACT_TEST,
+  FRONT_MODULES,
+  frontModuleSelection,
+  noFrontSelection,
+} = require('./front-module-selection');
+const PAGE_LOADERS = ['loadApp', 'loadPage'];
+// #247: the page's channels with their schema hashes (scripts/contract.js)
+const CHANNEL_CONTRACT = 'packages/contract/contract.json';
+// #243: the interface catalogs, the module owning the common namespaces and the language screen's module
+const CATALOGS = [
+  'packages/shared/i18n/en.json',
+  'packages/shared/i18n/pt-BR.json',
+];
+const COMMON_NAMESPACES = 'base/i18n';
+const LANGUAGE_MODULE = 'shell/language';
+// a catalog key written in code: 'ns.key', or an open prefix `ns.status_${…}` / 'ns.status_' + …
+const KEY_LITERAL = /(['"`])([a-z][\w-]*\.[\w.-]*)(\$\{|\1\s*\+)?/g;
 const EXTENSIONS = ['', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '/index.js', '/index.ts'];
 const MAX_BYTES = 2e6;
 
@@ -109,6 +161,199 @@ function contractHashes(root, base, remote) {
   let before = {};
   try { before = parse(git(root, ['show', `${mergeBase(root, base, remote)}:${MODULE_HASHES}`])); } catch { /* not on the base */ }
   return { before, after: parse(read(root, MODULE_HASHES)) };
+}
+
+// #247: the screen modules (layer screen_layer of a fronts/modules.json content) calling a channel whose
+// schema hash (scripts/contract.js channelHash) differs between the contract.json contents `before` and
+// `after`, is new in `after`, or is gone from `after` (the screens of `beforeModules`, the base's map, that
+// still called it) → [{ screen, tests, methods (in its channels' order) }], by screen name
+function changedChannelScreens({ before, after, modules, beforeModules = modules }) {
+  const hashes = (c) => new Map((c?.entries || []).filter((e) => e.channel && e.method).map((e) => [e.method, e.hash]));
+  const was = hashes(before);
+  const now = hashes(after);
+  const changed = new Set([...now].filter(([m, h]) => !was.has(m) || was.get(m) !== h).map(([m]) => m));
+  const gone = new Set([...was.keys()].filter((m) => !now.has(m)));
+  const out = new Map();
+  const collect = (map, set) => {
+    for (const [screen, m] of Object.entries(map?.modules || {})) {
+      if (m.layer !== map.screen_layer) continue;
+      const methods = (m.channels || []).filter((c) => set.has(c));
+      if (!methods.length) continue;
+      const s = out.get(screen) || out.set(screen, { screen, tests: m.tests, methods: [] }).get(screen);
+      for (const c of methods) if (!s.methods.includes(c)) s.methods.push(c);
+    }
+  };
+  collect(modules, changed);
+  if (gone.size) collect(beforeModules, gone);
+  return [...out.values()].sort((a, b) => (a.screen < b.screen ? -1 : a.screen > b.screen ? 1 : 0));
+}
+
+// #247: the screen tests a change selects beyond the import graph → Map(<test file> → reason):
+// - a changed packages/contract/contract.json (base known): every test in the folder of each screen whose
+//   channels' hashes changed (changedChannelScreens, base and branch read like contractHashes); base
+//   unknown and `anyChannel` (classifyFailures): every test in the folder of every screen;
+// - a changed file of a screen module: that screen's <tests>/contract.test.js (it loads no page).
+// `slow`: the slow test files too (classifyFailures classes them, the selection never lists them).
+function screenTestSelection(root, graph, changed, base, remote, { anyChannel = false, slow = false } = {}) {
+  const out = new Map();
+  const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
+  const modules = parse(read(root, FRONT_MODULES));
+  if (!modules?.modules) return out;
+  const tests = graph.files.filter(isTest);
+  const add = (f, reason) => { if (!out.has(f) && (slow || !isSlow(f)) && fs.existsSync(path.join(root, f))) out.set(f, reason); };
+  if (!base && anyChannel && changed.includes(CHANNEL_CONTRACT)) {
+    for (const [screen, m] of Object.entries(modules.modules)) {
+      if (m.layer !== modules.screen_layer || !m.tests) continue;
+      for (const f of tests) if (f.startsWith(`${m.tests}/`)) add(f, `a screen test of ${screen}: ${CHANNEL_CONTRACT} changed`);
+    }
+  }
+  if (base && changed.includes(CHANNEL_CONTRACT)) {
+    const from = mergeBase(root, base, remote);
+    const show = (f) => { try { return parse(git(root, ['show', `${from}:${f}`])); } catch { return null; } };
+    const after = parse(read(root, CHANNEL_CONTRACT));
+    const selected = changedChannelScreens({ before: show(CHANNEL_CONTRACT), after, modules, beforeModules: show(FRONT_MODULES) || modules });
+    for (const s of selected) {
+      if (!s.tests) continue;
+      for (const f of tests) if (f.startsWith(`${s.tests}/`)) add(f, `channel ${s.methods.join(', ')} of ${s.screen}: its schema hash changed`);
+    }
+  }
+  const front = frontModuleOf(root);
+  if (front) {
+    for (const f of changed) {
+      const m = front.moduleOf(f);
+      const tests = m && m.layer >= front.screenLayer ? modules.modules[m.name]?.tests : null;
+      if (tests) add(`${tests}/${CONTRACT_TEST}`, `contract of screen ${m.name}: ${f} changed`);
+    }
+  }
+  return out;
+}
+
+// #243: the keys whose value differs between two catalogs (added, removed or changed), sorted
+function changedKeys(before, after) {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])).sort();
+}
+
+// #243: the first of `keys` (a Set) a code text names: the key itself, or an open prefix of it
+function namedKey(text, keys) {
+  for (const lit of text.matchAll(KEY_LITERAL)) {
+    if (keys.has(lit[2])) return lit[2];
+    if (lit[3] || /[._-]$/.test(lit[2])) for (const k of keys) if (k.startsWith(lit[2])) return k;
+  }
+  return null;
+}
+
+// #243: the tests a changed catalog selects by its keys, not by the file → { handled: [catalog], tests:
+// Map(<test file> → reason) }, null when the map declares no namespace. For each changed catalog (base
+// known, the catalog on the base and on disk both JSON objects) the changed keys' namespaces select:
+// - the tests of the modules owning them (`namespaces` in fronts/modules.json), "key backlog.empty:
+//   namespace backlog of build/backlog"; a common namespace (base/i18n's) the shell/language tests;
+// - the tests of the front modules whose code names a changed key (or an open prefix of it, `ns.x_${`);
+// - a key of an engine namespace (engine_namespaces of the map): the engine tests naming it, reaching an
+//   engine file naming it, or reading the catalog;
+// - the catalog guards (test/guards.json, guardFiles) that reach a catalog.
+// A slow test of an owner module (<package>/test/slow/<folder>, or a *.slow.test.js in its folder) goes to
+// `slow` (a Set), which the suite step's affected rounds run (#736).
+// A catalog it cannot tell (no base, not on the base, not JSON, no key changed (a format-only change, or
+// a file named changed that is not), a namespace nobody owns) is not handled:
+// it stays a seed of the import graph (today's selection, never fewer tests).
+function catalogSelection(root, graph, changed, base, remote) {
+  const map = jsonObject(read(root, FRONT_MODULES));
+  const modules = map?.modules;
+  const owners = modules ? namespaceOwners(modules) : null;
+  if (!owners) return null;
+  const catalogs = changed.filter((f) => CATALOGS.includes(f));
+  const slow = new Set();
+  if (!base || !catalogs.length) return { handled: [], tests: new Map(), slow };
+  const from = mergeBase(root, base, remote);
+  const tests = new Map();
+  const files = graph.files.filter(isTest);
+  const add = (f, reason) => { if (!tests.has(f) && !isSlow(f) && fs.existsSync(path.join(root, f))) tests.set(f, reason); };
+  const addModule = (name, reason) => {
+    for (const f of frontModuleTests(modules, name, files)) {
+      if (!isSlow(f)) add(f, reason);
+      else if (fs.existsSync(path.join(root, f))) slow.add(f);
+    }
+  };
+  const handled = [];
+  const keyed = new Set();
+  for (const catalog of catalogs) {
+    const keys = catalogKeys(root, from, catalog, owners);
+    if (!keys) continue;
+    handled.push(catalog);
+    for (const k of keys) {
+      keyed.add(k);
+      ownerTests(k, owners, addModule);
+    }
+  }
+  if (!handled.length) return { handled, tests, slow: new Set() };
+  keyUserTests(root, graph, keyed, addModule);
+  engineKeyTests(graph, map, keyed, handled, add);
+  const reached = reach(graph, CATALOGS.filter((f) => graph.known.has(f)));
+  for (const f of [...new Set(guardFiles(root))].sort()) if (reached.has(f)) add(f, `a catalog guard: ${handled.join(', ')} changed`);
+  return { handled, tests, slow };
+}
+
+// #243: a catalog key's namespace, its prefix before the first dot (backlog.empty → backlog)
+const namespaceOf = (key) => key.split('.')[0];
+
+// #243: a JSON object parsed from `text`, null when it is not one
+function jsonObject(text) {
+  try { const o = JSON.parse(text); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
+}
+
+// #243: namespace → [module] from the modules' `namespaces`; null when none declares one
+function namespaceOwners(modules) {
+  const owners = new Map();
+  for (const [name, m] of Object.entries(modules)) for (const ns of m?.namespaces || []) owners.set(ns, [...(owners.get(ns) || []), name]);
+  return owners.size ? owners : null;
+}
+
+// #243: the keys a catalog changed since `from`, null when it cannot tell (not on the base, not JSON, no
+// key changed, a namespace nobody owns)
+function catalogKeys(root, from, catalog, owners) {
+  let before = null;
+  try { before = jsonObject(git(root, ['show', `${from}:${catalog}`])); } catch { /* not on the base */ }
+  const after = jsonObject(read(root, catalog));
+  if (!before || !after) return null;
+  const keys = changedKeys(before, after);
+  return !keys.length || keys.some((k) => !owners.has(namespaceOf(k))) ? null : keys;
+}
+
+// #243: the tests of the modules owning key `k`'s namespace; a common one (base/i18n) the shell/language tests
+function ownerTests(k, owners, addModule) {
+  const ns = namespaceOf(k);
+  for (const name of owners.get(ns)) {
+    if (name === COMMON_NAMESPACES) addModule(LANGUAGE_MODULE, `key ${k}: common namespace ${ns} (${COMMON_NAMESPACES}), the ${LANGUAGE_MODULE} tests`);
+    else addModule(name, `key ${k}: namespace ${ns} of ${name}`);
+  }
+}
+
+// #243: the tests of the front modules whose code names a changed key
+function keyUserTests(root, graph, keyed, addModule) {
+  const front = frontModuleOf(root);
+  if (!front || !keyed.size) return;
+  for (const [f, text] of graph.texts) {
+    const m = isTest(f) ? null : front.moduleOf(f);
+    const k = m ? namedKey(text, keyed) : null;
+    if (k) addModule(m.name, `key ${k}: used by ${f} (${m.name})`);
+  }
+}
+
+// #243: a key of a namespace the engine uses too (engine_namespaces): the engine tests naming it, reaching
+// an engine file naming it, or reading the catalog
+function engineKeyTests(graph, map, keyed, handled, add) {
+  const engineNs = new Set(Array.isArray(map.engine_namespaces) ? map.engine_namespaces : []);
+  const engineKeys = new Set([...keyed].filter((k) => engineNs.has(namespaceOf(k))));
+  if (!engineKeys.size) return;
+  const users = new Map(); // engine source file → the key it names
+  for (const [f, text] of graph.texts) {
+    const k = f.startsWith(`${ENGINE}/`) ? namedKey(text, engineKeys) : null;
+    if (k && isTest(f)) add(f, `key ${k}: named by the test`);
+    else if (k) users.set(f, k);
+  }
+  for (const [f, r] of reach(graph, [...users.keys()])) if (isTest(f)) add(f, `key ${users.get(r.seed)}: ${reasonOf(r, f)}`);
+  for (const catalog of handled) for (const t of readersOf(graph, catalog)) if (t.startsWith(`${ENGINE}/`)) add(t, `key ${[...engineKeys][0]}: reads ${catalog}`);
 }
 
 // The files changed since `base` (a ref or commit): committed since the merge-base, uncommitted, untracked.
@@ -154,11 +399,11 @@ function localPackages(root, known) {
   return out;
 }
 
-// file → the files it imports (resolved, project-relative): relative specs, and a local package's
+// file → the files it imports (resolved, project-relative): relative specs, and a local package's.
+// An import written inside a string (a fixture's source text) is no edge (#537).
 function importsOf(file, text, known, packages = new Map()) {
   const out = new Set();
-  for (const m of text.matchAll(IMPORT)) {
-    const spec = m[1] || m[2] || m[3] || m[4];
+  for (const spec of importSpecifiers(text)) {
     if (!spec) continue;
     let base;
     if (spec.startsWith('.')) base = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec));
@@ -194,7 +439,9 @@ function testReads(texts) {
   }
   return out;
 }
-const readersOf = (graph, file) => new Set(graph.reads.filter((r) => r.test !== file && r.re.test(file)).map((r) => r.test));
+// #242 `page`: only the page tests loading the file's module (pageEdges); #244 `pages: false`: only the
+// tests reading the file from disk, not the page tests loading it
+const readersOf = (graph, file, { page = false, pages = true } = {}) => new Set(graph.reads.filter((r) => r.test !== file && (!page || r.page) && (pages || !r.page) && r.re.test(file)).map((r) => r.test));
 
 // The project's import graph: { files, code (its JS/TS files), texts (code without comments),
 // importers (file → the files that import it), baseCount (basename → how many files have it),
@@ -214,7 +461,125 @@ function importGraph(root, files, extra = []) {
   }
   const baseCount = new Map();
   for (const f of known) { const b = f.split('/').pop(); baseCount.set(b, (baseCount.get(b) || 0) + 1); }
-  return { files, code, known, texts, importers, baseCount, packages, reads: testReads(texts) };
+  const graph = { files, code, known, texts, importers, baseCount, packages, reads: testReads(texts), pageImporters: new Map() };
+  pageEdges(root, graph);
+  return graph;
+}
+
+// #242 the front's module map (fronts/modules.json) → { moduleOf (file → { name, layer } of its module, or
+// null; one lookup per file), screenLayer }; null without a readable map or its screen_layer. A module's
+// `files` are globs, a `!glob` takes files out (globListMatcher, as scripts/source-tree.js frontModulesOf).
+function frontModuleOf(root) {
+  let map;
+  try { map = JSON.parse(fs.readFileSync(path.join(root, FRONT_MODULES), 'utf8')); } catch { return null; }
+  const modules = map?.modules;
+  if (!modules || typeof modules !== 'object' || !Number.isInteger(map.screen_layer)) return null;
+  const list = Object.entries(modules).map(([name, m]) => ({ name, layer: Number(m?.layer), files: globListMatcher(m?.files) }));
+  const seen = new Map();
+  const moduleOf = (f) => {
+    if (!seen.has(f)) seen.set(f, list.find((m) => m.files.test(f)) || null);
+    return seen.get(f);
+  };
+  // #244: `modules`, the map's (tests, globals, entry_hash) for the selection by module
+  return { moduleOf, screenLayer: map.screen_layer, modules };
+}
+
+// #243/#244: a front module's test files among `files` (the map's `modules`, the module's name): its
+// `tests` folder, and the slow ones of <package>/test/slow/<folder> (slow tests included: the caller splits
+// them with isSlow)
+function frontModuleTests(modules, name, files) {
+  const dir = modules?.[name]?.tests;
+  if (!dir) return [];
+  const slowDir = dir.replace(/\/test\/([^/]+)$/, '/test/slow/$1');
+  return files.filter((f) => f.startsWith(`${dir}/`) || (isSlow(f) && f.startsWith(`${slowDir}/`)));
+}
+
+// #242 the page tests: the page loaders (helpers, not tests, declaring a PAGE_LOADERS function) run the
+// page's scripts in a sandbox, which no require() shows. Two kinds of edges:
+// - the base (baseEdges: what every page test loads) counts as imported by every loader (pageImporters),
+//   so a change reaches every file importing a loader, transitively;
+// - a screen module's files are read by the tests that load it: each test reaching a loader reads the
+//   files of the modules its loader calls name (`loadApp({ modules: ['build/backlog'] })`, in the test
+//   or a helper it imports), or every screen's when a call names none (the whole page) or it calls a
+//   loader's function that loads the whole page (openOracle, …).
+function pageEdges(root, graph) {
+  const front = root ? frontModuleOf(root) : null;
+  if (!front) return;
+  const { moduleOf, screenLayer } = front;
+  const declares = new RegExp(`\\bfunction\\s+(${PAGE_LOADERS.join('|')})\\s*\\(`);
+  const loaders = [...graph.texts].filter(([f, text]) => !isTest(f) && declares.test(text)).map(([f]) => f);
+  if (!loaders.length) return;
+  for (const f of baseFiles(root, graph, front)) graph.pageImporters.set(f, new Set(loaders));
+  const { users, imports } = loaderUsers(graph, loaders);
+  const loads = new Map();
+  const options = { loaders: PAGE_LOADERS, wrappers: [...wholePageWrappers(graph, loaders)] };
+  const loadsOf = (f) => loads.get(f) || loads.set(f, pageLoadsOf(graph.texts.get(f) || '', options)).get(f);
+  for (const test of [...users].filter(isTest)) {
+    const { whole, modules } = testLoads(test, loadsOf, imports, loaders);
+    if (!whole && !modules.size) continue;
+    const loaded = (f) => {
+      const m = moduleOf(f);
+      return !!m && m.layer >= screenLayer && (whole || modules.has(m.name));
+    };
+    graph.reads.push({ re: { test: loaded }, test, page: true });
+  }
+}
+
+// #242 what every page test loads: the pages (the index.html files of the map's modules, which the
+// loaders parse), the base-layer scripts they list (`<script src>`), the JSON under those scripts'
+// folders (the i18n catalogs i18n.js fetches) and fronts/modules.json. A base module's file no page
+// lists (packages/contract/**) is not loaded.
+function baseFiles(root, graph, { moduleOf, screenLayer }) {
+  const base = (f) => { const m = moduleOf(f); return !!m && m.layer < screenLayer; };
+  const pages = [...graph.known].filter((f) => path.posix.basename(f) === 'index.html' && moduleOf(f));
+  const out = new Set([FRONT_MODULES, ...pages]);
+  const dirs = new Set();
+  for (const page of pages) {
+    for (const m of read(root, page).matchAll(/<script src="([^"]+)"/g)) {
+      const f = path.posix.normalize(path.posix.join(path.posix.dirname(page), m[1]));
+      if (graph.known.has(f) && base(f)) { out.add(f); dirs.add(`${path.posix.dirname(f)}/`); }
+    }
+  }
+  const data = (f) => f.endsWith('.json') && !/(^|\/)(test|node_modules)\//.test(f) && !/(^|\/)package\.json$/.test(f);
+  for (const f of graph.known) if (data(f) && [...dirs].some((d) => f.startsWith(d)) && base(f)) out.add(f);
+  return out;
+}
+
+// #242 the loaders' own functions that load the whole page (a call of a loader with no `modules`)
+function wholePageWrappers(graph, loaders) {
+  const wrappers = new Set();
+  for (const f of loaders) {
+    for (const [name, body] of functionBodies(graph.texts.get(f))) {
+      if (!PAGE_LOADERS.includes(name) && pageLoadsOf(body, { loaders: PAGE_LOADERS }).whole) wrappers.add(name);
+    }
+  }
+  return wrappers;
+}
+
+// #242 the files reaching a loader by their imports (users), and each user's imports among them
+function loaderUsers(graph, loaders) {
+  const users = new Set(loaders);
+  const queue = [...loaders];
+  while (queue.length) for (const g of graph.importers.get(queue.shift()) || []) if (!users.has(g)) { users.add(g); queue.push(g); }
+  const imports = new Map();
+  for (const [dep, by] of graph.importers) for (const g of by) if (users.has(g) && users.has(dep)) (imports.get(g) || imports.set(g, []).get(g)).push(dep);
+  return { users, imports };
+}
+
+// #242 what a test loads: the modules its calls and its helpers' calls name, or the whole page
+function testLoads(test, loadsOf, imports, loaders) {
+  const seen = new Set([test]);
+  const todo = [test];
+  let whole = false;
+  const modules = new Set();
+  while (todo.length) {
+    const f = todo.shift();
+    const l = loadsOf(f);
+    whole = whole || l.whole;
+    for (const m of l.modules) modules.add(m);
+    for (const dep of imports.get(f) || []) if (!seen.has(dep) && !loaders.includes(dep)) { seen.add(dep); todo.push(dep); }
+  }
+  return { whole, modules };
 }
 
 // Breadth-first from `seeds` through the files that import them → Map(file → { seed, via, named, read });
@@ -234,21 +599,26 @@ function reach(graph, seeds) {
       const unique = baseCount.get(f.split('/').pop()) === 1;
       next = new Set([...texts.keys()].filter((g) => g !== f && isTest(g) && names(texts.get(g), f, unique)));
     }
+    // #242: a base layer's file is loaded by every page loader
+    const loaders = graph.pageImporters?.get(f);
+    if (loaders) next = new Set([...next, ...loaders]);
     // #695: a seed is also reached by the tests that read it (or list a folder holding it)
     const readers = isSeed ? readersOf(graph, f) : new Set();
     if (readers.size) next = new Set([...next, ...readers]);
+    const pageReaders = readers.size ? readersOf(graph, f, { page: true }) : readers;
     for (const g of next) {
       if (from.has(g)) continue;
-      const { seed, via, named } = from.get(f);
+      const { seed, via, named, loaded } = from.get(f);
       const imported = importers.get(f)?.has(g);
-      from.set(g, { seed, via: via || (f === seed ? null : f), named: named || !imported, read: !imported && readers.has(g) });
+      const loads = !imported && !!(loaders?.has(g) || pageReaders.has(g));
+      from.set(g, { seed, via: via || (f === seed ? null : f), named: named || (!imported && !loads), loaded: loaded || loads, read: !imported && !loads && readers.has(g) });
       queue.push(g);
     }
   }
   return from;
 }
 
-const verbOf = (r) => (r.read ? 'reads' : r.named ? 'names' : 'imports');
+const verbOf = (r) => (r.read ? 'reads' : r.named ? 'names' : r.loaded ? 'loads' : 'imports');
 const reasonOf = (r, f) => (r.seed === f ? 'changed' : `${verbOf(r)} ${r.seed}${r.via ? ` (through ${r.via})` : ''}`);
 
 // #175: the module map → (file → its module's name, or null); null when the project has no valid map.
@@ -256,6 +626,12 @@ const reasonOf = (r, f) => (r.seed === f ? 'changed' : `${verbOf(r)} ${r.seed}${
 function moduleOfFile(root) {
   let modules;
   try { modules = JSON.parse(fs.readFileSync(path.join(root, MODULE_MAP), 'utf8'))?.modules; } catch { return null; }
+  return moduleLookup(modules);
+}
+
+// #528: the lookup of a map's `modules` (file → module, or null), null when it holds no path; the module
+// map's own guard (scripts/layers.js checkModuleCoverage) reads files with it too
+function moduleLookup(modules) {
   if (!modules || typeof modules !== 'object') return null;
   const prefixes = [];
   for (const [name, m] of Object.entries(modules)) {
@@ -304,6 +680,22 @@ function moduleEdges(graph, moduleOf, isSource) {
   return { consumers, consumes, deep };
 }
 
+// #520: the direct consumers in no module of the changed module files `owned` (an engine source file a
+// project's map leaves out; this repository's maps every one, #528): the map has no tests for
+// them, so the import graph names them, the test files that import such a consumer directly (a direct
+// consumer's tests, not its consumers'). → [[test file, reason]]
+// #244 `within` '': the front's changed module files, whose consumers in no module (front nor engine:
+// moduleOf tells both) may live anywhere (scripts/, apps/)
+function unmappedConsumerTests(graph, owned, moduleOf, isSource, within = `${ENGINE}/`) {
+  const unmapped = new Map();
+  for (const f of owned) {
+    for (const g of graph.importers.get(f) || []) {
+      if (!unmapped.has(g) && isSource(g) && !moduleOf(g) && g.startsWith(within)) unmapped.set(g, f);
+    }
+  }
+  return [...unmapped].flatMap(([g, f]) => [...(graph.importers.get(g) || [])].map((t) => [t, `imports ${g}, in no module, which requires ${f}`]));
+}
+
 // #175 `scope: 'module'`: the test files owned by each changed module (packages/engine/test/<module>/,
 // "module backlog") and by the modules whose source files require one of its files directly ("consumer of
 // backlog: po"; not the consumers' consumers), the changed test files ("changed"), the tests that read a
@@ -319,25 +711,31 @@ function moduleEdges(graph, moduleOf, isSource) {
 // consumes workspace").
 // → the selection, or { fallback: why } when it cannot be told by module: no map, or a changed engine source
 // file in no module (never fewer than asked: today's selection for the whole change).
-function moduleSelection(root, graph, changed, hashes = null) {
+// #244 `base`, `remote`: the front's modules join the rule (frontSelection): a changed file of a front
+// module is no seed of the import graph (from a base module it would reach every page test).
+function moduleSelection(root, graph, changed, hashes = null, { base = null, remote = true } = {}) {
   const moduleOf = moduleOfFile(root);
   if (!moduleOf) return { fallback: `no module map (${MODULE_MAP})` };
   const isSource = (f) => !isTest(f) && !SUPPORT.test(f);
-  const loose = changed.filter((f) => !isTest(f) && !(isSource(f) && moduleOf(f)));
-  const orphan = loose.find((f) => isSource(f) && CODE.test(f) && f.startsWith(`${ENGINE}/`));
+  const notEngine = changed.filter((f) => !isTest(f) && !(isSource(f) && moduleOf(f)));
+  const orphan = notEngine.find((f) => isSource(f) && CODE.test(f) && f.startsWith(`${ENGINE}/`));
   if (orphan) return { fallback: `${orphan} is in no module` };
-  const modules = [...new Set(changed.filter(isSource).map(moduleOf).filter(Boolean))].sort();
+  const front = frontSelection(root, graph, changed, { base, remote, moduleOf });
+  const byFront = new Set(front.handled);
+  const loose = notEngine.filter((f) => !byFront.has(f));
+  const engineModules = [...new Set(changed.filter(isSource).map(moduleOf).filter(Boolean))].sort();
+  const modules = [...new Set([...engineModules, ...front.modules])].sort();
   const { consumers, consumes, deep } = moduleEdges(graph, moduleOf, isSource);
   const reasons = new Map();
   const add = (f, reason) => { if (!reasons.has(f) && isTest(f) && fs.existsSync(path.join(root, f))) reasons.set(f, reason); };
   for (const f of changed) add(f, 'changed');
   const engineTests = graph.files.filter((f) => f.startsWith(`${ENGINE}/test/`) && isTest(f));
   const testsOf = (m) => engineTests.filter((f) => ownerOf(f) === m);
-  for (const m of modules) for (const f of testsOf(m)) add(f, `module ${m}`);
+  for (const m of engineModules) for (const f of testsOf(m)) add(f, `module ${m}`);
   const sameContract = (m) => !!hashes?.before[m] && hashes.before[m] === hashes.after[m];
   const contractOf = (n) => `${ENGINE}/test/${n}/${CONTRACT_TEST}`;
-  const kept = modules.filter(sameContract);
-  for (const m of modules) {
+  const kept = engineModules.filter(sameContract);
+  for (const m of engineModules) {
     const byConsumer = [...(consumers.get(m) || [])].sort();
     for (const n of byConsumer) {
       const throughEntry = !deep.has(`${m}>${n}`);
@@ -345,12 +743,16 @@ function moduleSelection(root, graph, changed, hashes = null) {
       else for (const f of testsOf(n)) add(f, `consumer of ${m}: ${n}${kept.includes(m) ? ' (requires its internal files)' : ''}`);
     }
   }
-  for (const m of modules) for (const n of [...(consumes.get(m) || [])].sort()) add(contractOf(n), `contract of ${m}: consumes ${n}`);
+  for (const m of engineModules) for (const n of [...(consumes.get(m) || [])].sort()) add(contractOf(n), `contract of ${m}: consumes ${n}`);
+  for (const [f, reason] of front.tests) add(f, reason);
   const owned = changed.filter((f) => isSource(f) && moduleOf(f));
   for (const f of owned) for (const t of readersOf(graph, f)) add(t, `reads ${f}`);
+  for (const [t, reason] of unmappedConsumerTests(graph, owned, moduleOf, isSource)) add(t, reason);
   const looseFrom = reach(graph, loose);
   for (const [f, r] of looseFrom) add(f, reasonOf(r, f));
-  const ownedFrom = reach(graph, owned);
+  // #244: an engine module's file in a front module too (packages/shared) reaches no test outside the engine
+  // by the graph: the front's rule told its tests
+  const ownedFrom = reach(graph, owned.filter((f) => !byFront.has(f)));
   for (const [f, r] of ownedFrom) if (!f.startsWith(`${ENGINE}/`)) add(f, reasonOf(r, f));
   const all = [...reasons.keys()].sort();
   const files = all.filter((f) => !isSlow(f));
@@ -359,8 +761,32 @@ function moduleSelection(root, graph, changed, hashes = null) {
     files,
     slow: all.filter(isSlow),
     reasons: Object.fromEntries(files.map((f) => [f, reasons.get(f)])),
-    why: `${files.length} test file(s) of the ${modules.length} changed module(s)${modules.length ? ` (${modules.join(', ')})` : ''} and their direct consumers, for the ${changed.length} changed file(s)${kept.length ? `; same contract hash, only the consumers' contract tests: ${kept.join(', ')}` : ''}`,
+    why: `${files.length} test file(s) of the ${modules.length} changed module(s)${modules.length ? ` (${modules.join(', ')})` : ''} and their direct consumers, for the ${changed.length} changed file(s)${kept.length ? `; same contract hash, only the consumers' contract tests: ${kept.join(', ')}` : ''}${front.note}`,
   };
+}
+
+// #244: the front's selection by module (front-module-selection.js) from the map on disk and on the merge base;
+// nothing without a map. The front's changed files are no seed of the graph: a direct consumer of one in
+// no module (front nor engine, `moduleOf` the engine's) adds the tests importing it (scripts/source-tree.js
+// for packages/shared/globs.js), as unmappedConsumerTests does for the engine
+function frontSelection(root, graph, changed, { base, remote, moduleOf }) {
+  const front = frontModuleOf(root);
+  if (!front) return noFrontSelection();
+  let before = null;
+  if (base) try { before = jsonObject(git(root, ['show', `${mergeBase(root, base, remote)}:${FRONT_MODULES}`])); } catch { /* not on the base */ }
+  const isSource = (f) => !isTest(f) && !SUPPORT.test(f);
+  const isFront = (f) => isSource(f) && !CATALOGS.includes(f) && !!front.moduleOf(f);
+  const readers = (f) => readersOf(graph, f, { pages: false });
+  const testFiles = graph.files.filter(isTest);
+  const testsOf = (m) => frontModuleTests(front.modules, m, testFiles);
+  const now = jsonObject(read(root, FRONT_MODULES));
+  const selection = frontModuleSelection({ root, graph, changed, front, before, now, isTest, isSource, isFront, readers, testsOf });
+  const inAnyModule = (g) => moduleOf(g) || front.moduleOf(g);
+  const owned = selection.handled.filter((f) => f !== FRONT_MODULES);
+  for (const [t, reason] of unmappedConsumerTests(graph, owned, inAnyModule, isSource, '')) {
+    if (isTest(t) && !selection.tests.has(t)) selection.tests.set(t, reason);
+  }
+  return selection;
 }
 
 // root: the project folder (a git checkout); base: the ref to compare with; changed: the changed
@@ -378,13 +804,36 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
   }
   const code = files.filter((f) => CODE.test(f) && !/(^|\/)node_modules\//.test(f));
   if (!code.some(isTest)) { out.why = 'no JS/TS test files: no import graph for this project, the whole suite'; return out; }
+  // #521: the project's test files a selection can list (the slow ones never are), to tell a selection
+  // that reaches most of the suite (affectedRoundSelection runs the whole suite then)
+  out.total = code.filter((f) => isTest(f) && !isSlow(f)).length;
   const shared = out.changed.filter((f) => SHARED.some((re) => re.test(f)));
   if (shared.length) { out.why = `a shared root changed (${shared.join(', ')}): the whole suite`; return out; }
 
   const graph = importGraph(root, files, out.changed);
-  const byModule = scope === 'module' ? moduleSelection(root, graph, out.changed, base ? contractHashes(root, base, remote) : null) : null;
-  if (byModule && !byModule.fallback) return { ...out, ...byModule };
-  const from = reach(graph, out.changed);
+  const screens = screenTestSelection(root, graph, out.changed, base, remote);
+  // #243: a catalog told by its keys is no seed of the import graph (it would reach every test reading it)
+  const catalogs = catalogSelection(root, graph, out.changed, base, remote);
+  const seeds = catalogs ? out.changed.filter((f) => !catalogs.handled.includes(f)) : out.changed;
+  const extras = [[screens, 'screen contract test file(s)'], [catalogs?.tests || new Map(), `test file(s) by the changed catalog keys (${catalogs?.handled.join(', ')})`]];
+  const withExtras = (sel) => {
+    for (const [map, label] of extras) {
+      const extra = [...map].filter(([f]) => !sel.files.includes(f));
+      if (!extra.length) continue;
+      for (const [f, reason] of extra) sel.reasons[f] = reason;
+      sel.files = [...sel.files, ...extra.map(([f]) => f)].sort();
+      sel.why += `; ${extra.length} ${label}`;
+    }
+    const slow = [...(catalogs?.slow || [])].filter((f) => !(sel.slow || []).includes(f));
+    if (slow.length) {
+      sel.slow = [...(sel.slow || []), ...slow].sort();
+      sel.why += `; ${slow.length} slow file(s) of the changed catalog keys' modules`;
+    }
+    return sel;
+  };
+  const byModule = scope === 'module' ? moduleSelection(root, graph, seeds, base ? contractHashes(root, base, remote) : null, { base, remote }) : null;
+  if (byModule && !byModule.fallback) return withExtras({ ...out, ...byModule });
+  const from = reach(graph, seeds);
   const reached = [...from.keys()].filter((f) => isTest(f) && fs.existsSync(path.join(root, f))).sort();
   out.slow = reached.filter(isSlow);
   out.files = reached.filter((f) => !isSlow(f));
@@ -394,6 +843,7 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
     ? `${out.files.length} test file(s) reach the ${out.changed.length} changed file(s)${out.slow.length ? `; ${out.slow.length} slow file(s) reach it too` : ''}`
     : `no test file reaches the ${out.changed.length} changed file(s)`;
   if (byModule) out.why += ` (by import graph: ${byModule.fallback})`;
+  withExtras(out);
   return out;
 }
 
@@ -403,10 +853,13 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
 // cannot be told (no file named, a file the project does not have, the changed files unknown, a
 // shared root changed, no JS/TS graph; an absolute file path is made relative to `root` first)
 // the failure counts as in the change: only failures known to be elsewhere are outside. A failure
-// that already has a class keeps it. → copies of `failures` with { class, class_reason }; never throws.
+// that already has a class keeps it. #247: a test the screen selection adds (screenTestSelection, the
+// same edges affectedTests adds to the graph's) is in the change too; without `base`, a changed
+// packages/contract/contract.json puts every screen's tests in the change.
+// → copies of `failures` with { class, class_reason }; never throws.
 const IN_CHANGE = 'in the change';
 const OUTSIDE_CHANGE = 'outside the change';
-function classifyFailures({ root, changed, failures = [] } = {}) {
+function classifyFailures({ root, changed, failures = [], base = null, remote = true } = {}) {
   const inChange = (f, reason) => ({ ...f, class: IN_CHANGE, class_reason: reason });
   const all = (reason) => failures.map((f) => (f.class ? f : inChange(f, reason)));
   if (!failures.some((f) => !f.class)) return failures;
@@ -418,12 +871,15 @@ function classifyFailures({ root, changed, failures = [] } = {}) {
   try { graph = importGraph(root, projectFiles(root), list); } catch (e) { return all(`cannot tell: the project's files could not be listed (${e.message.split('\n')[0]})`); }
   if (!graph.code.some(isTest)) return all('cannot tell: no JS/TS import graph for this project');
   const from = reach(graph, list);
+  let screens = new Map();
+  try { screens = screenTestSelection(root, graph, list, base, remote, { anyChannel: true, slow: true }); } catch { /* no screen edges */ }
   return failures.map((f) => {
     if (f.class) return f;
     if (!f.file) return inChange(f, 'cannot tell: the failure names no test file');
     const file = slash(path.isAbsolute(f.file) ? path.relative(root, f.file) : f.file);
     const r = from.get(file);
     if (r) return inChange(f, r.seed === file ? 'the test file is changed' : reasonOf(r, file));
+    if (screens.has(file)) return inChange(f, screens.get(file));
     if (!graph.known.has(file)) return inChange(f, `cannot tell: ${slash(f.file)} is not a file of the project`);
     return { ...f, class: OUTSIDE_CHANGE, class_reason: `reaches none of the ${list.length} changed file(s)` };
   });
@@ -516,12 +972,14 @@ function relatedTests({ root, tests = [] } = {}) {
 
 module.exports = {
   affectedTests,
+  changedChannelScreens,
   changedFiles,
   classifyFailures,
   guardFiles,
   IN_CHANGE,
   isSlow,
   isTest,
+  moduleLookup,
   OUTSIDE_CHANGE,
   ownerOf,
   relatedTests,

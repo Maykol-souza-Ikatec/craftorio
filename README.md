@@ -525,7 +525,7 @@ acceptance tests → red check → Warm Up → develop → code review → suite
 | Warm Up | Mapper (the developer's model) | Before the first develop turn only, maps per issue the files and lines to change, the conventions and the tests to run (#301, #304), and the existing helpers to reuse, shown to develop and to the reviewer (#758); a failed Warm Up goes on without a map | `code-mapping` |
 | Develop | Developer (Opus 5.5 or Fable 5.2) | Implements until the acceptance tests pass; the engine refuses a turn that changes one (`protect_files`), while the developer may add its own internal tests. Before handing over it self-reviews its diff: the reuse pass and the issue's tasks one by one, each with its files or in `left_out` (#756) | `long-commands`, `context-economy`, `decision-log`, `developer-self-review` (with `reuse-pass` and `bug-diagnosis`, read on demand, #123) |
 | Code review | Code Review (Opus 5.5) | The diff on correctness, spec, standards and reuse; with `review: multi_model`, a second independent reviewer on another model in parallel | `code-review` (with `reuse-pass`, the same text as the developer's) |
-| Suite | (no agent) | scope from the `suite_scope` input (#175): **module** (default) runs the tests of the changed modules and of their direct consumers each round, never the whole suite (no coverage); **affected** the test files the change reaches, then the whole suite once when they pass; **full** the whole suite | |
+| Suite | (no agent) | scope from the `suite_scope` input (#175): **module** (default) runs the tests of the changed modules and of their direct consumers each round, never the whole suite (no coverage); **affected** the test files the change reaches; either way the selection is the run's gate (#521: the whole suite only when it reaches most of the suite or none of the changed code, or cannot be computed); **full** the whole suite | |
 | Build, evidence, verify | Builder, Evidence, Verifier | Build and dependency audit; what shows the change working (screenshots, requests, CLI output); the claims proven on the base and on the branch | `build-audit-<language>`, `implementation-evidence`, `claim-verification` |
 
 The inputs that choose the run:
@@ -567,7 +567,7 @@ Local mode:
 - **Conflicts are resolved automatically**: a failed merge goes to `resolve_merge`, where the developer rebases onto the local base and resolves the conflicts (skill `merge-conflict-resolver`). Then only what the resolution changed is checked again: the review covers the rebase against the last approved commit (`git range-diff`), the tests are the ones related to the files the resolution touched plus a smoke check (the full suite when it touched more than 5 files), the build runs, the verifier re-checks only the claims whose files were touched, and the merge is attempted right after. A resolution that changes behaviour (`behaviour_changed: true`) goes through the full review, suite and verification. Merges of concurrent runs go one at a time. At most 3 rounds; what the developer can't fix stops at the `merge_blocked` gate (retry / stop).
 - **Merge conflicts in test files** (#380): a protected test file that only combines both sides is accepted; a test conflict that needs new or changed test lines is handed to the test writer, then the developer finishes the rebase.
 - **E2E scenarios** (#143): the test writer writes end-to-end BDD scenarios only when the issue has user-visible behaviour, extending the screen's existing scenarios first (#219: a new one only for a new path, within the suite's budget in `e2e-suites.json`), and runs only the run's ones by their issue tag (`@issue-<n>`); the full E2E suite belongs to the release workflow.
-- **Tests on or off** (#203): the same `unit_tests` / `e2e_tests` inputs and the same `suite` step (the orchestrator runs the whole suite once per round, #177) in both modes. With unit tests off nothing is reported as tested: `verify_failed` and the verifier say so, and the run's Details show it.
+- **Tests on or off** (#203): the same `unit_tests` / `e2e_tests` inputs and the same `suite` step (the orchestrator runs the run's selected tests each round, #177, #521) in both modes. With unit tests off nothing is reported as tested: `verify_failed` and the verifier say so, and the run's Details show it.
 - **Suite red outside the change** (#396, input `suite_red_outside_change`): *Ask* (default) = a red suite opens `test_failed` as before; *Continue* = a suite whose failures are all outside the change goes on to the build and the merge, the run marked **Not tested green** (Run screen, chat, `summary.json` `tested`). A failure in the change still opens the gate.
 - **A project with no tests** (#71, input `no_tests`, Feature and Fix): *Continue* (default) = with no test command and no test file the suite is not run and the run goes on, marked **Not tested: the project has no tests**; *Ask* = the gate waits for you. Test files with no known command always ask for `test_command`.
 - **Validation**: the input `validation: auto | validated` (the old `mode: auto | validated`, #630). In `auto` nothing waits for you (the run merges locally by itself); in `validated` the run stops at `developer_check` after the developer so you try the change (Run locally, Open the worktree) and approve it or ask for changes before the review and the tests. `human_review` offers Run locally too.
@@ -740,9 +740,17 @@ repository guards and the other workspaces' tests the change reaches; the whole 
 and, with Settings › Execution › Base check on, on each project's base when the Night watch ends (a red
 test names the runs that merged since the last green commit). By module runs no whole suite in the
 run, so the run measures no coverage (coverage is measured only on a whole run).
+The front follows the same rule (#244, from `fronts/modules.json`): a changed screen or kit file runs
+every test of its module (page tests included), and the modules using it directly (requiring its files
+or calling its page globals) run only their `contract.test.js`, or all their tests when its public
+globals (its entry's `entry_hash`) changed; one level up only. A changed channel schema runs the
+screens calling it, a changed catalog the modules owning its keys' namespaces; a test reading a changed
+file still runs, and a front file in no module selects as Affected.
 A project without that map, or a change in no module, selects as **Affected** (the tests the change
-reaches through imports, then the whole suite once before the merge). **Whole suite** runs it all in
-this run.
+reaches through imports). Either way the selected tests are the run's gate (#521): the whole suite
+runs in the run only when the selection reaches more than half of the test files or none of the
+changed code, or cannot be computed; it runs at release and every night
+(`.github/workflows/unit-nightly.yml`). **Whole suite** runs it all in this run.
 A round cut by its timeout is checked like a failure (#396): each test file still running reruns
 alone on the branch and, when it hangs there too, alone on the base (each with its own timeout, at
 least 2 min); a file that passes alone, or hangs or fails on the base too, is reported outside the
@@ -2854,6 +2862,10 @@ night (owner decisions of 2026-10-31 and 2026-12-07).
   (`all_lanes` adds `@slow` and `@webgl`). A failure uploads the results and traces and opens, or
   comments on, the issue "Nightly E2E failed on main" with the failing scenarios
   (`scripts/e2e-failures.js`) and the run link.
+- `.github/workflows/unit-nightly.yml` (#521): the whole unit suite on `main` every night (05:47 UTC)
+  and by hand. A run's gate is its selected tests, so this is the net for a failure the selection
+  missed: a red suite opens, or comments on, the issue "Nightly unit suite failed on main" with the
+  run link.
 - `.github/workflows/preview.yml`: test environment. Triggered by the Deployer, publishes the
   pre-release `preview-pr-<n>` from the PR branch: the Windows build by default, `-f os=macos`,
   `linux` or `all` for the others. It keeps the builds a pre-release of the same commit already has

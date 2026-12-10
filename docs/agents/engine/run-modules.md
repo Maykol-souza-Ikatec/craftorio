@@ -66,3 +66,14 @@ Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps 
   ([step-registry.md](step-registry.md)). A `WorkflowRun` built without `useRunComposition()` has no
   machine step. `closing-issues.js` and `rebase-guard.js` stay kernel helpers (sessions, templates
   and transitions use them).
+- The suite's modules (#179, `packages/engine/modules.json`, generated from `scripts/layers.js`
+  `MODULE_PATHS`): the old `run` module is split by feature so a change to one step selects fewer
+  tests. `run-kernel`: workflow.js, the kernel files of `engine/run/` above, `machine-actions.js`,
+  `ci-triggers.js` and `refactor-contract.js` (it requires no file of `run-steps`); `run-steps`: the
+  rest of `engine/run/` (the step modules, and any new file there), `record-docs-step.js` and
+  `visual-baselines.js`; `run-git`: the PR, CI, base-branch and commit-message helpers (`probes`,
+  `pr-watcher`, `pr-closing`, `merge-queue`, `base-update`, `base-health-store`, `docs-push`,
+  `conventional-commits`, `issue-labels`, `project-document`, `history-clean`); `run-base`: the other
+  engine leaves (and any new `engine/` file) and `domains/writing/`; `run`: `domains/run/`, the runs'
+  records and reads; `supervisor`: `domains/supervisor/`. A new kernel file is listed in `run-kernel`
+  by hand; a module stays at 30 source files or fewer.

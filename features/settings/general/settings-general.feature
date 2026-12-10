@@ -15,7 +15,8 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
   # #412: the menu's entries take one line each, so its 11 sections show without scrolling in the app's
   # 1400x900 window (the size the app opens at in E2E); each section's header says changes are saved
   # automatically.
-  @issue-273 @issue-327 @issue-328 @issue-383 @issue-332 @issue-412
+  # #503: Settings draws its icons with the UI kit's icon set
+  @issue-273 @issue-327 @issue-328 @issue-383 @issue-332 @issue-412 @issue-503
   Scenario: The languages and the time zone are the interface's and the computer's until chosen; the time zone is kept and its list has a search box
     Given the app is open
     When I open "Settings" in the sidebar
@@ -42,6 +43,7 @@ Feature: Settings › General and About: time zone, languages, workspace folder 
     And the time zone list hides "Europe/London"
     And in a 1400x900 window the Settings menu shows "General, Interface, Notifications, Agents & CLIs, Execution, Backlog and roadmap, Budget, Oracle, Data and cache, Advanced, About" without scrolling
     And the "General" settings section is open and says changes are saved automatically
+    And every icon on the screen comes from the kit
 
   # #412: a labelled "Search settings" field (role="searchbox") finds a setting by its name across the
   # sections and opens its section with the setting in view; a name no setting has shows an empty state

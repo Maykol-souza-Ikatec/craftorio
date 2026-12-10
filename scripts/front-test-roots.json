@@ -1,0 +1,6 @@
+{
+  "about": "Front tests outside every module test folder (#506, #241: the `tests` of fronts/modules.json), frozen until they move into their module: the list may only shrink (scripts/front-test-folders.js)",
+  "files": [
+
+  ]
+}

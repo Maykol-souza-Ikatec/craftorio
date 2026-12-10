@@ -19,7 +19,7 @@ test('the asar leaves out the fronts\' POCs, features, tests and 3D sources, in 
     '/fronts/analyser/poc/city-modes-screenshots/city-modes-explore-laptop-dark.jpg',
     '/fronts/analyser/features/architecture.feature',
     '/fronts/build/features/steps/backlog.steps.js',
-    '/fronts/plan/test/renderer-inbox-256.test.js',
+    '/fronts/plan/test/inbox/renderer-inbox-256.test.js',
     '/fronts/analyser/city3d/main.jsx',
     '/packages/ui-kit/run3d/scene.jsx',
     '/packages/ui-kit/test/renderer-app-harness.js',

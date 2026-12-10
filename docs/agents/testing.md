@@ -9,6 +9,7 @@ Read this before writing or changing tests, and before any check that could star
 - [File size, code health and type checking](testing/code-health.md): The file size ratchet (#334), the code health check (#344) and type checking (#346): how a file opts in, silenced lines and the next files (#52).
 - [The E2E inventory script](testing/e2e-inventory.md): What `npm run e2e:inventory` parses, prints and writes (#216) and its first baseline; the numbers
 - [E2E suites and the inventory](testing/e2e-suites.md): The 24 screen suites of the E2E scenarios (`e2e-suites.json`), the inventory script and its baseline numbers (#216).
+- [E2E for a change every screen loads](testing/e2e-wide.md): A change to code every screen loads (`everyScreen` of `e2e-suites.json`) runs every E2E suite, never none (#522).
 - [Exploratory tests](testing/exploratory.md): The exploratory battery run before each release push: the whole onboarding (Settings and creating a project) with every variant, then the first runs on projects with planted defects.
 - [Machine independence, the mock provider and real CLIs](testing/mock-and-real-clis.md): Machine-independent tests, the mock provider, simulated machine actions (#353) and when real CLIs cost money.
 - [Module contract tests](testing/module-contracts.md): How to write an engine module's contract test (#178, step 6 of #172), the module hashes and how the run's `scope: module` selection uses them.

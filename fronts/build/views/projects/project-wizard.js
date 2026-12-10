@@ -76,8 +76,7 @@
   const PAID = ['projectMap'];
   // mock-2's toggle: the registry's platforms with a CLI (#351: no platform literal outside the adapters)
   const providers = () => (window.Platforms?.PLATFORMS || []).filter((p) => p.cli).map((p) => p.id);
-  const svg = (d) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const ICON = { check: svg('M3.5 8.5l3 3 6-7'), download: svg('M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10'), plus: svg('M8 3v10M3 8h10'), folder: svg('M1.5 4.5v8h13V6h-6L7.5 4.5z') };
+  const svg = (name) => window.Icons.icon(name); // #503: the kit's icons
   // the engine's statuses past the clone: the repository step goes on to the analysis by itself
   const CLONED = ['ready', 'analyzing', 'analyzed'];
   const ACTIVE = ['cloning', 'analyzing'];
@@ -152,7 +151,7 @@
     // #632 (mock-3): a new project has no analysis to run, its step 3 is its workflows
     const label = (s) => (s.id === 'analysis' && cur.model.source === 'new' ? t('onboarding.step_analysis_new') : t(`onboarding.step_${s.id}`));
     const pill = (s, i) => `<li data-step="${s.id}" data-testid="wizard-step-pill" class="wizard-step${i < at ? ' done' : ''}"${i === at ? ' aria-current="step"' : ''}>
-        <span class="wizard-step-num">${i < at ? ICON.check : i + 1}</span> ${esc(label(s))}</li>`;
+        <span class="wizard-step-num">${i < at ? svg('check') : i + 1}</span> ${esc(label(s))}</li>`;
     return `<ol class="wizard-steps" data-testid="wizard-steps">${M.STEPS.map(pill).join('')}</ol>`;
   }
 
@@ -173,13 +172,13 @@
       <p class="muted">${esc(t('onboarding.start_line'))}</p>
       <div class="wizard-sources">
         <button type="button" class="card wizard-source${picked('new')}" data-act="source-new" data-testid="wizard-source-new" aria-pressed="${source === 'new'}">
-          ${sourceCard('new', ICON.plus, '')}
+          ${sourceCard('new', svg('plus'), '')}
         </button>
         <button type="button" class="card wizard-source${picked('import')}" data-act="source-import" data-testid="wizard-source-import" aria-pressed="${source === 'import'}">
-          ${sourceCard('import', ICON.download, '')}
+          ${sourceCard('import', svg('download'), '')}
         </button>
         <button type="button" class="card wizard-source${picked('folder')}" data-act="source-folder" data-testid="wizard-source-folder" aria-pressed="${source === 'folder'}">
-          ${sourceCard('folder', ICON.folder, '')}
+          ${sourceCard('folder', svg('folder'), '')}
         </button>
       </div>
       <p class="wizard-other muted" data-testid="wizard-other-sources">${esc(t('onboarding.other_sources'))}
@@ -289,7 +288,7 @@
               <input id="wizard-name" data-testid="wizard-name" type="text" value="${esc(cur.model.name)}"${locked}></label>
             <div class="wizard-field" role="group" aria-labelledby="wizard-folder-label"><span id="wizard-folder-label">${esc(t('onboarding.folder_label'))}</span>
               <div class="wizard-folder">
-                <span class="wizard-folder-box">${ICON.folder}<code class="wizard-folder-path" data-testid="wizard-folder-path" title="${esc(path)}">${esc(path)}</code></span>
+                <span class="wizard-folder-box">${svg('folder')}<code class="wizard-folder-path" data-testid="wizard-folder-path" title="${esc(path)}">${esc(path)}</code></span>
                 <button type="button" class="btn sm" data-act="pick-folder" data-testid="wizard-folder-change"${cur.projectId || cur.busy ? ' disabled' : ''}>${esc(t('onboarding.folder_change'))}</button>
               </div>
               <input id="wizard-repo" data-testid="wizard-repo" type="hidden" value="${esc(cur.model.repository)}">
@@ -373,7 +372,7 @@
     return window.Select.markup(attrs, options, remoteProvider());
   }
 
-  // the answers' icons (16px strokes) by question and value: the shared tiles' (workflow-tiles.js, #267; a declaration, read at load)
+  // the answers' icons (kit icon names) by question and value: the shared tiles' (workflow-tiles.js, #267; a declaration, read at load)
   function answerIcons() { return window.WorkflowTiles?.ICONS || {}; }
 
   // one question of the right column: its title and its answers as tiles (icon, title, one line), the picked one
@@ -524,7 +523,7 @@
     root.innerHTML = `<div class="wizard-panel wizard-at-${step}" data-testid="wizard-panel" tabindex="-1">
         <header class="wizard-head">
           ${stepper()}
-          <button type="button" class="btn ghost wizard-close" data-act="close" data-testid="wizard-close" aria-label="${esc(t('common.close'))}">×</button>
+          <button type="button" class="btn ghost wizard-close" data-act="close" data-testid="wizard-close" aria-label="${esc(t('common.close'))}">${window.Icons.icon('close')}</button>
         </header>
         <section class="wizard-body">${cur.exists ? resume.existsBody() : BODY[step]()}</section>
         <footer class="wizard-foot" data-testid="wizard-footer">${cur.exists ? back : foot}</footer>

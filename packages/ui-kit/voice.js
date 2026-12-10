@@ -64,7 +64,6 @@
   if (typeof module === 'object' && module.exports) module.exports = helpers;
   if (typeof document === 'undefined') return;
 
-  const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>';
   let rec = null; // { ta, btn, recorder, stream, chunks, startedAt, timer, sel, cancelled }
 
   function notify(title, detail) {
@@ -80,7 +79,7 @@
     btn.setAttribute('aria-label', label);
     btn.title = label;
     btn.disabled = st === 'busy';
-    btn.innerHTML = MIC + (st === 'recording' ? `<span class="voice-time">${elapsed || '0:00'}</span>` : st === 'busy' ? '<span class="voice-time">…</span>' : '');
+    btn.innerHTML = root.Icons.icon('mic') + (st === 'recording' ? `<span class="voice-time">${elapsed || '0:00'}</span>` : st === 'busy' ? '<span class="voice-time">…</span>' : '');
     place(btn);
   }
 

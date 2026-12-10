@@ -185,9 +185,9 @@
     entry('steps[].checkout', ['measure'], 'one of', 'checkout must be "base" (the baseline on the base) or "run" (the run\'s checkout), on a measure step.', { values: ['base', 'run'], template: true, elsewhere: 'skip' }),
     text('compare', ['measure']),
     entry('steps[].timeout', ['check', 'suite'], 'duration', 'timeout must be a duration such as 30m.', { template: true, elsewhere: 'skip' }),
-    // #212: affected = the affected test files each visit, the whole suite once when they pass;
-    // #324: failed = whole first, then the files that failed in the previous round and the whole suite;
-    // #175: module = the changed modules' tests and their direct consumers', never the whole suite after them
+    // #212/#521: affected = the affected test files each visit, the run's gate (the whole suite only for a
+    // whole-suite selection); #324: failed = whole first, then the files that failed in the previous round
+    // and the whole suite; #175: module = the changed modules' tests and their direct consumers'; full = every test
     entry('steps[].scope', ['suite'], 'one of', 'scope must be affected, failed, module or full.', { values: ['affected', 'failed', 'module', 'full'], template: true, elsewhere: 'skip' }),
     // #197: the moved local base is merged into the branch before the round instead of rebasing it (sync-fork.yaml)
     entry('steps[].keep_merges', ['suite'], 'boolean', 'keep_merges must be true or false.', { elsewhere: 'skip' }),

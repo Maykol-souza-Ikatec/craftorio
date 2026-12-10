@@ -80,11 +80,11 @@ Read this when planning new work, to avoid redoing a discussion. Ideas the owner
 - Possible app regressions found by the E2E journeys (#220), not confirmed on main and not filed yet:
   ex-quarantine checks run on 2026-12-02 failed against the app and were dropped from E2E, each with
   a comment in its feature file. (1) #238: a disabled Archive item no longer shows its reason in the
-  issue menu (only its tooltip, `fronts/build/test/renderer-backlog-archive.test.js`). (2) #647: the
+  issue menu (only its tooltip, `fronts/build/test/backlog/renderer-backlog-archive.test.js`). (2) #647: the
   unreviewed queue's change row has no "Undo this change" (`doc-undo-change`, still checked by
-  `fronts/plan/test/renderer-docs-mockups-671.test.js`). (3) #603: the gate card loses its choices once
+  `fronts/plan/test/documents/renderer-docs-mockups-671.test.js`). (3) #603: the gate card loses its choices once
   live updates stop, so a gate already answered elsewhere cannot be answered again (only
-  `fronts/build/test/renderer-run-gate-answer-603.test.js` checks "already answered"). (4) #809: the PR
+  `fronts/build/test/run/renderer-run-gate-answer-603.test.js` checks "already answered"). (4) #809: the PR
   monitor's Comments tile reads "0 unanswered" for 2 seeded comments (`run-pr-monitor-809.feature`).
 - feature.yaml's groups count an environment failure as a Develop round (#209, found by #306, not
   filed yet): `check_environment` and `check_failed` sit in Validate, so the trail warm_up, develop,

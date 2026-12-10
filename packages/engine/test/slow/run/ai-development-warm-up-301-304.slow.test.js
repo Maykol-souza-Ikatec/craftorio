@@ -135,15 +135,15 @@ test('ai-development-local-hero (#301): a task with nothing testable goes to dev
   // (the code → tests map line sits in the acceptance tests' block, on main too: not asserted here)
 });
 
-test('ai-development-local-hero (#304): a mock run runs the affected test files, then the whole suite once', { timeout: 120000 }, async (t) => {
+test('ai-development-local-hero (#304, #521): a mock run runs the affected test files, and they are the gate (no whole-suite round)', { timeout: 120000 }, async (t) => {
   const { events, finished } = await runAiDev(t);
   assert.equal(finished.status, 'success', finished.error);
   const suite = events.find((e) => e.type === 'step.finished' && e.step_id === 'suite').output;
   assert.equal(suite.selection?.mode, 'affected', 'the suite output says which files and why');
-  assert.ok(suite.affected, 'the affected files ran first');
-  assert.equal(suite.scope, 'full', 'then the whole suite ran, once the affected files passed');
+  assert.equal(suite.affected, undefined, 'no separate affected round before a whole one');
+  assert.equal(suite.scope, 'files', 'the selected files are the run\'s gate');
   assert.equal(finished.summary.suite_runs.affected, 1);
-  assert.equal(finished.summary.suite_runs.engine, 1);
+  assert.equal(finished.summary.suite_runs.engine || 0, 0, 'the whole suite never ran');
 });
 
 test('ai-development-local-hero (#304): develop\'s first prompt and the test step\'s prompt take the tests to run from the warm-up map', { timeout: 120000 }, async (t) => {

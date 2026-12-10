@@ -1,5 +1,6 @@
-// The toast's countdown and its action (#281), for app.js's showToast, which keeps what the toast
-// says and where a click on it leads (a run, a waiting gate). Uses app.js's esc and errMsg.
+// The toast (showToast, #245: the design kit's, with dom.js's esc and errMsg), its countdown and its
+// action (#281). Where a click on it leads (a run, a waiting gate) is the frame's: app.js registers the
+// action 'openToastTarget' (actions.js), called with { runId, gate }.
 // - The toast hides by itself (after `ms`, 10 s with an action) and at a click, its × included.
 // - action: { label, run, done? }, a button inside the toast ("Undo"). A click on the button runs it
 //   once and the toast then says its outcome (`done`, "Restored" by default, or the error); a click
@@ -49,4 +50,18 @@ function openToast(el, { html, title, detail, action = null, ms, onClick }) {
     onClick(e);
   };
   el.onclick = onclick;
+}
+
+// runId: the run it is about (a click shows it); gate: an approval.requested event to open.
+// Never blocks anything: it hides by itself and its × dismisses it.
+// action (#281): { label, run, done? }, a button inside the toast ("Undo"). openToast draws it, runs it
+// and counts the toast down: 10 s with an action, 15 for a gate, 7 otherwise.
+/** @param {any} title @param {any} [detail] @param {any} [runId] @param {any} [gate] @param {{ action?: { label: string, run: () => any } | null }} [options] */
+function showToast(title, detail, runId = null, gate = null, { action = null } = {}) {
+  const html = (head, text) => `<button type="button" class="toast-close" aria-label="${t('common.dismiss')}" title="${t('common.dismiss')}">${window.Icons.icon('close')}</button><b>${esc(head)}</b>${text ? `<span>${esc(String(text).slice(0, 220))}</span>` : ''}`;
+  const onClick = (e) => {
+    if (e.target.closest('.toast-close')) return; // dismissed only
+    window.Actions.call('openToastTarget', { runId, gate });
+  };
+  openToast($('#toast'), { html, title, detail, action, ms: gate ? 15000 : 7000, onClick });
 }

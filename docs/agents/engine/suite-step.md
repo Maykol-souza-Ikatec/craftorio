@@ -120,18 +120,22 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
   fail; `outside` = a failure outside the change, a fail; `blocked`), a simulated log is written.
   - **`scope: affected`** (#212, default `full`): each visit runs only the affected test files
     (`affectedSelection` → `packages/engine/engine/affected-tests.js`, plus the files that failed in an earlier
-    round, `suiteFailedFiles`), the command filtered to them (`filteredCommand`); when they pass and
-    the whole suite has not passed yet in the run (`fullSuitePassed`), the whole suite runs right after
-    (log `suite-<visit>-full.log`, the affected run in `output.affected`). Output adds `scope` (full |
+    round, `suiteFailedFiles`), the command filtered to them (`filteredCommand`). #521: the selected
+    files are the run's gate: when they pass, the round passes, with no whole-suite round after it. The
+    whole suite runs only for a selection of mode `all` (a shared root changed, more than half of the
+    project's test files selected, `MOST_OF_SUITE` in run/affected-round.js against the selection's
+    `total`, no file selected while a changed file is code, not docs or images, `mostOfSuite`, or a
+    selection that cannot be computed, `selection.why` saying which), for `scope: full` (and a move
+    refactor's round, `same_test_files` set), at release (release.yaml's `unit`) and every night on
+    main (`.github/workflows/unit-nightly.yml`, an issue when it fails). Output adds `scope` (full |
     files), `selection` ({ mode, files, reasons, why }: "imports packages/engine/domains/roadmap/roadmap.js"), `passed`, `failed`;
     `summary.suite_runs.affected` counts the affected runs. Simulation: two simulated files.
     **Reruns after a red round** (#234, extends #553): after any red round whose failures are all in
     known files (affected or whole), the next round runs only that round's failed files plus the
     files the commits since its commit reach (`suiteRedRound`, `affectedRoundSelection`); the
     selection's `why` and log name the round it counts from and each failed file as `failed in
-    round N`. When they pass and the whole suite has not run yet, it still runs once before the
-    merge. A red round without a file list (a runner crash, a timeout) or a green round clears it:
-    the next round selects as before (since the base, or since #553's whole suite). A fix commit
+    round N`. When they pass, the round passes (#521). A red round without a file list (a runner
+    crash, a timeout) or a green round clears it: the next round selects as before. A fix commit
     touching a hub widens the selection by the hub's own reach only.
   - **`scope: module`** (#175; feature.yaml's `suite_scope`, dev-pipeline, style.yaml): `scope: affected`'s
     rounds with the module selection ([testing/affected-tests.md](../testing/affected-tests.md)); never a
@@ -174,8 +178,7 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
 
 ## The whole round's own command (`whole_command`, T6)
 
-A `scope: affected` step may name the command of its whole round (the one run per run, after the
-affected test files pass): `whole_command: "{{ inputs.whole_test_command }}"`. Empty, the step's
+A `scope: affected` step may name the command of its whole round (#521: a selection of mode `all`): `whole_command: "{{ inputs.whole_test_command }}"`. Empty, the step's
 `command` runs whole, as before. This repository sets it to `npm run test:affected` (#306: `kinds.feature.whole_test_command` of its `.craftorio/project.yaml`, read by feature.yaml)
 (`scripts/turbo-affected.js`): every test of the workspaces the change reaches, through Turborepo,
 from the cache where nothing they read changed. The round gets `TURBO_SCM_BASE` (the run's base)

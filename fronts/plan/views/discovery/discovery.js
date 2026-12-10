@@ -44,10 +44,10 @@
   const SOURCES = { 'ai-arena': 'AI Arena', 'write-doc': 'Write a document', 'write-review': 'Write & Review' };
   const RUBRIC = 'Clarity rubric'; // who scored a card, as the engine records it (discovery.js RUBRIC)
   const LS_RUNS = 'discovery.runs'; // run id → { projectId, cardId, source }, until the run ends
-  const THREAD = '<svg class="inbox-clip" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>';
-  const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>';
-  const PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>';
-  const BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h8l-1 8 10-12h-8z" /></svg>';
+  const THREAD = `<span class="inbox-clip">${window.Icons.icon('chat')}</span>`;
+  const CLOSE = window.Icons.icon('close');
+  const PENCIL = window.Icons.icon('pencil');
+  const BOLT = window.Icons.icon('zap');
   // a column automation's modes (#259), as the settings dialog names them (#28: in the interface language)
   const AUTOMATION_MODES = { ask: 'discovery.mode_ask', on: 'discovery.mode_on', off: 'discovery.mode_off' };
   const modeLabel = (mode) => t(AUTOMATION_MODES[mode] || AUTOMATION_MODES.ask);
@@ -1370,7 +1370,7 @@
     nav: {
       // lab (#215): in the menu only in Developer mode
       label: 'Discovery', order: 115, group: 'plan', lab: true, title: 'Shape accepted ideas until they are ready: Triage, Shape, Define, Ready',
-      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1" /><rect x="10" y="4" width="5" height="10" rx="1" /><rect x="17" y="4" width="4" height="13" rx="1" /></svg>',
+      icon: window.Icons.icon('kanban'),
     },
     markup: () => `
       <section id="view-discovery" class="view hidden">

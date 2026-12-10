@@ -4,6 +4,9 @@
 // whole suite, and never the whole suite again. Only a round whose changes touch a shared root
 // (package.json, the lockfile, scripts/test.js: the selection's whole-suite mode) runs it again, and
 // says why.
+// #521: no whole suite follows a green selection any more; here round 1 runs the whole suite because the
+// branch changed package.json (a shared root), and the rules above hold after it. Six unrelated test
+// files (`filler`) keep the later selections below "most of the suite".
 // Seams (as test/engine-step-log-465.test.js): WorkflowRun.prototype.suiteRound on a small run state
 // whose machine is the real one (machine-actions.js: the real affected-tests selection over a real git
 // repository) and runs the real runSuite with a stubbed child-process boundary (`run`): nothing spawned.
@@ -45,12 +48,14 @@ function machineFolder(t) {
 
 // a project with two modules, each with its test, and a test of its own (test/c.test.js); the run's
 // branch changes src/x.js
-// extra: more files of the base commit ({ path: text })
-function repo(t, { scripts = { test: 'node --test' }, extra = {} } = {}) {
+// extra: more files of the base commit ({ path: text }); filler: unrelated test files (test/f/)
+// wholeFirst(): the branch's change to src/x.js plus a shared root (package.json), so round 1 runs the whole suite
+function repo(t, { scripts = { test: 'node --test' }, extra = {}, filler = 6 } = {}) {
   const dir = tmp(t, 'suite-553-repo-');
   const write = (f, text) => { fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
   write('package.json', JSON.stringify({ name: 'p', scripts }));
   for (const [f, text] of Object.entries(extra)) write(f, text);
+  for (let i = 0; i < filler; i++) write(`test/f/f${i}.test.js`, "require('node:test');\n");
   write('src/x.js', 'module.exports = 1;\n');
   write('src/z.js', 'module.exports = 1;\n');
   write('test/x.test.js', "require('../src/x');\n");
@@ -60,7 +65,12 @@ function repo(t, { scripts = { test: 'node --test' }, extra = {} } = {}) {
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'base');
   git(dir, 'checkout', '-q', '-b', 'run-branch');
-  return { dir, commit: (f, text, msg = `change ${f}`) => { write(f, text); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', msg); } };
+  const commit = (f, text, msg = `change ${f}`) => { write(f, text); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', msg); };
+  const wholeFirst = () => {
+    commit('src/x.js', 'module.exports = 2;\n');
+    commit('package.json', JSON.stringify({ name: 'p', version: '1.0.1', scripts }));
+  };
+  return { dir, commit, wholeFirst };
 }
 
 const TEST_PATH = /test\/[\w./-]+\.test\.js/g;
@@ -153,10 +163,10 @@ const lastCall = (suite) => suite.calls[suite.calls.length - 1];
 test('#553 after a failing whole suite, three fix rounds run filtered and the run has exactly one whole suite', async (t) => {
   machineFolder(t);
   const r = repo(t);
-  r.commit('src/x.js', 'module.exports = 2;\n');
+  r.wholeFirst();
   const { suite, runDir, round } = engineRun(t, r.dir);
 
-  // round 1: the affected file passes, the whole suite runs once and fails on test/c.test.js
+  // round 1: the shared root runs the whole suite, which fails on test/c.test.js
   suite.failing.add('test/c.test.js');
   const one = await round();
   assert.equal(one.status, 'fail', one.message);
@@ -190,13 +200,13 @@ test('#553 after a failing whole suite, three fix rounds run filtered and the ru
   assert.equal(four.scope, 'files');
 
   assert.equal(suite.wholeRuns(), 1, `one whole suite in the run: ${JSON.stringify(suite.calls.map((c) => c.files ? `${c.files.length} file(s)` : 'whole'))}`);
-  assert.deepEqual(fullLogs(runDir), ['suite-1-full.log'], 'one suite-*-full.log in the run');
+  assert.deepEqual(fullLogs(runDir), [], '#521: no whole round after a green selection (no suite-*-full.log)');
 });
 
 test('#553 a fix round whose change touches a shared root (package.json) runs the whole suite again, and its output says why', async (t) => {
   machineFolder(t);
   const r = repo(t);
-  r.commit('src/x.js', 'module.exports = 2;\n');
+  r.wholeFirst();
   const { suite, round } = engineRun(t, r.dir);
 
   suite.failing.add('test/c.test.js');
@@ -205,7 +215,7 @@ test('#553 a fix round whose change touches a shared root (package.json) runs th
   assert.equal(suite.wholeRuns(), 1);
 
   suite.failing.delete('test/c.test.js');
-  r.commit('package.json', JSON.stringify({ name: 'p', version: '1.0.1', scripts: { test: 'node --test' } }));
+  r.commit('package.json', JSON.stringify({ name: 'p', version: '1.0.2', scripts: { test: 'node --test' } }));
   const two = await round();
   assert.equal(suite.wholeRuns(), 2, 'the shared root brings the whole suite back');
   assert.equal(two.status, 'pass', two.message);
@@ -218,7 +228,7 @@ test('#553 a fix round whose change touches a shared root (package.json) runs th
 test('#553 a whole suite that fails is not repeated when the next round\'s affected files pass', async (t) => {
   machineFolder(t);
   const r = repo(t);
-  r.commit('src/x.js', 'module.exports = 2;\n');
+  r.wholeFirst();
   const { suite, runDir, round } = engineRun(t, r.dir);
 
   suite.failing.add('test/c.test.js');
@@ -233,12 +243,13 @@ test('#553 a whole suite that fails is not repeated when the next round\'s affec
 });
 
 // A whole suite that does not stand for every file (#364's rule) is not the run's whole suite: the
-// next round whose affected files pass runs the whole suite again, never a green round of 0 files.
+// next round selects from the run's base again (#521: there the shared root, so the whole suite again),
+// never a green round of 0 files.
 for (const [kind, label] of [['timeout', 'times out'], ['unreadable', 'fails without a failing test in its log ("(unrecognized failure)")']]) {
   test(`#553 a whole suite that ${label} does not count: the next round runs the whole suite again`, async (t) => {
     machineFolder(t);
     const r = repo(t);
-    r.commit('src/x.js', 'module.exports = 2;\n');
+    r.wholeFirst();
     const { suite, runDir, round } = engineRun(t, r.dir);
 
     suite.opts.whole = kind;
@@ -249,9 +260,10 @@ for (const [kind, label] of [['timeout', 'times out'], ['unreadable', 'fails wit
     r.commit('src/z.js', 'module.exports = 2;\n');
     const two = await round();
     assert.equal(suite.wholeRuns(), 2, `round 2 runs the whole suite again: ${JSON.stringify(suite.calls.map((c) => (c.files ? c.files : 'whole')))}`);
-    assert.equal(fs.existsSync(path.join(runDir, 'logs', 'suite-2-full.log')), true, 'suite-2-full.log');
+    assert.deepEqual(fullLogs(runDir), [], 'the whole suite is the round itself (no suite-*-full.log)');
     assert.equal(two.status, 'pass', two.message);
     assert.notEqual(two.scope, 'files', 'the round\'s result is the whole suite');
+    assert.match(String(two.selection?.why), /package\.json/, `measured from the run's base: ${two.selection?.why}`);
     assert.ok((two.passed || 0) > 0, `the round ran tests, not 0 files: ${two.passed}`);
   });
 }
@@ -262,8 +274,9 @@ test('#553 a fix round through the list whose runner ignored it (as many tests a
   // that reads the list (scripts/test.js, as this repository's)
   const extra = { 'scripts/test.js': '// the files: the command line or process.env.CRAFTORIO_TEST_FILES\n' };
   for (let i = 0; i < 300; i++) extra[`test/service/area-name-${String(i).padStart(4, '0')}.test.js`] = "require('../../src/z');\n";
-  const r = repo(t, { scripts: { test: 'node scripts/test.js' }, extra });
-  r.commit('src/x.js', 'module.exports = 2;\n');
+  // #521: 320 unrelated test files keep the 300 below "most of the suite"
+  const r = repo(t, { scripts: { test: 'node scripts/test.js' }, extra, filler: 320 });
+  r.wholeFirst();
   const { suite, round } = engineRun(t, r.dir, { platform: 'win32' });
 
   suite.failing.add('test/c.test.js');
@@ -286,7 +299,7 @@ test('#553 a fix round through the list whose runner ignored it (as many tests a
 test('#553 after the run\'s whole suite, a slow test file the new changes reach joins the selection', async (t) => {
   machineFolder(t);
   const r = repo(t, { extra: { 'test/slow/z.slow.test.js': "require('../../src/z');\n" } });
-  r.commit('src/x.js', 'module.exports = 2;\n');
+  r.wholeFirst();
   const { suite, round } = engineRun(t, r.dir);
 
   suite.failing.add('test/c.test.js');

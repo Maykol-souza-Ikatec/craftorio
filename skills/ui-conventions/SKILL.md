@@ -24,6 +24,11 @@ asks for a behaviour the task did not ask for (a suggestion at most).
 - **Reuse the shared components** before writing new ones: the project's docs name them (this
   orchestrator: `docs/agents/renderer/ui-conventions.md`; elsewhere the design system, the
   shared stylesheet or component folder). Copy the markup of a screen that already uses them.
+- **Icons come only from the kit**: this orchestrator draws every icon with `Icons.icon(name)` from
+  `packages/ui-kit/icons.js` (Lucide icons copied by `scripts/lucide-icons.js`), the same action
+  with the same icon on every screen; no inline `<svg>` icon (`npm run check`, rule
+  `inline-icons`; illustrations are listed in `scripts/inline-icons.js`). Elsewhere, the
+  project's own icon set.
 - **Controls follow the data**: a fixed list (`enum`) is a select or a segmented toggle, never a
   text box; a flag is a switch or a checkbox; free text only for free values. Short values (a mode,
   a language, a number) get a short control, never a full-width box.

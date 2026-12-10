@@ -61,30 +61,26 @@
 // load: after views/backlog/backlog-roadmap-meters.js (window.RoadmapMeters as it loads)
 /* global api */
 (() => {
+  // #503: the kit's icons (packages/ui-kit/icons.js), by role
+  const kitIcon = (name) => window.Icons.icon(name);
   const ICON = {
-    validated: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
-    auto: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>',
-    // #269: the bar's Pause and Stop
-    pause: '<svg class="icon" data-icon="pause" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1" fill="currentColor"/></svg>',
-    stop: '<svg class="icon" data-icon="stop" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>',
+    auto: kitIcon('zap'),
+    // #269: the bar's Pause and Stop, each in its data-icon element (roadmap-board.feature reads it)
+    pause: `<span data-icon="pause" aria-hidden="true">${kitIcon('pause')}</span>`,
+    stop: `<span data-icon="stop" aria-hidden="true">${kitIcon('stop')}</span>`,
+    validated: kitIcon('eye'),
   };
-  // #748: the menus' icons, one line set (ui-menu-icon draws them in its fixed column)
-  const svg = (d, box = 24) => `<svg viewBox="0 0 ${box} ${box}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  // the lanes' line icons (16px grid): a station's glyph by its state (the owner's gate, sent back, done), a group's workflow, the time
-  // bar's clock, the row's open control
-  const LI = Object.fromEntries(Object.entries({
-    gate: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5c.6-2.4 2.4-3.6 4.5-3.6s3.9 1.2 4.5 3.6"/>', back: '<path d="M6 3.5 3 6.5l3 3"/><path d="M3 6.5h6.5a3 3 0 0 1 0 6H8"/>', // i18n-ignore
-    done: '<path d="m3.5 8.5 3 3 6-7"/>', open: '<path d="m4 6 4 4 4-4"/>', // i18n-ignore
-    workflow: '<circle cx="3.5" cy="8" r="2"/><circle cx="12.5" cy="3.5" r="2"/><circle cx="12.5" cy="12.5" r="2"/><path d="M5.5 8H8m0 0V3.5h2.5M8 8v4.5h2.5"/>', // i18n-ignore
-  }).map(([k, d]) => [k, svg(d, 16)]));
-  const MI = Object.fromEntries(Object.entries({
-    map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>', // i18n-ignore
-    power: '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>', run: '<path d="M7 4l12 8-12 8z"/>', pause: '<path d="M9 5v14M15 5v14"/>', // i18n-ignore
-    stop: '<rect x="6" y="6" width="12" height="12" rx="1"/>', release: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/>', // i18n-ignore
-    up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>', note: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', // i18n-ignore
-    remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', clear: '<path d="M4 7h16M6 7l1 13h10l1-13"/>', versions: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', // i18n-ignore
-    openRun: '<path d="M5 12h14M13 6l6 6-6 6"/>', // i18n-ignore
-  }).map(([k, d]) => [k, svg(d)]));
+  // the lanes' line icons: a station's glyph by its state (the owner's gate, sent back, done), a group's workflow, the
+  // row's open control
+  const LI = {
+    back: kitIcon('undo'), done: kitIcon('check'), gate: kitIcon('user'), open: kitIcon('chevron-down'), workflow: kitIcon('flow'),
+  };
+  // #748: the menus' icons (ui-menu-icon draws them in its fixed column)
+  const MI = {
+    clear: kitIcon('eraser'), down: kitIcon('arrow-down'), map: kitIcon('map'), note: kitIcon('pencil'), openRun: kitIcon('arrow-right'),
+    pause: kitIcon('pause'), power: kitIcon('power'), release: kitIcon('scissors'), remove: kitIcon('trash'), run: kitIcon('play'),
+    stop: kitIcon('stop'), up: kitIcon('arrow-up'), versions: kitIcon('history'),
+  };
   const COMPLEXITY = /^complexity\s*[:=/-]?\s*(\d+)/i;
   // an item's issues (RoadmapModel.itemIssues: an item stored before #163 is its own one issue)
   const refs = (x) => RoadmapModel.itemIssues(x);
@@ -488,7 +484,7 @@
     const size = complexity(x, byNumber);
     const meta = `${window.BacklogLive?.testedHtml(x) ?? ''}${x.then ? ChainModel.chainBadgesHtml({ then: x.then }) : ''}${costStepHtml(x)}${WorkflowInputs.inputPills(wfOf(x) || null, x.inputs, { skip: ['mode'] })}`;
     const edit = locked || editingNow ? '' : `<button class="link-btn small" type="button" data-rm-edit title="${t('backlog_roadmap.edit_this_item_s_inputs')}">${t('backlog_roadmap.edit')}</button>`;
-    const move = locked ? '' : `<button class="btn sm ghost" type="button" data-rm-move="up" title="${t('backlog_roadmap.earlier_in_the_stage_or_into')}" aria-label="${t('backlog_roadmap.earlier_in_the_stage')}"${n === 0 && s === 0 ? ' disabled' : ''}>↑</button><button class="btn sm ghost" type="button" data-rm-move="down" title="${t('backlog_roadmap.later_in_the_stage_or_into')}" aria-label="${t('backlog_roadmap.later_in_the_stage')}">↓</button><button class="link-btn small" type="button" data-rm-remove title="${t('backlog_roadmap.take_this_item_out_of_the')}">${t('common.remove')}</button>`;
+    const move = locked ? '' : `<button class="btn sm ghost" type="button" data-rm-move="up" title="${t('backlog_roadmap.earlier_in_the_stage_or_into')}" aria-label="${t('backlog_roadmap.earlier_in_the_stage')}"${n === 0 && s === 0 ? ' disabled' : ''}>${window.Icons.icon('arrow-up')}</button><button class="btn sm ghost" type="button" data-rm-move="down" title="${t('backlog_roadmap.later_in_the_stage_or_into')}" aria-label="${t('backlog_roadmap.later_in_the_stage')}">${window.Icons.icon('arrow-down')}</button><button class="link-btn small" type="button" data-rm-remove title="${t('backlog_roadmap.take_this_item_out_of_the')}">${t('common.remove')}</button>`;
     return `
           <div class="rm-panel-cols">
             <div class="rm-panel-main">
@@ -692,7 +688,7 @@
   }
   function stageMenuHtml(stage, s, count, r, done) {
     const open = stageMenu === stage.id;
-    const button = `<button class="btn sm ghost rm-menu-btn" type="button" data-rm-stage-menu="${esc(stage.id)}" data-testid="roadmap-stage-menu" aria-label="${t('backlog_roadmap.stage_actions')}" title="${t('backlog_roadmap.stage_actions')}" aria-haspopup="menu" aria-expanded="${open}">⋮</button>`;
+    const button = `<button class="btn sm ghost rm-menu-btn" type="button" data-rm-stage-menu="${esc(stage.id)}" data-testid="roadmap-stage-menu" aria-label="${t('backlog_roadmap.stage_actions')}" title="${t('backlog_roadmap.stage_actions')}" aria-haspopup="menu" aria-expanded="${open}">${window.Icons.icon('more')}</button>`;
     return `<span class="bl-menu-wrap rm-stage-menu-wrap">${button}${open ? stageMenuBody(stage, s, count, r, done) : ''}</span>`;
   }
   // #210: a release block's ⋮, opened and closed as a stage's (its id `release:<version>`, its facts on its button): Open run;
@@ -710,7 +706,7 @@
   function releaseMenuHtml(x) {
     if (!x.runId && !x.entry) return ''; // nothing to offer (a shipped release placed by its items' runs, its run deleted)
     const [open, d] = [stageMenu === `release:${x.version}`, { rmReleaseMenu: x.version, releaseRun: x.runId || '', releaseEntry: x.entry || '', releaseStatus: x.status || '' }];
-    const button = `<button class="btn sm ghost rm-menu-btn" type="button" data-rm-release-menu="${esc(x.version)}" data-release-run="${esc(d.releaseRun)}" data-release-entry="${esc(d.releaseEntry)}" data-release-status="${esc(d.releaseStatus)}" data-testid="roadmap-release-menu" aria-label="${t('backlog_roadmap.release_actions')}" title="${t('backlog_roadmap.release_actions')}" aria-haspopup="menu" aria-expanded="${open}">⋮</button>`;
+    const button = `<button class="btn sm ghost rm-menu-btn" type="button" data-rm-release-menu="${esc(x.version)}" data-release-run="${esc(d.releaseRun)}" data-release-entry="${esc(d.releaseEntry)}" data-release-status="${esc(d.releaseStatus)}" data-testid="roadmap-release-menu" aria-label="${t('backlog_roadmap.release_actions')}" title="${t('backlog_roadmap.release_actions')}" aria-haspopup="menu" aria-expanded="${open}">${window.Icons.icon('more')}</button>`;
     return `<span class="bl-menu-wrap rm-release-menu-wrap">${button}${open ? releaseMenuBody(d) : ''}</span>`;
   }
 
@@ -785,8 +781,8 @@
     if (!rel?.name) return '';
     const [tone, label, help] = RELEASE_STATE[rel.status] || ['', '', 'The stages below wait until this release shipped'];
     const locked = RoadmapModel.isLockedRelease(rel);
-    const move = (dir, glyph, key) => `<button class="link-btn small" type="button" data-rm-release="${dir}" aria-label="${esc(t(key, { name: rel.name }))}" title="${esc(t(key, { name: rel.name }))}">${glyph}</button>`;
-    const moves = locked || where || lead >= 0 ? '' : (s > 0 ? move('up', '↑', 'backlog_roadmap.move_the_release_up') : '') + (s < count - 1 ? move('down', '↓', 'backlog_roadmap.move_the_release_down') : '');
+    const move = (dir, key) => `<button class="link-btn small" type="button" data-rm-release="${dir}" aria-label="${esc(t(key, { name: rel.name }))}" title="${esc(t(key, { name: rel.name }))}">${kitIcon(`arrow-${dir}`)}</button>`;
+    const moves = locked || where || lead >= 0 ? '' : (s > 0 ? move('up', 'backlog_roadmap.move_the_release_up') : '') + (s < count - 1 ? move('down', 'backlog_roadmap.move_the_release_down') : '');
     return `
       <div class="rm-cut${rel.status === 'shipped' ? ' shipped' : ''}" data-testid="roadmap-cut-line" ${lead >= 0 ? `data-cut-lead="${lead}"` : `data-cut-stage="${s}"`} title="${esc(help)}">
         <span class="rm-cut-label"><span aria-hidden="true">✂</span> ${t('backlog_roadmap.release_here')}</span>
@@ -1044,7 +1040,7 @@
     const merging = r.stages.flatMap((s) => s.items).filter((x) => x.status === 'waiting_merge').length; // #423: "0/3 working · 1 waiting for merge"
     const failures = (window.RoadmapBaseNotice?.html(data) ?? '') + (window.PoQueue?.roadmapHtml(view.project || null, rerender) ?? '') + (prs ? `<div class="small muted rm-head-line" data-testid="roadmap-merge-wait">${esc(t('backlog_roadmap.merge_wait', { prs }))}</div>` : '') + (data?.slots && (data.slots.used || merging) ? `<div class="small muted rm-head-line" data-testid="run-slots-summary" title="${esc(t('run_slots.hint'))}">${esc(t('run_slots.summary_merge', { used: data.slots.used, max: data.slots.max, waiting: merging }))}</div>` : '') + (data?.baseFailures?.length ? `<details class="small rm-base-failures rm-head-line" data-testid="base-failures"><summary><span class="warn-text">${plural(data.baseFailures.length, 'backlog_roadmap.known_failures_count')} ${t('backlog_roadmap.on_the_base')}</span> <span class="link-btn" data-testid="base-failures-link">${t('backlog_roadmap.details')}</span></summary><ul>${data.baseFailures.map((f) => `<li><span class="mono">${esc(f.test)}</span> · <span class="muted" title="${esc(f.file)}">${esc(f.file)}</span>${f.issue?.url ? ` · <a href="${esc(f.issue.url)}" target="_blank" rel="noopener">${esc(f.issue.number ? `#${f.issue.number}` : t('backlog_roadmap.issue'))}</a>` : f.issue?.number ? ` · <span class="mono">#${esc(f.issue.number)}</span>` : ''}</li>`).join('')}</ul></details>` : '');
     const menuItems = MENU.filter((m) => m.show(r, acts));
-    const menu = `<span class="bl-menu-wrap rm-menu-wrap"><button class="btn sm ghost rm-menu-btn" type="button" data-rm-menu data-testid="roadmap-menu-button" aria-label="${t('backlog_roadmap.roadmap_actions')}" title="${t('backlog_roadmap.more_actions')}" aria-haspopup="menu" aria-expanded="${menuOpen}">⋮</button>${menuOpen ? Menu.menuHtml(menuItems.map((m) => ({ id: m.id, iconHtml: MI[m.id], checked: m.checked?.(r), label: t(m.label), title: t(m.title), attrs: `data-rm="${m.id}"` })), { className: 'rm-menu', testid: 'roadmap-menu', label: t('backlog_roadmap.roadmap_actions') }) : ''}</span>`;
+    const menu = `<span class="bl-menu-wrap rm-menu-wrap"><button class="btn sm ghost rm-menu-btn" type="button" data-rm-menu data-testid="roadmap-menu-button" aria-label="${t('backlog_roadmap.roadmap_actions')}" title="${t('backlog_roadmap.more_actions')}" aria-haspopup="menu" aria-expanded="${menuOpen}">${window.Icons.icon('more')}</button>${menuOpen ? Menu.menuHtml(menuItems.map((m) => ({ id: m.id, iconHtml: MI[m.id], checked: m.checked?.(r), label: t(m.label), title: t(m.title), attrs: `data-rm="${m.id}"` })), { className: 'rm-menu', testid: 'roadmap-menu', label: t('backlog_roadmap.roadmap_actions') }) : ''}</span>`;
     // band 1: on the right only the controls, always in this order: Start / Resume (primary) or Pause (amber), Stop (red), ⋮; #405: with no stage,
     // Plan Backlog issues (primary, to the Backlog's board); Ask the Product Owner for a proposal before the ⋮ (not on an empty local roadmap, #39)
     const row = `<div class="rm-head-row" data-testid="roadmap-bar">${dot}<b>${t('backlog_roadmap.roadmap_2')}</b>${pill}${scopeBadge}${parkedBadgeHtml(r)}<span class="spacer"></span><span class="rm-head-controls">${r.stages.length ? '' : `<button class="btn sm primary" type="button" data-rm-plan-backlog data-testid="roadmap-plan-backlog">${t('backlog_roadmap.plan_backlog_issues')}</button>`}${acts.start.allowed || acts.resume.allowed

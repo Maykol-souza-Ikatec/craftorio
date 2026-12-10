@@ -1,4 +1,14 @@
 {
+  "everyScreen": [
+    "apps/desktop/renderer/**",
+    "apps/web/renderer/**",
+    "packages/shared/**",
+    "packages/ui-kit/*.css",
+    "packages/ui-kit/*.js",
+    "!**/test/**",
+    "!*.md",
+    "!packages/shared/i18n/**"
+  ],
   "suites": [
     {
       "front": "ai",
@@ -50,6 +60,8 @@
       "folder": "fronts/analyser/features/city-and-quality/city",
       "sources": [
         "fronts/analyser/city3d/**",
+        "fronts/analyser/entries/city-and-quality.js",
+        "fronts/analyser/poc/city-modes.html",
         "fronts/analyser/views/project/project-architecture*",
         "fronts/analyser/views/project/project-city*",
         "packages/shared/city-*"
@@ -65,6 +77,8 @@
       "parent": "city-and-quality",
       "folder": "fronts/analyser/features/city-and-quality/quality",
       "sources": [
+        "fronts/analyser/entries/city-and-quality.js",
+        "fronts/analyser/poc/city-modes.html",
         "fronts/analyser/views/project/project-architecture*",
         "fronts/analyser/views/project/project-conflict-map*",
         "fronts/analyser/views/project/project-health*",
@@ -81,6 +95,8 @@
       "parent": "city-and-quality",
       "folder": "fronts/analyser/features/city-and-quality/ways-of-working",
       "sources": [
+        "fronts/analyser/entries/city-and-quality.js",
+        "fronts/analyser/poc/city-modes.html",
         "fronts/analyser/views/project/project-ways-of-working*"
       ],
       "budget": {
@@ -135,6 +151,7 @@
       "parent": "backlog",
       "folder": "fronts/build/features/backlog/board",
       "sources": [
+        "fronts/build/entries/backlog.js",
         "fronts/build/views/backlog/backlog-epics*",
         "fronts/build/views/backlog/backlog-issue-type*",
         "fronts/build/views/backlog/backlog-labels*",
@@ -146,7 +163,7 @@
       ],
       "budget": {
         "scenarios": 19,
-        "stepDefinitions": 100
+        "stepDefinitions": 101
       }
     },
     {
@@ -155,8 +172,10 @@
       "parent": "backlog",
       "folder": "fronts/build/features/backlog/local",
       "sources": [
+        "fronts/build/entries/backlog.js",
         "fronts/build/views/backlog/backlog-epics*",
         "fronts/build/views/backlog/backlog-issue-type*",
+        "fronts/build/views/backlog/backlog-new-issue*",
         "fronts/build/views/backlog/backlog-simulated*",
         "fronts/build/views/backlog/backlog.*"
       ],
@@ -290,6 +309,8 @@
       "folder": "fronts/build/features/projects",
       "sources": [
         "fronts/analyser/views/project/project-settings*",
+        "fronts/analyser/views/project/project-summary*",
+        "fronts/analyser/views/project/project.*",
         "fronts/build/views/projects/**"
       ],
       "budget": {
@@ -316,6 +337,7 @@
       "parent": "roadmap",
       "folder": "fronts/build/features/roadmap/board",
       "sources": [
+        "fronts/build/entries/roadmap.js",
         "fronts/build/views/backlog/backlog-roadmap.js",
         "packages/engine/domains/roadmap/roadmap-status*",
         "packages/engine/domains/roadmap/roadmap.js",
@@ -324,7 +346,7 @@
       ],
       "budget": {
         "scenarios": 15,
-        "stepDefinitions": 124
+        "stepDefinitions": 125
       }
     },
     {
@@ -333,6 +355,7 @@
       "parent": "roadmap",
       "folder": "fronts/build/features/roadmap/findings",
       "sources": [
+        "fronts/build/entries/roadmap.js",
         "fronts/build/views/backlog/backlog-roadmap.js",
         "packages/engine/domains/roadmap/roadmap-findings*",
         "packages/engine/domains/roadmap/roadmap.js",
@@ -351,6 +374,7 @@
       "parent": "roadmap",
       "folder": "fronts/build/features/roadmap/items",
       "sources": [
+        "fronts/build/entries/roadmap.js",
         "fronts/build/views/backlog/backlog-roadmap-meters*",
         "fronts/build/views/backlog/backlog-roadmap-pr-card*",
         "fronts/build/views/backlog/backlog-roadmap.js",
@@ -371,6 +395,7 @@
       "parent": "roadmap",
       "folder": "fronts/build/features/roadmap/releases",
       "sources": [
+        "fronts/build/entries/roadmap.js",
         "fronts/build/views/backlog/backlog-roadmap.js",
         "packages/engine/domains/roadmap/roadmap-release-remove*",
         "packages/engine/domains/roadmap/roadmap.js",
@@ -388,6 +413,7 @@
       "parent": "roadmap",
       "folder": "fronts/build/features/roadmap/stage-actions",
       "sources": [
+        "fronts/build/entries/roadmap.js",
         "fronts/build/views/backlog/backlog-roadmap.js",
         "packages/engine/domains/roadmap/roadmap-history*",
         "packages/engine/domains/roadmap/roadmap-reorganize*",
@@ -406,6 +432,7 @@
       "parent": "roadmap",
       "folder": "fronts/build/features/roadmap/states",
       "sources": [
+        "fronts/build/entries/roadmap.js",
         "fronts/build/views/backlog/backlog-roadmap-base*",
         "fronts/build/views/backlog/backlog-roadmap-merge-wait*",
         "fronts/build/views/backlog/backlog-roadmap-test-stage*",
@@ -426,6 +453,7 @@
       "parent": "run",
       "folder": "fronts/build/features/run/3d",
       "sources": [
+        "fronts/build/entries/run.js",
         "fronts/build/views/run/**",
         "packages/ui-kit/run3d*",
         "packages/ui-kit/run3d/**"
@@ -441,6 +469,7 @@
       "parent": "run",
       "folder": "fronts/build/features/run/chat",
       "sources": [
+        "fronts/build/entries/run.js",
         "fronts/build/views/run/**",
         "fronts/build/views/runchat/**",
         "fronts/build/views/sessions/**"
@@ -456,6 +485,7 @@
       "parent": "run",
       "folder": "fronts/build/features/run/gates",
       "sources": [
+        "fronts/build/entries/run.js",
         "fronts/build/views/run/**",
         "fronts/build/views/supervisor/**",
         "packages/ui-kit/gate-oracle*",
@@ -463,7 +493,7 @@
       ],
       "budget": {
         "scenarios": 23,
-        "stepDefinitions": 111
+        "stepDefinitions": 112
       }
     },
     {
@@ -487,6 +517,7 @@
       "parent": "run",
       "folder": "fronts/build/features/run/start",
       "sources": [
+        "fronts/build/entries/run.js",
         "fronts/build/views/run/**",
         "packages/ui-kit/agent-overrides*",
         "packages/ui-kit/workflow-inputs*"
@@ -502,6 +533,7 @@
       "folder": "fronts/build/features/runs-list",
       "sources": [
         "packages/engine/domains/run/runs*",
+        "fronts/build/views/workflows/workflows-runs*",
         "packages/engine/domains/workflow/pipelines*",
         "packages/ui-kit/run-list*"
       ],
@@ -537,7 +569,7 @@
       ],
       "budget": {
         "scenarios": 17,
-        "stepDefinitions": 91
+        "stepDefinitions": 92
       }
     },
     {
@@ -545,6 +577,7 @@
       "suite": "discovery",
       "folder": "fronts/plan/features/discovery",
       "sources": [
+        "fronts/plan/entries/discovery.js",
         "fronts/plan/views/arena/**",
         "fronts/plan/views/discovery/**",
         "fronts/plan/views/duo/**"
@@ -587,7 +620,7 @@
       ],
       "budget": {
         "scenarios": 22,
-        "stepDefinitions": 115
+        "stepDefinitions": 116
       }
     },
     {
@@ -681,7 +714,7 @@
       ],
       "budget": {
         "scenarios": 10,
-        "stepDefinitions": 53
+        "stepDefinitions": 54
       }
     },
     {
@@ -703,13 +736,11 @@
       "suite": "shell-and-home",
       "folder": "features/shell-and-home",
       "sources": [
-        "apps/desktop/renderer/**",
-        "packages/ui-kit/*.js",
         "packages/ui-kit/views/dashboard/**"
       ],
       "budget": {
         "scenarios": 24,
-        "stepDefinitions": 132
+        "stepDefinitions": 133
       }
     }
   ]

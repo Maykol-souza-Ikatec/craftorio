@@ -91,7 +91,6 @@ const COMPLEXITY_EXCEPTIONS = {
   'packages/engine/engine/run/sessions.js:agentTurn': 103,
   'packages/engine/engine/run/transitions.js:finishStep': 32,
   'packages/engine/engine/run/turns.js:invokeTurn': 42,
-  'packages/engine/engine/source-text.js:withoutComments': 27,
   'packages/engine/engine/suite-failures.js:parseFailures': 51,
   'packages/engine/engine/suite-step.js:runSuite': 71,
   'packages/engine/engine/workflow.js:constructor': 47,

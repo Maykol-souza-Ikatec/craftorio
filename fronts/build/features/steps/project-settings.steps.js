@@ -17,7 +17,7 @@
 //   (the open section); at a narrow width (the app's minimum window, 1100 wide) the same items are pills above it;
 // - data-testid="project-settings-nav-<id>" (only these carry the prefix): a section's item, <id> one of
 //   workflows, params, documents, general, advanced (the same contract as the unit tests,
-//   fronts/analyser/test/project-settings-sections-267.test.js); it holds the label and a summary of what the
+//   fronts/build/test/projects/project-settings-sections-267.test.js); it holds the label and a summary of what the
 //   section has chosen; the open one has aria-current="page" (or aria-selected="true");
 // - Workflows (#291: the Feature and Fix rows gave way to the "Workflow per issue type" table, see the #291
 //   section at the end; the Release and CI rows stay below it): a row per kind,
