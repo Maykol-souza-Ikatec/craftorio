@@ -338,7 +338,8 @@ Then('the Start panel opens on the workflow {string}', async ({ e2e }, name) => 
 const awaitingHint = (page) => page.getByTestId('start-drawer-awaiting-acceptance').filter({ visible: true });
 const definitionsLink = (page) => {
   const hint = awaitingHint(page);
-  return hint.getByRole('link', { name: /Definitions/ }).or(hint.getByRole('button', { name: /Definitions/ })).first();
+  // #386: Definitions is the Catalog ("Open the Catalog")
+  return hint.getByRole('link', { name: /Catalog/ }).or(hint.getByRole('button', { name: /Catalog/ })).first();
 };
 
 Then("the Start panel says the project's default workflow awaits acceptance, with a link to Definitions", async ({ e2e }) => {
