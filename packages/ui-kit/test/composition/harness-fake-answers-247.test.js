@@ -39,3 +39,43 @@ test('#247 a method the test does not fake has no recorded answer', async () => 
   assert.deepEqual(plain(app.answersTo('listReleases')), []);
   assert.deepEqual(plain(app.answersTo('getBacklog')), []);
 });
+
+// The process hook (beforeExit): a page test file whose fake answers drift from their channel's
+// schema.result exits 1 and prints the test file and the field; one whose fakes match exits 0.
+// app:info (appInfo) requires `simulationOnly` in packages/contract/contract.json.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const HARNESS = path.join(__dirname, '..', 'renderer-app-harness.js');
+
+function runPageTest(t, name, fake) {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-answers-hook-247-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, [
+    `const { loadApp } = require(${JSON.stringify(HARNESS)});`,
+    `const app = loadApp({ api: { appInfo: async () => (${fake}) } });`,
+    "app.run('window.api.appInfo()');",
+    '',
+  ].join('\n'));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const out = spawnSync(process.execPath, [file], { env, encoding: 'utf8', timeout: 120000 });
+  return { status: out.status, stderr: String(out.stderr || '') };
+}
+
+test('#247 a page test file whose fake answer misses a required field fails, naming the test and the field', (t) => {
+  const { status, stderr } = runPageTest(t, 'drifted-app-info.test.js', "{ version: '1.0.0' }");
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, /drifted-app-info\.test\.js/, 'names the test file');
+  assert.match(stderr, /simulationOnly/, 'names the missing field');
+  assert.match(stderr, /appInfo|app:info/, 'names the channel');
+});
+
+test('#247 a page test file whose fake answers match their channels exits cleanly', (t) => {
+  const { status, stderr } = runPageTest(t, 'matching-app-info.test.js', "{ version: '1.0.0', simulationOnly: true }");
+  assert.equal(status, 0, stderr);
+  assert.doesNotMatch(stderr, /#247/);
+});

@@ -20,7 +20,7 @@ async function page(api = {}) {
       // Settings draws its other pages too (the CLIs, the voice CLI's status, the index)
       envDetails: async () => [],
       speechStatus: async () => ({ path: null, command: 'whisper', installHint: 'pip install whisper', models: [], model: 'base', languages: ['en'], language: 'en' }),
-      indexStatus: async () => ({ path: 'C:/ws/index.db', runs: 0 }),
+      indexStatus: async () => ({ path: 'C:/ws/index.db', open: true, runs: 0 }),
       ...api,
     },
   });
