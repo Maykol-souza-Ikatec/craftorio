@@ -55,7 +55,12 @@ async function reviewEach(reviews, deps) {
       deps.post({ role: 'system', kind: 'wake-refused', text: `Review not done (run ${r.runId}). ${stop.text}`, refusal: stop.text, events: [reviewEvent(r)], runIds: [String(r.runId)] });
       continue;
     }
-    reviewed.push(await reviewRun(r, deps));
+    // a review that fails is one error line: it never stops the other reviews or the wake-up's lines
+    try {
+      reviewed.push(await reviewRun(r, deps));
+    } catch (e) {
+      reviewed.push(deps.post({ role: 'system', kind: 'review', runId: String(r.runId), error: true, text: `The Oracle could not review run ${r.runId}: ${e?.message || e}` }));
+    }
   }
   return reviewed;
 }

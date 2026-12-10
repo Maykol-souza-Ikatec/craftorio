@@ -797,8 +797,8 @@ ${partial}` : ''}`, error: true });
      * A wake-up (#123): run events (packages/engine/domains/oracle/oracle-wake.js) → #244: each routine `notices` entry
      * ({ runId, status, costUsd, text, issueKey?, issueTitle? }) is posted as a code-only notice; the `lines` that need a
      * decision start one short model turn; #560: each `reviews` entry ({ runId, summary }) is one review
-     * turn (reviewRun). → { message, notices, reviews } | { deferred: true } (answering:
-     * the batch waits) | { skipped } (another process owns the Oracle: this one is read-only) |
+     * turn (reviewRun). → { message, notices, reviews } | { deferred: true, notices } (answering:
+     * the notices are posted, the rest of the batch waits) | { skipped } (another process owns the Oracle: this one is read-only) |
      * { refused } (a budget: the lines join the refused wake-ups' digest).
      */
     async wake({ lines, runIds = [], notices = [], reviews = [], mock, findings = [] } = {}) {
@@ -810,9 +810,11 @@ ${partial}` : ''}`, error: true });
       const asked = (Array.isArray(reviews) ? reviews : []).filter((r) => r?.runId && r.summary);
       if (!list.length && !news.length && !asked.length) return { skipped: 'no-events' };
       try { claim(); } catch { return { skipped: 'another-process' }; }
-      if (busy && (list.length || asked.length)) return { deferred: true };
-      // the run's cost is `runCostUsd`: a notice itself costs nothing; #416: the run's issue names it in the feed
+      // the run's cost is `runCostUsd`: a notice itself costs nothing; #416: the run's issue names it in the feed.
+      // Posted first: a turn in progress, the budget or a failing review never delays or swallows it.
       const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), issueKey: n.issueKey ? String(n.issueKey) : null, issueTitle: n.issueTitle ? String(n.issueTitle) : null }));
+      // only the lines and reviews wait (`notices`: the wake does not put the posted ones back)
+      if (busy && (list.length || asked.length)) return { deferred: true, notices: posted };
       if (!list.length && !asked.length) return { message: null, notices: posted };
       const refused = refusal();
       if (refused) {

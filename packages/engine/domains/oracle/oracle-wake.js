@@ -22,7 +22,8 @@
 // #451: a gate asked again the same way (step and message) while it is still open wakes nothing.
 // #560: a finished run that delivers code (oracle-run-review.js reviewable: success, a worktree, an issue)
 // is a review ({ runId, summary } → onWake's `reviews`), not a routine notice: the Oracle checks it
-// against its issue's task list. Turning the `finished` kind off turns the reviews off too.
+// against its issue's task list. Turning the `finished` kind off turns the reviews off too. The review
+// never replaces the run's notice: the batch carries both, so runs that finish together still group (#416).
 
 const fs = require('fs');
 const path = require('path');
@@ -220,7 +221,8 @@ function createWake({ events, settings, file, projectOf = () => null, projectRun
         reviews: taken.filter((b) => b.review).map((b) => b.review),
       });
     } catch { res = { deferred: true }; }
-    if (res?.deferred) { batch = [...taken, ...batch]; arm(); }
+    // the notices an answer already posted (`notices`) are not put back: only the lines and reviews wait
+    if (res?.deferred) { batch = [...(res.notices ? taken.filter((b) => !b.notice) : taken), ...batch]; arm(); }
     return res;
   }
 
@@ -247,13 +249,15 @@ function createWake({ events, settings, file, projectOf = () => null, projectRun
     if (!wakeOn.includes(kind)) return false;
     const inScope = wakeScope === 'all' && !s.muted.includes(ev.run_id);
     if (!inScope && !watch) return false;
-    // #560: a finished code run asks for a review instead of a routine notice
-    if (kind === 'finished' && reviewable(ev.summary && { ...ev.summary, status: ev.status || ev.summary.status })) {
+    const notice = routineNotice(ev, kind, { nightWatch: !!nightWatch() });
+    // #560: a finished code run also asks for a review; its notice (#416) still goes to the feed as before
+    if (kind === 'finished' && notice && reviewable(ev.summary && { ...ev.summary, status: ev.status || ev.summary.status })) {
+      batch.push({ notice, runId: ev.run_id, kind });
       batch.push({ review: { runId: ev.run_id, summary: ev.summary }, runId: ev.run_id, kind });
       arm();
       return true;
     }
-    batch.push({ line: wakeLine(ev, kind), runId: ev.run_id, kind, notice: routineNotice(ev, kind, { nightWatch: !!nightWatch() }) });
+    batch.push({ line: wakeLine(ev, kind), runId: ev.run_id, kind, notice });
     arm();
     return true;
   }
