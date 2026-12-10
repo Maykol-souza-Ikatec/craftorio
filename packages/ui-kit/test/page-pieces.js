@@ -15,9 +15,11 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const AgentColors = require('../agent-colors.js');
+const { withRegistries } = require('./page-registries');
 const { displayName } = require('@craftorio/shared/display-name.js');
 
 const { pageFile } = require('../../../scripts/source-tree');
+const { withIcons } = require('./kit-icons');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const read = (...p) => fs.readFileSync(pageFile(ROOT, p.join('/')), 'utf8');
 const exists = (...p) => !!pageFile(ROOT, p.join('/'));
@@ -61,7 +63,7 @@ function evalStatusPill(sandbox) {
 // ---- sandboxes ---------------------------------------------------------------------------------
 function loadRobots() {
   const sandbox = { window: {} };
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('robots.js'), sandbox);
   return sandbox.window.Robots;
 }
@@ -91,7 +93,8 @@ function loadRunList({ now = NOW } = {}) {
     requestAnimationFrame: () => 0,
   };
   sandbox.window = sandbox;
-  vm.createContext(withI18n(sandbox));
+  withRegistries(sandbox); // run-list.js registers into PageBoot and Actions (#245)
+  vm.createContext(withIcons(withI18n(sandbox)));
   const setNow = installClock(sandbox, now);
   evalStatusPill(sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);

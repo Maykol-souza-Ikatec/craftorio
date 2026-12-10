@@ -330,4 +330,6 @@
     headerMarkup,
     showRelease,
   };
+  // #245: the Run screen (another screen) shows a shipped release on the map through actions.js
+  window.Actions.register('showReleaseOnMap', showRelease);
 })();

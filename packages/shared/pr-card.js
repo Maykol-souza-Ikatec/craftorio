@@ -145,13 +145,20 @@
   // ---- the card's look (the PR card redesign, 2026-11-28, the owner's Claude Design proposal B) ----------------
   // The Result line leads as a band in the state's colour (verdict), the other lines sit side by side as tiles,
   // each with its icon; the buttons' row carries "Open on GitHub / GitLab" and Close sits apart at its end.
+  // #503: the icons are the UI kit's (packages/ui-kit/icons.js, window.Icons in the renderer): a tone or a
+  // verdict's icon → the kit's name. In Node (the engine reads FIX_ROUNDS and the texts) there is no kit: no icon.
   const ICONS = {
-    ok: 'M5 12l5 5L20 7', bad: 'M6 6l12 12M18 6L6 18', idle: 'M6 12h12', wait: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18',
-    warn: 'M12 9v4M12 16.5v.5M12 3l10 18H2z', merge: 'M6 3v18M6 7c0 5 5 7 10 7M18 12a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
-    open: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5', fix: 'M14.5 5.5a4 4 0 0 0 5 5L11 19a2 2 0 0 1-3-3l8.5-8.5a4 4 0 0 0-2-2z',
-    users: 'M9 11a4 4 0 1 0 0-8a4 4 0 1 0 0 8M2 21a7 7 0 0 1 14 0M17 3a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3',
+    bad: 'close',
+    fix: 'wrench',
+    idle: 'minus',
+    merge: 'git-merge',
+    ok: 'check',
+    open: 'open',
+    users: 'users',
+    wait: 'clock',
+    warn: 'alert',
   };
-  const icon = (name, size = 14) => `<svg class="pr-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name] || ICONS.idle}"></path></svg>`;
+  const icon = (name) => (root.Icons ? root.Icons.icon(ICONS[name] || ICONS.idle) : '');
 
   // the platform a PR/MR's link points at: GitLab (an MR) or GitHub (a PR, the default)
   const isGitlab = (url) => /gitlab/i.test(String(url || '')) || /\/-\/merge_requests\//.test(String(url || ''));
@@ -189,7 +196,7 @@
     const sub = v.ended ? '' : why ? `<span class="pr-verdict-sub" data-testid="pr-merge-blocked">${esc(why)}</span>`
       : (v.sub || (result && result.text !== v.title ? result.text : '')) ? `<span class="pr-verdict-sub">${esc(v.sub || result.text)}</span>` : '';
     const open = v.ended ? openLinkHtml(url) : '';
-    const band = `<div class="pr-verdict tone-${esc(v.tone)}" role="status" data-testid="${esc(testid('result'))}" data-line="result">${icon(v.icon, 20)}<div class="pr-verdict-text">${result ? `<span class="sr-only">${esc(result.label)}: </span>` : ''}<b class="pr-verdict-title">${esc(v.title)}</b>${sub}</div>${open}</div>`;
+    const band = `<div class="pr-verdict tone-${esc(v.tone)}" role="status" data-testid="${esc(testid('result'))}" data-line="result">${icon(v.icon)}<div class="pr-verdict-text">${result ? `<span class="sr-only">${esc(result.label)}: </span>` : ''}<b class="pr-verdict-title">${esc(v.title)}</b>${sub}</div>${open}</div>`;
     if (v.ended) return band;
     const tiles = (lineList || []).filter((l) => l.key !== 'result').map((l) => tileHtml(l, testid(l.key))).join('');
     return `${band}<div class="pr-tiles">${tiles}</div>`;

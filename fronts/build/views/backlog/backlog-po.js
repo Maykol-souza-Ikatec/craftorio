@@ -663,7 +663,7 @@
     $p('#po-files').classList.toggle('hidden', !issueMode || !po.files.length);
     // #148: an attachment sent with the question in flight can't be removed until the answer
     const sent = po.busy ? ` disabled title="${t('backlog_po.already_sent_with_this_question_you')}"` : '';
-    $p('#po-files').innerHTML = po.files.map((f, n) => `<span class="badge po-file" title="${esc(f.path)}"><span>${esc(f.name)}</span> <span class="muted">${esc(fmtSize(f.size))}</span><button type="button" data-po-unattach="${n}" aria-label="${t('backlog_po.remove_name', { name: esc(f.name) })}"${sent}>×</button></span>`).join('');
+    $p('#po-files').innerHTML = po.files.map((f, n) => `<span class="badge po-file" title="${esc(f.path)}"><span>${esc(f.name)}</span> <span class="muted">${esc(fmtSize(f.size))}</span><button type="button" data-po-unattach="${n}" aria-label="${t('backlog_po.remove_name', { name: esc(f.name) })}"${sent}>${window.Icons.icon('close')}</button></span>`).join('');
     $p('#btn-po-attach').classList.toggle('hidden', !issueMode);
     $p('#btn-po-attach').disabled = po.busy;
     // #169: the issues sent from the Backlog (plan questions only); a closed one is struck through
@@ -672,7 +672,7 @@
     $p('#po-attached').innerHTML = attached ? `<span class="muted small">${t('backlog_po.attached')}</span>${po.attached.map((n) => {
       const i = issueOf(n), closed = i?.state === 'closed';
       const label = RM() ? RM().keyLabel(n) : `#${n}`, tip = `${i ? `${label} ${i.title}` : `${label} (not synced)`}${closed ? ' · closed: left out of the proposal' : ''}`;
-      return `<span class="badge po-file${closed ? ' closed' : ''}" title="${esc(tip)}"><span>${esc(label)}</span> <span class="muted">${esc(i?.title || '')}</span><button type="button" data-po-unattach-issue="${n}" aria-label="${typeof n === 'string' ? t('backlog_po.remove_name', { name: esc(label) }) : t('backlog_po.remove_n', { n })}"${po.busy ? ' disabled' : ''}>×</button></span>`;
+      return `<span class="badge po-file${closed ? ' closed' : ''}" title="${esc(tip)}"><span>${esc(label)}</span> <span class="muted">${esc(i?.title || '')}</span><button type="button" data-po-unattach-issue="${n}" aria-label="${typeof n === 'string' ? t('backlog_po.remove_name', { name: esc(label) }) : t('backlog_po.remove_n', { n })}"${po.busy ? ' disabled' : ''}>${window.Icons.icon('close')}</button></span>`;
     }).join('')}<button class="link-btn small" type="button" data-po-unattach-all${po.busy ? ' disabled' : ''} title="${t('backlog_po.ask_about_the_whole_backlog_again')}">${t('backlog_po.clear')}</button>` : '';
     // #28: registering an issue takes screenshots: the shared paste hint (packages/ui-kit/paste-image.js) too
     $p('#po-question').placeholder = issueMode

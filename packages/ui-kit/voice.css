@@ -18,7 +18,7 @@ textarea.voice-field { padding-right: 46px; }
   cursor: pointer;
   z-index: 2;
 }
-.voice-mic svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.voice-mic svg { width: 14px; height: 14px; }
 .voice-mic:hover, .voice-mic:focus-visible { color: var(--text, #e6e8eb); border-color: var(--border, #2a2f38); }
 .voice-mic[data-state="recording"] { color: #fff; background: #c0392b; border-color: #c0392b; animation: voice-pulse 1.4s ease-in-out infinite; }
 .voice-mic[data-state="busy"] { cursor: progress; opacity: .75; }

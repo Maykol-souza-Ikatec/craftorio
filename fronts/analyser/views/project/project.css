@@ -304,7 +304,8 @@
 .psec-score small { font-size: 9px; font-weight: 700; letter-spacing: .04em; }
 .psec-score-off { background: var(--panel-2); color: var(--muted); }
 .psec-score-off.psec-fixed { color: var(--green); }
-.psec-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.psec-icon { display: inline-flex; flex: none; }
+.psec-icon svg { width: 18px; height: 18px; }
 .psec-target { color: var(--text); font-weight: 600; flex: 0 1 auto; min-width: 12ch; }
 .psec-meta { gap: 6px 10px; flex-wrap: wrap; align-items: center; }
 /* #256: a finding's file, read-only, its lines marked (project-security-file.js) */

@@ -37,6 +37,12 @@ repository guards and the other workspaces' tests the change reaches; the whole 
 and, with Settings › Execution › Base check on, on each project's base when the Night watch ends (a red
 test names the runs that merged since the last green commit). By module runs no whole suite in the
 run, so the run measures no coverage (coverage is measured only on a whole run).
+The front follows the same rule (#244, from `fronts/modules.json`): a changed screen or kit file runs
+every test of its module (page tests included), and the modules using it directly (requiring its files
+or calling its page globals) run only their `contract.test.js`, or all their tests when its public
+globals (its entry's `entry_hash`) changed; one level up only. A changed channel schema runs the
+screens calling it, a changed catalog the modules owning its keys' namespaces; a test reading a changed
+file still runs, and a front file in no module selects as Affected.
 A project without that map, or a change in no module, selects as **Affected** (the tests the change
 reaches through imports). Either way the selected tests are the run's gate (#521): the whole suite
 runs in the run only when the selection reaches more than half of the test files or none of the

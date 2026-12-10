@@ -31,7 +31,9 @@ Unset: leave the runner's default.
   fresh simulated demo workspace) and its existing steps before writing new ones. The screen's
   feature files sit in its suite's `folder` of `e2e-suites.json` (`fronts/<front>/features/<suite>/`
   or `features/<suite>/`, scenarios tagged `@screen-<suite>`): extend the scenario that already
-  walks the path, every scenario tagged `@issue-<n>`, a critical journey also `@smoke`. Steps assert
+  walks the path, every scenario tagged `@issue-<n>`, a critical journey also `@smoke`. A unit test
+  of the same screen goes in its module's folder, `fronts/<front>/test/<suite>/`, never at the root
+  of `fronts/<front>/test/` (#506, `npm run check`). Steps assert
   through `getByRole` / `getByTestId`; a control a step needs without a role or test id gets a
   `data-testid` in the renderer (ask for it in `e2e_note` when the renderer is not yours). Visual
   baselines (`toHaveScreenshot`) only on purpose, for a key screen; never rewrite one to make a

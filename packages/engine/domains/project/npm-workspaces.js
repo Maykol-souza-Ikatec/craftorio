@@ -1,6 +1,7 @@
 // @ts-check
 // The folders an npm workspaces root names (#141, shared by the deps cache #599, the project's facts and the
-// local preview's monorepo apps; a utility in scripts/layers.js: only fs and path). workspaceFolders(dir, pkg) reads `pkg.workspaces` (an array or
+// local preview's monorepo apps; a utility in scripts/layers.js: only fs and path). subfolders(dir, keep): a
+// folder's project subfolders (dot folders and node_modules aside), #510's subprojects too. workspaceFolders(dir, pkg) reads `pkg.workspaces` (an array or
 // { packages }) and expands each glob it supports: `<folder>/*` is <folder>'s subfolders (dot folders and
 // node_modules aside, as npm does), a plain folder is that folder (not checked: callers read its
 // package.json). A leading `./` and trailing slashes are dropped; `..` is refused. Anything else (`*`,
@@ -29,13 +30,30 @@ function workspaceFolders(dir, pkg) {
     const parent = star ? rel.slice(0, -2) : rel;
     if (!parent || GLOB_CHARS.test(parent) || parent.split('/').includes('..') || path.isAbsolute(parent)) { unsupported = true; continue; }
     if (!star) { dirs.add(parent); continue; }
-    let list = [];
-    try { list = fs.readdirSync(path.join(dir, parent), { withFileTypes: true }); } catch { /* no such folder */ }
-    for (const e of list) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') dirs.add(`${parent}/${e.name}`);
+    for (const name of subfolders(path.join(dir, parent))) dirs.add(`${parent}/${name}`);
   }
   return { dirs: [...dirs].sort(), unsupported };
 }
 
+/**
+ * The names of `dir`'s subfolders a project lives in (dot folders and node_modules aside, as npm does), sorted,
+ * that `keep(path)` accepts; [] when `dir` cannot be read. #510: the deps cache's subprojects and the
+ * dependency check's manifest folders read them too.
+ * @param {string} dir
+ * @param {(folder: string) => boolean} [keep] given each subfolder's full path
+ * @returns {string[]}
+ */
+function subfolders(dir, keep = () => true) {
+  /** @type {fs.Dirent[]} */
+  let list = [];
+  try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+  return list
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' && keep(path.join(dir, e.name)))
+    .map((e) => e.name)
+    .sort();
+}
+
 module.exports = {
+  subfolders,
   workspaceFolders,
 };

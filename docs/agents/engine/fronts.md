@@ -77,6 +77,10 @@ fronts/<id>/
   served fronts' files are not filtered (pass `fronts: []` for a kernel-only one). Without
   `groups`, every file loads: what the app, the server and the CLI use, so the contract hash is
   unchanged. `shutdown()` calls each area's stop as optional.
+  In the suite's module map (`packages/engine/modules.json`, `scripts/layers.js`) each group is a
+  module, `service-<group>` (`service-workspace`, `service-runs`, `service-backlog`,
+  `service-projects`), generated from `GROUPS`; `service` keeps the composition (`service/*.js`), and
+  each front's engine side is its own module, `front-<id>` (`fronts/<id>/`).
 - **Which fronts an engine serves**: the desktop app passes its `apps/desktop/composition.js` (the same
   list its page is generated from, `apps/desktop/host/main.js`); `craftorio-engine` serves the
   composition of the UI app it serves (`craftorio.ui` → `apps/web/composition.js`), narrowed by

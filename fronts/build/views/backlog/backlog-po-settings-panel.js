@@ -7,7 +7,7 @@
   <div id="po-settings" class="po-settings hidden" role="region" aria-label="${t('backlog.calibrate_the_product_owner')}">
     <div class="po-settings-head">
       <button id="btn-po-settings-back" class="icon-btn" type="button" title="${t('backlog.back_to_the_conversation')}" aria-label="${t('backlog.back_to_the_conversation')}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        ${window.Icons.icon('chevron-left')}
       </button>
       <h2 class="drawer-title">${t('backlog.calibrate_the_product_owner')}</h2>
     </div>

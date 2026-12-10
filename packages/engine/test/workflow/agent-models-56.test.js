@@ -7,7 +7,7 @@
 //   model still starts, on that model: every start, resume and roadmap start builds a WorkflowRun with the
 //   saved inputs, so the constructor is the seam.
 // Not here: the E2E of the resume dialog (features/resume.feature), the prices of a model with no price
-// (unknown-model-pricing-369.test.js) and the arena's choices (fronts/plan/test/arena-models-56.test.js).
+// (unknown-model-pricing-369.test.js) and the arena's choices (fronts/plan/test/discovery/arena-models-56.test.js).
 // The `models:` limits of a workflow are not choices: a limit kept for a model saved by an older run is fine.
 require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');

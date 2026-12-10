@@ -197,7 +197,7 @@
     }
     function renderAttachments() {
       if (!chips) return;
-      chips.innerHTML = s.attachments.map((a, i) => `<span class="badge agent-chat-attachment" title="${e(a.name || 'Attachment')}">${a.dataUrl && /^data:image\//.test(a.dataUrl) ? `<img src="${e(a.dataUrl)}" alt="" />` : ''}<span>${e(a.name || 'Attachment')}</span><button type="button" data-agent-chat-unattach="${i}" aria-label="${e(`Remove ${a.name || 'the attachment'}`)}"${s.flight ? ' disabled' : ''}>×</button></span>`).join('');
+      chips.innerHTML = s.attachments.map((a, i) => `<span class="badge agent-chat-attachment" title="${e(a.name || 'Attachment')}">${a.dataUrl && /^data:image\//.test(a.dataUrl) ? `<img src="${e(a.dataUrl)}" alt="" />` : ''}<span>${e(a.name || 'Attachment')}</span><button type="button" data-agent-chat-unattach="${i}" aria-label="${e(`Remove ${a.name || 'the attachment'}`)}"${s.flight ? ' disabled' : ''}>${window.Icons.icon('close')}</button></span>`).join('');
       chips.classList.toggle('hidden', !s.attachments.length);
     }
     // Send, the pills (#234) and the text box, from the busy state and the view's own conditions

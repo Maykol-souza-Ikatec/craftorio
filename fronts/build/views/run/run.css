@@ -228,6 +228,7 @@
 .run-station:last-child::before { right: 50%; }
 .run-st-glyph, .run-st-pill { position: relative; z-index: 1; }
 .run-st-glyph { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #4b5263; background: var(--panel); display: flex; align-items: center; justify-content: center; color: var(--muted); box-sizing: border-box; }
+.run-st-glyph svg { width: 12px; height: 12px; }
 .run-station.st-todo .run-st-glyph { width: 14px; height: 14px; margin: 3px 0; }
 /* #168: not run a muted dash (finished with), does not apply a faded thin dash */
 .run-station:is(.st-skipped, .st-na) .run-st-glyph { width: 14px; height: 4px; margin: 8px 0; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--muted) 70%, var(--border)); }

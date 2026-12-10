@@ -62,7 +62,7 @@ function renderRunTitle(r) {
   box.innerHTML = html;
   box.querySelectorAll('[data-testid="run-resumed-link"]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); showRun(a.dataset.run); }));
   const runs = box.querySelector('[data-crumb-runs]');
-  if (runs) runs.onclick = () => showWorkflowsTab('runs');
+  if (runs) runs.onclick = () => showView('workflows', { tab: 'runs' });
 }
 
 // The run's stations (redesign 2026-11-28), the Roadmap lane's (RunProgress.pipeline): one per group of its
@@ -73,9 +73,9 @@ function renderRunTitle(r) {
 // Then the run's time and cost. Hidden for a run without steps to place (an unknown workflow, no trail).
 const RUN_STATION_PILL = { running: 'pill-running', waiting: 'pill-warn', failed: 'pill-failed', stopped: 'pill-idle' };
 const RUN_STATION_GLYPH = {
-  done: '<path d="m3.5 8.5 3 3 6-7"/>', // i18n-ignore
-  gate: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5c.6-2.4 2.4-3.6 4.5-3.6s3.9 1.2 4.5 3.6"/>', // i18n-ignore
-  back: '<path d="M6 3.5 3 6.5l3 3"/><path d="M3 6.5h6.5a3 3 0 0 1 0 6H8"/>', // i18n-ignore
+  back: 'undo',
+  done: 'check',
+  gate: 'user',
 };
 function runStations(v) {
   const r = v?.run;
@@ -98,14 +98,13 @@ function runStationsHtml(v) {
   if (!list.length) return '';
   const stepNames = window.runStepNames?.(v.run) ?? v.run?.stepNames;
   const nameOf = (st) => (st.gate ? t('run.your_check') : st.grouped ? RunProgress.groupName(st.name, t) : agentLabel(st.name, stepNames));
-  const svg = (d) => `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   return list.map((st) => {
     const name = nameOf(st);
     const pill = RUN_STATION_PILL[st.state];
     const round = st.round > 1 ? ` · ${t('run.round')} ${st.round}` : '';
     const mark = pill
       ? `<span class="pill ${pill} run-st-pill"><span${st.state === 'running' ? ' class="status-dot"' : ''}>${esc(st.state === 'running' && st.wait ? t(st.wait) : StatusPill.statusLabel(st.state))}</span></span>`
-      : `<span class="run-st-glyph">${RUN_STATION_GLYPH[st.state] ? svg(RUN_STATION_GLYPH[st.state]) : ''}</span>`;
+      : `<span class="run-st-glyph">${RUN_STATION_GLYPH[st.state] ? window.Icons.icon(RUN_STATION_GLYPH[st.state]) : ''}</span>`;
     return `<li class="run-station st-${esc(st.state)}" data-testid="run-station" data-step="${esc(st.name)}" data-state="${esc(st.state)}" title="${esc(`${name}${round}`)}">${mark}<span class="run-st-name">${esc(name)}</span></li>`;
   }).join('');
 }
@@ -152,7 +151,7 @@ function runActionButton(a, primary) {
 // the row's ⋮ menu (Menu.menuHtml), closed: each entry keeps its action's id, so its handler is the same
 function runActionsMenuHtml(list) {
   const items = list.map((a) => ({ id: a.id, label: a.label, title: a.title, icon: a.mark ? '◆' : '', testid: a.testid || '', attrs: `id="${esc(a.id)}"` }));
-  return `<div class="run-actions-more"><button type="button" class="btn sm ghost run-actions-toggle" data-run-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('run.more_actions'))}" title="${esc(t('run.more_actions'))}" data-testid="run-actions-more">⋮</button>`
+  return `<div class="run-actions-more"><button type="button" class="btn sm ghost run-actions-toggle" data-run-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('run.more_actions'))}" title="${esc(t('run.more_actions'))}" data-testid="run-actions-more">${window.Icons.icon('more')}</button>`
     + `<div class="run-actions-pop hidden" data-run-more-pop>${Menu.menuHtml(items, { label: t('run.more_actions'), testid: 'run-actions-menu' })}</div></div>`;
 }
 
@@ -228,7 +227,7 @@ function renderRunBanner() {
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   const where = at ? t('run.stopped_at_step', { step: agentLabel(at, window.runStepNames?.(r) ?? r.stepNames) }) : `${t('run.the_workflow_failed')} ${runLabel(r)}`;
-  box.innerHTML = `<svg class="fail-banner-icon" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v4.2M8 11h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+  box.innerHTML = `<span class="fail-banner-icon">${window.Icons.icon('circle-alert')}</span>
     <div class="fail-banner-text" role="alert"><b data-testid="run-fail-where">${esc(where)}</b>${r.error ? `<span class="mono small" title="${esc(r.error)}">${esc(r.error)}</span>` : ''}<span class="muted small mono">${esc(r.id)}</span></div>
     ${resume ? `<button type="button" class="btn sm primary" id="btn-banner-resume" data-testid="run-fail-resume" title="${t('run.start_a_new_run_from_a')}">${t('run.resume_from_step')}</button>` : ''}
     <button type="button" class="btn sm ghost sup-btn" id="btn-banner-sup"><span class="sup-mark">◆</span> ${t('run.ask_the_supervisor')}</button>`;

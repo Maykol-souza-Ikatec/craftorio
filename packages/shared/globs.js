@@ -96,7 +96,17 @@
     };
   }
 
-  const api = { globMatcher, globToRegExp, TESTS_PATHS };
+  // A list of globs where a `!glob` takes files out (fronts/modules.json `files`, e2e-suites.json
+  // `everyScreen`), as a { test(path) }: true when a plain glob matches and no `!glob` does; a list
+  // without a plain glob matches nothing.
+  function globListMatcher(globs) {
+    const list = (Array.isArray(globs) ? globs : []).map(String);
+    const take = list.filter((g) => !g.startsWith('!')).map((g) => globToRegExp(g));
+    const leave = list.filter((g) => g.startsWith('!')).map((g) => globToRegExp(g.slice(1)));
+    return { test: (path) => take.some((re) => re.test(path)) && !leave.some((re) => re.test(path)) };
+  }
+
+  const api = { globListMatcher, globMatcher, globToRegExp, TESTS_PATHS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Globs = api;
 })(typeof window !== 'undefined' ? window : globalThis);

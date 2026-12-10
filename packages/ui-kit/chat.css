@@ -19,7 +19,6 @@
   width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff;
   box-shadow: 0 0 0 2px var(--bg);
 }
-.duo-avatar svg { width: 55%; height: 55%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .duo-avatar.lg { width: 52px; height: 52px; }
 .duo-avatar.sm { width: 24px; height: 24px; }
 .duo-avatar.writer { background: linear-gradient(145deg, #ff7a6b, #d63c3c); }
@@ -55,7 +54,7 @@
 .duo-agent.reviewer .duo-effort button.active { color: var(--reviewer); }
 
 .duo-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; font-size: 10px; }
-.duo-link svg { width: 48px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.duo-link .ui-icon { width: 24px; height: 24px; color: var(--muted); }
 
 .duo-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .duo-actions {
@@ -103,7 +102,7 @@
   background: var(--writer-soft); border: 1px solid var(--writer-line); cursor: pointer; color: var(--text); font: inherit; text-align: left; width: 100%;
 }
 .duo-doc-card:hover { border-color: var(--writer); }
-.duo-doc-card svg { width: 22px; height: 22px; fill: none; stroke: var(--writer); stroke-width: 1.8; flex: none; }
+.duo-doc-card .ui-icon { width: 22px; height: 22px; color: var(--writer); flex: none; }
 .duo-doc-card small { display: block; color: var(--muted); }
 
 .duo-score { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; }

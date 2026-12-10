@@ -15,8 +15,9 @@
 //   engine's order (backlog.runInputs, then aliasInputs): a value only the workflow gives stays out, so
 //   an old name's `alias` goes under what the item or the project chose;
 // - current(): the renderer's default: the header project's (state.projects) through projectDefault,
-//   among state.workflows (app.js globals), with its `merge`, the `inputs` of the project's Feature
-//   entry and the `ending` they give it;
+//   among state.workflows, with its `merge`, the `inputs` of the project's Feature entry and the
+//   `ending` they give it; #558: the page's state comes from usePageState(get), which
+//   packages/ui-kit/page-state.js calls as it loads (a model never reads the page global; none in Node);
 // - firstBuild(set): a project's default without a given one (#486, packages/engine/domains/project/projects.js and the Overview);
 // - projectFirst(list): the pickers' workflows with the header project's set first (#486).
 // - #278: KINDS holds one kind per issue type (build, chore, ci, docs, feature, fix, perf, refactor, revert,
@@ -344,11 +345,16 @@
     return id ? (g.projects || []).find((p) => p.id === id) || null : null;
   }
 
+  // #558: the page's state (packages/ui-kit/page-state.js registers its getter), {} until then and in Node
+  let pageState = () => ({});
+  /** #558: the getter of the page's state that current() and projectFirst() read (page-state.js calls it). */
+  const usePageState = (get) => { pageState = get; };
+
   // The renderer's default: the workflows listed by api.listWorkflows (state.workflows, no pipelines).
   // #486, #790: the header project's default (projectDefault, with its manifest's: the `manifest` that
   // projects:list adds to the record), else `feature`; never a setting.
   function current() {
-    const g = typeof state !== 'undefined' ? state : {};
+    const g = pageState() || {};
     const list = (g.workflows || []).filter((w) => !w.error);
     const files = list.map((w) => w.file);
     const project = headerProject(g);
@@ -363,7 +369,7 @@
 
   /** #486: `list` (workflows with a file) with the header project's set first, each part in its order. */
   function projectFirst(list) {
-    const g = typeof state !== 'undefined' ? state : {};
+    const g = pageState() || {};
     const set = new Set(chosenWorkflows(headerProject(g)).map((w) => label(w.name)));
     if (!set.size) return list;
     const own = (w) => set.has(label(w.file));
@@ -415,6 +421,7 @@
     typeKind,
     typeOfKind,
     typeRows,
+    usePageState,
     variantTestOrder,
     workflowFiles,
   };
