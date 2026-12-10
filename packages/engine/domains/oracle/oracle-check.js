@@ -9,7 +9,8 @@
 // The project's node_modules (when it has one) is linked into the checkout and unlinked before the
 // checkout is removed, so the check runs without an install.
 // The checker runs with the suite's allowlisted environment (packages/engine/engine/child-env.js, no
-// platform tokens).
+// platform tokens), and every argument that names a path must resolve, symbolic links included, inside
+// the checkout (or the project's node_modules linked into it): anything else is refused before it runs.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -18,6 +19,7 @@ const { execFile } = require('child_process');
 const { childEnv } = require('../../engine/child-env');
 const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const { killTree, OWN_GROUP, resolveCommand } = require('../../engine/providers');
+const { isUnder } = require('../../engine/worktree');
 const { runShim } = require('../machine/shell');
 
 const QUICK_MS = 2 * 60e3;
@@ -109,6 +111,23 @@ function parseCheckCommand(command) {
   return argv;
 }
 
+/**
+ * Throws when an argument of `argv` (or the value of an `--option=value`, or one item of a comma
+ * list) names a path that resolves, symbolic links included, outside `dir` and `roots` (other
+ * folders the check may read, e.g. the project's node_modules linked into the checkout).
+ */
+function checkPathArgs(argv, dir, roots = []) {
+  const allowed = [dir, ...roots];
+  for (const arg of argv.slice(1)) {
+    for (const part of arg.split(/[=,]/)) {
+      if (!part) continue;
+      if (!allowed.some((root) => isUnder(root, path.resolve(dir, part)))) {
+        throw new Error(`A check reads the checkout's own files only: "${part}" names a path outside it.`);
+      }
+    }
+  }
+}
+
 const git = (cwd, args) => new Promise((resolve, reject) => {
   execFile('git', withSafeGit(['-C', cwd, ...args]), { timeout: 60e3, windowsHide: true, env: { ...engineGitEnv(), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout).trim())));
 });
@@ -173,6 +192,7 @@ async function runCheck({ folder, branch, command, checksDir, timeoutMs = QUICK_
     if (fs.existsSync(own) && !fs.existsSync(modules)) {
       try { fs.symlinkSync(own, modules, 'junction'); linked = true; } catch { /* the check runs without it */ }
     }
+    checkPathArgs(argv, dir, linked ? [own] : []);
     res = await runCommand(argv, dir, timeoutMs);
   } finally {
     // the link first: removing the checkout must never reach the project's own node_modules
@@ -197,6 +217,7 @@ async function runCheck({ folder, branch, command, checksDir, timeoutMs = QUICK_
 
 module.exports = {
   CHECK_PROGRAMS,
+  checkPathArgs,
   failingTests,
   LONG_MS,
   parseCheckCommand,
