@@ -83,7 +83,7 @@ test('#781 #140 a wizard resumed on a running analysis follows its log at once',
     wizard: { step: 'analysis', picks: { workflowsMode: 'analyze' }, finished: false },
   };
   const text = '[2026-11-28T10:00:00.000Z] Ways of working: Reading Cargo.toml\n';
-  const app = W.page({ api: { onboardingStatus: async () => W.clone(running), onboardingLogTail: async () => ({ text, size: text.length }), architectureEstimate: async () => null } });
+  const app = W.page({ api: { onboardingStatus: async () => W.clone(running), onboardingLogTail: async () => ({ text, size: text.length }), architectureEstimate: async () => ({ estimate: null }) } });
   await app.boot();
   W.wizard(app).open({ projectId: PID });
   await app.settle(20);

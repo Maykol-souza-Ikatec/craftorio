@@ -95,7 +95,7 @@ function page() {
       onboardingStatus: async () => clone(READY),
       analyzeOnboarding: async (id) => ({ ...clone(PROFILING), projectId: id }),
       retryOnboarding: async (id) => ({ ...clone(PROFILING), projectId: id }),
-      architectureEstimate: async () => ({ estimate: { usd: 0.9 } }),
+      architectureEstimate: async () => ({ estimate: { usd: 0.9, basis: 1 } }),
       refactorCadence: async () => ({ on: false, every: 10, since: null }),
       getBacklog: async () => ({ issues: [] }),
       architectureCity: async () => null,

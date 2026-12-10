@@ -39,7 +39,7 @@ function page() {
       onboardingAccounts: async () => [{ provider: 'github', cli: 'gh', installed: false, signedIn: false }],
       onboardingRepos: async () => [],
       retryOnboarding: async (id) => ({ ...clone(CLI_MISSING), projectId: id }),
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       envDetails: async () => clone(TOOLS),
       cliSetupStart: async () => ({ jobId: 'job-1', status: 'running', output: '' }),
     },

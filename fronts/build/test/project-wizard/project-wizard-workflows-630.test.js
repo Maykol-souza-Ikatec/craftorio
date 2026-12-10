@@ -50,7 +50,7 @@ function page() {
       onboardingStatus: async (id) => (id === PID ? clone(PROFILED) : null),
       analyzeOnboarding: async (id) => ({ ...clone(ANALYZING), projectId: id }),
       retryOnboarding: async (id) => ({ ...clone(CLONING), projectId: id }),
-      architectureEstimate: async () => ({ estimate: { usd: 0.9 } }),
+      architectureEstimate: async () => ({ estimate: { usd: 0.9, basis: 1 } }),
       refactorCadence: async () => ({ on: false, every: 10, since: null }),
       pickFolder: async () => 'C:/code/shop',
     },

@@ -55,7 +55,7 @@ function page() {
       listProjectRuns: async (id) => ({ runs: [], project: projects.find((p) => p.id === id) || null, local: null }),
       onboardingAccounts: async () => [],
       onboardingRepos: async () => [],
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       startOnboarding: async () => W.clone(W.CLONING),
       onboardingStatus: async (id) => ({ ...W.clone(W.CLONING), projectId: id }),
       analyzeOnboarding: async (id) => ({ ...W.clone(W.ANALYZING), projectId: id }),

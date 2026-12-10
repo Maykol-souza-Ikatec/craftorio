@@ -41,7 +41,7 @@ function newPage() {
       onboardingRepos: async () => [],
       createOnboarding: async (data) => { last = created(data?.answers); return W.clone(last); },
       onboardingStatus: async () => W.clone(last),
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       getBacklog: async () => ({ issues: [] }),
     },
   });
@@ -137,7 +137,7 @@ function resumedPage(kind) {
       listProjectRuns: async () => ({ runs: [], project: W.clone(record), local: null }),
       onboardingAccounts: async () => [],
       onboardingRepos: async () => [],
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       onboardingStatus: async () => W.clone(status),
       saveOnboardingWizard: async (data) => ({ ...W.clone(status), wizard: { step: data?.step, picks: W.clone(data?.picks), finished: false } }),
       getBacklog: async () => ({ issues: [] }),

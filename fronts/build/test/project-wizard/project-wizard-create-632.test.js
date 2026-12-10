@@ -49,7 +49,7 @@ function page(accounts) {
       onboardingRepos: async () => [],
       createOnboarding: async () => clone(CREATED),
       onboardingStatus: async () => clone(CREATED),
-      architectureEstimate: async () => ({ estimate: { usd: 0.9 } }),
+      architectureEstimate: async () => ({ estimate: { usd: 0.9, basis: 1 } }),
     },
   });
 }
@@ -419,7 +419,7 @@ function pendingPage(accounts) {
       onboardingRepos: async () => [],
       createOnboarding: () => answered,
       onboardingStatus: async () => clone(CREATED),
-      architectureEstimate: async () => ({ estimate: { usd: 0.9 } }),
+      architectureEstimate: async () => ({ estimate: { usd: 0.9, basis: 1 } }),
     },
   });
   return { app, answer };

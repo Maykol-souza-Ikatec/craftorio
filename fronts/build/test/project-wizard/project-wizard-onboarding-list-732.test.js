@@ -33,7 +33,7 @@ function page(initial) {
         return clone(service.projects);
       },
       onboardingStatus: async () => clone(CLONING),
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
     },
   });
   return { app, service };

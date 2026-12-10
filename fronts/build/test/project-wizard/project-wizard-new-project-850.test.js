@@ -55,7 +55,7 @@ function newPage() {
       onboardingRepos: async () => [],
       createOnboarding: async (data) => { last = created(data?.answers); return W.clone(last); },
       onboardingStatus: async () => W.clone(last),
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       getBacklog: async () => ({ issues: [] }),
     },
   });

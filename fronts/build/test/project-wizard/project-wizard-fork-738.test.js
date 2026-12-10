@@ -44,7 +44,7 @@ function page(calls, forkAnswer = withFork(READY, { status: 'created', repo: 'ac
       retryOnboarding: async (id) => ({ ...clone(CLONING), projectId: id }),
       forkOnboarding: async (id) => { calls.push(`fork:${id}`); return clone(forkAnswer); },
       workLocallyOnboarding: async (id) => { calls.push(`local:${id}`); return clone(withFork(READY, { status: 'declined', repo: 'acme/widgets' })); },
-      architectureEstimate: async () => ({ estimate: { usd: 0.9 } }),
+      architectureEstimate: async () => ({ estimate: { usd: 0.9, basis: 1 } }),
       refactorCadence: async () => ({ on: false, every: 10, since: null }),
       pickFolder: async () => 'C:/code/widgets',
     },

@@ -44,7 +44,7 @@ async function newAtAnalysis({ records = [] } = {}) {
       onboardingRepos: async () => [],
       createOnboarding: async () => W.clone(CREATED),
       onboardingStatus: async () => W.clone(CREATED),
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       getBacklog: async () => ({ issues: [] }),
       projectManifest: manifestOf(null),
     },

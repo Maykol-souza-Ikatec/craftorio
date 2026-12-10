@@ -113,7 +113,7 @@ async function atCreate({ lang = 'en', projects = [] } = {}) {
       onboardingRepos: async () => [],
       createOnboarding: async () => ({ projectId: 'x', status: 'ready', jobs: {}, cli: null }),
       onboardingStatus: async () => null,
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
     },
   });
   await app.boot();

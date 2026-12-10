@@ -53,7 +53,7 @@ function page({ projects = [W.clone(PROJECT)], status = null } = {}) {
       listProjectRuns: async (id) => ({ runs: [], project: projects.find((p) => p.id === id) || null, local: null }),
       onboardingAccounts: async () => [W.clone(GH_IN)],
       onboardingRepos: async () => [],
-      architectureEstimate: async () => null,
+      architectureEstimate: async () => ({ estimate: null }),
       startOnboarding: async () => W.clone(W.CLONING),
       createOnboarding: async () => W.clone(CREATED),
       onboardingStatus: async (id) => W.clone(status || (id === CREATED.projectId ? CREATED : { ...W.CLONING, projectId: id })),

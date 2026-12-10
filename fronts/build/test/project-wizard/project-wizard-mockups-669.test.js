@@ -75,7 +75,7 @@ function page() {
       onboardingStatus: async (id) => (id === PID ? clone(ANALYZED) : null),
       analyzeOnboarding: async (id) => ({ ...clone(ANALYZING), projectId: id }),
       retryOnboarding: async (id) => ({ ...clone(CLONING), projectId: id }),
-      architectureEstimate: async () => ({ estimate: { usd: 0.9 } }),
+      architectureEstimate: async () => ({ estimate: { usd: 0.9, basis: 1 } }),
       architectureCity: async () => clone(CITY),
       architectureFacts: async () => clone(FACTS),
       refactorProposals: async () => clone(PROPOSALS),

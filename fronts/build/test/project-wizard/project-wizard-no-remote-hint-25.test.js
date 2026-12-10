@@ -52,7 +52,7 @@ async function atCreate(lang) {
       onboardingRepos: async () => [],
       createOnboarding: async () => ({ projectId: 'field-notes', status: 'ready', jobs: {}, cli: null }),
       onboardingStatus: async () => null,
-      architectureEstimate: async () => ({ estimate: { usd: 0.9 } }),
+      architectureEstimate: async () => ({ estimate: { usd: 0.9, basis: 1 } }),
     },
   });
   await app.boot();
