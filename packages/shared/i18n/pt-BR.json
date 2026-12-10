@@ -211,6 +211,7 @@
   "analytics.cache": "Cache",
   "analytics.cache_hit_rate": "Taxa de acerto do cache",
   "analytics.cache_read_input_cache_read_cache": "leitura de cache / (entrada + leitura de cache + escrita de cache)",
+  "analytics.col_active": "Ativo",
   "analytics.compactions": "compactações",
   "analytics.complexity": "Complexidade",
   "analytics.confirm_supervisor_report": "O supervisor (Claude Code) vai ler um resumo destas sessões e escrever um relatório. Isso chama um modelo real e custa dinheiro. Continuar?",

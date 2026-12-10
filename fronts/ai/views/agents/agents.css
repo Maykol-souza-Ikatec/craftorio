@@ -2,11 +2,16 @@
    .agents-grid) and the skill picker (.ag-skills, .ag-skill*) are shared with the Builder's dialogs,
    in style.css. #409: the workflows' agents tables (.agents-table, an ARIA table of grid rows: each row
    is a <div class="agent-card">, like every card the cards' tests read; the head mirrors .u-table th);
-   the list toolbar above them (.list-toolbar, shared with the Skills screen) is in style.css. */
-.agents-table { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden; }
+   the list toolbar above them (.list-toolbar, shared with the Skills screen) is in style.css.
+   #516: the table is the one grid and every row (head included) a subgrid of it, so the Actions
+   column is as wide as the widest row's buttons in the head too, and the titles sit over their cells. */
+.agents-table {
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(200px, 1.6fr) minmax(120px, 1fr) auto;
+  column-gap: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden;
+}
 .agents-row {
-  display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(200px, 1.6fr) minmax(120px, 1fr) auto;
-  gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border);
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid;
+  align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border);
 }
 .agents-row:last-child { border-bottom: none; }
 .agents-head { padding-top: 9px; padding-bottom: 9px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
