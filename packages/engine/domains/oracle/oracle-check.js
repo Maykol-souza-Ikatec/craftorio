@@ -8,11 +8,14 @@
 // the owner confirms (packages/engine/domains/oracle/oracle-actions.js), with LONG_MS.
 // The project's node_modules (when it has one) is linked into the checkout and unlinked before the
 // checkout is removed, so the check runs without an install.
+// The checker runs with the suite's allowlisted environment (packages/engine/engine/child-env.js, no
+// platform tokens).
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { childEnv } = require('../../engine/child-env');
 const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const { killTree, OWN_GROUP, resolveCommand } = require('../../engine/providers');
 const { runShim } = require('../machine/shell');
@@ -113,8 +116,9 @@ const git = (cwd, args) => new Promise((resolve, reject) => {
 // runs argv in cwd → { code, output, timedOut, durationMs }
 function runCommand(argv, cwd, timeoutMs) {
   return new Promise((resolve) => {
-    const env = { ...process.env, CRAFTORIO_SIMULATION_ONLY: '1', CI: process.env.CI || '1' };
-    delete env.NODE_TEST_CONTEXT; // a check started from a node:test process reports like a top-level run
+    // the suite's allowlisted environment (no NODE_TEST_CONTEXT: a check started from a node:test
+    // process reports like a top-level run)
+    const env = { ...childEnv(process.env), CRAFTORIO_SIMULATION_ONLY: '1', CI: process.env.CI || '1' };
     const resolved = resolveCommand(argv[0]) || { file: argv[0], shell: false };
     const started = Date.now();
     let output = '';
