@@ -28,6 +28,7 @@ test('#178 the project entry keeps its contract', async (t) => {
     readManifest: { args: [repo] },
     readProject: { args: [projects, 'demo'] },
     slugify: { args: ['My Project!'] },
+    subfolders: { args: [path.join(repo, 'packages'), (dir) => fs.existsSync(path.join(dir, 'package.json'))] },
     withRepositoryLanguage: { args: [{ language: 'en' }, repo] },
     workspaceFolders: { args: [repo, pkg] },
   };

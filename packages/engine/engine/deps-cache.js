@@ -43,6 +43,9 @@
 // does not find it. A workspaces glob other than `<folder>/*` or a folder, a nested `node_modules` in
 // a workspace package (lockfile keys `<dir>/node_modules/…`) and local `file:`/`link:` dependencies
 // keep the project not cached, as yarn and pnpm workspaces are.
+// #510: a repository with no lockfile at its root and one independent Node project per subfolder
+// (`backend/`, `frontend/`, each with its own lockfile) gets each one installed and linked in its own
+// folder, one level down (subprojects), as one result naming each lockfile.
 // Not cached yet (documented, agents install as before): yarn/pnpm workspaces and `link:`
 // dependencies (their links point into one worktree), and the other languages' lockfiles
 // (poetry.lock, uv.lock, requirements*.txt, go.sum, Gemfile.lock): see NOT_CACHED.
@@ -60,7 +63,7 @@ const crypto = require('crypto');
 const { killTree, OWN_GROUP, resolveCommand } = require('./providers');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
 const { lockEntries } = require('../domains/project/lock-entries');
-const { workspaceFolders } = require('../domains/project/npm-workspaces');
+const { subfolders, workspaceFolders } = require('../domains/project/npm-workspaces');
 const { runShim } = require('../domains/machine/shell');
 const { childEnv: allowlistedEnv } = require('./child-env');
 const { AGENT_ENV } = require('./capabilities');
@@ -174,6 +177,16 @@ function detect(dir) {
   }
   const other = Object.keys(NOT_CACHED).find(has) || (fs.existsSync(dir) && fs.readdirSync(dir).find((f) => /^requirements.*\.txt$/.test(f)));
   return other ? { notCached: NOT_CACHED[other] || NOT_CACHED['requirements.txt'], lockfile: other } : null;
+}
+
+/**
+ * #510: the folder's independent Node subprojects, one level down (`backend/`, `frontend/`, each with its own
+ * lockfile, not a workspaces monorepo): the names of its subfolders (sorted; hidden ones and node_modules left
+ * out) with a package manager's lockfile, when the folder itself has no lockfile (`detect` null); else [].
+ */
+function subprojects(dir) {
+  if (!dir || detect(dir)) return [];
+  return subfolders(dir, (sub) => !!detect(sub)?.manager);
 }
 
 /**
@@ -649,10 +662,44 @@ async function runAllowedScripts(workDir, scripts, { env, passthrough = [], sign
   return null;
 }
 
+// #510: the most telling status first (a subproject that failed or is not cached says what the run lacks)
+const SUBPROJECT_STATUS = ['failed', 'local', 'not_cached', 'miss', 'hit', 'linked'];
+
+// #510: ensureDeps of each subproject of `opts.workDir` (subprojects()) in its own folder, one after the other,
+// as one result: the most telling status, `lockfile` naming each one (`backend/package-lock.json, …`), `key` the
+// keys joined (an unchanged set reads as linked again), `entry` set when every subproject has one, the blocked
+// scripts of all, and `subprojects`: each one's own result with its `dir` (the `previous` of its next call);
+// { status: 'none' } without a subproject
+async function ensureSubprojects(opts) {
+  const subs = subprojects(opts.workDir);
+  if (!subs.length) return { status: 'none' };
+  const t0 = Date.now();
+  const results = [];
+  for (const dir of subs) {
+    const previous = (opts.previous?.subprojects || []).find((s) => s.dir === dir) || null;
+    const r = await ensureDeps({ ...opts, workDir: path.join(opts.workDir, dir), previous });
+    results.push({ ...r, dir });
+  }
+  const managers = [...new Set(results.map((r) => r.manager).filter(Boolean))];
+  const failed = results.filter((r) => r.reason && ['failed', 'local', 'not_cached'].includes(r.status));
+  return {
+    status: SUBPROJECT_STATUS.find((s) => results.some((r) => r.status === s)) || results[0].status,
+    lockfile: results.map((r) => `${r.dir}/${r.lockfile}`).join(', '),
+    manager: managers.join(', ') || null,
+    key: results.map((r) => r.key || '-').join('+'),
+    entry: results.every((r) => r.entry) ? results[0].entry : null,
+    seconds: (Date.now() - t0) / 1000,
+    ...(failed.length ? { reason: failed.map((r) => `${r.dir}: ${r.reason}`).join('; ') } : {}),
+    scripts_blocked: [...new Set(results.flatMap((r) => r.scripts_blocked || []))].sort(),
+    subprojects: results,
+  };
+}
+
 async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = true, allowScript = /** @type {((name: string, version: string) => boolean) | null} */ (null), passthrough = [] }) {
   const t0 = Date.now();
   const d = workDir && fs.existsSync(workDir) ? detect(workDir) : null;
-  if (!d) return { status: 'none' };
+  // #510: no lockfile at the root: each subproject's own (backend/, frontend/) is installed in its folder
+  if (!d) return ensureSubprojects({ workDir, cacheDir, project, env, signal, previous, log, run, waitMs, ignoreScripts, allowScript, passthrough });
   if (d.notCached) return { status: 'not_cached', lockfile: d.lockfile, manager: d.manager || null, reason: d.notCached };
   const base = { lockfile: d.lockfile, manager: d.manager };
   const nm = path.join(workDir, 'node_modules');
@@ -880,6 +927,7 @@ module.exports = {
   projectSlug,
   pruneDepsCache,
   runCommand,
+  subprojects,
   treeStamp,
   unlinkDeps,
 };
