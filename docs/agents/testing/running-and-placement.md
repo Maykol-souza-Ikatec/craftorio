@@ -20,6 +20,14 @@ What `npm test` runs, CI, and the folder and file a new test belongs in.
   folders of `packages/engine/test/` (`MODULES` in `scripts/test-owner-rule.js`): the domains
   `usage` and `analytics` are `insights`, `machine` and `cli` are `platform`, `account` and
   `session` are `workspace`, `discovery`, `local` and `seed` are `project`, `supervisor` is `run`.
+- **A front test goes in its module's folder** (#506, before step 3 of #241 moves the others):
+  `fronts/<front>/test/<suite>/` (a slow one in `fronts/<front>/test/slow/<suite>/`), `<suite>` the
+  part after the slash of the module `<front>/<suite>` of `fronts/modules.json` it mainly tests (the
+  module of its direct requires or of `loadApp({ modules })`), e.g. `fronts/build/test/backlog/`.
+  Never at the root of `fronts/<front>/test/` nor in a folder that is no module: `npm run check`'s
+  `front-test-folders` rule (`scripts/front-test-folders.js`) names the file and its folder. The
+  tests already outside one are frozen in `scripts/front-test-roots.json`, a list that only shrinks
+  (moving one: `node scripts/front-test-folders.js --write` drops it).
 - Into the existing file of its area, never appended to a catch-all file. The service's tests are
   one file per area in `packages/engine/test/service/<area>.test.js`, matching `packages/engine/service/areas/<area>.js` (and the
   channel files in `packages/engine/service/channels/`), with the shared scratch workspace and fake host in

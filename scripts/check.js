@@ -11,7 +11,8 @@
 // its budget of scenarios and step definitions (#219, scripts/e2e-budget.js), every screen file under
 // fronts/*/views/ in a suite's `sources` (#505, scripts/e2e-screen-files.js), every front source file
 // in exactly one module of fronts/modules.json with its globals and channels up to date (#239,
-// scripts/front-modules.js) and the typecheck (the
+// scripts/front-modules.js), every new front test file in its module's test folder, the root ones
+// frozen in a shrinking list (#506, scripts/front-test-folders.js) and the typecheck (the
 // ratchet, with the rule for new files and the silenced lines of #52, and the checker). One line per finding (`<rule>: <what broke and how to fix it>`), then
 // `checks: pass` or `checks: N finding(s)` and exit 1. The suite still runs the rule tests.
 //
@@ -29,6 +30,7 @@ const { checkE2eScreenFiles } = require('./e2e-screen-files');
 const { checkE2eSuites } = require('./e2e-suite-rule');
 const { checkFileSizes } = require('./file-size-ratchet');
 const { checkFrontModules } = require('./front-modules');
+const { checkFrontTestFolders } = require('./front-test-folders');
 const { checkGenerated } = require('./generated-files');
 const { checkLayers, checkModuleCoverage } = require('./layers');
 const { lintFiles } = require('./lint-lists');
@@ -69,6 +71,7 @@ const RULES = [
   ['e2e-budget', (root) => checkE2eBudget(root).map((p) => p.message)],
   ['e2e-screen-files', (root) => checkE2eScreenFiles(root).map((p) => p.message)],
   ['front-modules', (root) => checkFrontModules(root).map((p) => p.message)],
+  ['front-test-folders', (root) => checkFrontTestFolders(root).map((p) => p.message)],
   ['typecheck', async (root) => [
     ...checkRatchet({ root }).map((p) => p.message),
     ...checkSilenced({ root }).map((p) => p.message),
