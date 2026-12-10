@@ -6,7 +6,9 @@
 // (c) a file already moved to the catalog (MOVED_FILES) shows visible text outside t() in its HTML
 //     templates: a text node `>Some words<` or a literal title= / placeholder= / aria-label= / alt=
 //     value with letters. `${...}` content, entities, symbols and whitespace are not text; a line ending
-//     with `// i18n-ignore` opts out (a product name, a code sample).
+//     with `// i18n-ignore` opts out (a product name, a code sample);
+// (d) #243 a key of en.json is in a namespace (the prefix before its first dot) no module of
+//     fronts/modules.json owns (`namespaces`), naming the key and asking for an owner.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -177,4 +179,43 @@ test('#329 (c) the files moved to the catalog show no visible text outside t()',
   assert.ok(files.length >= 4, `moved files: ${files.map(rel).join(', ')}`);
   const found = files.flatMap((f) => untranslated(fs.readFileSync(f, 'utf8'), rel(f)));
   assert.deepEqual(found, [], report(found));
+});
+
+// ---- (d) #243 every catalog namespace has an owner in fronts/modules.json ------------------------
+// A key's namespace is the prefix before its first dot; a module declares the namespaces it owns in
+// its `namespaces` list, the common ones under base/i18n (docs/agents/renderer/interface-language.md).
+const namespaceOf = (key) => key.split('.')[0];
+const owners = () => {
+  const { modules } = readJson(path.join(ROOT, 'fronts', 'modules.json'));
+  const out = new Map(); // namespace → [module]
+  for (const [name, m] of Object.entries(modules)) {
+    for (const ns of m.namespaces || []) out.set(ns, [...(out.get(ns) || []), name]);
+  }
+  return out;
+};
+
+test('#243 (d) every key of en.json is in a namespace a module of fronts/modules.json owns', () => {
+  const byNs = owners();
+  const orphan = new Map(); // namespace → first key
+  for (const key of Object.keys(english())) {
+    const ns = namespaceOf(key);
+    if (!byNs.has(ns) && !orphan.has(ns)) orphan.set(ns, key);
+  }
+  const lines = [...orphan].map(([ns, key]) => `${key}: the namespace "${ns}" has no owner: add it to the \`namespaces\` of the module that uses it in fronts/modules.json (base/i18n when common)`);
+  assert.deepEqual(lines, [], lines.join('\n'));
+});
+
+test('#243 (d) a namespace not common (base/i18n) has one to three owner modules, and backlog. is build/backlog\'s', () => {
+  const byNs = owners();
+  const wrong = [...byNs].filter(([, mods]) => !mods.includes('base/i18n') && (mods.length < 1 || mods.length > 3))
+    .map(([ns, mods]) => `${ns}: ${mods.join(', ')}`);
+  assert.deepEqual(wrong, [], `namespaces with more than three owners: list them under base/i18n as common\n${wrong.join('\n')}`);
+  assert.deepEqual(byNs.get('backlog') || [], ['build/backlog']);
+});
+
+test('#243 (d) fronts/modules.json declares no namespace en.json lacks', () => {
+  const present = new Set(Object.keys(english()).map(namespaceOf));
+  const stale = [...owners().keys()].filter((ns) => !present.has(ns)).sort();
+  assert.ok(owners().size > 0, 'no module of fronts/modules.json declares `namespaces`');
+  assert.deepEqual(stale, [], `namespaces declared in fronts/modules.json without a key in en.json: ${stale.join(', ')}`);
 });
