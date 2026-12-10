@@ -26,8 +26,8 @@ const MAP = {
   about: 'test map',
   screen_layer: 4,
   modules: {
-    'build/backlog': { layer: 4, files: ['fronts/build/views/backlog/**'], globals: [], channels: [] },
-    'build/roadmap': { layer: 4, files: ['fronts/build/views/roadmap/**'], globals: [], channels: [] },
+    'build/backlog': { layer: 4, files: ['fronts/build/views/backlog/**'], tests: 'fronts/build/test/backlog', globals: [], channels: [] },
+    'build/roadmap': { layer: 4, files: ['fronts/build/views/roadmap/**'], tests: 'fronts/build/test/roadmap', globals: [], channels: [] },
   },
 };
 

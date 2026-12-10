@@ -11,8 +11,8 @@ const { checkFrontTestFolders, FROZEN_FILE, writeFrozen } = require('../scripts/
 const MAP = {
   screen_layer: 4,
   modules: {
-    'build/backlog': { layer: 4, files: ['fronts/build/views/backlog/**'], globals: [], channels: [] },
-    'build/roadmap': { layer: 4, files: ['fronts/build/views/roadmap/**'], globals: [], channels: [] },
+    'build/backlog': { layer: 4, files: ['fronts/build/views/backlog/**'], tests: 'fronts/build/test/backlog', globals: [], channels: [] },
+    'build/roadmap': { layer: 4, files: ['fronts/build/views/roadmap/**'], tests: 'fronts/build/test/roadmap', globals: [], channels: [] },
   },
 };
 
@@ -50,7 +50,7 @@ test('the repository frozen list is sorted, without duplicates, and only holds f
   const { files } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', FROZEN_FILE), 'utf8'));
   assert.equal(files.length > 0, true);
   assert.deepEqual(files, [...new Set(files)].sort());
-  assert.deepEqual(files.filter((f) => !/^fronts\/[^/]+\/test\/.+\.test\.js$/.test(f)), []);
+  assert.deepEqual(files.filter((f) => !/^(fronts\/[^/]+|packages\/(ui-kit|shared))\/test\/.+\.test\.js$/.test(f)), []);
 });
 
 test('--write drops the moved tests and never adds a new one', (t) => {
