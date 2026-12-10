@@ -8,6 +8,7 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
 const { createDom } = require('@craftorio/ui-kit/test/mini-dom');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const OnboardingModel = require('@craftorio/shared/onboarding-model');
 
 const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..'), rel);
@@ -43,6 +44,9 @@ function loadDrawer({ page = {}, failUpdate = false } = {}) {
   const dom = createDom({ window: sandbox });
   Object.assign(sandbox, { window: sandbox, document: dom.document }, dom.classes);
   withI18n(sandbox);
+  // #245: the drawer redraws the project's page through actions.js (project.js registers renderProject)
+  withRegistries(sandbox);
+  if (page.renderProjectView) sandbox.Actions.register('renderProject', page.renderProjectView);
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(FILE, 'utf8'), sandbox, { filename: 'project-ways-of-working.js' });
   const doc = dom.document;

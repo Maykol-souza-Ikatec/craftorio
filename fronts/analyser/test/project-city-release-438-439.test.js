@@ -21,6 +21,7 @@
 // - Close brings back today's validation and notes; today's city lists its missing files as problems.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 // a page file by its page-relative name, in whichever layer holds it (the UI kit, a front, the page folder)
@@ -94,6 +95,7 @@ function load({ release = async () => RELEASE(), today = async () => ({ state: '
   Object.assign(sandbox, { window: sandbox, document: dom.document }, dom.classes);
   dom.classes.Element.prototype.getContext = () => null;
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   for (const f of ['globs.js', 'json-schema.js', 'architecture-model.js', 'city-model.js', 'city-layout.js', 'city-agents.js', 'city-impact.js', 'city-release.js', 'roadmap-model.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'packages', 'shared', f), 'utf8'), sandbox, { filename: f });

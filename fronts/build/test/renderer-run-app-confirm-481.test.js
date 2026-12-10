@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'app.js'), 'utf8');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', f), 'utf8')).join('\n');
 const gateSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'gate-panel.js'), 'utf8');
 
 function loadConfirm() {

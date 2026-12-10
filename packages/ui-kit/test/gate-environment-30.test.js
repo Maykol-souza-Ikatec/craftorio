@@ -5,6 +5,7 @@
 // gate-panel.js, as gate-oracle-183.test.js does.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -13,7 +14,7 @@ const { pageFile } = require('../../../scripts/source-tree');
 
 const renderer = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
-const appSrc = read(renderer, 'app.js');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => read(renderer, f)).join('\n');
 const gateSrc = read(renderer, 'gate-panel.js');
 const runSrc = fs.readFileSync(pageFile(path.join(__dirname, '..', '..', '..'), 'views/run/run.js'), 'utf8');
 
@@ -43,6 +44,7 @@ function sandboxOf(t, lang, extra = {}) {
   const before = sandbox.I18n.getLanguage();
   sandbox.I18n.setLanguage(lang);
   t.after(() => sandbox.I18n.setLanguage(before));
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(esc, sandbox);
   vm.runInContext(gateSrc, sandbox);

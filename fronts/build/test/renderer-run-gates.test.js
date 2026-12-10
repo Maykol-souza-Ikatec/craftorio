@@ -13,7 +13,7 @@ const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(pat
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'app.js'), 'utf8');
+const src = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', f), 'utf8')).join('\n');
 const gateSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'gate-panel.js'), 'utf8');
 const runSrc = fs.readFileSync(pageFileOf('views/run/run.js'), 'utf8');
 const html = fs.readFileSync(pageFileOf('index.html'), 'utf8');
@@ -52,10 +52,13 @@ test('renderRunGates: the choice buttons sit in one .row.gate-choices.run-gate-a
 });
 
 test('showToast: dismissable (a close button) and never blocks: a gate still waiting opens its run, it does not re-ask itself', () => {
-  const showToast = /function showToast\([^)]*\) \{[\s\S]*?\n\}/.exec(src)[0];
+  // #245: showToast is the design kit's (toast.js); where its click leads is the frame's action 'openToastTarget' (app.js)
+  const toastSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'toast.js'), 'utf8');
+  const showToast = /function showToast\([^)]*\) \{[\s\S]*?\n\}/.exec(toastSrc)[0];
   assert.match(showToast, /class="toast-close"/);
   assert.match(showToast, /if \(e\.target\.closest\('\.toast-close'\)\) return;/);
-  assert.match(showToast, /openGateOf\(gate\.run_id\)/);
+  const target = /Actions\.register\('openToastTarget', [\s\S]*?\n\}\);/.exec(src)[0];
+  assert.match(target, /openGateOf\(gate\.run_id\)/);
 });
 
 // run.js answers after PasteImage.settle resolves: one turn of the event loop later

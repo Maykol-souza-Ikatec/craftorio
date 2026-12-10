@@ -8,6 +8,7 @@
 // api.termOpen / api.getActionsUsage, and the engine's term:exit (api.onTermExit) fired back.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -26,7 +27,7 @@ function loadUsageScreen() {
   const { createDom } = require('../../../packages/ui-kit/test/mini-dom.js');
   const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
   const usageFile = require('../../../scripts/source-tree').pageFile(ROOT, 'views/usage/usage.js');
-  const appSrc = fs.readFileSync(path.join(UI_KIT, 'app.js'), 'utf8');
+  const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI_KIT, f), 'utf8')).join('\n');
   const pick = (re, what) => { const m = re.exec(appSrc); assert.ok(m, `${what} not found in app.js: the source moved`); return m[0]; };
   const helpers = [
     pick(/const esc = \(s\) => [^\n]+;/, 'esc'),
@@ -112,6 +113,7 @@ function loadUsageScreen() {
   const { document } = createDom({ window: sandbox });
   sandbox.document = document;
   sandbox.$ = (sel) => document.querySelector(sel);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(src, sandbox);
 

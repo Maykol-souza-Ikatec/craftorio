@@ -11,7 +11,7 @@ const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(pat
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'app.js'), 'utf8');
+const src = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', f), 'utf8')).join('\n');
 const runSrc = fs.readFileSync(pageFileOf('views/run/run.js'), 'utf8');
 
 function loadHelpers({ runs = new Map(), runView = 'details' } = {}) {

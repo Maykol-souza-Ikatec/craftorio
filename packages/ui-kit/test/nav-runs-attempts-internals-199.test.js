@@ -4,12 +4,13 @@
 // Harness: the same extraction as renderer-nav-runs-attempts-199.test.js, reduced to what these need.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const src = ['app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+const src = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 const take = (re) => { const m = re.exec(src); assert.ok(m, `${re} not found`); return m[0]; };
 
 function load() {
@@ -31,6 +32,7 @@ function load() {
     TimeZone: { current: () => 'UTC' }, uiLocale: () => 'en', selectRun() {}, openGateOf() {},
     document: { querySelector: (sel) => els[sel] || null },
   };
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(`${body}\nthis.renderNavRuns = renderNavRuns;`, sandbox);
   return { renderNavRuns: sandbox.renderNavRuns, state, box, item: els['#nav-run'] };
@@ -60,6 +62,7 @@ test('#199 the same, by hand (no retryOf): the success hides the failure of the 
 // roadmap Retry replaced when the source names it (camelCase or the event's snake_case), else null
 function runInfoOf(x) {
   const sandbox = { state: { projects: [{ id: 'ai-memory', name: 'AI Memory', folder: '/p' }] }, ChainModel: require('@craftorio/shared/chain-model') };
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(`${take(/const issuesOfRun = [^\n]+/)}\n${take(/function runInfo\(x\) \{[\s\S]*?\n\}/)}\nthis.out = runInfo(${JSON.stringify(x)});`, sandbox);
   return sandbox.out.retryOf;

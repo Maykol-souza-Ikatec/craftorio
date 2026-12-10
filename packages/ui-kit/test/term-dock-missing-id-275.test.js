@@ -8,6 +8,7 @@
 // Seam: the page's termAction(btn, { sessionId, runId, label }).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -21,7 +22,7 @@ const DOCK_MARKUP = `<section id="term-dock" class="term-dock hidden"><div id="t
 function loadDock({ openSessionTerminal } = {}) {
   const { createDom } = require('./mini-dom.js');
   const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
-  const appSrc = fs.readFileSync(path.join(UI_KIT, 'app.js'), 'utf8');
+  const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI_KIT, f), 'utf8')).join('\n');
   const dockSrc = fs.readFileSync(path.join(UI_KIT, 'term-dock.js'), 'utf8');
   const pick = (re, what) => { const m = re.exec(appSrc); assert.ok(m, `${what} not found in app.js: the source moved`); return m[0]; };
   const helpers = [
@@ -72,6 +73,7 @@ function loadDock({ openSessionTerminal } = {}) {
   sandbox.document = document;
   document.body.innerHTML = DOCK_MARKUP;
   sandbox.$ = (sel) => document.querySelector(sel);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(`${helpers}\n${dockSrc}\nthis.termAction = termAction; this.openTerminal = openTerminal; this.popOutActive = popOutActive;`, sandbox);
   return {

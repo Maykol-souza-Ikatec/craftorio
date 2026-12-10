@@ -16,6 +16,7 @@
 // gate-panel.js's gateButtonsHelpHtml in a vm sandbox, as gate-environment-30.test.js does.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -174,8 +175,9 @@ function gateHelpText(lang, record) {
   sandbox.self = sandbox;
   withI18n(sandbox);
   I18n.setLanguage(lang);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
-  const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
   vm.runInContext(/const esc = \(s\) => [^\n]+/.exec(appSrc)[0], sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'gate-panel.js'), 'utf8'), sandbox);
   return String(sandbox.gateButtonsHelpHtml(JSON.parse(JSON.stringify(record))));

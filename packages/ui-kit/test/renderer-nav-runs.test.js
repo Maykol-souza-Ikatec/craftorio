@@ -13,7 +13,7 @@ const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const RunBadges = require('../run-badges');
 
 // run titles, issues and PRs moved into run-meta.js: both files are searched
-const src = ['app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+const src = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 
 function extract(name, re) {
   const m = re.exec(src);

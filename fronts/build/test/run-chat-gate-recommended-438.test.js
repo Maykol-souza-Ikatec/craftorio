@@ -9,6 +9,7 @@
 // (new). Only strings and booleans are compared.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -17,7 +18,7 @@ const { RunChatModel } = require('../views/runchat/run-chat-model');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const { pageFile } = require('../../../scripts/source-tree');
-const appSrc = fs.readFileSync(path.join(ROOT, 'packages', 'ui-kit', 'app.js'), 'utf8');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(ROOT, 'packages', 'ui-kit', f), 'utf8')).join('\n');
 const gateSrc = fs.readFileSync(path.join(ROOT, 'packages', 'ui-kit', 'gate-panel.js'), 'utf8');
 const runchatSrc = fs.readFileSync(pageFile(ROOT, 'views/runchat/runchat.js'), 'utf8');
 
@@ -61,6 +62,7 @@ function gateHtmlOf() {
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(esc, sandbox);
   vm.runInContext(gateSrc, sandbox);

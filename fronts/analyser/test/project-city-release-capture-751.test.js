@@ -10,6 +10,7 @@
 // and the canvas is faked at its boundary (2D context, toDataURL, Image).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..'), rel);
@@ -78,6 +79,7 @@ function load({ bridge }) {
     get src() { return this._src; }
   };
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   // the page's api first (app.js uses window.api as it loads)
   vm.runInContext(fs.readFileSync(API_HTTP, 'utf8'), sandbox, { filename: 'api-http.js' });

@@ -15,8 +15,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
+const { withRegistries } = require('./page-registries');
 
-const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 const hintSrc = fs.readFileSync(path.join(__dirname, '..', 'command-hint.js'), 'utf8');
 
 const SCOPE_HINT = 'gh auth refresh -s user';
@@ -54,6 +55,10 @@ function browserHint({ confirm = true, settingsClis = true } = {}) {
   };
   if (!settingsClis) delete sandbox.SettingsClis;
   sandbox.window = sandbox;
+  // #245: the hint reaches the terminal dock through actions.js (term-dock.js registers openTerminal, renderTermTabs)
+  withRegistries(sandbox);
+  sandbox.Actions.register('openTerminal', sandbox.openTerminal);
+  sandbox.Actions.register('renderTermTabs', sandbox.renderTermTabs);
   vm.createContext(withI18n(sandbox));
   const esc = /const esc = \(s\) => [^\n]+;/.exec(appSrc)[0];
   vm.runInContext(`${esc}\n${hintSrc}`, sandbox);

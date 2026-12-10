@@ -24,6 +24,7 @@
 //   report again) with architecture-rerun-estimate inside or next to it.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -100,6 +101,7 @@ function healthWindow({ findings = FINDINGS, estimate = { usd: 0.5, basis: 2 }, 
   Object.assign(sandbox, { window: sandbox, document: dom.document }, dom.classes);
   dom.classes.Element.prototype.getContext = () => null;
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   for (const name of projectScripts()) vm.runInContext(fs.readFileSync(scriptFile(name), 'utf8'), sandbox, { filename: path.basename(name) });
   const PH = sandbox.ProjectHealth;

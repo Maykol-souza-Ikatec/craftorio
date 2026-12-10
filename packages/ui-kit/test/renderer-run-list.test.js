@@ -4,6 +4,7 @@
 // test/renderer-run-replay.test.js checks app.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -25,6 +26,7 @@ function loadHelpers() {
     code[name] = m[0];
   }
   const sandbox = { esc: (s) => s };
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(Object.values(code).join('\n') + '\nthis.helpers = { nestChildRuns, childRunBadges, groupArtifacts };', sandbox);
   return sandbox.helpers;
@@ -120,6 +122,7 @@ function runCardRow(r) {
     runCostText: (cost, fmt) => fmt(cost.usd, cost.approx), // #117: the run's cost text (run-list.js)
   };
   sandbox.window = sandbox;
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'run-meta.js'), 'utf8'), sandbox);
   vm.runInContext(`${fn[0]}\n${badges.map((m) => m[0]).join('\n')}\nthis.runListRow = runListRow;`, sandbox);
@@ -161,6 +164,7 @@ test('#437 run card: the title truncates with "…" (overflow hidden, text-overf
 function runTitle437() {
   const sandbox = { esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), console, state: { runMeta: new Map() }, RunBadges: { defaultTitle: () => '', prBadgeHtml: () => '' } };
   sandbox.window = sandbox;
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'run-meta.js'), 'utf8'), sandbox);
   return String(sandbox.runTitleHtml(run('r437', { title: LONG_TITLE, workflow: 'software-development.yaml' })));

@@ -11,7 +11,7 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const src = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 const drawerSrc = fs.readFileSync(path.join(__dirname, '..', 'start-drawer.js'), 'utf8');
 const workflowInputsSrc = fs.readFileSync(path.join(__dirname, '..', 'workflow-inputs.js'), 'utf8');
 const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');

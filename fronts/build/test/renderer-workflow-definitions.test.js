@@ -15,7 +15,7 @@ const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(pat
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'app.js'), 'utf8');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', f), 'utf8')).join('\n');
 const workflowInputsSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit', 'workflow-inputs.js'), 'utf8');
 const src = fs.readFileSync(pageFileOf('views/workflows/workflows.js'), 'utf8');
 

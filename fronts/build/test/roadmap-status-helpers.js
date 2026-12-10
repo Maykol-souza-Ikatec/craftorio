@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const pieces = require('@craftorio/ui-kit/test/page-pieces');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 
 const { read, exists, esc, displayName, agentLabel, NOW, installClock, evalStatusPill, loadRunList, findEl, findAll } = pieces;
 
@@ -56,6 +57,7 @@ function loadRoadmap({ listWorkflows, now = NOW, runTitle } = {}) {
   sandbox.window = sandbox;
   sandbox.window.showRun = () => {};
   if (runTitle) sandbox.runTitle = runTitle;
+  withRegistries(sandbox); // the kit's scripts loaded beside it (term-dock.js) register into PageBoot and Actions (#245)
   vm.createContext(withI18n(sandbox));
   const setNow = installClock(sandbox, now);
   // the run-list sandbox's clock follows too (its chips may read the time)

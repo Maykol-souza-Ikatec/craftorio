@@ -17,7 +17,7 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
-const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 const hintSrc = fs.readFileSync(path.join(__dirname, '..', 'command-hint.js'), 'utf8');
 
 // canRunCommands() of command-hint.js with this api and, when `terminal`, the xterm.js component

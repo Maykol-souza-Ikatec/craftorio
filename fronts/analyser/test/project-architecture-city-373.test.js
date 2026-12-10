@@ -7,6 +7,7 @@
 // scripts (any apps/desktop/renderer/**/*city*.js classic script) and the shared cores load when present.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 // a page file by its page-relative name, in whichever layer holds it (the UI kit, a front, the page folder)
@@ -93,6 +94,7 @@ function loadWindow() {
   Object.assign(sandbox, dom.classes);
   dom.classes.Element.prototype.getContext = () => null; // no WebGL
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   const run = (file) => vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: path.relative(ROOT, file) });
   for (const name of SHARED) {

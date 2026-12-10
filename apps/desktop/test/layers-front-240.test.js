@@ -191,7 +191,8 @@ test('#240: the dual-load shared models (layer 0) may require each other across 
 test('#240: the frozen list gives each entry its reading file, its defining file, its globals and a reason, and freezes exactly the uses against the layers of this checkout', () => {
   const { FRONT_FROZEN, checkLayers } = load();
   assert.equal(Array.isArray(FRONT_FROZEN), true);
-  assert.equal(FRONT_FROZEN.length > 0, true);
+  // #245 emptied the list (the app.js split); an entry added back must still meet the rules below
+  assert.equal(FRONT_FROZEN.length, 0, 'the frozen list is empty since #245');
   let uses = 0;
   for (const x of FRONT_FROZEN) {
     const id = `${x.from} -> ${x.to}`;
@@ -205,8 +206,8 @@ test('#240: the frozen list gives each entry its reading file, its defining file
   // the issue counted 56 at bdd07ff8 and asks for a recount on the branch: the list holds every use left
   const unfrozen = checkLayers({ frozen: [] }).filter((p) => p.kind === 'front-layer').length;
   assert.equal(uses, unfrozen, `the frozen uses (${uses}) are the uses against the layers without the list (${unfrozen})`);
-  // the list only shrinks: 57 on the branch's recount (the issue's 56 at bdd07ff8 plus one since); lower it when an entry goes
-  assert.equal(uses <= 57, true, `the frozen uses only shrink from the 57 of the branch's recount: ${uses}`);
+  // the list only shrinks: 57 on #240's recount, 0 since #245 split app.js; lower it when an entry goes
+  assert.equal(uses <= 0, true, `the frozen uses only shrink, to none since #245: ${uses}`);
   const left = checkLayers().filter((p) => p.kind === 'front-layer' || (p.kind === 'leave-list' && p.message.includes('FRONT_FROZEN')));
   assert.deepEqual(left.map((p) => p.message), [], 'with the list, no front use fails and no entry is stale');
   const keys = FRONT_FROZEN.map((x) => `${x.from} -> ${x.to}`);

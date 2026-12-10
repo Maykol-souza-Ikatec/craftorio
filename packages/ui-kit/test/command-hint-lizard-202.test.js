@@ -7,6 +7,7 @@
 // button with data-confirmed (the Quality tab's Install).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -23,7 +24,7 @@ const tick = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((
 function loadDockAndHint() {
   const { createDom } = require('./mini-dom.js');
   const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
-  const appSrc = fs.readFileSync(path.join(UI_KIT, 'app.js'), 'utf8');
+  const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(UI_KIT, f), 'utf8')).join('\n');
   const dockSrc = fs.readFileSync(path.join(UI_KIT, 'term-dock.js'), 'utf8');
   const hintSrc = fs.readFileSync(path.join(UI_KIT, 'command-hint.js'), 'utf8');
   const pick = (re, what) => { const m = re.exec(appSrc); assert.ok(m, `${what} not found in app.js: the source moved`); return m[0]; };
@@ -74,6 +75,7 @@ function loadDockAndHint() {
   sandbox.document = document;
   document.body.innerHTML = DOCK_MARKUP;
   sandbox.$ = (sel) => document.querySelector(sel);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(`${helpers}\n${dockSrc}\n${hintSrc}
     this.closeLast = () => closeTab(dock.tabs[dock.tabs.length - 1]);

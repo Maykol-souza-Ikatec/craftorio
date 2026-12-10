@@ -5,6 +5,7 @@
 // the source and evaluated in a sandbox, the way test/renderer-run-view.test.js checks app.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -16,7 +17,7 @@ const SessionCost = require('@craftorio/shared/session-cost'); // #117: onEvent 
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 
 // run titles, issues and PRs moved into run-meta.js: both files are searched
-const src = ['app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+const src = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 const supSrc = fs.readFileSync(path.join(__dirname, '..', 'supervisor-drawer.js'), 'utf8');
 
 const PATTERNS = {
@@ -91,6 +92,7 @@ function loadHelpers({ api = {}, view = 'dashboard' } = {}) {
   };
   sandbox.window = sandbox;
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(
     Object.values(code).join('\n')

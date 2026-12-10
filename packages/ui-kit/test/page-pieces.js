@@ -15,6 +15,7 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const AgentColors = require('../agent-colors.js');
+const { withRegistries } = require('./page-registries');
 const { displayName } = require('@craftorio/shared/display-name.js');
 
 const { pageFile } = require('../../../scripts/source-tree');
@@ -91,6 +92,7 @@ function loadRunList({ now = NOW } = {}) {
     requestAnimationFrame: () => 0,
   };
   sandbox.window = sandbox;
+  withRegistries(sandbox); // run-list.js registers into PageBoot and Actions (#245)
   vm.createContext(withI18n(sandbox));
   const setNow = installClock(sandbox, now);
   evalStatusPill(sandbox);

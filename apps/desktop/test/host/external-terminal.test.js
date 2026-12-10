@@ -8,6 +8,7 @@
 // a vm sandbox the way test/renderer-command-hint.test.js runs command-hint.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -190,13 +191,14 @@ test('externalTerminal: available where a terminal is found, else unavailable wi
 
 // --- the ↗ button (packages/ui-kit/term-dock.js termButtons) -----------------------------------------
 
-const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'packages', 'ui-kit', 'app.js'), 'utf8');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'packages', 'ui-kit', f), 'utf8')).join('\n');
 const dockSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'packages', 'ui-kit', 'term-dock.js'), 'utf8');
 
 function loadTermButtons(api) {
   const sandbox = { api, navigator: { platform: '' } };
   sandbox.window = sandbox;
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   const esc = /const esc = \(s\) => [^\n]+;/.exec(appSrc)?.[0];
   assert.ok(esc, 'esc not found in app.js: the source moved');

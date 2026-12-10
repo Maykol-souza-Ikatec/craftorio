@@ -7,6 +7,7 @@
 // backlog-issue-type.js runs alone in a vm with the real IssueTypes (as renderer-issue-type-277.test.js does).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 
@@ -80,6 +81,7 @@ function runInfoOf(x) {
   const src = ['app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(kit, f), 'utf8')).join('\n');
   const take = (re) => { const m = re.exec(src); assert.ok(m, `${re} not found`); return m[0]; };
   const sandbox = { state: { projects: [{ id: 'demo', name: 'Demo', folder: '/p' }] }, ChainModel: require('@craftorio/shared/chain-model') };
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(`${take(/const issuesOfRun = [^\n]+/)}\n${take(/function runInfo\(x\) \{[\s\S]*?\n\}/)}\nthis.out = JSON.stringify(runInfo(${JSON.stringify(x)}).breaking);`, sandbox);
   return sandbox.out === undefined ? undefined : JSON.parse(sandbox.out);

@@ -26,6 +26,7 @@
 // the real gate-panel.js and gate-oracle.js loaded, the way test/renderer-run-gates.test.js does.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -34,7 +35,7 @@ const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
 const renderer = path.join(__dirname, '..');
 const moduleFile = path.join(renderer, 'gate-oracle.js');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
-const appSrc = read(renderer, 'app.js');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => read(renderer, f)).join('\n');
 const gateSrc = read(renderer, 'gate-panel.js');
 // the screens' scripts, wherever their front is (scripts/source-tree.js pageFile)
 const { pageFile } = require('../../../scripts/source-tree');
@@ -185,6 +186,7 @@ function gateSandbox(extra = {}) {
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(esc, sandbox);
   vm.runInContext(gateSrc, sandbox);

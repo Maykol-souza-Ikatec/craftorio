@@ -6,6 +6,7 @@
 // and run in a sandbox with its collaborators stubbed, as test/run-replay-map-374.test.js does.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 // a page file by its page-relative name, in whichever layer holds it (the UI kit, a front, the page folder)
@@ -65,6 +66,9 @@ function renderSummary(run, { releases = async () => ({ releases: [] }), cityRel
     Menu: require('@craftorio/ui-kit/menu'),
   };
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
+  // #245: the Run screen reaches the city's release view through actions.js (project-city-release.js registers it)
+  if (cityRelease) sandbox.Actions.register('showReleaseOnMap', ProjectCityRelease.showRelease);
   vm.createContext(sandbox);
   // the tab row's actions (redesign 2026-11-28, views/run/run-header.js): at most two buttons, the rest in its ⋮ menu
   const headerSrc = fs.readFileSync(pageFileOf('views/run/run-header.js'), 'utf8');

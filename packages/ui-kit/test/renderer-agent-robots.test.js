@@ -8,6 +8,7 @@
 // - fronts/plan/views/duo/duo.js: Write & Review's robots, pulled out of the source.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const { pageDirs, pageFile, pageFiles } = require('../../../scripts/source-tree');
@@ -23,6 +24,7 @@ const read = (...p) => fs.readFileSync(page(p.join('/')), 'utf8');
 
 function loadRobots() {
   const sandbox = { window: {} };
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(read('robots.js'), sandbox);
   return sandbox.window.Robots;
@@ -102,6 +104,7 @@ function loadRunList({ looks = {}, workflows = [] } = {}) {
     calls,
   };
   sandbox.window = sandbox;
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(read('run-list.js'), sandbox);
   return sandbox;
@@ -166,6 +169,7 @@ function loadDuoRobots(looks = {}) {
   };
   sandbox.window.AgentColors = AgentColors;
   sandbox.window.Robots = sandbox.Robots;
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(`${block}\nthis.robotSvg = robotSvg;`, sandbox);
   return sandbox.robotSvg;

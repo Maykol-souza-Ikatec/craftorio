@@ -12,6 +12,7 @@ const path = require('path');
 const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..'), rel);
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const { createDom } = require('@craftorio/ui-kit/test/mini-dom');
 const { buildModel } = require('@craftorio/shared/architecture-model');
 const { buildCity } = require('@craftorio/shared/city-model');
@@ -148,6 +149,9 @@ function loadWindow({ agents = () => ({ projectId: 'p1', runs: [], collisions: [
   Object.assign(sandbox, dom.classes);
   dom.classes.Element.prototype.getContext = () => null; // no WebGL
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
+  // #245: the modal opens the project through actions.js (project.js registers openProject in the page)
+  sandbox.Actions.register('openProject', sandbox.openProjectView);
   vm.createContext(sandbox);
   const run = (file) => vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: path.relative(ROOT, file) });
   for (const name of SHARED) {

@@ -4,6 +4,7 @@
 // app.js's esc and the real gate-panel.js, as gate-environment-30.test.js does.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('./page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -11,7 +12,7 @@ const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
 
 const renderer = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
-const appSrc = read(renderer, 'app.js');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => read(renderer, f)).join('\n');
 const gateSrc = read(renderer, 'gate-panel.js');
 
 function sandboxOf(t) {
@@ -28,6 +29,7 @@ function sandboxOf(t) {
   const before = sandbox.I18n.getLanguage();
   sandbox.I18n.setLanguage('en');
   t.after(() => sandbox.I18n.setLanguage(before));
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   vm.runInContext(esc, sandbox);
   vm.runInContext(gateSrc, sandbox);

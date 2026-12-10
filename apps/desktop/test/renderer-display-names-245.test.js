@@ -23,6 +23,7 @@
 // Run screen (views/run/run.js), which need the whole app.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 // a page file by its page-relative name, in whichever layer holds it (the UI kit, a front, the page folder)
@@ -90,6 +91,7 @@ function tooltipText(html) {
 
 function loadRobots() {
   const sandbox = { window: {} };
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(read('robots.js'), sandbox);
   return sandbox.window.Robots;
@@ -112,6 +114,7 @@ function loadRunList() {
     requestAnimationFrame: () => 0,
   };
   sandbox.window = sandbox;
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
@@ -156,6 +159,7 @@ function loadRoadmap() {
   sandbox.clearTimeout = clearTimeout;
   sandbox.window = sandbox;
   sandbox.window.showRun = () => {};
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
@@ -194,6 +198,7 @@ function loadPanel({ ev, files }) {
     document: {},
     setTimeout, clearTimeout, Date,
   };
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(withI18n(sandbox));
   vm.runInContext(read('artifacts-panel.js'), sandbox);
   return sandbox.window.ArtifactsPanel;
