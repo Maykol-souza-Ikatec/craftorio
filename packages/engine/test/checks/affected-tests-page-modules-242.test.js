@@ -36,7 +36,7 @@ test('#242 affectedTests: a change to a discovery script selects the page test t
   assert.equal(sel.files.includes(MODULE_TEST), true, `${MODULE_TEST} not selected`);
 });
 
-const BOARD_TEST = 'fronts/plan/test/discovery-board-modules-242.test.js';
+const BOARD_TEST = 'fronts/plan/test/discovery/discovery-board-modules-242.test.js';
 
 test('#242 affectedTests: a change to index.html reaches every page test, the module-named ones too', () => {
   const sel = select('apps/desktop/renderer/index.html');

@@ -82,7 +82,7 @@ Read this when planning new work, to avoid redoing a discussion. Ideas the owner
   a comment in its feature file. (1) #238: a disabled Archive item no longer shows its reason in the
   issue menu (only its tooltip, `fronts/build/test/renderer-backlog-archive.test.js`). (2) #647: the
   unreviewed queue's change row has no "Undo this change" (`doc-undo-change`, still checked by
-  `fronts/plan/test/renderer-docs-mockups-671.test.js`). (3) #603: the gate card loses its choices once
+  `fronts/plan/test/documents/renderer-docs-mockups-671.test.js`). (3) #603: the gate card loses its choices once
   live updates stop, so a gate already answered elsewhere cannot be answered again (only
   `fronts/build/test/renderer-run-gate-answer-603.test.js` checks "already answered"). (4) #809: the PR
   monitor's Comments tile reads "0 unanswered" for 2 seeded comments (`run-pr-monitor-809.feature`).
