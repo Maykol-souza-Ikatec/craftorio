@@ -1,6 +1,6 @@
 // packages/engine/engine/test-reads.js globs: the suite's selection reaches the tests that read workflow
 // YAML, fragments, i18n catalogs or docs from disk through a name it cannot know statically. The #49 run
-// never selected packages/ui-kit/test/workflow-inputs-localized-28.test.js (it reads workflows/<name>.yaml
+// never selected packages/ui-kit/test/run-kit/workflow-inputs-localized-28.test.js (it reads workflows/<name>.yaml
 // for each name of a list, through a helper), and main broke when the workflows changed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -140,7 +140,7 @@ test('affectedTests (this repository): a changed bundled workflow selects workfl
   const root = path.join(__dirname, '..', '..', '..', '..');
   const feature = affectedTests({ root, base: 'HEAD', changed: ['workflows/feature.yaml'] });
   assert.equal(feature.mode, 'affected');
-  assert.equal(feature.files.includes('packages/ui-kit/test/workflow-inputs-localized-28.test.js'), true, feature.why);
+  assert.equal(feature.files.includes('packages/ui-kit/test/run-kit/workflow-inputs-localized-28.test.js'), true, feature.why);
   const catalog = affectedTests({ root, base: 'HEAD', changed: ['packages/shared/i18n/pt-BR.json'] });
   assert.equal(catalog.files.includes('packages/shared/test/i18n-first-issue-28.test.js'), true, catalog.why);
 });

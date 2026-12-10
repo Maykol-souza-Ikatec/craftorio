@@ -2,7 +2,7 @@
 // highlighted answer of a gate is its recommended one, wherever it sits; today the first one is
 // (`primary: i === 0`). The gate is the engine's own record (run/gates.js requestApproval on a workflow step
 // with `recommend:`), drawn on the whole page (@craftorio/ui-kit/test/agent-chat-page-harness), as
-// packages/ui-kit/test/gate-choices-redesign.test.js does.
+// packages/ui-kit/test/run-kit/gate-choices-redesign.test.js does.
 // The names these tests assume: [data-testid="run-gate-choice"] per answer (data-choice = the choice id, or
 // data-answer="true" / "false" on an Approve / Reject gate); the highlighted one has the class `primary`, and
 // the recommended one also has data-recommended="true" (new). A gate without a recommendation highlights none.

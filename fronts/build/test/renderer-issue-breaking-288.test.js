@@ -74,7 +74,7 @@ test('#288 the run screen\'s title shows no breaking badge for a run that is not
 // The badge's data path: runInfo (packages/ui-kit/app.js) builds state.runs' run, the `r` renderRunTitle draws,
 // from a runs:active entry (camelCase) or a workflow.started event (snake_case); it keeps the source's `breaking`
 // (runs:active's from the live run, workflow.started's recorded at start: test/slow/breaking-change-288.slow.test.js).
-// runInfo is taken out of app.js into a vm, as packages/ui-kit/test/nav-runs-attempts-internals-199.test.js does.
+// runInfo is taken out of app.js into a vm, as packages/ui-kit/test/frame/nav-runs-attempts-internals-199.test.js does.
 function runInfoOf(x) {
   const vm = require('vm');
   const kit = path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit');

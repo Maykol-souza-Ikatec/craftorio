@@ -3,7 +3,7 @@
 // (`primary: !it.resolved && i === 0`).
 // Seams: RunChatModel (views/runchat/run-chat-model.js) fed approval.requested, and runchat.js's gateHtml /
 // gateSummaryHtml evaluated in a vm sandbox with app.js's esc and the real packages/ui-kit/gate-panel.js, as
-// packages/ui-kit/test/gate-oracle-183.test.js does.
+// packages/ui-kit/test/run-kit/gate-oracle-183.test.js does.
 // The names these tests assume: the chat's gate item keeps `shape` (the approval.requested event's); each answer
 // button has data-choice, the highlighted one the class `primary`, the recommended one data-recommended="true"
 // (new). Only strings and booleans are compared.

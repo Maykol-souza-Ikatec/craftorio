@@ -2,7 +2,7 @@
 // selects, for a change to a page script, the page tests that load its module of fronts/modules.json
 // (the base layers are loaded by every page test), and not the page tests that name only other screens.
 // Replaces the pins of the gap (affected-tests-page-scripts-242.test.js: toast.js selected no page test).
-// The module-named page test is packages/ui-kit/test/page-modules-242.test.js: it loads only
+// The module-named page test is packages/ui-kit/test/composition/page-modules-242.test.js: it loads only
 // build/backlog and plan/discovery.
 
 'use strict';
@@ -14,7 +14,7 @@ const path = require('path');
 const { affectedTests } = require('../../engine/affected-tests');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
-const MODULE_TEST = 'packages/ui-kit/test/page-modules-242.test.js';
+const MODULE_TEST = 'packages/ui-kit/test/composition/page-modules-242.test.js';
 const usesPageHarness = (rel) => /renderer-app-harness|agent-chat-page-harness|discovery-board-harness/.test(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 const select = (file) => affectedTests({ root: ROOT, base: 'HEAD', changed: [file] });
 

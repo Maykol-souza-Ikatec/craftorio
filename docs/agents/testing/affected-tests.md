@@ -20,7 +20,7 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   added under `fronts/plan/views/` selects `apps/desktop/test/view-folders.test.js`). A name the code
   cannot know is a glob: a template with an unknown part names the files it may be
   (`path.join(ROOT, 'workflows', `${name}.yaml`)` → `workflows/*.yaml`, so a changed workflow selects
-  `packages/ui-kit/test/workflow-inputs-localized-28.test.js`; `i18n/${lang}.json` → the catalogs'
+  `packages/ui-kit/test/run-kit/workflow-inputs-localized-28.test.js`; `i18n/${lang}.json` → the catalogs'
   readers), and an unknown last argument after a literal folder names that folder's files
   (`path.join(ROOT, 'docs', 'agents', f)` → `docs/agents/*`, not its subfolders; a spread, everything
   under it). A read keeps a literal segment: `path.join(ROOT, f)` or a temp folder, an environment

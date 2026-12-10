@@ -15,7 +15,7 @@
 // step, status and error, and the roadmap's state (a start that was refused has no run: the item, its
 // error and the roadmap); its first question is sent at once (queued while the Oracle answers another).
 // Browser: window.GateOracle; Node: module.exports (STARTERS, gateContext, gateOracleButtonHtml,
-// fillGateFeedback, failureContext, failureButtonHtml: tested in test/gate-oracle-183.test.js and
+// fillGateFeedback, failureContext, failureButtonHtml: tested in test/run-kit/gate-oracle-183.test.js and
 // test/renderer-roadmap-ask-oracle-271.test.js).
 (function (root) {
   const t = (...a) => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];

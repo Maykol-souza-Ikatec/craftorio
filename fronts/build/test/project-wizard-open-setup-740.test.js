@@ -3,7 +3,7 @@
 // Setup's modal: it opens Settings › Agents & CLIs with the missing CLI highlighted, and when that section is
 // closed the wizard comes back on the step it was on and checks the CLI again.
 //
-// The contract assumed here (shared with packages/ui-kit/test/renderer-settings-clis-740.test.js):
+// The contract assumed here (shared with packages/ui-kit/test/settings/renderer-settings-clis-740.test.js):
 // - window.Settings.open('agents', { highlight, onClose }) (settings.js) shows the Settings screen on Agents &
 //   CLIs; the rows (setup.js's, data-testid="setup-cli-<id>") are in data-testid="settings-clis", the row of
 //   `highlight` carries data-highlight; its close button data-testid="settings-clis-close" calls onClose;
