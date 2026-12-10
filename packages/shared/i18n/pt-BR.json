@@ -8418,6 +8418,7 @@
   "runchat.orch_running": "Rodando",
   "runchat.orch_show_log": "Mostrar o log",
   "runchat.orch_skipped": "Pulado",
+  "runchat.orch_stall": "parado só se nada se mover por {min} min",
   "runchat.orch_tail_empty": "Nada no log ainda.",
   "runchat.orch_tail_error": "Não foi possível ler o log: {error}",
   "runchat.orch_timeout": "timeout {min} min",

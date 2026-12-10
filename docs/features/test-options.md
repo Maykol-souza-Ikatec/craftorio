@@ -48,7 +48,11 @@ reaches through imports). Either way the selected tests are the run's gate (#521
 runs in the run only when the selection reaches more than half of the test files or none of the
 changed code, or cannot be computed; it runs at release and every night
 (`.github/workflows/unit-nightly.yml`). **Whole suite** runs it all in this run.
-A round cut by its timeout is checked like a failure (#396): each test file still running reruns
+A suite is never cut for its total time (#570): a round is stopped only when nothing moved for 10
+minutes (no output and no work by its processes), and the gate says "stopped: nothing moved" apart
+from failing tests. A suite step's `timeout:` in your own workflow is still a limit on its total
+time; the bundled workflows set none.
+A round that was stopped is checked like a failure (#396): each test file still running reruns
 alone on the branch and, when it hangs there too, alone on the base (each with its own timeout, at
 least 2 min); a file that passes alone, or hangs or fails on the base too, is reported outside the
 change instead of failing "the whole suite".

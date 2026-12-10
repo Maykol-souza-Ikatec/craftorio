@@ -25,12 +25,13 @@
 // every test process would share) and gives the suite its own lock folder (CRAFTORIO_LOCKS_DIR,
 // <run>/locks), so a test never waits for the machine-wide screenshot slot held by other runs; a
 // whole-suite round itself waits for the machine-wide `suite` slot (#455, `slot`). The
-// log starts with what the child gets (parallelism, the variables removed). Without a step
-// `timeout`, the timeout comes from the project's recent suite durations (<workspace>/cache/
-// suite-durations.json: 3× the median, at least 10 min; 30 min with no history; never under the
-// largest per-test budget plus a margin, #402 test-timeouts.js); a timeout names the test files still
-// running.
-// A timed-out round is checked like a failure (#396, `rerunAlone`): each file still running reruns
+// log starts with what the child gets (parallelism, the variables removed). #570 (owner: a suite is
+// deterministic, its total time is not a reason to stop it): a round has no limit on its total time
+// unless the step writes a `timeout`; it is stopped once nothing moved for STALL_MS (no output and no
+// work by its process tree, `runCommand`'s stallMs; always above the largest per-test budget, #402
+// test-timeouts.js), output `stalled`, `idle_ms`, and `no_failed_test` when none of its tests failed
+// (a workflow routes it to its gate, not to a healer). A cut round names the test files still running.
+// A timed-out or stopped round is checked like a failure (#396, `rerunAlone`): each file still running reruns
 // alone on the branch, then, when it hangs there too, alone on the base, each run with its own timeout
 // (3× the file's recent alone runs, at least 2 min; 5 min without history), logs
 // suite-<round>-alone-<n>[-base].log. A file that finishes alone on the branch, or hangs or fails on
@@ -74,9 +75,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
 const { classifyFailures, IN_CHANGE, OUTSIDE_CHANGE } = require('./affected-tests');
-const { filteredCommand, singleFilesMessage, TEST_FILE } = require('./filtered-command'); // #218: its own module
+const { filteredCommand, singleFilesMessage } = require('./filtered-command'); // #218: its own module
 const { parseAgentReport } = require('./agent-test-report');
 const { childEnv: allowlistedEnv } = require('./child-env');
 const { isMissingCode, programMissing } = require('./command-missing'); // #67
@@ -103,16 +103,14 @@ const { excusedOnBase } = require('./suite-last-green');
 const { environmentFailure } = require('./suite-environment'); // #232: blockedScripts → failure_kind 'environment'
 const { aloneCommand, flakyLines, flakyNote, rerunFailedAlone } = require('./suite-flaky'); // #146
 const { plural } = require('./suite-text');
-const {
-  processTreeCommands,
-  stopProcessesIn,
-} = require('./processes');
-const { killTree, OWN_GROUP } = require('./providers');
 const { MAX_TEST_TIMEOUT_MS } = require('./test-timeouts');
+const { failMessage, limitLabel, markNoFailedTest, minutes, roundLimits, STALL_MS, stoppedError, takeRound, treeMoved } = require('./suite-stall'); // #570
+const { runCommand, runningTestFiles } = require('./suite-run-command'); // #570: its own module
 const { generatedLines, generatedNote, splitMissingBaselines } = require('./visual-baselines');
 const { workerEnv } = require('../domains/machine/machine-profile');
 const { e2eSuiteDelay } = require('./simulation'); // #795
 
+// a step `timeout:` that does not parse
 const SUITE_TIMEOUT_MS = 30 * 60e3;
 const MIN_TIMEOUT_MS = 10 * 60e3;
 const MAX_TIMEOUT_MS = 3 * 60 * 60e3;
@@ -246,69 +244,6 @@ function checkoutEnv(env, b) {
   return { ...rest, ...(b?.env || {}) };
 }
 
-// The test files a list of processes runs, one per process (a runner listing many files is not one):
-// what a timed-out suite had not finished.
-function runningTestFiles(procs, cwd) {
-  const files = new Set();
-  for (const p of procs) {
-    const found = String(p.cmd || '').match(TEST_FILE) || [];
-    if (found.length === 1) files.add(fileOf(found[0], cwd));
-  }
-  return [...files].sort();
-}
-
-// Runs `command` in a shell in cwd, its whole output into logFile → { code, timedOut, error, running };
-// running: on a timeout, the test files still running. Never rejects.
-// onSpawn(pid): the shell's process, for the memory guard (#276).
-// It leaves nothing behind (#390): once the command has ended, timed out or been stopped, what its
-// process group still holds is stopped and, unless `sweep` is false (a folder the run does not own),
-// every process still running from cwd (packages/engine/engine/processes.js: test workers orphaned when their
-// runner ended, which taskkill /T can no longer find from the dead shell), named in the log.
-function runCommand({ command, cwd, env, timeoutMs, signal, logFile, onSpawn, sweep = true }) {
-  const childEnv = { ...env };
-  // the engine may run inside Electron as node: the suite's own Electron children must not
-  delete childEnv.ELECTRON_RUN_AS_NODE;
-  delete childEnv.CLAUDECODE;
-  return new Promise((resolve) => {
-    const out = fs.createWriteStream(logFile, { flags: 'a' });
-    let child;
-    try {
-      child = spawn(command, { cwd, env: childEnv, shell: true, windowsHide: true, ...OWN_GROUP });
-    } catch (e) {
-      out.end(`${e.message}\n`);
-      resolve({ code: null, timedOut: false, error: e.message });
-      return;
-    }
-    if (child.pid) onSpawn?.(child.pid);
-    let timedOut = false;
-    let running = [];
-    child.stdout?.on('data', (d) => out.write(d));
-    child.stderr?.on('data', (d) => out.write(d));
-    const stop = () => killTree(child);
-    const timer = setTimeout(async () => {
-      timedOut = true;
-      try { running = runningTestFiles(await processTreeCommands(child.pid), cwd); } catch { /* best effort */ }
-      stop();
-    }, timeoutMs);
-    signal?.addEventListener('abort', stop, { once: true });
-    let finished = false;
-    const done = async (code, err) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', stop);
-      // the group outlives its leader while a member runs (never on Windows: a dead pid may be reused)
-      if (process.platform !== 'win32') killTree(child);
-      const left = sweep ? await stopProcessesIn(cwd).catch(() => []) : [];
-      const named = left.map((p) => `pid ${p.pid}${p.stopped ? '' : ` (not stopped: ${p.error})`}: ${p.cmd || p.exe || '?'}`);
-      const note = named.length ? `\nStopped ${named.length} process(es) the command left running in ${cwd}:\n${named.join('\n')}\n` : '';
-      out.end(`${err ? `\n${err.message}\n` : ''}${note}`, () => resolve({ code, timedOut, error: err?.message || null, running }));
-    };
-    child.on('error', (e) => done(null, e));
-    child.on('close', (code) => done(code));
-  });
-}
-
 // where a runner in agent mode writes its human-readable report (#219): next to the suite's log
 const humanLog = (logFile) => String(logFile || '').replace(/(\.log)?$/, '.human.log');
 
@@ -434,7 +369,7 @@ async function prepareBase(base, info) {
 
 // Runs `cmd` in the base checkout, its log in logFile (info.log, onLog) → { r, found: the failures it
 // printed }; info.reason when it timed out or failed without a recognizable failure.
-async function runOnBase(cmd, what, { b, info, env, timeoutMs, signal, run, logFile, runDir, log, onLog }) {
+async function runOnBase(cmd, what, { b, info, env, timeoutMs, stallMs = STALL_MS, signal, run, logFile, runDir, log, onLog }) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   fs.writeFileSync(logFile, `$ ${cmd}\n# in the base checkout ${b.dir}${info.commit ? ` (${String(info.commit).slice(0, 8)})` : ''}: are these failures already there?\n`);
   if (runDir) {
@@ -442,10 +377,11 @@ async function runOnBase(cmd, what, { b, info, env, timeoutMs, signal, run, logF
     onLog?.({ path: info.log, command: cmd, base: true });
   }
   log('info', `suite: checking ${what} on the base (log ${info.log || logFile})`);
-  const r = await run({ command: cmd, cwd: b.dir, env: checkoutEnv(env, b), timeoutMs, signal, logFile });
+  const r = await run({ command: cmd, cwd: b.dir, env: checkoutEnv(env, b), timeoutMs, stallMs, signal, logFile });
   const text = readText(logFile);
   const found = parseFailures(text, { cwd: b.dir });
-  if (r.timedOut) info.reason = 'the base run timed out';
+  if (r.stalled) info.reason = `the base run was stopped: nothing moved for ${minutes(r.idleMs || stallMs)}`;
+  else if (r.timedOut) info.reason = 'the base run timed out';
   else if (r.code !== 0 && !found.length) info.reason = `the base run failed without a recognizable failure (exit ${r.code ?? '?'})`;
   return { r, found };
 }
@@ -467,11 +403,11 @@ function cacheOnBase(cacheFile, keys, failingOf) {
 // per commit + file). → { onBase: [failure], info: { status: done | skipped, commit, files, cached,
 // ran, log, reason } }; never throws. Too many files for the platform's command line (#400): skipped,
 // like a command that cannot run single files. cargo test (#109): by test name, checkCargoOnBase.
-async function checkOnBase({ command, failures, base, mock, env, timeoutMs, signal, run = runCommand, logFile, runDir, cacheDir, log = () => {}, platform = process.platform, onLog, cwd = null }) {
+async function checkOnBase({ command, failures, base, mock, env, timeoutMs = null, stallMs = STALL_MS, signal, run = runCommand, logFile, runDir, cacheDir, log = () => {}, platform = process.platform, onLog, cwd = null }) {
   const info = { status: 'skipped', commit: null, files: [], cached: [], ran: [], log: null, reason: null };
   const files = [...new Set(failures.map((f) => f.file).filter(Boolean))].sort();
   info.files = files;
-  const opts = { env, timeoutMs, signal, run, logFile, runDir, log, onLog, info };
+  const opts = { env, timeoutMs, stallMs, signal, run, logFile, runDir, log, onLog, info };
   if (cargoByName(command, failures, mock)) return checkCargoOnBase({ ...opts, command, failures, base, cacheDir, platform });
   if (!files.length) { info.reason = 'the failures name no test file'; return { onBase: [], info }; }
   if (mock) {
@@ -611,7 +547,7 @@ async function rerunAlone({ files, command, cwd, env, base, signal, run, runDir,
     if (signal?.aborted) break;
     const { hist, timeoutMs } = aloneTimeout(history, file);
     const logFile = path.join(runDir, 'logs', `${stem}-alone-${i + 1}.log`);
-    log('info', `suite: ${file} was still running when the round timed out: rerunning it alone (log ${path.basename(logFile)})`);
+    log('info', `suite: ${file} was still running when the round was cut: rerunning it alone (log ${path.basename(logFile)})`);
     const onBranch = await runFileAlone({ command, file, cwd, where: 'on the branch', env, timeoutMs, signal, run, logFile, runDir, cmdArgs });
     const record = { file, branch: onBranch, base: null };
     out.files.push(record);
@@ -708,7 +644,7 @@ async function suiteWorkersNow(testWorkers) {
 // logPrefix (#465): lines the log already holds (a wait written before the round), kept first.
 function writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, logPrefix = '', workers = null }) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
-  const about = mock ? '' : `# engine: os.availableParallelism()=${os.availableParallelism()}, cpus=${os.cpus().length}; timeout ${Math.round(out.timeout_ms / 60e3)} min (${timeoutWhy})\n`
+  const about = mock ? '' : `# engine: os.availableParallelism()=${os.availableParallelism()}, cpus=${os.cpus().length}; ${timeoutWhy}\n`
     + `# env: removed ${childEnv.removed.join(', ') || 'nothing'}; set CRAFTORIO_SIMULATION_ONLY=1, CRAFTORIO_AGENT_MODE=1, CRAFTORIO_LOCKS_DIR=${childEnv.env.CRAFTORIO_LOCKS_DIR}, CRAFTORIO_TEST_HUMAN_LOG=${humanLog(logFile)}\n`
     + (workers?.testWorkers ? `# workers: ${plural(workers.testWorkers, 'worker')} (${workers.reason})\n` : '');
   const onBase = baseCommit ? `# base: tested on top of ${baseCommit}\n` : '';
@@ -749,11 +685,11 @@ function writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, 
 // (base-health-store confirmedFailures); as a list, a failure that fails on the base too is pre-existing
 // only when it is listed there, else it counts as the run's own. null: every one is pre-existing (#211).
 // lastGreenBase (#736): async () => { dir, commit }, the base's last green commit: a failure red there too stays pre-existing.
-async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = 'pass', preexisting = [], signal, timeoutMs, history, base, lastGreenBase = null, baseCacheDir, run = runCommand, log = () => {}, files = null, selection = null, logName = null, coverage = false, changedFiles = null, onSpawn = null, testWorkers = null, sweep = true, platform = process.platform, baseCommit = null, slot = null, onLog = null, logPrefix = '', passthrough = [], confirmedOnBase = null, wholeTests, stepId = null, testsPaths = undefined, blockedScripts = [] }) {
+async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = 'pass', preexisting = [], signal, timeoutMs, stallMs = STALL_MS, history, base, lastGreenBase = null, baseCacheDir, run = runCommand, log = () => {}, files = null, selection = null, logName = null, coverage = false, changedFiles = null, onSpawn = null, testWorkers = null, sweep = true, platform = process.platform, baseCommit = null, slot = null, onLog = null, logPrefix = '', passthrough = [], confirmedOnBase = null, wholeTests, stepId = null, testsPaths = undefined, blockedScripts = [] }) {
   const logFile = runDir ? path.join(runDir, 'logs', `${logName || `suite-${round}`}.log`) : null;
   const out = {
     kind: 'suite', status: 'blocked', round, scope: 'full', command: null, log: logFile ? path.relative(runDir, logFile).split(path.sep).join('/') : null,
-    exit_code: null, duration_ms: 0, timed_out: false, timeout_ms: null, running: [], passed: null, failed: null, failures: [], flaky: [], preexisting: [], preexisting_failures: [], new_baselines: [], base_check: null, selection, reason: null, message: '',
+    exit_code: null, duration_ms: 0, timed_out: false, timeout_ms: null, stalled: false, stall_ms: null, idle_ms: null, running: [], passed: null, failed: null, failures: [], flaky: [], preexisting: [], preexisting_failures: [], new_baselines: [], base_check: null, selection, reason: null, message: '',
   };
   let tooLong = null;
   const what = () => (out.scope === 'files' ? `The selected tests (${plural(out.selection?.files?.length ?? files.length, 'test file')})` : tooLong ? `The whole suite (${tooLong})` : 'The suite');
@@ -761,7 +697,7 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
     const pre = `${out.preexisting.length ? ` (${plural(out.preexisting.length, 'pre-existing failure')} not counted: they fail on the base too)` : ''}${flakyNote(out.flaky)}${generatedNote(out.new_baselines)}`;
     const classes = out.in_change != null ? ` (${[out.in_change ? `${out.in_change} ${IN_CHANGE}` : '', out.outside_change ? `${out.outside_change} ${OUTSIDE_CHANGE}` : ''].filter(Boolean).join(', ')})` : '';
     out.message = out.status === 'pass' ? `${what()} passed in round ${round}${out.command ? ` (\`${out.command}\`)` : ''}${pre}.`
-      : out.status === 'fail' ? `${what()} failed in round ${round} (\`${out.command}\`): ${plural(out.failures.length, 'failing test')}${classes}${out.timed_out ? ', timed out' : ''}${pre}. Log: ${out.log}`
+      : out.status === 'fail' ? failMessage(out, { what: what(), round, classes, pre, wholeTests })
         : notRunMessage(out);
     return out;
   };
@@ -794,9 +730,7 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
   // #233: a files round's command already names its files (filteredCommand cannot filter it again): the
   // base check filters the step's whole command, wrapped as a whole round's
   const baseCommand = out.scope === 'files' ? wrap(stepCommand) : out.command;
-  const recent = mock ? [] : suiteDurations(hist);
-  out.timeout_ms = timeoutMs || suiteTimeout(recent);
-  const timeoutWhy = timeoutMs ? 'the step\'s timeout' : recent.length ? `${TIMEOUT_FACTOR}× the median of the last ${plural(recent.length, 'suite run')}` : 'the default, no suite run measured yet';
+  const timeoutWhy = roundLimits(out, timeoutMs, stallMs);
   // #414: the suite's temp files go to the run's temp folder, removed when the run ends
   const tmpDir = mock ? null : path.join(runDir, 'tmp');
   if (tmpDir) fs.mkdirSync(tmpDir, { recursive: true });
@@ -805,7 +739,7 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
   const childEnv = mock ? null : suiteEnv(env || process.env, { locksDir: path.join(runDir, 'locks'), testWorkers, tmpDir, passthrough });
   if (logFile) {
     writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, logPrefix, workers });
-    onLog?.({ path: out.log, command: out.command, timeout_ms: out.timeout_ms });
+    onLog?.({ path: out.log, command: out.command, timeout_ms: out.timeout_ms, stall_ms: out.stall_ms });
   }
   // #455: a whole-suite round waits for the machine-wide suite slot; the wait is not the round's time
   const runRound = await suiteSlotRun({ slot, mock, scope: out.scope, signal, logFile, run });
@@ -820,11 +754,9 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
     text = r.text;
     if (logFile) fs.appendFileSync(logFile, text);
   } else {
-    log('info', `suite: ${out.command} (round ${round}, timeout ${Math.round(out.timeout_ms / 60e3)} min, log ${out.log})`);
-    const r = await runRound({ command: out.command, cwd, env: { ...childEnv.env, CRAFTORIO_TEST_HUMAN_LOG: humanLog(logFile), ...listEnv }, timeoutMs: out.timeout_ms, signal, logFile, ...optionalRunArgs({ onSpawn, sweep }) });
-    out.exit_code = r.code;
-    out.timed_out = r.timedOut;
-    out.running = r.running || [];
+    log('info', `suite: ${out.command} (round ${round}, ${limitLabel(out)}, log ${out.log})`);
+    const r = await runRound({ command: out.command, cwd, env: { ...childEnv.env, CRAFTORIO_TEST_HUMAN_LOG: humanLog(logFile), ...listEnv }, timeoutMs: out.timeout_ms, stallMs: out.stall_ms, signal, logFile, ...optionalRunArgs({ onSpawn, sweep }) });
+    takeRound(out, r);
     try { text = fs.readFileSync(logFile, 'utf8'); } catch { text = ''; }
     // agent mode (#219): the log holds the JSON, the human-readable report is next to it
     const report = parseAgentReport(clean(text));
@@ -864,7 +796,7 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
   });
   // the failures the run does not know yet: do they fail on the base too? (#211)
   if (out.failures.length && (base || mock) && !signal?.aborted) {
-    const where = (name) => ({ command: baseCommand, cwd, mock, signal, run, timeoutMs: out.timeout_ms, runDir, cacheDir: baseCacheDir, log, platform, onLog, logFile: logFile ? path.join(runDir, 'logs', `${name}.log`) : null,
+    const where = (name) => ({ command: baseCommand, cwd, mock, signal, run, timeoutMs: out.timeout_ms, stallMs: out.stall_ms, runDir, cacheDir: baseCacheDir, log, platform, onLog, logFile: logFile ? path.join(runDir, 'logs', `${name}.log`) : null,
       env: childEnv ? { ...childEnv.env, CRAFTORIO_TEST_HUMAN_LOG: humanLog(path.join(runDir, 'logs', `${name}.log`)) } : undefined });
     const { onBase: redOnBase, info } = await checkOnBase({ ...where(`suite-${round}-base`), failures: out.failures, base });
     out.base_check = info;
@@ -880,13 +812,15 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
   if (alone) out.failures.push(...alone.entries);
   else if (out.timed_out) {
     const still = out.running.length ? ` Still running: ${out.running.join(', ')}.` : '';
-    out.failures.push({ test: '(the whole suite)', file: '', error: `timed out after ${Math.round(out.timeout_ms / 60e3)} min (${timeoutWhy}): a test hangs or the suite is too slow.${still}` });
+    out.failures.push({ test: '(the whole suite)', file: '', error: stoppedError(out, still, wholeTests) });
   } else if (!parsed.length) {
     // failed with nothing the parser knows: the end of the log says why
     const tail = clean(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-ERROR_LINES).join('\n');
     out.failures.push({ test: '(unrecognized failure)', file: '', error: `exit ${out.exit_code ?? '?'}${tail ? `: ${tail}` : ''}`.slice(0, 400) });
   }
   classifyOutput(out, { mock, cwd, changedFiles });
+  // #570: a stopped round none of whose tests failed (nothing for a healer or a developer to fix)
+  markNoFailedTest(out);
   Object.assign(out, { status: out.failures.length ? 'fail' : 'pass' }, environmentFailure(out.failures, blockedScripts)); // #232: blockedScripts
   return finish();
 }
@@ -990,11 +924,13 @@ module.exports = {
   runningTestFiles,
   runSuite,
   saveCoverage,
+  STALL_MS,
   SUITE_TIMEOUT_MS,
   suiteDurations,
   suiteEnv,
   suiteMessage,
   suiteScope,
   suiteTimeout,
+  treeMoved,
   withWorkers,
 };

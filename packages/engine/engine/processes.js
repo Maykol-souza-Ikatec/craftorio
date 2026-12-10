@@ -19,6 +19,8 @@
 // user's app and other runs are safe; the folder itself on a command line (an editor opened on
 // it) is not a match either, only a path inside it, and only for a runtime, runner or shell
 // (RUNNERS): an editor opened on a file of the folder is left alone.
+// `processTreeCpu` (#570) reads the CPU time of a command's process tree: the suite step tells a
+// silent but busy suite from one that stopped moving.
 
 const fs = require('fs');
 const path = require('path');
@@ -211,6 +213,60 @@ async function processTreeCommands(pid) {
   return out;
 }
 
+// The CPU time of every process (#570: whether a silent suite still works): [{ pid, ppid, cpuMs }]
+const WIN_CPU = "Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,KernelModeTime,UserModeTime | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId,$_.ParentProcessId,([uint64]$_.KernelModeTime + [uint64]$_.UserModeTime) }";
+
+// "[[dd-]hh:]mm:ss[.cc]" (ps's `time`) in ms
+function psCpuMs(s) {
+  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(String(s).trim());
+  return m ? Math.round((((+m[1] || 0) * 24 + (+m[2] || 0)) * 3600 + +m[3] * 60 + +m[4]) * 1000) : null;
+}
+
+async function listCpuTimes() {
+  if (process.platform === 'linux') {
+    const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+    return fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => {
+      const stat = read(`/proc/${d}/stat`);
+      if (!stat) return null;
+      // after the command name "(...)": state ppid ... utime (f[11]) stime (f[12]), in clock ticks (100 Hz)
+      const f = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      return { pid: +d, ppid: +f[1], cpuMs: ((+f[11] || 0) + (+f[12] || 0)) * 10 };
+    }).filter(Boolean);
+  }
+  if (process.platform === 'win32') {
+    const out = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WIN_CPU]);
+    if (out == null) throw new Error('could not list processes (Get-CimInstance Win32_Process)');
+    // CPU time in 100 ns units
+    return out.split(/\r?\n/).map((l) => l.trim().split('|')).filter((f) => f.length === 3 && /^\d+$/.test(f[0]))
+      .map(([pid, ppid, cpu]) => ({ pid: +pid, ppid: +ppid, cpuMs: Math.round((+cpu || 0) / 1e4) }));
+  }
+  const out = await run('ps', ['-axo', 'pid=,ppid=,time=']);
+  if (out == null) throw new Error('could not list processes (ps)');
+  return out.split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s*$/.exec(l)).filter(Boolean)
+    .map((m) => ({ pid: +m[1], ppid: +m[2], cpuMs: psCpuMs(m[3]) ?? 0 }));
+}
+
+/**
+ * #570: the CPU time of `pid` and each of its descendants: Map pid → ms, or null when the processes
+ * cannot be listed (the caller cannot tell whether they work).
+ * @param {number} pid
+ * @returns {Promise<Map<number, number> | null>}
+ */
+async function processTreeCpu(pid) {
+  let procs;
+  try { procs = await listCpuTimes(); } catch { return null; }
+  const byPid = new Map(procs.map((p) => [p.pid, p]));
+  const children = new Map();
+  for (const p of procs) if (p.ppid !== p.pid) children.set(p.ppid, [...(children.get(p.ppid) || []), p]);
+  const out = new Map();
+  if (byPid.has(pid)) out.set(pid, byPid.get(pid).cpuMs);
+  const seen = new Set([pid]);
+  for (let queue = [pid]; queue.length;) {
+    for (const c of children.get(queue.shift()) || []) if (!seen.has(c.pid)) { seen.add(c.pid); out.set(c.pid, c.cpuMs); queue.push(c.pid); }
+  }
+  return out;
+}
+
 // Newest first: by start time, else by pid. A pid alone does not say it: Windows gives them in no order and every
 // system reuses them.
 const byNewest = (a, b) => (a.started && b.started ? b.started - a.started : 0) || b.pid - a.pid;
@@ -272,6 +328,8 @@ module.exports = {
   commandMentions,
   listProcesses,
   processTreeCommands,
+  processTreeCpu,
+  psCpuMs,
   selectProcesses,
   stopProcessesIn,
   stopServerTree,

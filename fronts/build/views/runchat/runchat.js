@@ -290,7 +290,7 @@
       <pre class="rc-orch-tail" data-testid="runchat-orchestrator-log-tail"${open ? '' : ' hidden'}>${esc(chat.tails.get(it.id) ?? '')}</pre>`;
   }
   function orchestratorHtml(it) {
-    const meta = [t('runchat.orch_round', { round: it.round }), it.scope || '', it.timeoutMin ? t('runchat.orch_timeout', { min: it.timeoutMin }) : '',
+    const meta = [t('runchat.orch_round', { round: it.round }), it.scope || '', it.timeoutMin ? t('runchat.orch_timeout', { min: it.timeoutMin }) : it.stallMin ? t('runchat.orch_stall', { min: it.stallMin }) : '',
       it.counts?.passed != null ? t('runchat.orch_passed_count', { count: it.counts.passed }) : '', it.counts?.failed ? t('runchat.orch_failed_count', { count: it.counts.failed }) : ''].filter(Boolean).join(' · ');
     // the scope's reason (the engine's selection) stays after the end; then why it waits, failed or was skipped
     const scopeWhy = it.why && it.why !== it.notes.at(-1) ? it.why : '';

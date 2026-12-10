@@ -235,7 +235,6 @@ steps:
     type: suite
     command: '{{ inputs.e2e_command or "npm run test:e2e" }}'
     scope: full
-    timeout: 60m
     transitions:
       - when: "true"
         goto: ui_review
