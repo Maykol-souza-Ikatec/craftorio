@@ -154,7 +154,8 @@ test('loadWorkflow validates a transition status (end outcome)', () => {
     write('{ when: "true", goto: s1, max_visits: 1, on_exhausted: end, status: cancelled }');
     assert.doesNotThrow(() => loadWorkflow(tmp));
     write('{ when: "true", goto: end, status: broken }');
-    assert.throws(() => loadWorkflow(tmp), /status must be one of success, failed, cancelled/);
+    // #548: partial is an end status too
+    assert.throws(() => loadWorkflow(tmp), /status must be one of success, failed, cancelled, partial/);
     write('{ when: "true", goto: s1, status: failed }');
     assert.throws(() => loadWorkflow(tmp), /only applies when the transition ends the run/);
   } finally {
