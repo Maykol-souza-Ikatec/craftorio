@@ -62,7 +62,7 @@
 
   const currentProjectId = async () => (await (window.CurrentProject?.resolve?.() ?? window.CurrentProject?.get?.())) || null;
   const errorLine = (msg) => { const p = $('#mockups-error'); if (p) p.textContent = msg || ''; };
-  const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
+  const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : (Number(n) || 0).toFixed(2));
 
   // D15: the estimate of an action from the service (the page's MockupModel when it has none);
   // #194 for the chosen designer { provider, model } when given
@@ -191,9 +191,9 @@
         <h2>${t('mockups.kit_empty_title')}</h2>
         <p class="muted">${t('mockups.kit_empty_help')}</p>
         <p class="mockups-estimate small"><span class="badge neutral">${esc(estimateText(kitEstimate))}</span> <span class="muted">${t('mockups.free_when_simulated')}</span></p>
-        <button type="button" class="btn primary" data-testid="mockups-build-kit" data-mockups-build-kit>${icon('kit')}<span>${t('mockups.generate_kit')}</span></button>
+        <button type="button" class="btn primary btn-icon" data-testid="mockups-build-kit" data-mockups-build-kit>${icon('kit')}<span>${t('mockups.generate_kit')}</span></button>
         <p class="row mockups-kit-sketch-line">
-          <button type="button" class="btn sm" data-testid="mockups-kit-sketch" data-mockups-kit-sketch aria-describedby="mockups-sketch-hint">${icon('pointer')}<span>${t('mockups.kit_sketch')}</span></button>
+          <button type="button" class="btn sm btn-icon" data-testid="mockups-kit-sketch" data-mockups-kit-sketch aria-describedby="mockups-sketch-hint">${icon('pointer')}<span>${t('mockups.kit_sketch')}</span></button>
           <span id="mockups-sketch-hint" class="muted small">${t('mockups.kit_sketch_hint')}</span>
         </p>
       </div>`;
@@ -259,7 +259,7 @@
     let body;
     if (!mk.kit) {
       body = `${badge('neutral', t('mockups.no_kit'))} <span class="muted small">${esc(estimateText(kitEstimate))}</span>
-         <button type="button" class="btn sm" data-testid="mockups-build-kit" data-mockups-build-kit>${window.Icons.icon('kit')}<span>${t('mockups.generate_kit')}</span></button>`;
+         <button type="button" class="btn sm btn-icon" data-testid="mockups-build-kit" data-mockups-build-kit>${window.Icons.icon('kit')}<span>${t('mockups.generate_kit')}</span></button>`;
     } else if (mapping) {
       body = `${badge('neutral', t('mockups.kit_mapping'))} <span class="muted small">${esc(t('mockups.kit_tokens', { count: tokens }))}</span>`;
     } else if (failure) {
@@ -651,8 +651,9 @@
       const ready = attached.filter((c) => c.column === 'ready');
       const card = ready.find((c) => attachedTo(c, true)) || ready[0];
       if (!card) { showToast(t('mockups.prepare_needs_ready'), attached[0].title || slug || ''); return; }
-      if (typeof labScreenBlocked === 'function' && labScreenBlocked('discovery')) return; // #215: lab screen hidden
       showView('discovery');
+      // #215, #388: Discovery hidden as a lab screen shows its lab panel, without the commit dialog
+      if (typeof labScreenBlocked === 'function' && labScreenBlocked('discovery')) return;
       window.DiscoveryCommit?.open?.({ projectId, card, crops, done: (out, problems) => window.DiscoveryActions?.committed?.(out, problems) });
     } catch (e) { showToast(errMsg(e), slug || ''); }
   }

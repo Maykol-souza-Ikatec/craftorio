@@ -70,6 +70,7 @@ module.exports = [
   { module: 'releases', export: 'recordCandidate', reason: LATER },
   { module: 'releases', export: 'recordRelease', reason: LATER },
   { module: 'releases', export: 'releaseCards', reason: LATER },
+  { module: 'releases', export: 'releaseItems', reason: LATER },
   { module: 'releases', export: 'releaseNotes', reason: LATER },
   { module: 'releases', export: 'releaseSemver', reason: LATER },
   { module: 'releases', export: 'releaseTagOf', reason: LATER },

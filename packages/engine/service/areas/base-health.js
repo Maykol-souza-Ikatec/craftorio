@@ -45,6 +45,7 @@ const {
   filteredCommand,
   parseFailures,
   runCommand,
+  STALL_MS,
   suiteDurations,
   suiteTimeout,
 } = require('../../engine/suite-step');
@@ -162,12 +163,12 @@ module.exports = (ctx) => {
     // failure red on the base is confirmed; the durations key stays the detected command
     const runs = cargoNoFailFast(command);
     fs.appendFileSync(logFile, `$ ${runs}\n`);
-    const timeoutMs = suiteTimeout(suiteDurations({ file: path.join(ctx.ws.cache, 'suite-durations.json'), key: `${project.folder}\n${command}` }));
-    const r = await runCommand({ command: runs, cwd, env, timeoutMs, logFile });
+    // #570: no limit on the whole suite's total time; stopped only once nothing moved
+    const r = await runCommand({ command: runs, cwd, env, timeoutMs: null, stallMs: STALL_MS, logFile });
     let log = '';
     try { log = fs.readFileSync(logFile, 'utf8'); } catch { /* no log */ }
     const { failures, cutShort } = redOf(log, cwd, 'the suite');
-    const error = r.timedOut ? 'the suite timed out' : r.error || cutShort || (r.code && !failures.length ? `the suite exited with ${r.code}, no failure parsed` : null);
+    const error = r.stalled ? `the suite was stopped: nothing moved for ${Math.round((r.idleMs || STALL_MS) / 60e3)} min` : r.timedOut ? 'the suite timed out' : r.error || cutShort || (r.code && !failures.length ? `the suite exited with ${r.code}, no failure parsed` : null);
     return { failures, log, error };
   };
 

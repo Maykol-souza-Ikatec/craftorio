@@ -4,7 +4,8 @@
 // from the request's subject (docs-notes.js's request, #327's "Record the chosen option for …"); items({ changes,
 // unreviewed, reads }) → one item per live change and per `##` section it touched (DocsSections.split of the source
 // before the change and at it, read with docs:read-at), oldest first, with the changed passage (the paragraphs that
-// differ), its pt-BR passage (`translation`, null without the translation's texts) and reviewed (not in toReview); pending(items) → { [section id]: n }; toReview(changes, unreviewed) → the
+// differ), its pt-BR passage (`translation`, null without the translation's texts) and reviewed (not in toReview); #569 a
+// section whose pt-BR text alone changed is an item too (`translationOnly`, shown in pt-BR); pending(items) → { [section id]: n }; toReview(changes, unreviewed) → the
 // changes still to review (live, queued, not a chosen option: it enters reviewed), the rule every counter uses.
 // Page part: create(ctx) → { render, pendingBySection, remaining, adjust }: the chosen section's first change still to
 // review in #docs-change-box (named "<kind> · <section>", "1 of N", before and after as text with DocsDiff.textDiff,
@@ -12,9 +13,11 @@
 // the next change after an answer (o.focusReview). Sections of the shown text (PT too) match the source's by index.
 // #362 frame C1: before / after in the language shown (an item's `translation` passage, from docs:read-at's pt-BR
 // text), the counter keeping its position (answer(commit) records o.answered), Enter = Looks good (keydown(e)) with
-// its hint, the actions under the two sides, and next() → the bar's step while changes are left ({ commit } | { section }).
-// ctx: { docs, liveChanges(o), shownMarkdown(o), sectionAt(o, list), renderChip, setDrawer, accept(commit) }. Uses app.js globals ($,
-// esc, t). #366 reviewedAt / changedSince: the commits the reviewer read, and whether the text changed after its verdict;
+// its hint, the actions under the two sides, and next() → the bar's step while changes are left ({ commit } | { section }
+// | #569 { change }: one no section of the text shows, opened in Compare versions); undo(commit) the change reverted
+// (#569 a refusal named in plain words, with Open that change). ctx: { docs, liveChanges(o), shownMarkdown(o), sectionAt(o, list),
+// renderChip, setDrawer, accept(commit), reload, editorError, showTab }. Uses app.js globals ($, esc, t, api, errMsg, showToast).
+// #366 reviewedAt / changedSince: the commits the reviewer read, and whether the text changed after its verdict;
 // recorded: the verdict docs:changes kept (a document opened after its review).
 // Browser: window.DocsChanges; Node: module.exports (changedSince, items, kindOf, pending, recorded, reviewedAt, toReview).
 (function (root) {
@@ -91,14 +94,27 @@
       const kind = kindOf(c);
       const before = S.split(read.before);
       const was = new Map(before.map((/** @type {any} */ s, /** @type {number} */ k) => [s.id, k]));
-      // #362 the pt-BR text's sections, matched by index with the source's
+      const after = S.split(read.after);
+      // #362 the pt-BR text's sections, matched by index with the source's; #569 only while the two have as many (a
+      // translation behind a section the source added or removed pairs with nothing), else the pt-BR before by its own
+      // index when the pt-BR kept its sections, else unknown
       const tr = read.translation && typeof read.translation.after === 'string' ? { before: S.split(read.translation.before || ''), after: S.split(read.translation.after) } : null;
-      S.split(read.after).forEach((/** @type {any} */ s, /** @type {number} */ k) => {
+      const trNow = tr && tr.after.length === after.length ? tr.after : null;
+      /** @param {number | undefined} at @param {number} k @returns {string | null} */
+      const trBefore = (at, k) => {
+        if (!tr) return null;
+        if (tr.before.length === before.length) return at === undefined ? '' : tr.before[at]?.text || '';
+        return tr.before.length === tr.after.length ? tr.before[k]?.text || '' : null;
+      };
+      after.forEach((/** @type {any} */ s, /** @type {number} */ k) => {
         const at = was.get(s.id);
         const prev = at === undefined ? null : before[at];
-        if (prev && prev.text === s.text) return;
-        const trPrev = tr && at !== undefined ? tr.before[at] : null;
+        const trPrev = trNow ? trBefore(at, k) : null;
+        // #569 a section whose pt-BR text alone changed is the change's too (its translation reviewed in its place)
+        const trChanged = !!(trNow && trPrev !== null && trPrev !== trNow[k].text);
+        if (prev && prev.text === s.text && !trChanged) return;
         out.push({
+          ...(prev && prev.text === s.text ? { translationOnly: true } : {}),
           commit: c.commit,
           messageId: c.messageId,
           subject: c.subject || '',
@@ -107,7 +123,7 @@
           sectionTitle: s.title,
           reviewed: !todo.has(c.commit),
           ...passage(prev ? prev.text : '', s.text),
-          translation: tr && tr.after[k] ? passage(trPrev ? trPrev.text : '', tr.after[k].text) : null,
+          translation: trNow ? passage(trPrev || '', trNow[k].text) : null,
         });
       });
     }
@@ -198,14 +214,19 @@
     const shownItem = (o) => (!o || o.source || o.original || o.tab !== 'edit' ? null : current(o).list[0] || null);
 
     // #362 the next step while changes are left to review (DocsPrimary): Looks good on the shown change, else the
-    // section of the oldest change left ({ commit } | { section } | null)
+    // section of the oldest change left ({ commit } | { section } | { change } | null); #569 a change no section of
+    // the text shows (its front matter or title alone, a section since removed) is reached in the git view: { change }
     function next() {
       const o = docs.open;
       if (!o || !remaining()) return null;
       const i = shownItem(o);
       if (i) return { commit: i.commit };
-      const first = all(o).find((x) => !x.reviewed);
-      return { section: first ? first.section : null };
+      const here = new Set(lists(o).src.map((/** @type {any} */ s) => s.id));
+      const first = all(o).find((x) => !x.reviewed && here.has(x.section));
+      if (first) return { section: first.section };
+      const shown = new Set(all(o).filter((x) => here.has(x.section)).map((x) => x.commit));
+      const unseen = toReview(ctx.liveChanges(o), o.unreviewed).find((c) => !shown.has(c.commit));
+      return unseen ? { change: unseen.commit } : null;
     }
 
     // #362 a change answered (Looks good or Undo) before the document is read again: its section's counter moves on
@@ -238,7 +259,7 @@
       const i = shownItem(o);
       if (!i) { box.innerHTML = ''; o.focusReview = false; return; }
       const { title, list, done } = current(o);
-      const side = o.lang === 'pt' && i.translation ? i.translation : i; // #362 the language shown
+      const side = (o.lang === 'pt' || i.translationOnly) && i.translation ? i.translation : i; // #362 the language shown; #569 a translation-only change shows its pt-BR text
       const d = g.DocsDiff.textDiff(side.before, side.after);
       const ask = requestText(i);
       const active = globalThis.document?.activeElement;
@@ -299,7 +320,33 @@
       docs.chat?.refresh?.();
     }
 
-    return { adjust, answer, keydown, next, pendingBySection, remaining, render };
+    // Undo on a change (the review's, the git view's): a revert commit, the counter keeping its position (#362), the
+    // focus on the next change (#326); #569 refused when a later change touches the same lines: said in the interface's
+    // language naming that change, with "Open that change" (Compare versions on it, its own Undo), never git's words
+    /** @param {string} commit */
+    async function undo(commit) {
+      const o = docs.open;
+      const change = (o.changes || []).find((/** @type {any} */ c) => c.commit === commit);
+      try {
+        const res = await api.undoDocChange(docs.projectId, commit, o.runId);
+        if (res && !res.commit) return blocked(o, res.blockedBy);
+        answer(commit);
+        o.changeOpen = null;
+        o.focusReview = true;
+        await ctx.reload();
+        showToast(t('docs.change_undone'), change?.subject || '');
+      } catch (e) { ctx.editorError(errMsg(e)); }
+      return undefined;
+    }
+    /** @param {any} o @param {{ commit?: string, subject?: string } | null | undefined} later */
+    function blocked(o, later) {
+      const named = later?.subject ? requestText({ kind: kindOf(later), subject: later.subject }) : '';
+      const open = () => { if (docs.open !== o || !later?.commit) return; o.changeOpen = later.commit; ctx.showTab('diff'); };
+      showToast(t('docs.undo_blocked_title'), named ? t('docs.undo_blocked_by', { change: named }) : t('docs.undo_blocked'), null, null,
+        later?.commit ? { action: { label: t('docs.undo_blocked_open'), run: open } } : undefined);
+    }
+
+    return { adjust, answer, keydown, next, pendingBySection, remaining, render, undo };
   }
 
   g.DocsChanges = {

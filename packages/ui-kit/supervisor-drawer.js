@@ -28,6 +28,7 @@ function openSupervisor(run, opts = {}) {
   Object.assign(sup, { workflow: run.workflow, status: run.status, runError: run.error, mock: !!run.mock, issues: issuesOfRun(run) });
   $('#sup-question').value = sup.question;
   $('#sup-chat-msg').textContent = '';
+  window.Dialog?.openDrawerLayer?.($('#sup-drawer')); // #389: one overlay at a time, the focus given back on close
   $('#sup-drawer').classList.add('open');
   $('#sup-drawer').setAttribute('aria-hidden', 'false');
   $('#sup-backdrop').classList.remove('hidden');
@@ -38,9 +39,11 @@ function openSupervisor(run, opts = {}) {
 window.watchWithSupervisor = (run) => openSupervisor(run, { watch: true });
 
 function closeSupervisor() {
+  const wasOpen = $('#sup-drawer').classList.contains('open');
   $('#sup-drawer').classList.remove('open');
   $('#sup-drawer').setAttribute('aria-hidden', 'true');
   $('#sup-backdrop').classList.add('hidden');
+  if (wasOpen) window.Dialog?.closeDrawerLayer?.($('#sup-drawer'));
 }
 
 async function analyzeRun() {

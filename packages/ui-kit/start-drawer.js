@@ -60,6 +60,8 @@ async function openDrawer({ category = null, workflow = null, project = null, in
   }
   // (#254: with no project given, the app's, chosen in the header)
   renderProjectOptions(project || window.CurrentProject.get() || state.settings.lastProject);
+  // #389: one overlay at a time (an open modal, the wizard, the Supervisor close first); the focus returns on close
+  window.Dialog?.openDrawerLayer?.($('#drawer'));
   $('#drawer').classList.add('open');
   $('#drawer').setAttribute('aria-hidden', 'false');
   $('#drawer-backdrop').classList.remove('hidden');
@@ -109,11 +111,15 @@ function setStartDisabled(disabled) {
   $('#btn-start-another').disabled = off;
 }
 
+// #389: the focus goes back to what had it before the drawer opened (dialog.js's closeDrawerLayer)
 function closeDrawer() {
+  const drawer = $('#drawer');
+  const wasOpen = drawer.classList.contains('open');
   $('#start-info').textContent = '';
-  $('#drawer').classList.remove('open');
-  $('#drawer').setAttribute('aria-hidden', 'true');
+  drawer.classList.remove('open');
+  drawer.setAttribute('aria-hidden', 'true');
   $('#drawer-backdrop').classList.add('hidden');
+  if (wasOpen) window.Dialog?.closeDrawerLayer?.(drawer);
 }
 
 function renderDrawerCategories() {

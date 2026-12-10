@@ -8,8 +8,22 @@
 // tooltip; primary: the recommended one, answered by Enter). opts.details: lines in a closed Details
 // disclosure; opts.link: { label, testid, onClick } a link under the buttons that closes the dialog
 // (resolves null) and runs onClick; opts.testid: the question's own test id, on its card while it is
-// open (the modal itself keeps confirm-modal). Esc is Cancel. Resolves the chosen id, or null on Cancel.
+// open (the modal itself keeps confirm-modal). Esc is Cancel, wherever the focus is. Resolves the chosen
+// id, or null on Cancel. #511: one question at a time: asking again while one is open (Retry clicked
+// twice) cancels the open one first, so its buttons, Details and link never pile up in the modal and
+// its Enter can no longer answer for an older run.
+let cancelOpenChoice = null;
+// Cancels the open choiceDialog (it resolves null), if any; true when one was open.
+function cancelChoiceDialog() {
+  if (!cancelOpenChoice) return false;
+  cancelOpenChoice();
+  return true;
+}
+// #511: the design kit's confirmDialog (dom.js) cancels it through the actions registry
+Actions.register('cancelChoiceDialog', cancelChoiceDialog);
+
 function choiceDialog(title, message, choices, opts = {}) {
+  cancelChoiceDialog();
   const modal = $('#confirm-modal');
   const card = modal.querySelector('.modal-card');
   if (opts.testid) card.dataset.testid = opts.testid;
@@ -54,23 +68,28 @@ function choiceDialog(title, message, choices, opts = {}) {
   (buttons.find((b) => b.classList.contains('primary')) || $('#btn-confirm-no')).focus?.({ preventScroll: true });
   return new Promise((resolve) => {
     const done = (id) => {
+      if (cancelOpenChoice !== cancel) return;
+      cancelOpenChoice = null;
       closeModal('#confirm-modal');
       for (const b of [...buttons, ...added]) b.remove();
       if (opts.testid) card.removeAttribute('data-testid');
       yes.classList.remove('hidden');
-      modal.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       resolve(id);
     };
-    // Enter answers the primary choice (a focused button answers itself), Esc is Cancel
+    const cancel = () => done(null);
+    cancelOpenChoice = cancel;
+    // Esc is Cancel from anywhere (a backdrop click takes the focus out of the dialog), taken before
+    // the page's own Esc; Enter inside the dialog answers the primary choice (a focused button answers itself)
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); return; }
-      if (e.key !== 'Enter' || e.target.closest?.('button, a, summary, textarea, input, select')) return;
+      if (e.key !== 'Enter' || !modal.contains(e.target) || e.target.closest?.('button, a, summary, textarea, input, select')) return;
       const primary = buttons.find((b) => b.classList.contains('primary'));
       if (!primary) return;
       e.preventDefault();
       done(primary.dataset.choice);
     };
-    modal.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     for (const b of buttons) b.onclick = () => done(b.dataset.choice);
     if (link) link.onclick = () => { done(null); opts.link.onClick(); };
     $('#btn-confirm-no').onclick = () => done(null);
@@ -108,7 +127,7 @@ async function keptWorkDialog(kept) {
   let stopped = null;
   try { stopped = (await api.resumeOptions(kept.runId))?.steps?.find((s) => s.id === kept.stoppedAt) || null; } catch { /* resumeRun says why below */ }
   if (stopped?.blockedBy) {
-    window.openResumeDialog?.(kept.runId, { step: kept.stoppedAt, note: 'Resume did not go straight on: a human gate decided before the step where the run stopped must be approved again first.' });
+    window.openResumeDialog?.(kept.runId, { step: kept.stoppedAt, note: t('kept_work_dialog.resume_gate_note') });
     return id;
   }
   try {

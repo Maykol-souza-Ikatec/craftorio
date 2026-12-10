@@ -84,6 +84,13 @@ When('I untick the Oracle wake-up {string}', async ({ e2e }, label) => {
   await expect(box).not.toBeChecked();
 });
 
+// #560: the `finished` event's checkbox ("Runs that finish …") says in its label what a finished run now gets
+Then('the Oracle wake-up for finished runs mentions {string}', async ({ e2e }, words) => {
+  const box = e2e.window.getByRole('checkbox', { name: /^Runs that finish/ });
+  await expect(box).toBeVisible();
+  await expect(box).toHaveAccessibleName(new RegExp(words, 'i'));
+});
+
 // the run of the gate card in view, stopped (confirmed in the "Stop workflow" dialog). #412: Stop is
 // on the Run screen's tab row (run-tab-row › run-stop), the status there (run-screen-status)
 When('I stop the run', async ({ e2e }) => {

@@ -157,7 +157,7 @@
           <p class="muted small">${esc(t('mockups.kit_empty_help'))}</p>
           ${estimateHtml()}
           <p class="row mockups-kit-sketch-line">
-            <button type="button" class="btn sm" data-mockups-kit-sketch aria-describedby="mockups-kit-sketch-hint">${icon('pointer')}<span>${esc(t('mockups.kit_sketch'))}</span></button>
+            <button type="button" class="btn sm btn-icon" data-mockups-kit-sketch aria-describedby="mockups-kit-sketch-hint">${icon('pointer')}<span>${esc(t('mockups.kit_sketch'))}</span></button>
             <span id="mockups-kit-sketch-hint" class="muted small">${esc(t('mockups.kit_sketch_hint'))}</span>
           </p>
         </div>`;
@@ -169,7 +169,7 @@
       if (!fresh) return `<li>${button}</li>`;
       const mid = u.mids.find(Boolean) || '';
       const why = mid ? '' : ` disabled title="${esc(t('mockups.promote_select_one'))}"`;
-      return `<li class="row" data-testid="mockups-kit-new">${button}<button type="button" class="btn sm" data-testid="mockups-kit-promote-new" data-mockups-kit-promote="${esc(u.slug)}"${why}>${icon('kit')}<span>${esc(t('mockups.selection_promote'))}</span></button></li>`;
+      return `<li class="row" data-testid="mockups-kit-new">${button}<button type="button" class="btn sm btn-icon" data-testid="mockups-kit-promote-new" data-mockups-kit-promote="${esc(u.slug)}"${why}>${icon('kit')}<span>${esc(t('mockups.selection_promote'))}</span></button></li>`;
     }
 
     function drawerHtml() {
@@ -179,7 +179,7 @@
           <h2 class="mockups-panel-title">${icon('kit')}<span>${esc(t('mockups.kit_drawer_title'))}</span></h2>
           <p class="small muted">${esc(t('mockups.kit_drawer_hint'))}</p>
           <span class="spacer"></span>
-          <button type="button" class="btn sm ghost" data-mockups-kit>${icon('close')}<span>${esc(t('common.close'))}</span></button>
+          <button type="button" class="btn sm ghost btn-icon" data-mockups-kit>${icon('close')}<span>${esc(t('common.close'))}</span></button>
         </div>
         <div class="mockups-kit-columns">
           <section>

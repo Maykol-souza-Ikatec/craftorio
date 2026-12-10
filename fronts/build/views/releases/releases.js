@@ -551,12 +551,16 @@
     if (!p?.flow) return '';
     const lines = window.OnboardingModel.releaseProcessLines(p);
     const pieces = lines.pieces.map(([k, parts]) => `${t(k)}: ${parts.map((v) => (typeof v === 'string' ? v : t(v.key))).join(' · ')}`).join(' · ');
+    // #387: the engine's findings stay English; the screen translates them by id
+    const findingText = (f, part, english) => I18n.translated(`release_analysis.${String(f.id || '').replace(/-/g, '_')}_${part}`, english);
     const finding = (f) => {
       const filed = lab.filed[f.id] || f.filed?.number;
+      const title = findingText(f, 'title', f.title) || f.id;
+      const suggestion = findingText(f, 'suggestion_title', f.suggestion?.title || '');
       const act = filed ? `<span class="badge" data-testid="release-process-filed" title="${esc(t('releases_screen.process_filed', { number: filed }))}">#${esc(String(filed))}</span>`
         : actBtn(t('releases_screen.process_apply'), 'apply-suggestion', '', f.id, lab.applying[f.id] ? t('releases_screen.process_applying') : '');
       return `<div class="rl-row rl-process-finding" data-testid="release-process-finding" data-finding="${esc(f.id)}">
-          <div class="rl-grow1"><b>${esc(f.title || f.id)}</b><div class="muted small rl-ellipsis" title="${esc(f.suggestion?.title || '')}">${esc(f.suggestion?.title || '')}</div></div>${act}</div>`;
+          <div class="rl-grow1"><b>${esc(title)}</b><div class="muted small rl-ellipsis" title="${esc(suggestion)}">${esc(suggestion)}</div></div>${act}</div>`;
     };
     const findings = (p.findings || []).length ? p.findings.map(finding).join('') : `<div class="muted small">${t('releases_screen.process_none')}</div>`;
     return `<article class="rl-card rl-pad" data-testid="release-process">

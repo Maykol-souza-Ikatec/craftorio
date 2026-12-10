@@ -185,8 +185,8 @@ const methods = {
   // process, its own lock folder, #210), its log in logs/suite-<visit>.log; the run's known
   // pre-existing failures do not count, and the other failures are checked on the base checkout
   // (#211: those failing there too become the run's pre-existing failures and go to the project's
-  // base-health store, #405 packages/engine/domains/project/base-health.js). Without a step `timeout`, the timeout comes from the project's recent suite
-  // durations (cache/suite-durations.json). Simulation: mockSequences.suite: { <step>: [...] }.
+  // base-health store, #405 packages/engine/domains/project/base-health.js). #570: without a step `timeout`, a round has no limit on
+  // its total time; it is stopped only when nothing moved (suite-step.js STALL_MS). Simulation: mockSequences.suite: { <step>: [...] }.
   // #403: each round of a local workflow first brings the moved local base into the branch
   // (bringBaseIn); the output's `base_commit` is the base commit it tested on.
   // `scope: affected` (#212): each visit runs only the affected test files (affectedSelection: the
@@ -344,7 +344,8 @@ const methods = {
           ...(step.id === 'suite' && !env ? {} : { logName: roundLog }),
           // #465: the log the command writes to, followed by the step's live terminal
           // #795: with the round's timeout, for the run chat's orchestrator message
-          onLog: ({ path: rel, command, base, timeout_ms: timeoutMs }) => this.emitEvent('step.log', { step_id: step.id, path: rel, command, ...(base ? { base: true } : {}), ...(timeoutMs ? { timeout_ms: timeoutMs } : {}) }),
+          // #570: or its idle limit (no total limit unless the step writes a timeout)
+          onLog: ({ path: rel, command, base, timeout_ms: timeoutMs, stall_ms: stallMs }) => this.emitEvent('step.log', { step_id: step.id, path: rel, command, ...(base ? { base: true } : {}), ...(timeoutMs ? { timeout_ms: timeoutMs } : {}), ...(stallMs && !timeoutMs ? { stall_ms: stallMs } : {}) }),
           stepId: step.id,
           // the wait for memory was written to the round's log: kept when this execution writes that file
           ...(logPrefix && (extra.logName ? `${extra.logName}${env}` : roundLog) === roundLog ? { logPrefix } : {}),

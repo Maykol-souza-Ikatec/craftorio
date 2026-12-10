@@ -305,6 +305,8 @@ module.exports = (ctx) => {
     if (!r) return null;
     if (['pending', 'running'].includes(r.status)) return { status: r.status, error: r.error, merged: false, ...mergeGateOf(runId, find, null, r) };
     const merged = r.status === 'success' && (r.mock || !!r.localMerge || roadmaps.mergedPullRequest(r.runDir) || neverMerges(r.file, r.projectId));
+    // #548: a partial run's missing tasks reach its item (roadmap-status.js)
+    if (r.status === 'partial') return { status: r.status, error: r.error, merged, missingTasks: r.missingTasks || [] };
     if (merged || r.status !== 'success' || !r.pr) return { status: r.status, error: r.error, merged };
     const pr = endedRunPr(r);
     return { status: r.status, error: r.error, merged: pr.state === 'merged', mergedCommit: pr.mergedCommit, prClosed: pr.state === 'closed', pr };
@@ -341,10 +343,12 @@ module.exports = (ctx) => {
     return { atMergeGate: true, pr: card ? { ...pr, ...monitorCardOf(card, error, { mergeError, closeError }) } : pr };
   }
   // #809: the engine's card (pr.monitor's fields) on a roadmap item's PR, with why its last read failed;
-  // #810: with its merge choices (Merge, Merge ignoring protection, Close) and a failed merge's or close's message
+  // #810: with its merge choices (Merge, Merge ignoring protection, Close) and a failed merge's or close's message;
+  // #524: with the run's auto-merge state (`autoMerge`: a merge about to land holds the next stage, roadmap-stack.js)
   const monitorCardOf = (c, error, /** @type {{ mergeError?: any, closeError?: any }} */ { mergeError, closeError } = {}) => ({
     ci: c.ci, review: c.review, conflicts: c.conflicts, comments: c.comments, result: c.result, checkedAt: c.checked_at || null, error: error || null,
     mergeOptions: c.merge_options || null, ...(mergeError ? { mergeError } : {}), ...(closeError ? { closeError } : {}),
+    ...(c.auto_merge ? { autoMerge: c.auto_merge } : {}),
   });
 
   // #797: reads the PRs a project's items wait for (`maxAgeMs`: 0 reads them again, else the cache's 5

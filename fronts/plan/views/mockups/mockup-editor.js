@@ -113,7 +113,7 @@
   const MD = () => window.MockupsDesigner;
   const icon = (name) => window.Icons.icon(name);
   const frames = () => window.MockupModel.FRAMES;
-  const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
+  const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : (Number(n) || 0).toFixed(2));
   const q = (sel) => ed.root?.querySelector(sel) || null;
   // #195 the engine's /mockup/ route in a browser or a remote desktop window, else mockup://
   const screenUrl = (query) => window.MockupModel.mockupUrl(ed.projectId, `screens/${encodeURIComponent(ed.slug)}/index.html`, query, api.platform === 'browser');
@@ -303,14 +303,14 @@
       <div class="row mockup-flows-pick">
         <label class="sr-only" for="mockup-flow-select">${t('mockups.flows')}</label>
         ${window.Select.markup('id="mockup-flow-select" data-testid="mockup-flow-select"', [['', t('mockups.flow_none')], ...ed.flows.map((f) => [f.name, f.name])], ed.flow?.name ?? '')}
-        <button type="button" class="btn sm ghost" data-testid="mockup-flow-new" data-mockup-flow-new>${icon('flow')}<span>${t('mockups.flow_new')}</span></button>
+        <button type="button" class="btn sm ghost btn-icon" data-testid="mockup-flow-new" data-mockup-flow-new>${icon('flow')}<span>${t('mockups.flow_new')}</span></button>
       </div>
       ${ed.flow ? `
         <ul class="mockup-flow-links small">${links.length ? links.map((l) => `<li><span class="mono">${esc(l.from.mid)}</span> → ${esc(l.to)}</li>`).join('') : `<li class="muted">${t('mockups.flow_no_links')}</li>`}</ul>
         <div class="row mockup-flows-pick">
           <label class="sr-only" for="mockup-link-target">${t('mockups.link_to')}</label>
           ${window.Select.markup(`id="mockup-link-target" data-testid="mockup-link-target"${others.length ? '' : ' disabled'}`, others.map((s) => [s.slug, s.title || s.slug]))}
-          <button type="button" class="btn sm" data-testid="mockup-link" data-mockup-link${one && others.length ? '' : ' disabled'} title="${esc(t('mockups.link_help'))}">${icon('flow')}<span>${t('mockups.link_selection')}</span></button>
+          <button type="button" class="btn sm btn-icon" data-testid="mockup-link" data-mockup-link${one && others.length ? '' : ' disabled'} title="${esc(t('mockups.link_help'))}">${icon('flow')}<span>${t('mockups.link_selection')}</span></button>
         </div>` : `<p class="muted small">${t('mockups.flow_help')}</p>`}`;
   }
 
@@ -479,7 +479,7 @@
         <button type="button" class="btn sm ghost" data-mockup-unselect="${i}" aria-label="${t('mockups.remove_selection')}">${icon('close')}</button>
       </span>`).join('')
       // #835 one selected element can become a kit component
-      + (ed.selection.length === 1 ? `<button type="button" class="btn sm ghost" data-testid="mockup-promote" data-mockup-promote>${icon('kit')}<span>${t('mockups.promote')}</span></button>` : '');
+      + (ed.selection.length === 1 ? `<button type="button" class="btn sm ghost btn-icon" data-testid="mockup-promote" data-mockup-promote>${icon('kit')}<span>${t('mockups.promote')}</span></button>` : '');
     renderFlows();
   }
 

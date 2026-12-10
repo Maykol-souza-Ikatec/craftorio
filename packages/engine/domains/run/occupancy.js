@@ -26,10 +26,11 @@ const GAP_MIN = 15;
 const CAUSES = ['noWork', 'blocked', 'gate', 'appClosed', 'other'];
 // a cause holding more than this share of the idle time gets a hint
 const DOMINANT = 0.5;
+// #519: `key` is the hint's catalog key, the screen shows it in the interface language; `text` the English original
 const HINTS = {
-  noWork: { text: 'Most idle time had no work queued: plan the next items in the Live roadmap.', view: 'roadmap' },
-  appClosed: { text: 'Most idle time the app was closed or the machine asleep: turn on Keep Awake.', view: 'settings', tab: 'execution' },
-  gate: { text: 'Most idle time runs waited for you at a gate: schedule validated items for the day, not the night.', view: 'nightwatch' },
+  noWork: { key: 'analytics_occupancy.hint_no_work', text: 'Most idle time had no work queued: plan the next items in the Live roadmap.', view: 'roadmap' },
+  appClosed: { key: 'analytics_occupancy.hint_app_closed', text: 'Most idle time the app was closed or the machine asleep: turn on Keep Awake.', view: 'settings', tab: 'execution' },
+  gate: { key: 'analytics_occupancy.hint_gate', text: 'Most idle time runs waited for you at a gate: schedule validated items for the day, not the night.', view: 'nightwatch' },
 };
 
 const ms = (t) => (typeof t === 'number' ? t : Date.parse(t || ''));

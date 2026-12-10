@@ -11,13 +11,14 @@
 // - Conflicts (project-summary-conflicts): the 3 files most runs edited in the last 30 days, their runs and share,
 //   the merge conflicts that named them (api.getRepositoryPerformance);
 // - Recent runs (project-summary-runs): the page's first 4 runs (the Runs tab's list, already read), a click
-//   opens the run (showRun);
+//   opens the run (showRun); each run is one button, so its title is plain text (#515: runTitleHtml's rename
+//   pencil is a button, and a browser closes the row at a button inside it);
 // - City (project-summary-city): what the city shows, and its door;
 // - Project (project-summary-project, #project-info): folder, repository, commits not pushed, the default
 //   workflow, and "Configure" for the Settings tab.
 // Read once per project page (show(pv, box, { reload }) again on the way back) and drawn as each answer arrives;
 // a failed read leaves its card with a short line. onData(cb) tells project.js the reports' count for its tab.
-// Uses app.js globals at call time: api, esc, t, fmtNum, StatusPill, runTitleHtml, stepName, dateOf.
+// Uses app.js globals at call time: api, esc, t, fmtNum, StatusPill, runTitle, stepName, dateOf.
 // Browser: window.ProjectSummary.
 (() => {
   const DAY = 864e5;
@@ -93,10 +94,10 @@
     if (!rows.length) return `<p class="small muted">${t('project_seeds.no_analysis_seed')}</p>`;
     const list = rows.map((r) => {
       const [status, cls] = window.ProjectSeeds?.statusOf?.(r) || ['', ''];
-      return `<li class="pv-sum-row"><span class="text-cut">${esc(r.name)}</span><span class="badge ${cls}">${esc(status)}</span></li>`;
+      return `<li class="pv-sum-row"><span class="text-cut" title="${esc(r.name)}">${esc(r.name)}</span><span class="badge ${cls}" title="${esc(status)}">${esc(status)}</span></li>`;
     }).join('');
     const stale = rows.filter((r) => window.ProjectSeeds?.isStale?.(r)).length;
-    return `<ul class="pv-sum-list">${list}</ul>
+    return `<ul class="pv-sum-list pv-sum-reports">${list}</ul>
       <p class="small muted">${stale ? plural(stale, 'project_summary.reports_stale') : t('project_summary.reports_up_to_date')}</p>`;
   }
 
@@ -121,7 +122,7 @@
     const name = (r) => stepName(String(r.workflow || r.file || 'workflow').replace(/\.ya?ml$/i, ''));
     return `<ul class="pv-sum-list pv-sum-runs">${runs.slice(0, RUNS).map((r) => `<li><button type="button" class="pv-sum-run" data-pv-run="${esc(r.runId)}" data-pv-run-workflow="${esc(r.workflow || '')}" data-testid="project-summary-run">
         ${StatusPill.runPill(r.status, r.resumedBy)}
-        <span class="pv-sum-run-title text-cut">${runTitleHtml(r)}</span>
+        <span class="pv-sum-run-title text-cut" title="${esc(runTitle(r))}">${esc(runTitle(r))}</span>
         <span class="small muted">${esc(name(r))}</span>
         <span class="small muted">${r.startedAt ? esc(dateOf(r.startedAt)) : ''}</span>
       </button></li>`).join('')}</ul>`;

@@ -860,6 +860,8 @@ function backlogState(data) {
     projectId: data.projectId,
     roadmap: {
       state: r.state || null, updatedAt: r.updatedAt || null, scope: r.scope || null, pausedBy: r.pausedBy || null, error: r.error || null,
+      // #519: the error's catalog key, for the screens' language
+      ...(r.errorKey ? { errorKey: r.errorKey, errorParams: r.errorParams || null } : {}),
       // #128: a real start the memory guard holds (only in memory, never in roadmap.json)
       memoryHold: r.memoryHold || null,
       shape: r.shape || stagesShape(r.stages),

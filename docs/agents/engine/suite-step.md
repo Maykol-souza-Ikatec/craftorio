@@ -7,7 +7,7 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
   running it kept its turn and its 100k+ context open for minutes, several times per run).
   `command` (template; empty → `detectTestCommand` from the worktree's files: package.json's test
   script → `npm test`, go.mod, pom.xml/mvnw, build.gradle/gradlew, *.sln/*.csproj, pyproject.toml…),
-  `timeout` (default 30m). It runs in the worktree with the agents' environment, its whole output in
+  `timeout` (#570: none by default, [suite-stall.md](suite-stall.md)). It runs in the worktree with the agents' environment, its whole output in
   `<run_dir>/logs/suite-<visit>.log` (`file.saved`), announced before the first line by a
   `step.log { step_id, path, command }` event (#465: path relative to the run folder; `base: true`
   for the base check's `-base.log`; the `check` and `screenshots` steps emit it too, for
@@ -40,8 +40,8 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
   (`UNTESTED` in `domains/project/base-health.js`), never for `not-green`. The docs skip trusts the
   run's own suite (#736) for the tests that read docs (`test/docs-*.test.js`, `test/agents-md-331.test.js`). Otherwise the base check runs the whole suite on a
   clean detached checkout of the local base tip (`worktrees/base-check-<project>`), with no agent,
-  `CRAFTORIO_SIMULATION_ONLY=1`, its own lock folder, the suite timeout from the project's recent
-  durations, one check at a time. While a release run holds the base it is deferred, and runs when
+  `CRAFTORIO_SIMULATION_ONLY=1`, its own lock folder, no limit on its total time (#570: stopped only
+  once nothing moved for `STALL_MS`), one check at a time. While a release run holds the base it is deferred, and runs when
   that release run ends. The check takes the machine-wide `suite` slot (#527, like a run's
   whole-suite round, #455) before its `npm test` and frees it on every exit (green, red, error);
   while a run holds it the check waits, logs "base check waiting for the suite slot" in the server
@@ -87,9 +87,9 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
   It never pushes, never answers a gate and never changes a running item. The Roadmap bar shows
   "N known failures on the base" (`backlog:get` `baseFailures`). The
   suite gets a shell-like env (`suiteEnv`: no Electron/npm/inspector variables, no scratch
-  workspace, its own `CRAFTORIO_LOCKS_DIR`, #210); without a step `timeout`, the timeout is 3× the
-  median of the project's recent durations (`cache/suite-durations.json`, min 10 min, 30 min with no
-  history), and a timeout names the test files still running. A timed-out round is checked like a
+  workspace, its own `CRAFTORIO_LOCKS_DIR`, #210). A round has no limit on its total time unless the
+  step writes a `timeout:`; it is stopped once nothing moved for `STALL_MS`
+  ([suite-stall.md](suite-stall.md), #570). A timed-out or stopped round is checked like a
   failure (#396, `rerunAlone`): each file still running reruns alone on the branch and, when it hangs
   there too, alone on the base, each with its own timeout (3× its recent alone runs, at least 2 min;
   logs `suite-<visit>-alone-<n>[-base].log`, `output.alone`); one that finishes alone, or hangs or

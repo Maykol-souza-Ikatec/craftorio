@@ -732,7 +732,9 @@
     if (i.isEpic) return false;
     if (!matchesLabels(i, bl.labels) || !matchesEpic(i, bl.epic)) return false;
     if (!bl.q) return true;
-    const hay = `#${i.number} ${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.author || ''} ${i.assignees.join(' ')}`.toLowerCase();
+    // #416: an issue's key as the list shows it ("#3", a local issue's "L-3"), so an Oracle link finds that one
+    // issue (#552: a local L-3 no longer answers "#3 ", the platform issue's search)
+    const hay = `${RoadmapModel.issueLabel(i)} ${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.author || ''} ${i.assignees.join(' ')}`.toLowerCase();
     return hay.includes(bl.q.toLowerCase());
   };
   // The state chips only apply to the list (the kanban shows every state in its columns, archived
@@ -893,7 +895,7 @@
           <span class="bl-state-cell"><span class="bl-state ${st}"></span><span class="bl-state-text small" data-testid="backlog-issue-state">${t(`backlog.state_${st}`)}</span></span>
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
-            <div class="bl-title">${esc(i.title)}</div>
+            <button type="button" class="bl-title" data-act="toggle" aria-expanded="${open}">${esc(i.title)}</button>
             <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>${issueLinks(i)}
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
@@ -1564,11 +1566,11 @@
       if (arch) { if (arch.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); await archive([keyAt(arch, 'archive')]); return; }
       if (back) { await restore(keyAt(back, 'restore')); return; }
       if (e.target.closest('.bl-menu, a, [data-approve-outside]')) return;
-      const row = e.target.closest('[data-act="toggle"]');
+      const row = e.target.closest('[data-act="toggle"]'), n = RoadmapModel.issueKeyOf(row?.closest('.bl-issue').dataset.key);
       if (!row) return;
-      const n = RoadmapModel.issueKeyOf(row.closest('.bl-issue').dataset.key);
       if (bl.expanded.has(n)) bl.expanded.delete(n); else bl.expanded.add(n);
-      render();
+      render(); // #389: the row's title is a button; the keyboard stays on it after the redraw
+      [...document.querySelectorAll('#bl-list .bl-issue')].find((x) => RoadmapModel.issueKeyOf(x.dataset.key) === n)?.querySelector('button.bl-title')?.focus({ preventScroll: true });
     };
     $b('#assign-workflow').onchange = renderAssignInputs;
     $b('#assign-mock').onchange = updateAssignNote;
@@ -1631,7 +1633,7 @@
         <button id="btn-bl-po" class="po-fab" type="button" title="${t('backlog.ask_the_product_owner_which_issues')}" aria-label="${t('backlog.product_owner')}"></button>
       </section>`,
     modals: () => `
-  <div id="push-modal" class="modal hidden">
+  <div id="push-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="push-title">
     <div class="modal-card">
       <h3 id="push-title">${t('backlog.push_the_local_merges')}</h3>
       <p id="push-message" class="muted small"></p>
@@ -1673,7 +1675,7 @@
       </div>
     </div>
   </div>
-  <div id="assign-modal" class="modal hidden" data-testid="assign-modal">
+  <div id="assign-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="assign-title" data-testid="assign-modal">
     <form id="assign-form" class="modal-card">
       <h3 id="assign-title">${t('backlog.assign_a_workflow')}</h3>
       <div class="assign-body">
@@ -1729,10 +1731,10 @@
     assignGroup,
     data: () => bl.data,
     // one issue in the list (a #<number> link in the Oracle's answers, #171): the search "#<n> "
-    // matches that number only
+    // matches that number only; #416: a local issue's key ("L-3") matches that local issue only
     focusIssue: (number) => {
       if (!number) return;
-      bl.q = `#${number} `;
+      bl.q = `${RoadmapModel.keyLabel(number)} `;
       if (bl.mode === 'roadmap') bl.mode = bl.board;
       const input = $b('#bl-search');
       if (input) input.value = bl.q;

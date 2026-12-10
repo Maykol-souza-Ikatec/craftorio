@@ -32,37 +32,36 @@
   };
   const defaultLook = () => BUILT_IN_LOOKS[ed.agent?.id] || DEFAULT_LOOK;
   // where each built-in agent's look shows (the editor's note)
+  // #519: catalog keys (agents.shown_in_*, agents.can_change_*)
   const SHOWN_IN = {
-    [SUPERVISOR]: 'the supervisor appears (e.g. Write & Review)',
-    [PRODUCT_OWNER]: 'the Product Owner appears (its Backlog button and drawer)',
-    [ORACLE]: 'the Oracle appears (its button and drawer)',
+    [SUPERVISOR]: 'agents.shown_in_supervisor',
+    [PRODUCT_OWNER]: 'agents.shown_in_product_owner',
+    [ORACLE]: 'agents.shown_in_oracle',
   };
   // what each built-in agent's owner may change (the editor's note) and what its model and effort change (#189)
   const CAN_CHANGE = {
-    [PRODUCT_OWNER]: 'its model, its effort, how it plans (Speed ↔ Quality) and how it looks',
-    [ORACLE]: 'its model, its effort and how it looks',
+    [PRODUCT_OWNER]: 'agents.can_change_product_owner',
+    [ORACLE]: 'agents.can_change_oracle',
   };
-  const MODEL_HINT = {
-    [PRODUCT_OWNER]: 'What this changes: the model of every plan answer, Add to roadmap proposal and live roadmap refill (registering an issue uses claude-sonnet-5-5). A larger model reads more of the code and costs more per answer.',
-    [ORACLE]: 'What this changes: the model of every Oracle answer. A larger model costs more per answer.',
-  };
-  const EFFORT_HINT = 'What this changes: how long it thinks before answering. Higher weighs dependencies and conflicts more carefully, and is slower and costs more.';
+  // #519: the editor's texts are catalog keys, read in the interface language when drawn
+  const MODEL_HINT = { [PRODUCT_OWNER]: 'agents.model_hint_product_owner', [ORACLE]: 'agents.model_hint_oracle' };
+  const EFFORT_HINT = 'agents.effort_hint';
   const COLORS = [
-    { key: 'body', label: 'Main color', hint: 'body and shoulder plate',
-      swatches: ['#7C5CFF', '#3D7BF7', '#0EA5E9', '#14B8A6', '#10B981', '#84CC16', '#F59E0B', '#F97316', '#EF4444', '#EC4899', '#64748B', '#18181B'] },
-    { key: 'shell', label: 'Shell', hint: 'head and arms',
-      swatches: ['#F4F4F6', '#FFFFFF', '#E2E8F0', '#FDF6E3', '#FCE7F3', '#DCFCE7', '#DBEAFE', '#52525B', '#27272A'] },
-    { key: 'visor', label: 'Visor', hint: 'the face screen',
-      swatches: ['#15161A', '#000000', '#0F1E45', '#1E1B4B', '#052E16', '#3B0764', '#2B2A27', '#450A0A'] },
-    { key: 'glow', label: 'Glow', hint: 'eyes and antennas',
-      swatches: ['#C9B8FF', '#6EE7FF', '#4ADE80', '#FACC15', '#FB923C', '#FF6B6B', '#F472B6', '#FFFFFF'] },
+    { key: 'body', swatches: ['#7C5CFF', '#3D7BF7', '#0EA5E9', '#14B8A6', '#10B981', '#84CC16', '#F59E0B', '#F97316', '#EF4444', '#EC4899', '#64748B', '#18181B'] },
+    { key: 'shell', swatches: ['#F4F4F6', '#FFFFFF', '#E2E8F0', '#FDF6E3', '#FCE7F3', '#DCFCE7', '#DBEAFE', '#52525B', '#27272A'] },
+    { key: 'visor', swatches: ['#15161A', '#000000', '#0F1E45', '#1E1B4B', '#052E16', '#3B0764', '#2B2A27', '#450A0A'] },
+    { key: 'glow', swatches: ['#C9B8FF', '#6EE7FF', '#4ADE80', '#FACC15', '#FB923C', '#FF6B6B', '#F472B6', '#FFFFFF'] },
   ];
-  const EYE_LABELS = { dots: 'Dots', bars: 'Bars', arcs: 'Arcs', slits: 'Slits' };
-  const EMBLEM_LABELS = {
-    none: 'Panel (no emblem)', bolt: 'Bolt', clipboard: 'Clipboard', heart: 'Heart', shield: 'Shield', leaf: 'Leaf', gear: 'Gear', code: 'Code',
-    rocket: 'Rocket', eye: 'Eye', crown: 'Crown', flask: 'Flask', star5: 'Star',
-  };
-  const PREVIEW_STATES = [['idle', 'Idle'], ['thinking', 'Thinking'], ['writing', 'Writing'], ['done', 'Done'], ['waiting', 'Waiting'], ['error', 'Error']];
+  const colorLabel = (c) => t(`agents.color_${c.key}`);
+  const colorHint = (c) => t(`agents.color_${c.key}_hint`);
+  const EYES = ['dots', 'bars', 'arcs', 'slits'];
+  const eyeLabel = (k) => (EYES.includes(k) ? t(`agents.eyes_${k}`) : k);
+  const EMBLEMS = ['none', 'bolt', 'clipboard', 'heart', 'shield', 'leaf', 'gear', 'code', 'rocket', 'eye', 'crown', 'flask', 'star5'];
+  const emblemLabel = (k) => (EMBLEMS.includes(k) ? t(`agents.emblem_${k}`) : k);
+  const PREVIEW_STATES = ['idle', 'thinking', 'writing', 'done', 'waiting', 'error'];
+  // a built-in agent's description or prompt (packages/engine/domains/agents/agents.js, English) in the interface
+  // language while it is still the catalog's English (agents.system_<id>_<field>)
+  const systemText = (a, field) => (a?.system && window.I18n?.keyed ? window.I18n.keyed(`agents.system_${String(a.id).replace(/[^a-z0-9]+/gi, '_')}_${field}`, a[field]) : a?.[field]);
 
   const $a = (sel) => document.querySelector(sel);
   // `custom`: a workflow agent's look was customised (else it draws its provider's robot)
@@ -154,17 +153,17 @@
     if (actions && a.workflow) return workflowRow(a, skillIds);
     const paint = cardPaint(a);
     return `
-      <div class="card clickable agent-card${selected ? ' selected' : ''}" data-id="${esc(a.id)}" data-testid="agent-card"${actions ? '' : ' tabindex="0" role="button"'}>
+      <div class="card clickable agent-card${selected ? ' selected' : ''}" data-id="${esc(a.id)}" data-testid="agent-card">
         <div class="agent-card-body">
           <span class="agent-avatar" ${robotAttrs(paint)}>${robotOf(a, paint)}</span>
           <div class="agent-card-text">
             <div class="card-head">
-              <b class="card-title" data-testid="agent-name">${esc(a.name)}</b>
+              <button type="button" class="link-btn card-title" data-testid="agent-name">${esc(a.name)}</button>
               ${a.system ? `<span class="badge">${t('agents.system')}</span>` : ''}${a.workflow ? `<span class="badge" title="${t('agents.defined_in_the_name_workflow_read', { name: esc(a.workflow.name) })}">${t('agents.workflow')}</span>` : ''}${selected ? `<span class="badge">${t('agents.selected')}</span>` : ''}
             </div>
             ${a.workflow ? `<p class="muted agent-facts mono">${esc(factsLine(a))}</p>
             <p class="muted agent-facts" title="${t('agents.capabilities')}">${esc(capabilitiesText(a.capabilities))}</p>`
-              : `<p class="muted small clamp">${esc(a.error ? t('agents.error_error', { error: a.error }) : a.description || (a.prompt ? a.prompt.slice(0, 160) : t('agents.no_description')))}</p>`}
+              : `<p class="muted small clamp">${esc(a.error ? t('agents.error_error', { error: a.error }) : systemText(a, 'description') || (a.prompt ? systemText(a, 'prompt').slice(0, 160) : t('agents.no_description')))}</p>`}
             <div class="agent-skills">${skillChips(a, skillIds)}</div>
           </div>
         </div>
@@ -386,10 +385,10 @@
     const workflow = isWorkflow();
     $a('#agent-modal-title').textContent = a ? (workflow ? `${a.name} · ${a.workflow.name}` : isSystem() ? t('agents.customize_the_value', { value: a.id === SUPERVISOR ? 'supervisor' : a.name }) : t('agents.edit_name', { name: a.name })) : t('agents.new_agent');
     $a('#ag-system-note').classList.toggle('hidden', !isSystem());
-    $a('#ag-system-where').textContent = SHOWN_IN[a?.id] || '';
-    $a('#ag-system-can').textContent = CAN_CHANGE[a?.id] || t('agents.how_it_looks');
-    $a('#ag-model-hint').textContent = MODEL_HINT[a?.id] || '';
-    $a('#ag-effort-hint').textContent = EFFORT_HINT;
+    $a('#ag-system-where').textContent = SHOWN_IN[a?.id] ? t(SHOWN_IN[a.id]) : '';
+    $a('#ag-system-can').textContent = CAN_CHANGE[a?.id] ? t(CAN_CHANGE[a.id]) : t('agents.how_it_looks');
+    $a('#ag-model-hint').textContent = MODEL_HINT[a?.id] ? t(MODEL_HINT[a.id]) : '';
+    $a('#ag-effort-hint').textContent = t(EFFORT_HINT);
     // #189: the Product Owner's Planning section
     $a('#ag-planning').classList.toggle('hidden', !ed.calibration);
     $a('#ag-calibration-box').innerHTML = ed.calibration ? PoCalibration.sliderHtml({ id: 'ag-calibration', value: ed.calibration }) : '';
@@ -414,8 +413,8 @@
     $a('#ag-model-list').innerHTML = (window.ChatModels?.models?.('claude') || []).map((m) => `<option value="${esc(m)}"></option>`).join('');
     renderEffort();
     $a('#ag-name').value = a?.name || '';
-    $a('#ag-description').value = a?.description || '';
-    $a('#ag-prompt').value = a?.prompt || '';
+    $a('#ag-description').value = systemText(a, 'description') || ''; // a built-in agent's is read-only, never saved
+    $a('#ag-prompt').value = systemText(a, 'prompt') || '';
     for (const sel of ['#ag-name', '#ag-description', '#ag-prompt']) $a(sel).readOnly = system;
     for (const sel of ['#ag-name-req', '#ag-prompt-req']) $a(sel).classList.toggle('hidden', system);
     $a('#ag-skill-search').value = '';
@@ -444,8 +443,8 @@
   }
 
   function renderStates() {
-    $a('#ag-states').innerHTML = PREVIEW_STATES.map(([k, label]) =>
-      `<button type="button" class="chip${k === ed.state ? ' active' : ''}" data-state="${k}">${label}</button>`).join('');
+    $a('#ag-states').innerHTML = PREVIEW_STATES.map((k) =>
+      `<button type="button" class="chip${k === ed.state ? ' active' : ''}" data-state="${k}">${esc(t(`agents.state_${k}`))}</button>`).join('');
   }
 
   // #309: a row's colour that is none of its presets is a custom colour: its own selected swatch, and
@@ -458,19 +457,19 @@
       const error = ed.hexErrors?.[c.key] || '';
       return `
       <div class="ag-color" data-color="${c.key}" data-testid="agent-color-row">
-        <div class="ag-color-head" data-testid="agent-color-row-head"><b>${c.label}</b> <span class="muted">${c.hint}</span></div>
+        <div class="ag-color-head" data-testid="agent-color-row-head"><b>${esc(colorLabel(c))}</b> <span class="muted">${esc(colorHint(c))}</span></div>
         <div class="ag-swatches">
-          ${c.swatches.map((h) => `<button type="button" class="ag-swatch${h.toUpperCase() === hex ? ' active' : ''}" data-hex="${h}" style="background:${h}" title="${h}" aria-label="${c.label} ${h}"></button>`).join('')}
-          <label class="ag-custom${custom ? ' active' : ''}" title="${custom ? t('agents.custom_color_hex', { hex }) : t('agents.any_color')}"><input type="color" value="${hex.toLowerCase()}" aria-label="${t('agents.label_any_color', { label: c.label })}" /><span class="ag-custom-swatch${custom ? ' active' : ''}" data-testid="agent-color-custom" aria-pressed="${custom ? 'true' : 'false'}" style="${custom ? `background:${hex}` : ''}">${custom ? '' : '+'}</span></label>
-          <input type="text" class="ag-hex mono" data-testid="agent-color-hex" value="${hex}" maxlength="7" spellcheck="false" aria-label="${t('agents.label_hex', { label: c.label })}" aria-invalid="${error ? 'true' : 'false'}" placeholder="${t('agents.rrggbb')}" />
+          ${c.swatches.map((h) => `<button type="button" class="ag-swatch${h.toUpperCase() === hex ? ' active' : ''}" data-hex="${h}" style="background:${h}" title="${h}" aria-label="${esc(colorLabel(c))} ${h}"></button>`).join('')}
+          <label class="ag-custom${custom ? ' active' : ''}" title="${custom ? t('agents.custom_color_hex', { hex }) : t('agents.any_color')}"><input type="color" value="${hex.toLowerCase()}" aria-label="${t('agents.label_any_color', { label: colorLabel(c) })}" /><span class="ag-custom-swatch${custom ? ' active' : ''}" data-testid="agent-color-custom" aria-pressed="${custom ? 'true' : 'false'}" style="${custom ? `background:${hex}` : ''}">${custom ? '' : '+'}</span></label>
+          <input type="text" class="ag-hex mono" data-testid="agent-color-hex" value="${hex}" maxlength="7" spellcheck="false" aria-label="${t('agents.label_hex', { label: colorLabel(c) })}" aria-invalid="${error ? 'true' : 'false'}" placeholder="${t('agents.rrggbb')}" />
         </div>
         <div class="ag-hex-error small" data-testid="agent-color-hex-error" role="alert">${esc(error)}</div>
       </div>`;
     }).join('');
     $a('#ag-eyes').innerHTML = Robots.EYE_STYLES.map((k) =>
-      `<button type="button" data-eyes="${k}" class="${k === ed.look.eyes ? 'active' : ''}">${EYE_LABELS[k] || k}</button>`).join('');
+      `<button type="button" data-eyes="${k}" class="${k === ed.look.eyes ? 'active' : ''}">${esc(eyeLabel(k))}</button>`).join('');
     $a('#ag-emblems').innerHTML = Robots.EMBLEMS.map((k) =>
-      `<button type="button" class="ag-emblem${k === ed.look.emblem ? ' active' : ''}" data-emblem="${k}" title="${EMBLEM_LABELS[k] || k}" aria-label="${EMBLEM_LABELS[k] || k}">${
+      `<button type="button" class="ag-emblem${k === ed.look.emblem ? ' active' : ''}" data-emblem="${k}" title="${esc(emblemLabel(k))}" aria-label="${esc(emblemLabel(k))}">${
         k !== 'none' ? Robots.emblem(k) : '<span class="ag-none" aria-hidden="true"></span>'}</button>`).join('');
   }
 
@@ -639,7 +638,7 @@
         <div id="agents-menu-host"></div>
       </section>`,
     modals: () => `
-  <div id="agent-modal" class="modal hidden">
+  <div id="agent-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="agent-modal-title">
     <form id="agent-form" class="modal-card agent-editor">
       <aside class="ag-preview">
         <div id="ag-robot" class="ag-robot" data-testid="agent-editor-robot"></div>

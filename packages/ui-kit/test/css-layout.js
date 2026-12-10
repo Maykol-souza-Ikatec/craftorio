@@ -8,7 +8,8 @@
 // no break opportunity) wider than its block, a grid or flex item that cannot shrink below its
 // content (min-width: auto and overflow visible), an element that clips its text without "…". An
 // element that truncates with text-overflow: ellipsis on one nowrap line is the intended cut, not an
-// overflow. truncates / canShrink answer "does this element end in … inside its parent".
+// overflow. truncates / canShrink answer "does this element end in … inside its parent". An element
+// with position: absolute or fixed is out of the flow: it takes no room in its parent (#518).
 const fs = require('fs');
 const path = require('path');
 const { pageDirs, pageFile, pageFiles } = require('../../../scripts/source-tree');
@@ -167,12 +168,37 @@ function parseDecls(text) {
   }).filter((d) => d && d.prop);
 }
 
-// files: page-relative names ('style.css', 'views/run/run.css'), in the page's order, whichever layer holds them
-function styleSheet(files) {
+// #512: with a window width, an @media block whose min-width / max-width conditions that width fails
+// is dropped (other features count as on); without one, every @media rule counts as always on
+function mediaMatches(cond, viewport) {
+  return cond.split(',').some((q) => [...q.matchAll(/\(\s*(min|max)-width\s*:\s*([\d.]+)px\s*\)/g)]
+    .every(([, side, v]) => (side === 'min' ? viewport >= Number(v) : viewport <= Number(v))));
+}
+function dropUnmatchedMedia(css, viewport) {
+  let out = '';
+  let i = 0;
+  for (let m; (m = /@media([^{]*)\{/g.exec(css.slice(i)));) {
+    const start = i + m.index;
+    let depth = 0;
+    let end = start + m[0].length - 1;
+    for (; end < css.length; end++) {
+      if (css[end] === '{') depth++;
+      else if (css[end] === '}' && --depth === 0) break;
+    }
+    out += css.slice(i, start) + (mediaMatches(m[1], viewport) ? css.slice(start, end + 1) : '');
+    i = end + 1;
+  }
+  return out + css.slice(i);
+}
+
+// files: page-relative names ('style.css', 'views/run/run.css'), in the page's order, whichever layer holds them;
+// opts.viewport: the window's width in px, for the @media rules (#512)
+function styleSheet(files, opts = {}) {
   const rules = [];
   let order = 0;
   for (const f of files) {
-    const css = fs.readFileSync(page(f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    let css = fs.readFileSync(page(f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    if (opts.viewport) css = dropUnmatchedMedia(css, opts.viewport);
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const decls = parseDecls(m[2]);
       for (const sel of m[1].split(/,(?![^(]*\))/)) {
@@ -200,13 +226,26 @@ function styleSheet(files) {
       case 'min-width': st.minWidth = v; break;
       case 'max-width': st.maxWidth = v; break;
       case 'width': st.width = v; break;
+      case 'position': st.position = v; break;
       case 'flex-wrap': st.flexWrap = v; break;
       // #214: may a flex item shrink below its content? (flex: none / 0 0 auto / flex-shrink: 0 → 0)
-      case 'flex': { const p = v.split(/\s+/); st.flexShrink = v === 'none' ? 0 : v === 'auto' || v === 'initial' ? 1 : p.length > 1 && /^[\d.]+$/.test(p[1]) ? Number(p[1]) : 1; break; }
+      case 'flex': {
+        const p = v.split(/\s+/);
+        st.flexShrink = v === 'none' ? 0 : v === 'auto' || v === 'initial' ? 1 : p.length > 1 && /^[\d.]+$/.test(p[1]) ? Number(p[1]) : 1;
+        // #514: its grow and basis too (`flex: 1` is 1 1 0; none / initial grow 0; a lone length is the basis)
+        st.flexGrow = v === 'auto' ? 1 : v === 'none' || v === 'initial' ? 0 : /^[\d.]+$/.test(p[0]) ? Number(p[0]) : 1;
+        st.flexBasis = v === 'none' || v === 'auto' || v === 'initial' ? 'auto' : p.find((x, k) => k > 0 && !/^[\d.]+$/.test(x)) ?? (/^[\d.]+$/.test(p[0]) ? (p.length > 2 ? p[2] : '0') : p[0]);
+        break;
+      }
       case 'flex-shrink': st.flexShrink = Number(v); break;
+      case 'flex-grow': st.flexGrow = Number(v); break;
+      case 'flex-basis': st.flexBasis = v; break;
+      case 'order': st.order = Number(v) || 0; break;
       case 'flex-direction': st.flexDirection = v; break;
       case 'flex-flow': for (const x of v.split(/\s+/)) { if (/wrap/.test(x)) st.flexWrap = x; else if (/row|column/.test(x)) st.flexDirection = x; } break;
       case 'grid-template-columns': st.gridTemplateColumns = v; break;
+      case 'gap': st.columnGap = v.split(/\s+/).pop(); break;
+      case 'column-gap': st.columnGap = v; break;
       case 'font-family': st.fontFamily = v; break;
       case 'padding': { const p = v.split(/\s+/); st.padL = p[p.length === 4 ? 3 : p.length > 1 ? 1 : 0]; st.padR = p[p.length > 1 ? 1 : 0]; break; }
       case 'padding-left': case 'padding-inline-start': case 'padding-inline': st.padL = v.split(/\s+/)[0]; if (prop === 'padding-inline') st.padR = v.split(/\s+/).pop(); break;
@@ -220,7 +259,7 @@ function styleSheet(files) {
     if (!isEl(el)) return { display: 'block', wrap: 'wrap', overflowX: 'visible', overflowWrap: 'normal', wordBreak: 'normal', fontFamily: '' };
     if (cache.has(el)) return cache.get(el);
     const parent = computed(el.parent);
-    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexShrink: 1, flexDirection: 'row', gridTemplateColumns: 'none', padL: '0', padR: '0', lineClamp: 'none' };
+    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexShrink: 1, flexGrow: 0, flexBasis: 'auto', order: 0, flexDirection: 'row', gridTemplateColumns: 'none', columnGap: '0', padL: '0', padR: '0', lineClamp: 'none', position: 'static' };
     for (const k of INHERITED) st[k] = parent[k];
     if (el.tag === 'button') st.padL = st.padR = '6px';
     if (el.tag === 'ul' || el.tag === 'ol') st.padL = '40px';
@@ -233,7 +272,25 @@ function styleSheet(files) {
     cache.set(el, st);
     return st;
   }
-  return { computed, rules };
+  // the cascaded value of any property as written (a custom property inherits from the parents), or null:
+  // for what computed() does not model, such as a positioned panel's inset (#515)
+  function declared(el, prop) {
+    for (let p = el; isEl(p); p = p.parent) {
+      let best = null;
+      for (const r of rules) {
+        if (!matches(p, r.parts)) continue;
+        for (const d of r.decls) {
+          if (d.prop !== prop) continue;
+          const k = { value: d.value, important: d.important, spec: r.spec, order: r.order };
+          if (!best || (k.important - best.important || cmp(k.spec, best.spec) || k.order - best.order) > 0) best = k;
+        }
+      }
+      if (best) return best.value;
+      if (!prop.startsWith('--')) return null;
+    }
+    return null;
+  }
+  return { computed, rules, declared };
 }
 
 // ---- the estimated layout -------------------------------------------------------------------------
@@ -266,7 +323,9 @@ function layoutOf(sheet) {
     return px(cs(el).minWidth) !== null || clips(el);
   };
   const breakAnywhere = (el) => /anywhere|break-word/.test(cs(el).overflowWrap) || /break-all|break-word/.test(cs(el).wordBreak);
-  const inFlowChildren = (el) => el.children.filter((c) => (isEl(c) ? cs(c).display !== 'none' : true));
+  // #518 an absolutely positioned child (a corner tag) takes no room in its parent's row
+  const outOfFlow = (el) => /^(absolute|fixed)$/.test(cs(el).position);
+  const inFlowChildren = (el) => el.children.filter((c) => (isEl(c) ? cs(c).display !== 'none' && !outOfFlow(c) : true));
 
   // the width of an atomic inline in a line, its max-width (a % of `avail`) applied
   function atomWidth(el, avail) {
@@ -293,7 +352,7 @@ function layoutOf(sheet) {
         return;
       }
       const d = cs(node).display;
-      if (d === 'none') return;
+      if (d === 'none' || outOfFlow(node)) return;
       if (isBlockLevel(d)) { brk(); return; }
       if (isAtomic(d) || node.tag === 'svg' || node.tag === 'img') {
         brk();
@@ -400,4 +459,42 @@ function layoutOf(sheet) {
   return { overflows, truncates, canShrink, minContent, computed: cs };
 }
 
-module.exports = { parseHtml, styleSheet, layoutOf, elements, textOf, describe, CH };
+// #512: the column widths a grid-template-columns value gives in `width` px with `gap` px between
+// columns: px tracks, fr and minmax(<px|0>, <fr|px>) tracks, repeat(<n>, …) and repeat(auto-fill, minmax(<px>, …))
+function tracks(template, width, gap = 0) {
+  const split = (s) => {
+    const out = [];
+    let depth = 0;
+    let cur = '';
+    for (const ch of s.trim()) {
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (/\s/.test(ch) && !depth) { if (cur) out.push(cur); cur = ''; } else cur += ch;
+    }
+    if (cur) out.push(cur);
+    return out;
+  };
+  const list = [];
+  for (const part of split(template)) {
+    const rep = /^repeat\(\s*([^,]+),\s*(.+)\)$/.exec(part);
+    if (!rep) { list.push(part); continue; }
+    if (/auto-(fill|fit)/.test(rep[1])) {
+      const min = px((/^minmax\(\s*([^,]+),/.exec(rep[2]) || [])[1]) || px(rep[2]) || 0;
+      const n = Math.max(1, Math.floor((width + gap) / (min + gap)));
+      for (let k = 0; k < n; k++) list.push(rep[2].trim());
+    } else for (let k = 0; k < Number(rep[1]); k++) list.push(rep[2].trim());
+  }
+  const parsed = list.map((t) => {
+    const mm = /^minmax\(\s*([^,]+),\s*([^)]+)\)$/.exec(t);
+    const [lo, hi] = mm ? [mm[1], mm[2]] : [t, t];
+    const fr = /^([\d.]+)fr$/.exec(hi.trim());
+    return { min: /fr$/.test(lo.trim()) ? 0 : px(lo) || 0, fr: fr ? Number(fr[1]) : 0, fixed: fr ? null : px(hi) };
+  });
+  const free = width - gap * (parsed.length - 1) - parsed.reduce((a, t) => a + (t.fr ? t.min : t.fixed ?? t.min), 0);
+  const frs = parsed.reduce((a, t) => a + t.fr, 0);
+  // fr tracks share what the fixed tracks leave, none below its minimum (equal minimums: an even share)
+  const share = frs ? (free + parsed.reduce((a, t) => a + (t.fr ? t.min : 0), 0)) / frs : 0;
+  return parsed.map((t) => (t.fr ? Math.max(t.min, share * t.fr) : t.fixed ?? t.min));
+}
+
+module.exports = { parseHtml, styleSheet, layoutOf, elements, textOf, describe, tracks, px, CH };

@@ -1,7 +1,7 @@
 // The City view of a project's Architecture tab (#373): the project drawn as a 3D city from #371's
 // model (architecture:city → packages/shared/city-model.js), laid out by packages/shared/city-layout.js and
 // drawn by the prebuilt bundle generated/project-city.js (scripts/build-3d.js, fronts/analyser/city3d/), loaded with a
-// plain <script src> the first time a City view shows. Without WebGL, or without the bundle, the view says so.
+// plain <script src> the first time a City view shows. Without WebGL, or without the bundle, the view says so (#515: data-scene).
 // The HUD is this file's, with the run's 3D view classes (run3d.css; project-city.css places them):
 // - the header: the project (the mode's title, #440), its files, zones and districts, the Danger Zone count, the plan's
 //   coverage and the commit; a search that flies to a file, a district or a zone; "Colour by" (Quadrant, the default
@@ -131,6 +131,7 @@
     // a message in place of the scene (the scene, if any, gives its WebGL context back)
     function stageMessage(html, { alert = false, testid = 'project-city-message' } = {}) {
       if (c.handle) { try { c.handle.unmount(); } catch { /* already gone */ } c.handle = null; c.drawn = null; }
+      el.dataset.scene = 'none'; // #515: no scene under the HUD ("drawn" once one mounts): project-city.css hides what acts on one and gives the message a column between the panels
       stage.innerHTML = `<div class="r3d-message"${alert ? ' role="alert"' : ' role="status"'} data-testid="${testid}">${html}</div>`;
     }
 
@@ -159,7 +160,7 @@
         return;
       }
       if (c.destroyed || c.handle || !c.layout) return;
-      stage.innerHTML = '';
+      stage.innerHTML = ''; el.dataset.scene = 'drawn';
       try {
         c.handle = ProjectCityScene.mount(stage, {
           layout: c.layout, ...paint(), tests: c.tests, pins: c.pins, theme: c.theme, cityLife: c.cityLife, glow: c.glow, relationsOf,

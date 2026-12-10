@@ -74,6 +74,7 @@ const {
   tagName,
   tagPrefixOf,
 } = require('@craftorio/shared/release-version');
+const I18n = require('@craftorio/shared/i18n');
 const TimeZone = require('../analytics/time-zone');
 const { writeJsonSafe } = require('../workspace/state-file');
 
@@ -303,13 +304,14 @@ const usd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
  * their type's section (release-notes.js sectionOf: Breaking changes, Features, Fixes, Performance, Other).
  * @param {{ version?: string, issues?: { number, title, labels? }[], runs?: { runId, workflow, cost }[] | number }} release
  */
-function releaseNotes({ version = '', issues = [], runs = [] } = {}) {
+function releaseNotes({ version = '', issues = [], runs = [], lang } = {}) {
   const lines = [`# ${String(version || '').trim() || 'Next release'}`, ''];
   for (const section of SECTIONS) {
     const listed = issues.filter((i) => (sectionOf(i) || 'other') === section);
     if (listed.length) lines.push(`## ${sectionHeading(section)}`, ...listed.map((i) => `- #${i.number} ${String(i.title || '').trim()}`.trimEnd()), '');
   }
-  if (!issues.length) lines.push('No issue closed by this release.');
+  // #387: in the interface language (the service's I18n, English when unset)
+  if (!issues.length) lines.push(I18n.t('releases.no_issue_closed', null, lang));
   else lines.pop();
   const n = runCount(runs);
   const cost = Array.isArray(runs) ? runs.reduce((a, r) => a + (Number(r?.cost) || 0), 0) : 0;

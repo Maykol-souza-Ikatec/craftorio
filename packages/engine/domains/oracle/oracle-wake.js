@@ -20,11 +20,19 @@
 // need a decision are `lines` and start a model turn.
 // #416: a finished run's notice names its issue (issueKey "L-1"/"#12", issueTitle) for the feed's sentence.
 // #451: a gate asked again the same way (step and message) while it is still open wakes nothing.
+// #560: a finished run that delivers code (oracle-run-review.js reviewable: success, a worktree, an issue)
+// is a review ({ runId, summary } → onWake's `reviews`), not a routine notice: the Oracle checks it
+// against its issue's task list. Turning the `finished` kind off turns the reviews off too. The review
+// never replaces the run's notice: the batch carries both, so runs that finish together still group (#416).
 
 const fs = require('fs');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
 const { issueLabel } = require('@craftorio/shared/roadmap-model');
+const {
+  issueName,
+  reviewable,
+} = require('./oracle-run-review');
 
 const BATCH_MS = 30e3;
 const WAKE_KINDS = [
@@ -37,7 +45,7 @@ const WAKE_KINDS = [
   'stall',
 ];
 const KIND_LABELS = {
-  finished: 'Runs that finish (status and cost)',
+  finished: 'Runs that finish (status and cost; a code run is reviewed against its issue)',
   gate: 'Human gates waiting',
   interrupted: 'Runs interrupted or seen in another app process',
   invalid: 'Repeated invalid outputs',
@@ -116,9 +124,8 @@ function finishedNotice(ev, of, say) {
   if (!issue) return of(ev.status || 'finished', say('run_finished', params), cost);
   const issueKey = issueLabel(issue);
   const issueTitle = issue.title ? clip(issue.title, 120) : '';
-  // an issue with no title: the key alone, no double space
-  const issueName = issueTitle ? `${issueKey} ${issueTitle}` : issueKey;
-  return { ...of(ev.status || 'finished', say('run_finished_issue', { ...params, issue: issueName }), cost), issueKey, issueTitle };
+  // an issue with no title: the key alone, no double space (oracle-run-review.js issueName)
+  return { ...of(ev.status || 'finished', say('run_finished_issue', { ...params, issue: issueName(issue) }), cost), issueKey, issueTitle };
 }
 
 /**
@@ -155,7 +162,7 @@ function routineNotice(ev, kind, { nightWatch = false } = {}) {
  * The wake-ups of a service. `events`: the service's EventEmitter (run:event, run:interrupted in);
  * `settings()` the workspace settings; `file()` the wake.json path; `projectOf(runId)` a live run's
  * project id; `projectRunning(projectId)` whether its roadmap still runs; `onWake({ lines, runIds,
- * kinds })` the Oracle's turn (a rejected or `{ deferred: true }` answer puts the batch back);
+ * kinds, notices, reviews })` the Oracle's turn (#560: `reviews` [{ runId, summary }], finished code runs) (a rejected or `{ deferred: true }` answer puts the batch back);
  * `onChange()` the watches or mutes changed; `nightWatch()` whether the Night watch is on (#244).
  */
 function createWake({ events, settings, file, projectOf = () => null, projectRunning = () => false, onWake, onChange = () => {}, nightWatch = () => false, batchMs = BATCH_MS }) {
@@ -205,15 +212,17 @@ function createWake({ events, settings, file, projectOf = () => null, projectRun
     if (!batch.length) return null;
     const taken = batch;
     batch = [];
-    const wakes = taken.filter((b) => !b.notice);
+    const wakes = taken.filter((b) => !b.notice && !b.review);
     let res;
     try {
       res = await onWake({
         lines: wakes.map((b) => b.line), runIds: [...new Set(wakes.map((b) => b.runId))], kinds: [...new Set(wakes.map((b) => b.kind))],
         notices: taken.filter((b) => b.notice).map((b) => b.notice),
+        reviews: taken.filter((b) => b.review).map((b) => b.review),
       });
     } catch { res = { deferred: true }; }
-    if (res?.deferred) { batch = [...taken, ...batch]; arm(); }
+    // the notices an answer already posted (`notices`) are not put back: only the lines and reviews wait
+    if (res?.deferred) { batch = [...(res.notices ? taken.filter((b) => !b.notice) : taken), ...batch]; arm(); }
     return res;
   }
 
@@ -240,7 +249,15 @@ function createWake({ events, settings, file, projectOf = () => null, projectRun
     if (!wakeOn.includes(kind)) return false;
     const inScope = wakeScope === 'all' && !s.muted.includes(ev.run_id);
     if (!inScope && !watch) return false;
-    batch.push({ line: wakeLine(ev, kind), runId: ev.run_id, kind, notice: routineNotice(ev, kind, { nightWatch: !!nightWatch() }) });
+    const notice = routineNotice(ev, kind, { nightWatch: !!nightWatch() });
+    // #560: a finished code run also asks for a review; its notice (#416) still goes to the feed as before
+    if (kind === 'finished' && notice && reviewable(ev.summary && { ...ev.summary, status: ev.status || ev.summary.status })) {
+      batch.push({ notice, runId: ev.run_id, kind });
+      batch.push({ review: { runId: ev.run_id, summary: ev.summary }, runId: ev.run_id, kind });
+      arm();
+      return true;
+    }
+    batch.push({ line: wakeLine(ev, kind), runId: ev.run_id, kind, notice });
     arm();
     return true;
   }

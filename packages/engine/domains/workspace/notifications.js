@@ -22,7 +22,8 @@ const { t } = require('@craftorio/shared/i18n');
 
 const SETTING = { oracle: 'notifyOracle', po: 'notifyPO', run: 'notifyRuns', session: 'notifySessions' };
 // the event names (English, never translated); their words come from notify.status.*
-const STATUS_LABEL = { success: 'succeeded', failed: 'failed', cancelled: 'cancelled', interrupted: 'interrupted' };
+// #548 partial: a run that ended with tasks of its issue not done (its message names them)
+const STATUS_LABEL = { success: 'succeeded', failed: 'failed', cancelled: 'cancelled', interrupted: 'interrupted', partial: 'partial' };
 
 const clip = (s, n = 180) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -33,7 +34,15 @@ const clip = (s, n = 180) => {
 // keeps as ONE item per run, updated in place (packages/engine/service/areas/notifications.js). Marked here,
 // not by their event name: a chain's paused notice is a `failed` run notice too, but an item of its own.
 const lifecycleNotices = new WeakSet();
-const RUN_LIFECYCLE_TYPES = ['run.cancelled', 'run.failed', 'run.interrupted', 'run.started', 'run.succeeded', 'run.waiting'];
+const RUN_LIFECYCLE_TYPES = [
+  'run.cancelled',
+  'run.failed',
+  'run.interrupted',
+  'run.partial',
+  'run.started',
+  'run.succeeded',
+  'run.waiting',
+];
 const lifecycle = (n) => { lifecycleNotices.add(n); return n; };
 const isRunLifecycle = (n) => !!n && typeof n === 'object' && lifecycleNotices.has(n);
 

@@ -485,6 +485,7 @@ function renderBudgetSettings() {
   budgetLabel('#set-budget-night', tokens ? { label: 'settings.budget.night_tokens', other: otherCap(b.nightlyTokens, b.nightlyUsd) } : { label: 'settings.budget.night', aria: 'settings.budget.night_label', other: otherCap(b.nightlyTokens, b.nightlyUsd) });
 }
 
+
 async function saveBudgetSettings() {
   const max = inTokens() ? 1e10 : 100000;
   const cap = (sel) => {
@@ -669,13 +670,18 @@ async function renderVoice(st) {
     return;
   }
   if (!st) return; // an engine without speech:status answers nothing: the section stays as drawn
+  // #519: the engine's English texts (packages/engine/domains/chat/speech.js) in the interface language: the text of
+  // the first of `keys` whose English it is, else the text as it came
+  const I18n = typeof window !== 'undefined' ? window.I18n : null;
+  const voiceText = (keys, text) => (I18n?.keyed ? keys.reduce((shown, k) => (shown === text ? I18n.keyed(k, text) : shown), text) : text);
+  const VOICE_HINT_KEYS = ['settings.voice.install_hint_linux', 'settings.voice.install_hint_win32'];
   $('#set-voice-command').value = state.settings.voiceCommand || '';
   $('#set-voice-cli').innerHTML = st.path
     ? t('settings.voice.found', { path: esc(st.path) })
-    : t('settings.voice.not_found', { command: esc(st.command), install: st.installCommand ? commandHint(st.installCommand) : esc(st.installHint) });
+    : t('settings.voice.not_found', { command: esc(st.command), install: st.installCommand ? commandHint(st.installCommand) : esc(voiceText(VOICE_HINT_KEYS, st.installHint)) });
   const known = st.models.some((m) => m.id === st.model);
   $('#set-voice-model').innerHTML = st.models.map((m) =>
-    `<option value="${esc(m.id)}">${esc(m.label)} · ${esc(m.size)} · ${esc(m.note)}${m.downloaded ? ' ✓' : ''}</option>`).join('')
+    `<option value="${esc(m.id)}">${esc(m.label)} · ${esc(m.size)} · ${esc(voiceText([`settings.voice.model_note_${String(m.id).replace(/[^a-z0-9]+/gi, '_')}`], m.note))}${m.downloaded ? ' ✓' : ''}</option>`).join('')
     + (known ? '' : `<option value="${esc(st.model)}">${esc(st.model)}</option>`);
   $('#set-voice-model').value = st.model;
   const btn = $('#btn-voice-download');
@@ -793,7 +799,7 @@ async function renderAbout() {
     ? `<div class="page-alerts"><div class="alert alert-warning" role="alert" data-testid="settings-sandbox-warning"><div class="alert-body">${esc(t('settings.about.sandbox_warning'))}</div></div></div>`
     : '';
   $('#set-about').innerHTML = sandbox + [[t('settings.about.version'), i.version], ['Electron', i.electron], ['Node', i.node], [t('settings.about.workflows'), i.workflowsDir]].map(([k, v]) =>
-    `<div class="s-row"><div class="s-label"><b>${esc(k)}</b></div><div class="s-ctrl mono small">${esc(v)}</div></div>`).join('');
+    `<div class="s-row"><div class="s-label"><b>${esc(k)}</b></div><div class="s-ctrl s-value mono small">${esc(v)}</div></div>`).join('');
   await renderReleaseCheck();
 }
 

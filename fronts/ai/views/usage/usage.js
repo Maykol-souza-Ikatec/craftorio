@@ -32,7 +32,8 @@ function renderUsage() {
   renderUsageRuns();
 }
 
-const shortDate = (iso) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TimeZone.current() });
+// #387: in the interface language (TimeZone.formatLocale)
+const shortDate = (iso) => TimeZone.formatLocale(iso, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }, TimeZone.current());
 
 function planBlock(p, u) {
   const pl = p.plan;
@@ -41,13 +42,13 @@ function planBlock(p, u) {
       ? `<p class="muted small u-note">${t('usage.switch_to')} <b>${t('usage.this_machine')}</b> ${t('usage.to_see_the_plan_s_rate')}</p>` : '';
   }
   const c = pl.credits;
-  const credits = !c ? '' : c.unlimited ? 'unlimited credits' : c.balance != null ? `credit balance ${fmtNum(c.balance)}` : c.hasCredits ? 'has credits' : 'no credits';
+  const credits = !c ? '' : c.unlimited ? t('usage.credits_unlimited') : c.balance != null ? t('usage.credit_balance', { value: fmtNum(c.balance) }) : c.hasCredits ? t('usage.credits_some') : t('usage.credits_none'); // #387
   return `<div class="u-plan">
     <div class="u-plan-head"><b>${t('usage.plan')}</b>${pl.planType ? `<span class="badge">${esc(pl.planType)}</span>` : ''}${credits ? `<span class="muted small">${esc(credits)}</span>` : ''}
       <span class="spacer"></span>${pl.updatedAt ? `<span class="muted small">${t('usage.as_of')} ${esc(shortDate(pl.updatedAt))}</span>` : ''}</div>
     ${pl.limitReached ? `<p class="error small u-note">${t('usage.limit_reached')} ${esc(pl.limitReached)}</p>` : ''}
-    ${(pl.windows || []).map((w) => meterRaw(w.label || 'window', w.usedPercent == null ? null : w.usedPercent / 100,
-      `${w.usedPercent == null ? '—' : Math.round(w.usedPercent) + '%'}${w.resetsAt ? ' · resets ' + shortDate(w.resetsAt) : ''}`)).join('')}
+    ${(pl.windows || []).map((w) => meterRaw(w.label || t('usage.window'), w.usedPercent == null ? null : w.usedPercent / 100,
+      `${w.usedPercent == null ? '—' : Math.round(w.usedPercent) + '%'}${w.resetsAt ? ` · ${t('usage.resets_at', { date: shortDate(w.resetsAt) })}` : ''}`)).join('')}
   </div>`;
 }
 
@@ -88,8 +89,8 @@ function providerCard(p, u) {
         <div class="u-stat"><label>${I18n.t(tokensMode ? 'usage.tokens_this_month' : 'usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${costOf(m)}</b></div>
         <div class="u-stat"><label>${I18n.t(tokensMode ? 'usage.tokens_today' : 'usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${costOf(p.today)}</b></div>
       </div>`;
-  if (b.monthlyUsd != null) meters.push(meterHtml('Monthly USD budget', p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd)));
-  if (b.monthlyTokens != null) meters.push(meterHtml('Monthly token budget', p.usedPctTokens, fmtTok(t.total), fmtTok(b.monthlyTokens)));
+  if (b.monthlyUsd != null) meters.push(meterHtml(I18n.t('usage.monthly_cost_budget'), p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd)));
+  if (b.monthlyTokens != null) meters.push(meterHtml(I18n.t('usage.monthly_token_budget'), p.usedPctTokens, fmtTok(t.total), fmtTok(b.monthlyTokens)));
   const models = (p.models || []).filter((x) => x.month?.tokens?.total || x.month?.costUsd);
   return `
     <div class="card usage-card" data-testid="usage-provider-card" data-provider="${esc(p.id)}">
@@ -100,7 +101,7 @@ function providerCard(p, u) {
         <span class="spacer"></span>
         ${meters.length ? `<span class="u-status st-${esc(p.status)}"><span class="u-dot st-${esc(p.status)}"></span>${esc(STATUS_TEXT[p.status] || p.status)}</span>` : ''}
       </div>
-      ${p.localAvailable === false ? `<p class="muted small u-note">${I18n.t('usage.no_local_logs_found_value', { value: u.sources?.[p.id] ? ` at <span class="mono">${esc(u.sources[p.id])}</span>` : '' })}</p>` : ''}
+      ${p.localAvailable === false ? `<p class="muted small u-note">${I18n.t('usage.no_local_logs_found_value', { value: u.sources?.[p.id] ? ` ${I18n.t('usage.logs_at', { path: `<span class="mono">${esc(u.sources[p.id])}</span>` })}` : '' })}</p>` : ''}
       ${p.installed ? '' : p.installCommand
     ? `<div class="u-install"><span class="muted small">${I18n.t('usage.install_with')}</span>${commandHint(p.installCommand)}${p.installNote ? `<span class="muted small">${esc(p.installNote)}</span>` : ''}</div>`
     : `<div class="u-install"><span class="muted small">${I18n.t('usage.install_with')}</span><code>${esc(p.installHint || '')}</code></div>`}
@@ -136,10 +137,11 @@ function loadActionsUsage(force = false) {
   return actionsLoading;
 }
 
-const ACTIONS_STATUS_TEXT ={ ok: 'Within quota', warn: 'Near quota', over: 'Quota exhausted' };
+// #387: in the interface language
+const ACTIONS_STATUS_TEXT = { get ok() { return t('usage.actions_within_quota'); }, get warn() { return t('usage.actions_near_quota'); }, get over() { return t('usage.actions_quota_exhausted'); } };
 function actionsCard() {
   const a = state.actionsUsage;
-  const fmtMin = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
+  const fmtMin = (n) => I18n.formatNumber(Math.round(Number(n) || 0));
   const head = (status) => `<div class="card-head">
       <span class="card-icon">${window.Icons.icon('clock')}</span>
       <b class="card-title">${t('usage.github_actions')}</b>
@@ -156,8 +158,10 @@ function actionsCard() {
     </div>`;
   }
   if (a.error) {
+    // #519: the engine's "needs the gh user scope" (packages/engine/domains/usage/actions-usage.js) in the interface language
+    const error = typeof window !== 'undefined' && window.I18n?.keyed ? window.I18n.keyed('usage.gh_user_scope_needed', a.error) : a.error;
     return `<div class="card usage-card" data-provider="actions">${head()}
-      <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(a.error) })}</p>
+      <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(error) })}</p>
       ${a.hint ? `<div class="u-install"><span class="muted small">${t('usage.allow_gh_to_read_billing_usage')}</span>${commandHint(a.hint)}</div>` : ''}
     </div>`;
   }
@@ -170,7 +174,7 @@ function actionsCard() {
         <div class="u-stat"><label>${t('usage.runner_minutes')}</label><b>${fmtMin(a.realMinutes)}</b></div>
         <div class="u-stat"><label>${t('usage.usage_value')}</label><b>${fmtUsd(a.grossUsd)}</b></div>
       </div>
-      <div class="u-meters">${meterHtml('Included minutes', a.pct, fmtMin(a.usedMinutes), fmtMin(a.includedMinutes))}</div>
+      <div class="u-meters">${meterHtml(t('usage.included_minutes'), a.pct, fmtMin(a.usedMinutes), fmtMin(a.includedMinutes))}</div>
       ${note}
       ${(a.skus || []).length ? `<table class="u-table compact">
         <thead><tr><th>${t('usage.runner')}</th><th class="num">${t('usage.minutes')}</th><th class="num">${t('usage.quota_minutes')}</th></tr></thead>
@@ -201,7 +205,7 @@ async function saveBudget(e) {
   const num = (sel) => {
     const n = parseAmount($(sel).value);
     if (n === null) return null;
-    if (!Number.isFinite(n) || n < 0) throw new Error('Limits must be positive numbers (or empty for no limit).');
+    if (!Number.isFinite(n) || n < 0) throw new Error(t('usage.limits_must_be_positive'));
     return n;
   };
   $('#bd-error').textContent = '';
@@ -298,7 +302,7 @@ registerView({
         <p class="muted small usage-note">${t('usage.costs_reported_by_the_clis_are')} ${t('usage.what_the_total_counts')}</p>
       </section>`,
   modals: () => `
-  <div id="budget-modal" class="modal hidden">
+  <div id="budget-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="budget-modal-title">
     <form id="budget-form" class="modal-card">
       <h3 id="budget-modal-title">${t('usage.edit_budget')}</h3>
       <div class="field">

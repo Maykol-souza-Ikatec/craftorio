@@ -340,13 +340,13 @@
     return i?.url ? `<a class="badge po-issue" href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.title)}">${esc(label)}</a>` : `<span class="badge po-issue">${esc(label)}</span>`;
   };
   const minutesOf = (g) => g.costEstimate?.minutes ?? g.estimate?.minutes; // #215: the time as the roadmap shows it ("1 h 45 min"), the history estimate first
-  const costText = (e) => (!e ? null : I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null) ? (e.tokens != null ? I18n.formatTokenCost(e.tokens, undefined, true) : null) : e.usd != null ? `≈ $${Number(e.usd).toFixed(2)}` : null); // #143: in the Show costs in unit; null when unknown (Codex-only: no US$; pre-#143: no tokens)
+  const costText = (e) => (!e ? null : I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null) ? (e.tokens != null ? I18n.formatTokenCost(e.tokens, undefined, true) : null) : e.usd != null ? `≈ ${I18n.formatCost(e.usd)}` : null); // #143: in the Show costs in unit; null when unknown (Codex-only: no US$; pre-#143: no tokens); #387: I18n.formatCost
   const sizeText = (g) => {
     const time = minutesOf(g) != null ? `≈ ${Estimates.formatMinutes(minutesOf(g))} · ` : '';
     const cost = costText(g.costEstimate), est = cost
       ? `${time}${cost} <span class="muted" title="${esc(g.costEstimate.basis)}">${t(g.costEstimate.estimated ? 'backlog_po.estimate_from_past_runs_and_token_prices' : 'backlog_po.estimate_from_past_runs', { count: g.costEstimate.runs })}</span>`
       : g.estimate
-      ? `${time}≈ $${Number(g.estimate.costUsd).toFixed(2)} <span class="muted">${t('backlog_po.estimate_from_basis', { basis: esc(g.estimate.basis) })}</span>`
+      ? `${time}≈ ${I18n.formatCost(g.estimate.costUsd)} <span class="muted">${t('backlog_po.estimate_from_basis', { basis: esc(g.estimate.basis) })}</span>`
       : `<span class="muted">${t('backlog_po.no_past_run_to_estimate_from')}</span>`;
     return `complexity ${g.complexity}${g.estimated?.length ? ` <span class="muted" title="${esc(t('backlog_po.estimated_by_the_po', { list: g.estimated.map((e) => `#${e.issue}: ${e.complexity}`).join(', ') }))}">(${g.estimated.map((e) => `#${e.issue}: ${e.complexity}`).join(', ')})</span>` : ''}${g.guessed ? ` <span class="muted" title="${t('backlog_po.some_issues_have_no_complexity_n')}">${t('backlog_po.some_guessed')}</span>` : ''} · ${est}`;
   };
@@ -473,7 +473,7 @@
     if (!a) return '';
     const parts = [];
     // #206: the plan's estimated total
-    if (a.estimateUsd != null && a.groups?.length) parts.push(`<div class="small"><span class="badge" title="${t('backlog_po.the_sum_of_the_groups_estimates', { value: a.estimateMissing ? `; ${a.estimateMissing} group(s) have no estimate yet` : '' })}">${t('backlog_po.plan')}${Number(a.estimateUsd).toFixed(2)}</span>${a.estimateMissing ? ` <span class="muted">${a.estimateMissing} ${t('backlog_po.without_an_estimate')}</span>` : ''}</div>`);
+    if (a.estimateUsd != null && a.groups?.length) parts.push(`<div class="small"><span class="badge" title="${t('backlog_po.the_sum_of_the_groups_estimates', { value: a.estimateMissing ? t('backlog_po.groups_have_no_estimate_yet', { count: a.estimateMissing }) : '' })}">${t('backlog_po.plan', { cost: I18n.formatCost(a.estimateUsd) })}</span>${a.estimateMissing ? ` <span class="muted">${a.estimateMissing} ${t('backlog_po.without_an_estimate')}</span>` : ''}</div>`);
     if (a.groups?.length) {
       const allDone = a.groups.every((g) => applied(groupState(g)));
       const allTitle = allDone ? 'Every group is already in the roadmap or assigned' : 'Every group as a planned stage (by its stage number) at the end of the roadmap';

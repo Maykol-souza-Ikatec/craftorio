@@ -118,14 +118,11 @@ async function init() {
     if (document.querySelector('.modal:not(.hidden), #sup-drawer.open, #usage-pop:not(.hidden)')) e.preventDefault();
     if (!$('#usage-pop').classList.contains('hidden')) return Actions.call('closeUsagePopover');
     if ($('#sup-drawer').classList.contains('open')) return Actions.call('closeSupervisor');
-    if (!$('#budget-modal').classList.contains('hidden')) return closeModal('#budget-modal');
+    // #389: a modal opened with openModal (Budget, New skill, New agent…) is closed by dialog.js's Esc
+    if (window.Dialog?.isOpen($('#budget-modal'))) return undefined;
     // the Setup (#319): Esc is its Skip, which asks first (once: not while that question shows)
     if (window.Setup?.isOpen()) return $('#confirm-modal').classList.contains('hidden') ? window.Setup.skip() : undefined;
-    if (!$('#skill-modal').classList.contains('hidden')) return closeModal('#skill-modal');
-    if (!$('#agent-modal').classList.contains('hidden')) return closeModal('#agent-modal');
-    if (!$('#wb-skills-modal').classList.contains('hidden')) return $('#btn-wb-skills-cancel').click();
-    if (!$('#wb-agents-modal').classList.contains('hidden')) return $('#btn-wb-agents-cancel').click();
-    if (!$('#wb-trust-modal').classList.contains('hidden')) return $('#btn-wb-trust-cancel').click();
+    // the builder's modals (wb-*) answer Esc with their [data-dialog-cancel] button, in dialog.js
     if (!$('#drawer').classList.contains('open')) return;
     Actions.call('closeDrawer');
   });
@@ -171,7 +168,7 @@ async function init() {
   Actions.call('renderHome'); // Home's (shell/shell-and-home), when on the page (#242)
   PageBoot.run('home'); // #389: the usage widget's slow reads, once Home is drawn
   // a Run App copy opens on the screen the change is about (#119)
-  // (#215: a lab screen while Developer mode is off opens Home and says why, showView)
+  // (#215, #388: a lab screen while Developer mode is off shows its lab panel, showView)
   if (viewRegistry.has(appInfo.startView)) showView(appInfo.startView);
   PageBoot.run('opened'); // #319: the first-run Setup (setup.js)
   PageBoot.run('ready'); // the Start drawer's CLI status (start-drawer.js loadCliStatus)
@@ -298,7 +295,8 @@ function applySimulationMode() {
   if (modeChanged && window.loadArtifacts) window.loadArtifacts();
   else window.renderArtifactList?.();
 }
-// Developer mode (#215; developerMode: page-state.js): off, an open lab screen goes back to Home.
+// Developer mode (#215; developerMode: page-state.js): off, an open lab screen goes back to Home. A link
+// to one while it is off shows its lab panel (#388, showView), whose button turns the mode on and opens the screen.
 let paintedDeveloperMode = null; // the value the menu and Home were last drawn with
 function applyDeveloperMode() {
   const on = developerMode();
@@ -307,6 +305,8 @@ function applyDeveloperMode() {
   window.ViewRegistry?.paintLabNav(on);
   window.Findings?.refresh();
   if (!on && window.ViewRegistry?.isLabView(state.view)) showView('dashboard');
+  // #388: turned on while a lab screen's panel shows (its button, or another window): the screen opens
+  else if (on && changed && window.ViewRegistry?.isLabView(state.view)) showView(state.view);
   // Home's stages and rows that lead to a lab screen follow the switch (ViewRegistry.available):
   // the cards read again, since their reads filter by it (the error row, ai-home.js)
   else if (changed && state.view === 'dashboard') Actions.call('renderHome', { reload: true });

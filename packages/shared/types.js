@@ -75,7 +75,8 @@
  * @property {string} run_id
  * @property {string} [workflow] the workflow's metadata.name
  * @property {string | null} project_id
- * @property {'success' | 'failed' | 'cancelled' | 'paused'} status
+ * @property {'success' | 'failed' | 'cancelled' | 'paused' | 'partial'} status
+ * @property {string[]} [missing_tasks] a partial run's tasks not done (issue 548)
  * @property {{ step: string, next: string | null, at: string }} [paused] where a paused run stopped, Resume continues there (issue 368)
  * @property {string} started_at
  * @property {string} finished_at
@@ -119,7 +120,7 @@
 
 /**
  * @typedef {EventEnvelope & { type: 'workflow.started', workflow: string, version: any, project_id: string | null, file: string, inputs: Record<string, any>, mock: boolean, run_dir: string, cost_accounting: 'per_turn', agent_names: object, agents: Record<string, { provider: string, model: string, effort: string | null }>, display: object, steps: { id: string, type: string, agent: string | null }[], groups: any, issues?: object[], tests_plan?: object[], attachments?: object[], resumed_from?: { run_id: string, step: string }, carried_steps?: Record<string, { output: any, visits: number }>, then?: object, from?: object, parent_run?: object, personas?: object, agent_overrides?: object, run_settings?: { auto_merge?: object } }} WorkflowStartedEvent
- * @typedef {EventEnvelope & { type: 'workflow.finished', status: RunSummary['status'], error: string | null, summary: RunSummary, outputs?: Record<string, any>, then?: object }} WorkflowFinishedEvent
+ * @typedef {EventEnvelope & { type: 'workflow.finished', status: RunSummary['status'], error: string | null, summary: RunSummary, outputs?: Record<string, any>, then?: object, missing_tasks?: string[] }} WorkflowFinishedEvent
  * @typedef {EventEnvelope & { type: 'run.then', then: object, by: string }} RunThenEvent
  * @typedef {EventEnvelope & { type: 'log', level: string, message: string, kind?: string, step_id?: string, agent?: string, [field: string]: any }} LogEvent
  * @typedef {EventEnvelope & { type: 'step.started', step_id: string, visit: number, iteration: number, step_type: string, agent: string | null }} StepStartedEvent

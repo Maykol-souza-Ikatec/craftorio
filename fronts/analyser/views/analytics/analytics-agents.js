@@ -38,7 +38,7 @@
   const turnsOf = (a) => Number(a?.totals?.turns) || 0;
   const sumTokens = (t) => (t ? (Number(t.input) || 0) + (Number(t.output) || 0) + (Number(t.cache_read) || 0) + (Number(t.cache_write) || 0) : 0);
   // a plural catalog entry: `count` picks the form, `n` is the number as shown
-  const count = (n, key) => I18n.t(key, { count: Number(n) || 0, n: fmtNum(Number(n) || 0) });
+  const count = (n, key, lang) => I18n.t(key, { count: Number(n) || 0, n: fmtNum(Number(n) || 0) }, lang);
 
   // `range`: the screen's { from, to }; without it (Retry) the last one is read again
   async function load(range) {
@@ -246,6 +246,7 @@
     load,
     render,
     sub: () => `${t('analytics_agents.sub', { range: rangeText() })}${gx.loading ? t('analytics_agents.loading_suffix') : ''}`,
-    context: () => `Agents tab, range ${rangeText()}: ${AGENTS.map((g) => `${g.name} ${fmtUsd(Number(agentOf(g.id)?.totals?.costUsd) || 0)} in ${count(turnsOf(agentOf(g.id)), 'analytics_agents.turns_count')}`).join(', ')}`,
+    // #519: the Oracle's context is English through and through (its turn counts too)
+    context: () => `Agents tab, range ${rangeText()}: ${AGENTS.map((g) => `${g.name} ${fmtUsd(Number(agentOf(g.id)?.totals?.costUsd) || 0)} in ${count(turnsOf(agentOf(g.id)), 'analytics_agents.turns_count', 'en')}`).join(', ')}`,
   };
 })();

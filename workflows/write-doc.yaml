@@ -36,6 +36,9 @@
 #              issue carries `## Depends on` / `## Blocks` from the order of work's "after step n". #331 the
 #              plan's sign-off chose their language (the accept's feedback, #366 the edit gate's), their epic and roadmap
 #              stage: the service places them (packages/engine/fronts/plan/channels/plan-signoff.js).
+#              #569 none created and none already there (the CLI signed out, no access): issues_blocked, a
+#              yes/no gate with the reason and the next step (sign in, then try again: only the missing ones
+#              are created); its reject ends the run as failed, never as a success.
 # The writer keeps one persistent session across the whole run (the requests build on each other)
 # and goes fresh from its handoff note after 55m idle.
 # #648 Arena mode ("Several writers", `writers` 2-5; writer-reviewer.yaml and ai-arena.yaml are
@@ -332,7 +335,7 @@ groups:
   - name: Edit
     steps: [edit, approval, merge_blocked]
   - name: Issues
-    steps: [file_issues]
+    steps: [file_issues, issues_blocked]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -636,9 +639,13 @@ steps:
       `- #<n>` line per issue of those steps; steps "in parallel" or without such words get none.
       Then edit each issue another one depends on to add a `## Blocks` section with the same `- #<n>`
       lines in reverse (keep the rest of its body). Skip a step
-      the plan's Progress already marks done or that already names its issue, and list it in your
-      `summary`. Label each issue `enhancement`, the label the sign-off showed the owner
+      the plan's Progress already marks done or that already names its issue, and list it in `existing`
+      and in your `summary`. Before creating an issue, look for an open one with exactly its title in the repository:
+      when there is one (an earlier try filed it), create nothing for that step and list it in `existing`
+      (number, url, title). Label each issue `enhancement`, the label the sign-off showed the owner
       (fronts/plan/views/docs/docs-signoff.js); create no label: without it in the repository, file the issue unlabelled.
+      When {% if inputs.git_platform == 'gl' %}glab{% else %}gh{% endif %} cannot create them (not signed in, no access to the repository), stop: answer
+      `filed` empty and `reason` with what it said, in one sentence.
       {% set signoff_feedback = (steps.edit.output.feedback if steps.edit.output else '') or (steps.approval.output.feedback if steps.approval.output else '') %}{% if signoff_feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ signoff_feedback }}): `en` English, `pt-BR` Brazilian Portuguese: with `pt-BR`, each title's short name comes from plan.pt-BR.md's step of the same number (plan.md's only when the translation has no such step), never translated by you. For these issues this choice wins over the [Language] line, unless that line names the repository's language (.craftorio/project.yaml, #420): then the repository's language wins.
       {% endif %}The Documents screen puts the issues you create under the plan's epic and on the Roadmap stage the owner chose (#331): do neither yourself.
       Answer with `filed` (each issue created: action, number, url, title) and `summary` (one
@@ -657,10 +664,41 @@ steps:
               number: { type: integer }
               url:    { type: string }
               title:  { type: string }
+        # #569 the steps already filed (an earlier try, the plan's Progress): nothing created for them
+        existing:
+          type: array
+          items:
+            type: object
+            required: [title]
+            properties:
+              number: { type: integer }
+              url:    { type: string }
+              title:  { type: string }
+        # #569 why nothing could be created (the CLI's words)
+        reason: { type: string }
         summary: { type: string }
     transitions:
+      # #569 nothing created and nothing already there: never a success, the person is told why and tries again
+      - when: "not ((output.filed or []) | length) and not ((output.existing or []) | length)"
+        goto: issues_blocked
       - when: "true"
         goto: end
+
+  # #569 the plan's issues could not be created (the CLI signed out, no access): the reason and the next step
+  # (sign in, then try again: file_issues again creates only the missing ones); reject ends the run as failed
+  - id: issues_blocked
+    type: human_approval
+    recommend: "approve: {% filter translated('engine.write_doc_issues_blocked_recommend') %}sign in, then try again.{% endfilter %}"
+    message: |
+      {% filter translated('engine.write_doc_issues_blocked_failed') %}No issue was created from the plan:{% endfilter %} {{ steps.file_issues.output.reason or steps.file_issues.output.summary or 'no reason reported' }}
+      {% if inputs.git_platform == 'gl' %}{% filter translated('engine.write_doc_issues_blocked_choices_gl') %}Sign in to GitLab (glab auth login in a terminal), then approve to try again: only the missing issues are created. Reject: stop the run as failed.{% endfilter %}{% else %}{% filter translated('engine.write_doc_issues_blocked_choices_gh') %}Sign in to GitHub (gh auth login in a terminal), then approve to try again: only the missing issues are created. Reject: stop the run as failed.{% endfilter %}{% endif %}
+    transitions:
+      - when: "approved"
+        goto: file_issues
+      - when: "rejected"
+        goto: end
+        status: failed
+        message: "No issue was created from the plan: {{ steps.file_issues.output.reason or steps.file_issues.output.summary or 'no reason reported' }}"
 
 # -----------------------------------------------------------------------------
 # #648: what a pipeline or a chain maps from this run (spec-to-issues gives `document` to issue's

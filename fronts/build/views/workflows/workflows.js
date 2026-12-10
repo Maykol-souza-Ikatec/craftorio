@@ -278,9 +278,11 @@ function renderWorkflowDefinitions() {
     </section>`;
   };
   // #289: Planning & Design and Monitor & Improve side by side, under Code & Build and Ship & Maintain
+  // (#512: only when both are shown; one alone takes the whole width)
   const pair = ['planning-design', 'monitor-improve'];
-  const paired = shown.filter((k) => pair.includes(k));
-  box.innerHTML = pipesError + manifestErrors + awaiting + shown.filter((k) => !pair.includes(k)).map(groupHtml).join('')
+  const both = shown.filter((k) => pair.includes(k));
+  const paired = both.length > 1 ? both : [];
+  box.innerHTML = pipesError + manifestErrors + awaiting + shown.filter((k) => !paired.includes(k)).map(groupHtml).join('')
     + (paired.length ? `<div class="wf-group-pair">${paired.map(groupHtml).join('')}</div>` : '');
   wireWorkflowDefinitions(box);
 }
@@ -696,50 +698,50 @@ registerView({
       </section>`,
   modals: () => `
   <!-- Workflows > ${t('workflows.builder_the_skills_of_a_desk')}
-  <div id="wb-skills-modal" class="modal hidden">
-    <div class="modal-card wide" role="dialog" aria-labelledby="wb-skills-title">
+  <div id="wb-skills-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wb-skills-title">
+    <div class="modal-card wide">
       <h3 id="wb-skills-title">${t('workflows.skills_of_this_agent')} <span id="wb-skill-count" class="muted small"></span></h3>
       <input type="text" id="wb-skill-search" placeholder="${t('workflows.filter_skills')}" aria-label="${t('workflows.filter_skills')}" />
       <div id="wb-skill-list" class="ag-skills wb-skill-list"></div>
       <div class="modal-actions">
-        <button type="button" id="btn-wb-skills-cancel" class="btn ghost">${t('common.cancel')}</button>
+        <button type="button" id="btn-wb-skills-cancel" data-dialog-cancel class="btn ghost">${t('common.cancel')}</button>
         <button type="button" id="btn-wb-skills-ok" class="btn primary">${t('workflows.apply')}</button>
       </div>
     </div>
   </div>
   <!-- Workflows > ${t('workflows.builder_import_an_agent_agents_menu')}
-  <div id="wb-agents-modal" class="modal hidden">
-    <div class="modal-card wb-agents-card" role="dialog" aria-labelledby="wb-agents-title">
+  <div id="wb-agents-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wb-agents-title">
+    <div class="modal-card wb-agents-card">
       <h3 id="wb-agents-title">${t('workflows.import_an_agent')}</h3>
       <p class="muted small">${t('workflows.its_look_prompt_and_skills_go')}</p>
       <div id="wb-agents-list" class="card-grid agents-grid wb-agents-list"></div>
       <div class="modal-actions">
         <button type="button" id="btn-wb-agents-manage" class="btn ghost">${t('workflows.manage_agents')}</button>
         <span class="spacer"></span>
-        <button type="button" id="btn-wb-agents-cancel" class="btn ghost">${t('common.cancel')}</button>
+        <button type="button" id="btn-wb-agents-cancel" data-dialog-cancel class="btn ghost">${t('common.cancel')}</button>
       </div>
     </div>
   </div>
   <!-- #474: Workflows > Builder, the first save of a workflow not bundled with the app -->
-  <div id="wb-trust-modal" class="modal hidden">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="wb-trust-title" data-testid="code-trust-warning">
+  <div id="wb-trust-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wb-trust-title" data-testid="code-trust-warning">
+    <div class="modal-card">
       <h3 id="wb-trust-title">${t('workflows.code_warning_title')}</h3>
       <p id="wb-trust-text" class="small"></p>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button type="button" id="btn-wb-trust-cancel" class="btn ghost">${t('common.cancel')}</button>
+        <button type="button" id="btn-wb-trust-cancel" data-dialog-cancel class="btn ghost">${t('common.cancel')}</button>
         <button type="button" id="btn-wb-trust-ok" class="btn primary">${t('workflows.code_warning_confirm')}</button>
       </div>
     </div>
   </div>
   <!-- #488: Workflows > Definitions, what an imported workflow does before it is written (workflow-import.js) -->
-  <div id="wf-import-modal" class="modal hidden">
-    <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="wf-import-title" data-testid="workflow-import-dialog">
+  <div id="wf-import-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wf-import-title" data-testid="workflow-import-dialog">
+    <div class="modal-card wide">
       <h3 id="wf-import-title">${t('workflows.import_title')}</h3>
       <div id="wf-import-body" class="wf-import-body"></div>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button type="button" id="btn-wf-import-cancel" class="btn ghost" data-testid="workflow-import-cancel">${t('common.cancel')}</button>
+        <button type="button" id="btn-wf-import-cancel" class="btn ghost" data-testid="workflow-import-cancel" data-dialog-cancel>${t('common.cancel')}</button>
         <button type="button" id="btn-wf-import-ok" class="btn primary" data-testid="workflow-import-confirm">${t('workflows.import_confirm')}</button>
       </div>
     </div>

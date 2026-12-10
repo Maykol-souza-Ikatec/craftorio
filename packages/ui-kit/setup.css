@@ -69,8 +69,8 @@ body.setup-open .term-dock { z-index: 11; }
 .setup-body > p { margin: 0; }
 .setup-actions { padding-top: 10px; border-top: 1px solid var(--border); }
 .setup-actions .spacer { flex: 1; }
-/* Next takes the focus when a step opens (Enter = Next): no ring around it */
-#btn-setup-next:focus-visible { outline: none; }
+/* Next takes the focus when a step opens (Enter = Next): its ring shows where the keyboard is (#389) */
+#btn-setup-next:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .setup-actions .btn[hidden], .setup-actions .link-btn[hidden] { display: none; }
 .setup-row { align-items: center; gap: 10px; }
 .setup-cli .s-ctrl { display: flex; align-items: center; gap: 8px; }

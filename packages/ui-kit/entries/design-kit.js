@@ -41,6 +41,8 @@ const DesignKitEntry = {
   openModal,
   /** Runs a suggested command in the dock: resolves to its tab, or null (#319). */
   runSuggestedCommand,
+  /** Closes the toast now, its countdown included (#388). */
+  hideToast,
   /** Shows a toast: title, detail, the run and gate it is about, an optional action. */
   showToast,
   /** An ISO date's local time, in the workspace's time zone (#273). */

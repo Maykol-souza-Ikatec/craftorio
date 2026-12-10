@@ -5,7 +5,8 @@
 // general: [note…] } (only the keys with notes, the input order kept): a note's anchor (a leading '#' ignored) pins
 // it to the section of DocsSections.split whose id is the anchor or `<doc>-<id>`, that holds a `###` subheading
 // whose slug is the anchor or `<doc>-<slug>`, or that holds the requirement
-// `r<n>` / `<doc>-r<n>` (a line starting `**R<n>.`) or the decision `d<n>` / `<doc>-d<n>` (`**D<n>.`); no anchor, or
+// `r<n>` / `<doc>-r<n>` (a line starting `**R<n>.`) or the decision `d<n>` / `<doc>-d<n>` (`**D<n>.`), or (#569) whose
+// title holds the anchor's words or that its rubric criterion names (`intent-outcome`, `intent-reach`); no anchor, or
 // one matching no section (an old review's), goes under 'general'. counts(grouped) → { [section id]: n } for the
 // section list. open(notes) → the open ones (a queued note is not); openText(n) "N open notes" (browser, t).
 // Markup (browser only, app.js globals esc and t): verdictHtml (docs-review-verdict, the score / 10 with its ring and
@@ -49,6 +50,24 @@
     return out.filter(Boolean);
   }
 
+  // #569 the reviewer anchors a note by its rubric's criterion too (skills/intent-writing, spec-writing, plan-writing):
+  // a criterion whose name is not a word of its section's title, its section's id
+  const CRITERIA = {
+    intent: { reach: 'affected-users-and-systems' },
+    spec: { 'testable-requirements': 'requirements' },
+  };
+  const singular = (w) => (w.length > 3 ? w.replace(/s$/, '') : w);
+  // #569 the section an anchor names by its criterion, or by words of the section's title (`outcome` → "Proposed
+  // outcome", `concerns` → "Areas of concern"): the one section holding all of them, null when none or several do
+  function byWords(name, list, doc) {
+    const alias = CRITERIA[doc]?.[name];
+    if (alias && list.some((s) => s.id === alias)) return alias;
+    const words = name.split('-').filter(Boolean).map(singular);
+    if (!words.length) return null;
+    const found = list.filter((s) => s.id !== 'intro' && words.every((w) => String(s.id).split('-').map(singular).includes(w)));
+    return found.length === 1 ? found[0].id : null;
+  }
+
   // the id of the section a note's anchor names (its own id, a ### subheading's slug inside it, or a requirement /
   // decision it holds), or null
   function sectionOf(anchor, sections, doc) {
@@ -60,6 +79,8 @@
     if (byId) return byId.id;
     const sub = list.find((s) => subheadings(s.text).some((h) => h === lower || `${doc}-${h}` === lower));
     if (sub) return sub.id;
+    const named = byWords(lower.startsWith(`${doc}-`) ? lower.slice(doc.length + 1) : lower, list, doc);
+    if (named) return named;
     const label = LABEL.exec(a);
     if (!label || (a.includes('-') && !lower.startsWith(`${doc}-`))) return null;
     const mark = `**${label[1].toUpperCase()}${label[2]}.`;

@@ -309,14 +309,14 @@
 
   <!-- ================= Modals ================= -->
 
-  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-testid="confirm-modal">
+  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-testid="confirm-modal" data-dialog-stack>
     <div class="modal-card">
       <h3 id="confirm-title" data-i18n="common.confirm">Confirm</h3>
       <p id="confirm-message" class="muted"></p>
       <code id="confirm-command" class="confirm-cmd hidden" data-testid="confirm-command"></code>
       <ul id="confirm-details" class="muted hidden"></ul>
       <div class="modal-actions">
-        <button id="btn-confirm-no" class="btn ghost" data-i18n="common.cancel">Cancel</button>
+        <button id="btn-confirm-no" class="btn ghost" data-i18n="common.cancel" data-dialog-cancel>Cancel</button>
         <button id="btn-confirm-yes" class="btn danger-solid" data-i18n="common.confirm">Confirm</button>
       </div>
     </div>
@@ -383,6 +383,7 @@
   <script src="../../../packages/shared/issue-refs.js"></script>
   <script src="../../../packages/shared/issue-types.js"></script>
   <script src="../../../packages/shared/json-schema.js"></script>
+  <script src="../../../packages/shared/keep-awake-label.js"></script>
   <script src="../../../packages/shared/language.js"></script>
   <script src="../../../packages/shared/legacy-storage.js"></script>
   <script src="../../../packages/shared/mockup-model.js"></script>
@@ -443,6 +444,7 @@
   <script src="../../../packages/ui-kit/code-banner.js"></script>
   <script src="../../../packages/ui-kit/command-hint.js"></script>
   <script src="../../../packages/ui-kit/current-project.js"></script>
+  <script src="../../../packages/ui-kit/dialog.js"></script>
   <script src="../../../packages/ui-kit/diff-viewer-model.js"></script>
   <script src="../../../packages/ui-kit/diff-viewer.js"></script>
   <script src="../../../packages/ui-kit/estimates.js"></script>
@@ -457,6 +459,7 @@
   <script src="../../../packages/ui-kit/interface-language.js"></script>
   <script src="../../../packages/ui-kit/keep-awake.js"></script>
   <script src="../../../packages/ui-kit/kept-work-dialog.js"></script>
+  <script src="../../../packages/ui-kit/lab-panel.js"></script>
   <script src="../../../packages/ui-kit/live-turn.js"></script>
   <script src="../../../packages/ui-kit/notification-center.js"></script>
   <script src="../../../packages/ui-kit/occupancy-chip.js"></script>

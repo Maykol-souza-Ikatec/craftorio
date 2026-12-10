@@ -616,7 +616,7 @@
       <div class="inbox-entry">
         <div class="muted small"><b>${esc(threadAuthor(m.author))}</b> <span title="${esc(m.ts ? dateOf(m.ts) : '')}">${esc(m.ts ? ncAgo(m.ts) : '')}</span>${m.kind && m.kind !== 'note' ? ` <span class="badge">${esc(threadKindLabel(m.kind))}</span>` : ''}</div>
         <div class="inbox-entry-text">${esc(m.text || '')}</div>
-        ${m.runId ? `<div class="muted small inbox-entry-run"><button type="button" class="link-btn small" data-open-run="${esc(m.runId)}" data-testid="thread-run" title="${t('inbox.open_the_run')}">${t('inbox.run')} ${esc(m.runId)}</button>${typeof m.costUsd === 'number' ? ` · <span data-testid="thread-run-cost">$${esc(m.costUsd.toFixed(2))}</span>` : ''}</div>` : ''}
+        ${m.runId ? `<div class="muted small inbox-entry-run"><button type="button" class="link-btn small" data-open-run="${esc(m.runId)}" data-testid="thread-run" title="${t('inbox.open_the_run')}">${t('inbox.run')} ${esc(m.runId)}</button>${typeof m.costUsd === 'number' ? ` · <span data-testid="thread-run-cost">${esc(I18n.formatCost(m.costUsd))}</span>` : ''}</div>` : ''}
       </div>`).join('') : `<p class="muted small">${t('inbox.no_note_yet')}</p>`);
 
   function renderThread() {
@@ -812,7 +812,7 @@
 
   // Home's "What needs you" (#255): the Inbox with one card open, to answer its question in the thread
   window.InboxActions = {
-    openCard: (id) => (labScreenBlocked('inbox') ? null : (showView('inbox'), openCard(id))), // #215: not while a hidden lab screen
+    openCard: (id) => (showView('inbox'), labScreenBlocked('inbox') ? null : openCard(id)), // #215, #388: a hidden lab screen shows its panel
   };
 
   // Where a card came from (links.from): a committed card's id (a new learning), or a finding of a run
@@ -880,9 +880,9 @@
         </div>
       </section>`,
     modals: () => `
-  <div id="inbox-discard-modal" class="modal hidden">
+  <div id="inbox-discard-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="inbox-discard-title">
     <form id="inbox-discard-form" class="modal-card">
-      <h3>${t('inbox.discard_card')}</h3>
+      <h3 id="inbox-discard-title">${t('inbox.discard_card')}</h3>
       <p id="inbox-discard-what" class="muted small"></p>
       <div class="field">
         <label for="inbox-discard-reason">${t('inbox.reason')} <span class="req">*</span></label>
@@ -896,9 +896,9 @@
       </div>
     </form>
   </div>
-  <div id="inbox-merge-modal" class="modal hidden">
+  <div id="inbox-merge-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="inbox-merge-title">
     <form id="inbox-merge-form" class="modal-card">
-      <h3>${t('inbox.merge_into')}</h3>
+      <h3 id="inbox-merge-title">${t('inbox.merge_into')}</h3>
       <p id="inbox-merge-what" class="muted small"></p>
       <div class="field">
         <label for="inbox-merge-target">${t('inbox.card')}</label>

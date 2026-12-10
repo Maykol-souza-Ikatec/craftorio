@@ -188,6 +188,11 @@ module.exports = {
    */
   get releaseCards() { return require('./releases').releaseCards; },
   /**
+   * #312 the initiatives a shipped release holds an issue of.
+   * @returns {typeof import('./release-items').releaseItems}
+   */
+  get releaseItems() { return require('./release-items').releaseItems; },
+  /**
    * A release's notes.
    * @returns {typeof import('./releases').releaseNotes}
    */

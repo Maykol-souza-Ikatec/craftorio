@@ -12,6 +12,9 @@
 # recorder writes on the branch sdlc-release/<item>-<run id>, the accept merges it into the local
 # base. The product repository is never pushed; a separate documents repository is pushed only with
 # docs_push yes (push_docs).
+# #312 a shipped release (the release workflow's Ship accepted, the tag pushed) starts this workflow once per
+# initiative of the documents' location whose `issues:` hold an issue of the release, with `version` set
+# (service/areas/releases.js afterRelease, chain-model.js releaseThens); the accept stays the owner's gate.
 # #304 where the project's documents live (docs_repo, docs_folder, docs_branch, set at the start from the
 # project, docs-location.js): deploy.md goes to <docs_folder>/<item>/ of that repository (a separate documents
 # repository such as craftorio-docs/intents/<item>/, or the workspace's local folder), the product repository
@@ -73,6 +76,13 @@ inputs:
     type: string
     required: true
     description: The item's folder name under docs/work/ (e.g. 2026-10-31-write-doc).
+  # #312 set by the chain of a shipped release (its tag), which starts this workflow once per initiative whose issues
+  # it holds; empty when started by hand: the recorder reads the version from the tags
+  version:
+    label: "Version"
+    type: string
+    default: ""
+    description: The version or tag the release shipped; empty, the recorder finds it in the tags.
 
 # -----------------------------------------------------------------------------
 providers:
@@ -136,7 +146,7 @@ steps:
     # #304: in the documents' location (docs_folder of docs_repo); a separate one holds no product CHANGELOG.md
     prompt: |
       Read {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/intent.md, plan.md (its Progress: the runs, commits and PRs)
-      and test.md (what exists), the review findings of those PRs or runs (the merge commits'
+      and test.md (what exists),{% if inputs.version %} the release {{ inputs.version }} that just shipped (the version to record),{% endif %} the review findings of those PRs or runs (the merge commits'
       messages, the review notes the project keeps; "not recorded" when none), and the tags of {{ inputs.base_branch }} (`git tag --contains` on the item's
       commits{% if inputs.docs_repo %}, in the project's repository {{ inputs.project_path }}{% endif %}). Switch to the branch `sdlc-release/{{ inputs.item }}-{{ run_id }}`, then:
       1. In {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/deploy.md, the `## Review` table (PR / run | Findings | Fixed | Kept):
@@ -169,9 +179,11 @@ steps:
   # #304: the initiative (intent.md and its translation) moves to `stage: released` with `release: <version>` when
   # the version holds its last issue (record-docs-step.js recordRelease, no model, reading `from`'s version and
   # issues); else nothing changes
+  # #312 the version a shipped release's chain passed wins over the recorder's
   - id: release
     type: record_release
     from: record
+    version: "{{ inputs.version or steps.record.output.version }}"
 
   # #304 the gate shows the release step's result (released, skipped and why, or the lint's refusal) and merges into
   # the documents' branch (docs_branch of a separate documents repository, else the base branch)

@@ -24,7 +24,7 @@
     const zoneName = (id) => layout.zones.find((z) => z.id === id)?.name || id;
     if (b.aggregate) {
       return `${head(t('project_city_cards.small_files'), plural(b.aggregate, 'files_count'), { text: districtName(b.district) })}
-        <dl class="r3d-rows">${row('lines', b.lines.toLocaleString('en-US'))}${row('most_commits', String(b.churn))}</dl>
+        <dl class="r3d-rows">${row('lines', I18n.formatNumber(b.lines))}${row('most_commits', String(b.churn))}</dl>
         <div class="r3d-note">${t('project_city_cards.over_5_000_files_the_smallest')}</div>`;
     }
     let pill = '';
@@ -35,7 +35,7 @@
     const status = b.quadrant || (measured ? '' : t('project_city_cards.complexity_not_measured'));
     return `${head(b.landmark ? t('project_city_cards.landmark_name', { name: esc(b.landmark) }) : t(b.test ? 'project_city_cards.test_file' : 'project_city_cards.file'), base(b.path), { text: dir(b.path), mono: true })}
       ${status ? `<div class="r3d-d-status"><span class="r3d-pill" style="--c:${esc(pill)}">${esc(status)}</span></div>` : ''}
-      <dl class="r3d-rows">${row('lines', b.lines.toLocaleString('en-US'))}${row('commits', String(b.churn))}
+      <dl class="r3d-rows">${row('lines', I18n.formatNumber(b.lines))}${row('commits', String(b.churn))}
         ${measured ? `${row('complexity', String(b.complexity))}${row('worst_function', String(b.worst ?? '—'))}${row('functions', String(b.functions ?? '—'))}` : ''}
         ${row('district', districtName(b.district))}${row('zone', zoneName(b.zone))}
         ${edges ? row('arcs', edges) : `${row('requires', plural(rel.requires.length, 'files_count'))}${row('required_by', plural(rel.requiredBy.length, 'files_count'))}`}
@@ -55,11 +55,11 @@
       if (!d) return '';
       const rel = window.CityLayout.districtNeighbours(layout, d.id);
       const deps = rel.requires.length || rel.requiredBy.length ? `${row('depends_on', plural(rel.requires.length, 'districts_count'))}${row('used_by', plural(rel.requiredBy.length, 'districts_count'))}` : '';
-      return `${head(t('project_city_cards.district'), d.name, { text: layout.zones.find((z) => z.id === d.zone)?.name || d.zone })}<dl class="r3d-rows">${row('files', String(d.files))}${row('lines', d.lines.toLocaleString('en-US'))}${deps}</dl>${purpose(d)}`;
+      return `${head(t('project_city_cards.district'), d.name, { text: layout.zones.find((z) => z.id === d.zone)?.name || d.zone })}<dl class="r3d-rows">${row('files', String(d.files))}${row('lines', I18n.formatNumber(d.lines))}${deps}</dl>${purpose(d)}`;
     }
     const z = layout.zones.find((x) => x.id === target.id);
     if (!z) return '';
-    return `${head(t('project_city_cards.zone_kind', { kind: esc(z.kind) }), z.name, null)}<dl class="r3d-rows">${row('districts', String(layout.districts.filter((d) => d.zone === z.id).length))}${row('files', String(z.files))}${row('lines', z.lines.toLocaleString('en-US'))}</dl>${purpose(z)}`;
+    return `${head(t('project_city_cards.zone_kind', { kind: esc(z.kind) }), z.name, null)}<dl class="r3d-rows">${row('districts', String(layout.districts.filter((d) => d.zone === z.id).length))}${row('files', String(z.files))}${row('lines', I18n.formatNumber(z.lines))}</dl>${purpose(z)}`;
   }
 
   // the overlays' cards (#375 impact, #376 release): a colour dot, and a list of counts by district or zone

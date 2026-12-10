@@ -1009,7 +1009,8 @@ test('backlog.css (#193): the roadmap\'s grids use a minmax(0, 1fr) track (not t
   assert.match(css, /\.rm-row \{[^}]*grid-template-columns: minmax\(0, 1fr\) 580px 190px 44px;[^}]*min-width: 0;/);
   // the one sideways scroll is inside a group narrower than its rows, never the page's
   assert.match(css, /\.rm-group-rows \{ min-width: 1040px; \}/);
-  assert.match(css, /@container rm-card \(max-width: 1041px\) \{ \.rm-group-scroll \{ overflow-x: auto; \} \}/);
+  // #514: a card narrower than that shares its width (rows down to 640px); only a narrower one scrolls, inside the group
+  assert.match(css, /@container rm-card \(max-width: 1041px\) \{\s*\.rm-group-scroll \{ overflow-x: auto; \}\s*\.rm-group-rows \{ min-width: 640px; \}/);
 });
 
 test('backlog.css (#193): a long reason, note, error and input badge wrap or are abbreviated instead of stretching the card', () => {

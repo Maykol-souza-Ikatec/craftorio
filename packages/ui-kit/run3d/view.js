@@ -253,6 +253,6 @@ export function textTexture(lines, w, h, themed = false) {
 // ---- text helpers of the HUD ----
 export const clockOf = (ms) => window.Run3DModel.clockOf(ms);
 export const tokOf = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));
-export const usd = (n) => `$${n.toFixed(2)}`;
+export const usd = (n) => window.I18n.formatCost(n); // #387: the interface language, in US$
 export const issueText = (run) => (run.issues.length ? `issue${run.issues.length > 1 ? 's' : ''} ${run.issues.map((i) => `#${i.number}`).join(' ')}` : 'no issue');
 export const itemName = (run) => run.issues.map((i) => `#${i.number}`).join(' ') || 'Task';

@@ -90,7 +90,8 @@ const nextStep = (stepId, inputs, answer) => {
 
 test('#651 write-doc: accepting a plan merges it and goes on to file_issues, then the run ends', () => {
   assert.deepEqual(nextStep('approval', { document: 'plan' }, { choice: 'accept' }), { goto: 'file_issues', merge: 'local' });
-  assert.deepEqual(nextStep('file_issues', { document: 'plan' }, {}), { goto: 'end', merge: null });
+  // #569 once it filed them (nothing filed: workflow-issues-blocked-569.test.js)
+  assert.deepEqual(nextStep('file_issues', { document: 'plan' }, { output: { filed: [{ action: 'created', number: 7, url: 'u', title: 't' }] } }), { goto: 'end', merge: null });
 });
 
 test('#651 write-doc: accepting an intent or a spec merges it and ends (no issue is filed)', () => {

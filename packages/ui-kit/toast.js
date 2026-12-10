@@ -7,6 +7,9 @@
 //   elsewhere on such a toast does nothing, × dismisses it without running the action. The countdown
 //   waits while the pointer is over the toast or its button has the focus.
 
+// - hideToast(el) closes it at once (#388: view-registry.js's showView, when the screen changes, so a toast
+//   never follows the person to an unrelated screen).
+
 let toastTimer = null;
 let toastHold = null; // { pause, resume } of the countdown of a toast with an action
 let toastBound = false;
@@ -64,4 +67,11 @@ function showToast(title, detail, runId = null, gate = null, { action = null } =
     window.Actions.call('openToastTarget', { runId, gate });
   };
   openToast($('#toast'), { html, title, detail, action, ms: gate ? 15000 : 7000, onClick });
+}
+
+/** Closes the toast now, its countdown included (#388). */
+function hideToast(el) {
+  clearTimeout(toastTimer);
+  toastHold = null;
+  el?.classList.add('hidden');
 }

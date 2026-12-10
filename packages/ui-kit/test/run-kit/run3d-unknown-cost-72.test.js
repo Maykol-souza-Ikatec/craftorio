@@ -72,7 +72,8 @@ async function costCard(t, review) {
     bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'automatic', loader: { '.jsx': 'jsx' },
     external: ['react', 'react/*', 'react-dom', 'react-dom/*', '@react-three/*'], logLevel: 'silent',
   });
-  globalThis.window = { Run3DTheme, Run3DModel, Run3DReplay: R, RunProgress, Robots: { variantFor: () => 'default' } };
+  // #387: the HUD's money goes through the page's I18n.formatCost
+  globalThis.window = { I18n, Run3DTheme, Run3DModel, Run3DReplay: R, RunProgress, Robots: { variantFor: () => 'default' } };
   globalThis.t = I18n.t;
   const m = new Module(path.join(RUN3D, 'hud.bundle.js'));
   m.require = requireFor;

@@ -517,7 +517,7 @@ module.exports = (ctx) => {
     // automation (queue, roadmap) cannot ask: it stops and names the run that holds the same work
     const kept = allowKeptWork ? null : ctx.keptWorkForIssues(issues);
     if (kept) {
-      const err = /** @type {Error & { runId?: string }} */ (new Error(`${kept.title}. ${kept.text} Choose with Retry on the roadmap item, Resume on the queue or Start on the issue.`));
+      const err = /** @type {Error & { runId?: string }} */ (new Error(`${kept.error.title}. ${kept.error.text} Choose with Retry on the roadmap item, Resume on the queue or Start on the issue.`));
       err.runId = kept.runId;
       throw err;
     }

@@ -99,8 +99,14 @@
     'unchanged',
     'written',
   ];
-  const SUITE_LINE = /^suite: (.+) \(round (\d+), timeout (\d+) min, log (\S+)\)$/;
+  // #570: `timeout N min` (a step's own) or `idle limit N min` (stopped only when nothing moves)
+  const SUITE_LINE = /^suite: (.+) \(round (\d+), (timeout|idle limit) (\d+) min, log (\S+)\)$/;
   const MAX_FAILURES = 5;
+  // a suite round's limits (#795 its timeout; #570 its idle limit) from an output or a step.log event
+  const limitsOf = (it, o) => {
+    if (o.timeout_ms) it.timeoutMin = Math.round(o.timeout_ms / 60e3);
+    if (o.stall_ms) it.stallMin = Math.round(o.stall_ms / 60e3);
+  };
   const MAX_NOTES = 5;
   const logRel = typeof module === 'object' && module.exports ? require('@craftorio/shared/run-log-path.js').runLogPath : root.runLogPath;
   // the first line of an engine text, after its "<step>: " prefix
@@ -135,7 +141,7 @@
       summary: o.status && !['pass', 'passed', 'ok', 'success'].includes(o.status) && o.message ? machineSummary(o, it.step) : null,
       error: ev.error ? clip(String(o.error || o.message || 'unknown error'), 600) : null,
     });
-    if (o.timeout_ms) it.timeoutMin = Math.round(o.timeout_ms / 60e3);
+    limitsOf(it, o);
   }
   const subagentOf = (name, input) => (['Agent', 'Task'].includes(name) && input && typeof input === 'object'
     ? { type: String(input.subagent_type || 'general-purpose'), description: clip(String(input.description || ''), 200) } : null);
@@ -341,7 +347,7 @@
         this.machine.set(ev.step_id, this.add({
           kind: 'orchestrator', ts: ev.ts, step: ev.step_id, stepId: ev.step_id, visit: ev.visit || 1, round: ev.visit || 1,
           name: this.stepName(ev.step_id), state: 'running', startedAt: ev.ts, finishedAt: null, durationMs: null,
-          log: null, command: null, timeoutMin: null, counts: null, failures: [], waitingReason: null, notes: [], error: null,
+          log: null, command: null, timeoutMin: null, stallMin: null, counts: null, failures: [], waitingReason: null, notes: [], error: null,
           scope: null, why: null, summary: null,
         }));
       }
@@ -353,7 +359,7 @@
       if (!it || ev.base) return;
       const before = JSON.stringify(it);
       Object.assign(it, { log: logRel(ev.path) || it.log, command: ev.command || it.command });
-      if (ev.timeout_ms) it.timeoutMin = Math.round(ev.timeout_ms / 60e3);
+      limitsOf(it, ev);
       this.touchIfChanged(it, before);
     },
 
@@ -475,17 +481,20 @@
     },
 
     'action.executed'(ev) {
-      this.system(ev, ev.exit_code && !ev.skipped ? 'warn' : 'plain', `$ ${ev.command} ${ev.skipped ? '(not executed: simulation)' : `→ exit ${ev.exit_code}`}`);
+      // #387: the simulated note in the interface language; the engine's message_key (#110) when it sends one
+      const skipped = ev.message_key ? i18n()?.translated(ev.message_key, ev.output) || ev.output
+        : `(${i18n()?.translated('run_chat_model.not_executed_simulation', 'not executed: simulation') || 'not executed: simulation'})`;
+      this.system(ev, ev.exit_code && !ev.skipped ? 'warn' : 'plain', `$ ${ev.command} ${ev.skipped ? skipped : `→ exit ${ev.exit_code}`}`);
     },
 
     log(ev) {
       // #795: a deterministic step's log lines fold into its orchestrator message (no line each)
       const message = String(ev.message || '');
       const line = !ev.step_id ? SUITE_LINE.exec(message) : null;
-      const it = this.machineItem(ev, line && (logRel(line[4]) || line[4]));
+      const it = this.machineItem(ev, line && (logRel(line[5]) || line[5]));
       if (it) {
         if (line) {
-          Object.assign(it, { state: 'running', waitingReason: null, command: line[1], round: Number(line[2]), timeoutMin: Number(line[3]), log: logRel(line[4]) || line[4] });
+          Object.assign(it, { state: 'running', waitingReason: null, command: line[1], round: Number(line[2]), [line[3] === 'timeout' ? 'timeoutMin' : 'stallMin']: Number(line[4]), log: logRel(line[5]) || line[5] });
         } else if (WAITING.includes(ev.kind)) {
           Object.assign(it, { state: 'waiting', waitingReason: clip(message, 400) });
         } else {
@@ -589,7 +598,10 @@
     'process.killed'(ev) { this.system(ev, 'warn', ev.message || `The memory guard stopped ${ev.command_line}`); },
 
     'budget.exceeded'(ev) {
-      this.system(ev, ev.blocked ? 'error' : 'warn', `${ev.provider} reached its monthly budget${ev.blocked ? ': turn blocked' : ' (not blocking)'}`);
+      // #387: in the interface language (the English line when no catalog is loaded)
+      const english = `${ev.provider} reached its monthly budget${ev.blocked ? ': turn blocked' : ' (not blocking)'}`;
+      const key = ev.blocked ? 'run_chat_model.budget_exceeded_blocked' : 'run_chat_model.budget_exceeded_not_blocking';
+      this.system(ev, ev.blocked ? 'error' : 'warn', i18n()?.translated(key, english, { provider: ev.provider }) || english);
     },
 
     'workflow.finished'(ev) {

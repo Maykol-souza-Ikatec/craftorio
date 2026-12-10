@@ -2670,13 +2670,16 @@ steps:
     display: Run suite (E2E)
     type: suite
     command: '{{ inputs.e2e_command or "npm run test:e2e" }} -- {% if inputs.e2e_selection != "smoke" %}--changed "{{ inputs.base_branch or "main" }}" {% endif %}--grep "{% for n in inputs | issue_numbers %}@issue-{{ n }}(?![0-9])|{% endfor %}@smoke"'
-    timeout: 30m
+    # #570: no `timeout`: a suite is never cut for its total time, only when nothing moved for 10 min
     transitions:
       - when: "output.status == 'pass' and (inputs | light_path(vars))"
         goto: verify_change
       - when: "output.status == 'pass'"
         goto: build
       - when: "output.status == 'blocked'"
+        goto: test_failed
+      # #570: stopped (nothing moved) with no failing scenario: nothing for the healer to repair
+      - when: "output.status == 'fail' and output.no_failed_test"
         goto: test_failed
       # a red scenario: the only way to an agent; 2 healing rounds, then the gate
       - when: "output.status == 'fail'"

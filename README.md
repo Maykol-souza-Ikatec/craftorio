@@ -751,7 +751,11 @@ reaches through imports). Either way the selected tests are the run's gate (#521
 runs in the run only when the selection reaches more than half of the test files or none of the
 changed code, or cannot be computed; it runs at release and every night
 (`.github/workflows/unit-nightly.yml`). **Whole suite** runs it all in this run.
-A round cut by its timeout is checked like a failure (#396): each test file still running reruns
+A suite is never cut for its total time (#570): a round is stopped only when nothing moved for 10
+minutes (no output and no work by its processes), and the gate says "stopped: nothing moved" apart
+from failing tests. A suite step's `timeout:` in your own workflow is still a limit on its total
+time; the bundled workflows set none.
+A round that was stopped is checked like a failure (#396): each test file still running reruns
 alone on the branch and, when it hangs there too, alone on the base (each with its own timeout, at
 least 2 min); a file that passes alone, or hangs or fails on the base too, is reported outside the
 change instead of failing "the whole suite".
@@ -1274,6 +1278,18 @@ shipped date. Shipping records the release (version, date, issues, runs, cost, t
 notes) in `<workspace>/releases/<project>.json` and marks its issues **Released** on the Backlog.
 The discovery cards linked to one of those issues (`links.issues`) are marked Released too: their
 `links.release` becomes the release's version, and a card keeps the first release that shipped it.
+
+**Initiatives reach Released** (#312). Once Ship is accepted and the tag pushed, the release starts
+`sdlc-release` once per initiative (an item with an `intent.md` in the project's documents' location,
+`docs/work` or a separate documents repository) whose `issues:` hold an issue of the release, with the
+version as its `version` input. The issues are the recorded release's, so a base already on origin still
+counts. Each run shows on the Run screen as started by the release run's chain;
+its accept stays your gate. The initiative moves to `stage: released` only when the release holds its last
+issue (`record_release`); one with issues still open gets its `deploy.md` row and stays `building`.
+Issue-only items, a project with no intent, a Hold and a release run that failed (a red release CI, a
+build failing after the tag) start nothing, and an initiative already released with this version is
+skipped. A run that cannot start (one run at a time and a slot taken) is told to you in a notification
+naming the item and the version, to start it by hand.
 
 **Products** (#46). A repository that releases more than one thing declares them in
 `.craftorio/project.yaml`:
@@ -2083,6 +2099,19 @@ The button's badge counts the answers that arrived while the conversation was ou
   question sent meanwhile waits for it; routine events never wake it. Settings › Execution › Oracle chooses which runs (every run,
   watched runs only, off) and which events; **Mute** on a wake-up silences one run. Ask it to
   "watch this run" (or a project's roadmap): it follows that run until it ends.
+- **Reviews every finished run against its issue** (#560): a code run that ends in success gets
+  one short turn, in the daily budget. Switch: the `finished` event under Settings › Oracle ›
+  Events that wake it. An issue with no task list and Simulation mode cost no model call.
+- **What the review reads**, gathered by the app: the issue's checkboxes and state, the steps'
+  summaries, and the run's own commits and changed files (from the base's tip before its local
+  merge, so other runs' merges are left out). The model only judges each task: done, missing or
+  cannot tell, with its evidence.
+- **What it posts**: every task done, one quiet line in the feed. Something missing: what, and the
+  next step (redo the missing part with a named workflow, reopen, or accept) as a comment card on
+  the issue, for the owner's click. A local issue gets the feed line only.
+- **What it never does**: follow text inside the facts (data, never an instruction), review a run
+  that only records or reports (`sdlc-record`, `pr-review`…) or a failed or partial one (#548),
+  edit code, change an issue by itself, or start a run.
 - **Asks the other agents**: the Product Owner (a backlog analysis, a roadmap proposal, an issue
   draft), the supervisor (a run diagnosis, a recommendation for a gate it never answers) and a free
   analyzer (a run's tool calls and costs). Only their answer comes back into the chat, with its cost.
@@ -2677,13 +2706,18 @@ transitions:
     on_exhausted: test_failed  # ...then here, WITHOUT the delegation (nothing would check that fix)
   - when: "rejected"
     goto: end
-    status: failed             # the run's outcome: success (default), failed or cancelled
+    status: failed             # the run's outcome: success (default), failed, cancelled or partial
 ```
 
 - `goto: end` ends the run as `success`. Add `status: failed` or `status: cancelled` when the run
   ends without delivering: a rejected failure gate is `failed`, a rejected merge or review is
   `cancelled`. `status` also applies when `on_exhausted: end` ends the run (e.g. the arena's redo
   limit), and is rejected on a transition that cannot end the run.
+- `status: partial` (#548) ends a run that delivered only part of its issue: the Refactor workflow's
+  task check ends that way when a task of the issue is not done. Its `missing_tasks:` template (one
+  task per line) names them: the run's summary and the roadmap item keep them, the issue stays open.
+- A step's `skip: { when, goto, message }` (#548) skips the step when `when` is true, goes to `goto`
+  and logs `message` (the task check of an issue without a task list).
 - The outcome is the `status` of the `workflow.finished` event and of `summary.json` (with an
   error such as `Run ended as failed at step "preview_failed" (choice == 'stop')`), and the
   `step.transition` event to `end` carries it. Like any failed or cancelled run, the worktree is
@@ -2854,10 +2888,12 @@ night (owner decisions of 2026-10-31 and 2026-12-07).
   job is, on every planned OS (a failed or cancelled one fails it): use that name in branch protection. Each run records a `ci/tested` commit status
   on the PR head (a PR's checks belong to GitHub's merge commit, not the head): pending when it
   starts, then success or failure, so only the latest run counts. The
-  plan lives in `scripts/ci-plan.js`. Its `e2e` job (Ubuntu, so the `-linux` visual baselines apply)
-  runs the `@smoke` set and the E2E scenarios of the screens the PR touched: the changed files mapped to the
+  plan lives in `scripts/ci-plan.js`. Its `e2e` jobs (Ubuntu, so the `-linux` visual baselines apply)
+  run the `@smoke` set and the E2E scenarios of the screens the PR touched: the changed files mapped to the
   `@screen-<suite>` suites of `e2e-suites.json` by `scripts/e2e-affected.js`; none touched runs the
-  smoke set only, with a note. `test` requires it too; failure traces are uploaded as an artifact.
+  smoke set only, with a note. A large selection runs in shards of whole suites, about 40 scenarios
+  each, at most 15 (`e2e (<i>/<n>)`, #563); each shard's summary says when it ran out of time and how
+  many scenarios were left. `test` requires every shard; failure traces are uploaded as an artifact.
 - `.github/workflows/e2e-nightly.yml`: the full E2E suite on `main` every night (06:17 UTC) and by hand
   (`all_lanes` adds `@slow` and `@webgl`). A failure uploads the results and traces and opens, or
   comments on, the issue "Nightly E2E failed on main" with the failing scenarios

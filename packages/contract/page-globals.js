@@ -84,6 +84,7 @@ var api;
 /** @type {PageFunction} */ var builderContext;
 /** @type {PageObject} */ var ChainPicker;
 /** @type {PageObject} */ var CurrentProject;
+/** @type {PageObject} */ var Dialog;
 /** @type {PageObject} */ var DiscoveryColumns;
 /** @type {PageObject} */ var DocsList;
 /** @type {PageObject} */ var Estimates;

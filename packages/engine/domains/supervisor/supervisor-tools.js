@@ -124,7 +124,16 @@ const sequentialNext = (step, following) => (step.next === (following?.id ?? 'en
 // MAX_CHARS again; 40 bundled steps, `"secret_scan":{"type":"secret_scan"}`): an agent step always names its agent or
 // agents, so a step with neither a type nor an agent is of the type its id names.
 const typeById = (step, id) => (step.type != null && step.type === id ? (({ type, ...rest }) => rest)(step) : step);
-const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(oneSkill(shortType(compactStep(s)))), steps[i + 1]); return [stepKey(id, i), typeById(rest, id)]; }));
+// A step's own id in its next reads `self` (#548: refactor.yaml's task_check pushed the list over MAX_CHARS again; 60
+// bundled steps retry themselves, `"clean_history":{"next":["clean_history",…]}`). After sequentialNext, which
+// compares the ids: a step never goes on to itself as its following step.
+const SELF = 'self';
+const selfNext = (step, id) => {
+  if (id == null || step.next == null) return step;
+  const own = (n) => (n === id ? SELF : n);
+  return { ...step, next: Array.isArray(step.next) ? step.next.map(own) : own(step.next) };
+};
+const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(oneSkill(shortType(compactStep(s)))), steps[i + 1]); return [stepKey(id, i), typeById(selfNext(rest, id), id)]; }));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a
@@ -159,7 +168,7 @@ function supervisorTools(ctx) {
   return [
     {
       name: 'list_workflows',
-      description: 'The workflows of the workspace: file, name, description, inputs, agents (provider, model, skills, capabilities) and steps.',
+      description: 'The workflows of the workspace: file, name, description, inputs, agents (provider, model, skills, capabilities) and steps (a next of "self" is the step itself).',
       inputSchema: obj(),
       // The fields the description names, not the screen's extras (builderProblems alone is a fifth of
       // the payload): the whole list must stay under MAX_CHARS, or clip() cuts the JSON mid-string.

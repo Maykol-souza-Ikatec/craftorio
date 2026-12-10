@@ -9,6 +9,7 @@
 //   English text, a key missing everywhere the key itself;
 // - translated(key, fallback, params?): a text with an English original outside the catalog (a workflow
 //   file, a seed row): the original in English, the key's text in another language;
+// - keyed(key, text, params?, shown?): an English text written with its key, translated while it is still the key's;
 // - setLanguage(lang) / getLanguage(); languages(): the codes with a catalog;
 // - resolveLanguage(chosen, systemLocale): the language to show ('pt' or 'pt-PT' find 'pt-BR');
 // - formatNumber(n, lang?, options?), formatPercent(ratio, lang?), formatCost(usd, lang?, digits = 2):
@@ -85,6 +86,14 @@
     return (current === ENGLISH && fallback) || text === key ? (fallback ?? '') : text;
   }
 
+  /** #519: an English text written along with its catalog key (an engine line, a roadmap item's error): the key's text
+   * in the current language while `text` is still the key's English (with `params`), else `text` as it is (it was
+   * written otherwise since). `shown`: params that replace `params` in the translated text. */
+  function keyed(key, text, params, shown) {
+    if (!key || !text || t(key, params, ENGLISH) !== text) return text;
+    return translated(key, text, { ...params, ...shown });
+  }
+
   /** The chosen language when it has a catalog, else the computer's (or its base language's), else English. */
   function resolveLanguage(chosen, systemLocale) {
     if (has(chosen)) return chosen;
@@ -133,6 +142,7 @@
     formatTokenCost,
     formatTokens,
     getLanguage,
+    keyed,
     languages,
     notify,
     onChange,

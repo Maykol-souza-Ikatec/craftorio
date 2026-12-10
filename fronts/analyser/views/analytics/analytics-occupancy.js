@@ -166,7 +166,9 @@
   function hint(h) {
     if (!h) return '';
     const go = { noWork: 'analytics_occupancy.open_the_live_roadmap', appClosed: 'analytics_occupancy.open_keep_awake', gate: 'analytics_occupancy.open_the_night_watch' }[h.cause];
-    return `<div class="card an-card an-hint" role="note" data-testid="an-occ-hint"><b>${esc(causeLabel(h.cause))}${t('analytics_occupancy.share_of_the_idle_time', { share: pct(h.share) })}</b> ${esc(h.text)} <button type="button" class="btn sm ghost" data-occ-hint="${esc(h.cause)}">${go ? esc(t(go)) : ''}</button></div>`;
+    // #519: the engine's hint by its catalog key, its English text where the catalog lacks it
+    const text = h.key ? window.I18n.translated(h.key, h.text) : h.text;
+    return `<div class="card an-card an-hint" role="note" data-testid="an-occ-hint"><b>${esc(causeLabel(h.cause))}${t('analytics_occupancy.share_of_the_idle_time', { share: pct(h.share) })}</b> ${esc(text)} <button type="button" class="btn sm ghost" data-occ-hint="${esc(h.cause)}">${go ? esc(t(go)) : ''}</button></div>`;
   }
 
   function render(body) {

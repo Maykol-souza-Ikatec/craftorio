@@ -58,6 +58,9 @@
 // before develop's session opens: 413.
 // #432: code-review pulls human-writing through `uses`: one more "skill loaded" log before
 // code_review's session opens: 414.
+// #570: a suite is stopped only when it stopped moving, never for its total time: the suite output's
+// `timeout_ms` is null and it gains `stalled`, `stall_ms` and `idle_ms` (three suite steps):
+// re-recorded, two runs gave 412 events.
 require('../../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');

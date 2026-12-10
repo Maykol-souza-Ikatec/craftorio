@@ -239,8 +239,8 @@
         <span class="row mockups-version-name"><strong>v${versions.length - i}</strong>${i === 0 ? `<span class="badge neutral">${esc(t('mockups.current'))}</span>` : ''}<span class="mono small muted" title="${esc(v.commit)}">${esc(sha)}</span></span>
         <span class="small muted mockups-version-msg" title="${esc(v.message || '')}">${esc(v.message || '')}</span>
         <span class="row">
-          ${i === 0 ? '' : `<button type="button" class="btn sm ghost" data-mockup-restore="${esc(v.commit)}">${icon('history')}<span>${esc(t('mockups.restore'))}</span></button>`}
-          <button type="button" class="btn sm ghost" data-testid="mockup-attach" data-mockup-attach="${esc(v.commit)}" aria-label="${esc(t('mockups.attach_named', { commit: sha }))}">${icon('paperclip')}<span>${esc(t('mockups.attach'))}</span></button>
+          ${i === 0 ? '' : `<button type="button" class="btn sm ghost btn-icon" data-mockup-restore="${esc(v.commit)}">${icon('history')}<span>${esc(t('mockups.restore'))}</span></button>`}
+          <button type="button" class="btn sm ghost btn-icon" data-testid="mockup-attach" data-mockup-attach="${esc(v.commit)}" aria-label="${esc(t('mockups.attach_named', { commit: sha }))}">${icon('paperclip')}<span>${esc(t('mockups.attach'))}</span></button>
         </span>
       </li>`;
     }).join('');
@@ -268,7 +268,7 @@
       <div class="row mockup-compare-head">
         <span class="badge ${changed ? 'warning' : 'neutral'}">${esc(t('mockups.compare_changed', { count: changed }))}</span>
         <span class="spacer"></span>
-        <button type="button" class="btn sm ghost" data-testid="mockup-compare-close" data-mockup-compare-close>${icon('close')}<span>${esc(t('mockups.compare_close'))}</span></button>
+        <button type="button" class="btn sm ghost btn-icon" data-testid="mockup-compare-close" data-mockup-compare-close>${icon('close')}<span>${esc(t('mockups.compare_close'))}</span></button>
       </div>
       <div class="mockup-compare-sides">${side('mockup-compare-before', older, t('mockups.compare_before'))}${side('mockup-compare-after', newer, t('mockups.compare_after'))}</div>`;
   }

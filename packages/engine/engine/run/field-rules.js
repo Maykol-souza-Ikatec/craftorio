@@ -44,8 +44,9 @@
   }
 
   // Outcome of a run that reaches `end` through a transition with `status:` (default success),
-  // e.g. a rejected failure gate → failed, a rejected merge → cancelled.
-  const END_STATUSES = ['success', 'failed', 'cancelled'];
+  // e.g. a rejected failure gate → failed, a rejected merge → cancelled; #548 partial: the issue's tasks
+  // are not all done (Refactor's task check), nothing merged.
+  const END_STATUSES = ['success', 'failed', 'cancelled', 'partial'];
 
   // persistent: one conversation for the whole run (max_context: a fresh one with the handoff note
   // once a turn ends above it); ephemeral: a fresh session per turn with only the step prompt;
@@ -278,10 +279,16 @@
     // a deterministic PR/MR check before a gate opens
     entry('steps[].check', GATE, 'any', 'check is only valid for human_approval.'),
     entry('steps[].stall.same_output_fields', 'all', 'field names', 'stall.same_output_fields must be a non-empty list of output field names.', { required: true }),
+    // #548: the step does not start when `when` holds; the run logs `message` and goes to `goto`
+    entry('steps[].skip.when', 'all', 'non-blank value', 'skip requires "when" (an expression).', { required: true }),
+    entry('steps[].skip.goto', 'all', 'non-blank text', 'skip requires "goto" (the step the run goes to instead).', { required: true }),
+    entry('steps[].skip.message', 'all', 'text', 'skip.message must be a string (a template).', { template: true }),
     entry('steps[].transitions[].set', 'all', 'map', 'transition set must be a map of run variables.'),
     entry('steps[].transitions[].status', 'all', 'one of', `transition status must be one of ${END_STATUSES.join(', ')}.`, { values: END_STATUSES }),
     // #208: why the run goes on or ends (a log line; the end message of a failed end)
     entry('steps[].transitions[].message', 'all', 'non-blank value', 'transition message must be a non-blank text.', { template: true }),
+    // #548: the tasks a partial end leaves undone (a template, one task per line), kept on the run's end
+    entry('steps[].transitions[].missing_tasks', 'all', 'text', 'transition missing_tasks must be a string (a template, one task per line).', { template: true }),
     entry('steps[].transitions[].merge', 'all', 'one of', 'transition merge must be "local".', { values: ['local'] }),
     // #197: `merge: local` merges a moved base into the branch instead of rebasing it (a fork's sync keeps its merge)
     entry('steps[].transitions[].keep_merges', 'all', 'boolean', 'transition keep_merges must be true or false.'),

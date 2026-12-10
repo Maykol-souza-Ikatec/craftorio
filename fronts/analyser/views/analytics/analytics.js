@@ -60,7 +60,13 @@
   }
   // the From / To fields: All shows no range
   const shownRange = () => (ax.preset === 'all' ? { from: '', to: '' } : range());
-  const rangeText = (r) => (ax.preset === 'all' ? t('analytics.all_dates_last_year') : t('analytics.range_from_to', { from: r.from, to: r.to }));
+  // #387: the range's days ('YYYY-MM-DD') in the interface language, like the date fields beside it
+  const rangeDay = (day) => {
+    const d = new Date(`${String(day).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return String(day ?? '');
+    try { return d.toLocaleDateString(window.I18n?.getLanguage() || undefined, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }); } catch { return String(day); }
+  };
+  const rangeText = (r) => (ax.preset === 'all' ? t('analytics.all_dates_last_year') : t('analytics.range_from_to', { from: rangeDay(r.from), to: rangeDay(r.to) }));
   const loadingText = (on) => (on ? t('analytics.loading_suffix') : '');
   function renderRange() {
     const s = shownRange();
@@ -244,7 +250,7 @@
     const rows = [...list].sort((a, b) => SORTS[ax.sortKey](b) - SORTS[ax.sortKey](a)).slice(0, 100);
     const toolCallsTitle = (s) => Object.entries(s.toolCalls || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
     const th = (key, label) => `<th class="num an-sort${ax.sortKey === key ? ' active' : ''}" data-an-sort="${key}">${label}</th>`;
-    return `<table class="u-table an-sessions"><thead><tr><th>${t('analytics.session')}</th><th>${t('analytics.project')}</th>${th('start', t('analytics.start'))}${th('active', t('analytics.active'))}<th class="num">${t('analytics.prompts_2')}</th>${th('tools', t('analytics.tools'))}<th class="num">${t('analytics.files')}</th>${th('tokens', t('analytics.tokens'))}<th class="num">${t('analytics.cache')}</th>${th('cost', t('analytics.cost'))}${th('complexity', t('analytics.complexity'))}</tr></thead><tbody>
+    return `<table class="u-table an-sessions"><thead><tr><th>${t('analytics.session')}</th><th>${t('analytics.project')}</th>${th('start', t('analytics.start'))}${th('active', t('analytics.col_active'))}<th class="num">${t('analytics.prompts_2')}</th>${th('tools', t('analytics.tools'))}<th class="num">${t('analytics.files')}</th>${th('tokens', t('analytics.tokens'))}<th class="num">${t('analytics.cache')}</th>${th('cost', t('analytics.cost'))}${th('complexity', t('analytics.complexity'))}</tr></thead><tbody>
       ${rows.map((s) => `<tr>
         <td class="an-title"><span class="pill" style="color:${PROVIDER_COLOR[s.provider]}">${esc(PROVIDER_LABEL[s.provider] || s.provider)}</span> <span title="${esc(s.title || s.id || '')}">${esc(s.title || (s.run ? `${s.run.workflow || t('analytics.run_word')} ·${s.run.agent || ''}` : s.id || '—'))}</span>
           <div class="muted small">${esc(s.model || '')} · ${esc(s.intent)}${s.run ? t('analytics.run_runid', { runId: esc(s.run.runId) }) : ''}</div></td>

@@ -194,6 +194,11 @@ function checkProbe(s, ctx) {
 function checkOnFail(s, ctx) {
   if (s.check?.on_fail && !ctx.ids.has(s.check.on_fail)) throw new Error(`Step "${s.id}" points to unknown step "${s.check.on_fail}".`);
 }
+// #548: `skip.goto` names a step of the workflow (or end)
+function skipTarget(s, ctx) {
+  const target = s.skip?.goto;
+  if (target && !ctx.ids.has(target) && target !== 'end') throw new Error(`Step "${s.id}" points to unknown step "${target}".`);
+}
 function checkRecover(s, ctx) {
   if (s.check !== undefined) recoverSteps(s.check.recover, s.check.on_fail, 'check', ctx);
 }
@@ -368,7 +373,7 @@ const AGENT_CHECKS = resolveChecks('agents.*.', [
   'protect_files', 'read_dirs', agentCapabilities, 'display',
 ]);
 const TRANSITION_CHECKS = resolveChecks('steps[].transitions[].', [
-  precheck, transitionRecover, 'set', knownTargets, delegateAgent, 'status', statusEndsRun, 'message', 'merge', 'keep_merges', mergeNeedsWorktree,
+  precheck, transitionRecover, 'set', knownTargets, delegateAgent, 'status', statusEndsRun, 'message', 'missing_tasks', 'merge', 'keep_merges', mergeNeedsWorktree,
   'ship.tag', shipOnHumanGate, shipNeedsWorktree, shellSafeTemplates,
 ]);
 const STEP_CHECKS = resolveChecks('steps[].', [
@@ -384,7 +389,7 @@ const STEP_CHECKS = resolveChecks('steps[].', [
   'summary', 'recommend', 'approve_label', notWithChoices('approve_label'), 'reject_label', notWithChoices('reject_label'),
   'approve_help', notWithChoices('approve_help'), 'reject_help', notWithChoices('reject_help'), choiceHelp, choiceThen,
   'kind', escalationWithCheck, escalationOnEdit, 'check', checkProbe, checkOnFail, checkRecover,
-  'stall.same_output_fields', stallFieldsInSchema, transitions,
+  'stall.same_output_fields', stallFieldsInSchema, 'skip.when', 'skip.goto', skipTarget, 'skip.message', transitions,
 ]);
 const INPUT_CHECKS = resolveChecks('', ['inputs.*.project']);
 const WORKFLOW_CHECKS = resolveChecks('', [

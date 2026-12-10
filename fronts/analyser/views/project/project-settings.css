@@ -51,6 +51,12 @@
 .ps-type-table .ps-type-mode .wizard-workflow-tile { min-width: 0; align-content: start; }
 .ps-type-table .ps-type-mode .wizard-tile-title,
 .ps-type-table .ps-type-mode .wizard-tile-text { overflow-wrap: normal; word-break: normal; }
+/* #515: a project's longer labels: a word wider than its tile, or the workflow file the row fills
+   ("→ feature-mobile-release.yaml"), breaks inside the Mode cell instead of running over the next tile and
+   "What it proves" (break-word leaves the tiles' minimum width to their words, as #433 sized them) */
+.ps-type-table .ps-type-mode .wizard-workflow-tile .wizard-tile-title,
+.ps-type-table .ps-type-mode .wizard-workflow-tile .wizard-tile-text { overflow-wrap: break-word; }
+.ps-type-table .ps-type-mode .ps-fills { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .ps-type-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .ps-type-head { display: none; } }
 
 /* Workflow parameters: the precedence, the kinds' tabs, the groups and each parameter */

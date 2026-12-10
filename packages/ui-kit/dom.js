@@ -13,7 +13,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // numbers, costs and dates in the interface language (#329, shared/i18n.js); English stays en-US
 const uiLocale = () => { const l = window.I18n?.getLanguage(); return !l || l === 'en' ? 'en-US' : l; };
 const fmtNum = (n) => (n || 0).toLocaleString(uiLocale());
-const fmtCost = (n, approx = false) => (n == null ? '—' : `${approx ? '≈ ' : ''}${uiLocale() === 'en-US' ? `$${Number(n).toFixed(4)}` : window.I18n.formatCost(n, uiLocale(), 4)}`);
+// #387: every amount through I18n.formatCost (US$, in the interface language)
+const fmtCost = (n, approx = false) => (n == null ? '—' : `${approx ? '≈ ' : ''}${window.I18n.formatCost(n, uiLocale(), 4)}`);
 function fmtDur(ms) {
   if (ms == null) return '—';
   const s = Math.floor(ms / 1000);
@@ -42,12 +43,15 @@ const errMsg = (e) => {
   return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 };
 
-function openModal(sel) { $(sel).classList.remove('hidden'); }
-function closeModal(sel) { $(sel).classList.add('hidden'); }
+// #389: the shared dialog (dialog.js): one overlay at a time, the focus moved in, held and given back, Esc closes
+function openModal(sel, opts) { window.Dialog ? window.Dialog.open($(sel), opts) : $(sel).classList.remove('hidden'); }
+function closeModal(sel) { window.Dialog ? window.Dialog.close($(sel)) : $(sel).classList.add('hidden'); }
 
 // `tone: 'primary'`: an accent yes button for an action that destroys nothing (red stays for deletes and stops); `command`: shown
 // as code under the message. The default look is restored on close: other dialogs fill this modal themselves (project-remove.js)
 function confirmDialog(title, message, yes = t('common.confirm'), { tone = 'danger', command = '' } = {}) {
+  // #511: a named-choice question still open (kept-work-dialog.js) takes its buttons away first
+  window.Actions?.call('cancelChoiceDialog');
   const yesBtn = $('#btn-confirm-yes');
   const look = (primary, text) => { yesBtn.classList.toggle('danger-solid', !primary); yesBtn.classList.toggle('primary', primary); $('#confirm-command').textContent = text; $('#confirm-command').classList.toggle('hidden', !text); };
   $('#confirm-title').textContent = title; $('#confirm-message').textContent = message;

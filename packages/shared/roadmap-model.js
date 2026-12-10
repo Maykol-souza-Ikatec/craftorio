@@ -22,7 +22,7 @@
 // The Roadmap view's rules: releaseView (Planned: the latest release only, #425), the date ranges (SINCE, inRange) and its pages (pageOf).
 // Any load order: read only when a screen draws.
 /** An item's status, ITEM_STATES as a type (#346): the file stores planned, done, parked or skipped.
- * @typedef {'done' | 'failed' | 'parked' | 'paused' | 'planned' | 'running' | 'skipped' | 'waiting_merge'} RoadmapItemStatus */
+ * @typedef {'done' | 'failed' | 'parked' | 'partial' | 'paused' | 'planned' | 'running' | 'skipped' | 'waiting_merge'} RoadmapItemStatus */
 (function (root) {
   const node = typeof module === 'object' && module.exports;
   // the catalog's helper (#330), at call time: the reasons are in the interface language
@@ -32,9 +32,12 @@
   // paused (#368): its run ended paused after its current turn; the roadmap's Resume continues it
   // parked (#395): the owner (or the Night watch) moved on while its run waits at a human gate
   // waiting_merge (#797): its run ended well and a person merges its PR; not finished: it holds its stage
-  const ITEM_STATES = ['done', 'failed', 'parked', 'paused', 'planned', 'running', 'skipped', 'waiting_merge'];
+  // partial (#548): its run ended with tasks of the issue not done (`missingTasks`); held like a failure
+  const ITEM_STATES = ['done', 'failed', 'parked', 'partial', 'paused', 'planned', 'running', 'skipped', 'waiting_merge'];
   // an item done (merged), skipped (the owner, or every issue closed) or parked counts as finished
   const FINISHED = new Set(['done', 'parked', 'skipped']);
+  // #548: a run that ended short of the issue (failed, or partial: tasks not done) pauses the roadmap alike
+  const endedShort = (item) => !!item && (item.status === 'failed' || item.status === 'partial');
   // an item whose run still changes (#491): its live run is in the light backlog:state
   const LIVE_ITEM_STATES = new Set(['parked', 'running']);
   const ACTIONS = ['disable', 'edit', 'enable', 'move', 'park', 'parkStage', 'pause', 'pauseStage', 'removeStage', 'resume', 'retry', 'skip', 'stack', 'start', 'stop'];
@@ -43,7 +46,7 @@
 
   // #395: a parked item (`parked`: { at, gate }) whose gate was answered later and whose run then
   // failed is finished too: the roadmap moved past it, so it never holds its stage or pauses the roadmap
-  const isFinished = (item) => !!item && (FINISHED.has(item.status) || (item.status === 'failed' && !!item.parked));
+  const isFinished = (item) => !!item && (FINISHED.has(item.status) || (endedShort(item) && !!item.parked));
   /** #395: an item whose run waits at a human gate (live: running and waiting; interrupted by a closed app: its run waits). */
   // #807: an item waiting for its PR's merge at the PR's review gate (`waiting`) is at a gate too
   const atGate = (item) => !!item && ((['running', 'waiting_merge'].includes(item.status) && !!item.waiting) || (item.status === 'failed' && !!item.runId && !!item.run?.atGate));
@@ -182,7 +185,7 @@
     const at = roadmap.scope ? scoped : waitsFor(after) >= 0 ? waitsFor(after) : first;
     const items = itemsOf(stages[at]);
     // a failure left in the stage pauses the roadmap again
-    if (items.some((x) => x.status === 'failed' && !isFinished(x))) return null;
+    if (items.some((x) => endedShort(x) && !isFinished(x))) return null;
     const planned = items.filter((x) => x.status === 'planned');
     return planned.length ? { stage: stages[at].name || '', number: stageNumber(after, at), items: planned } : null;
   }
@@ -359,12 +362,12 @@
       return { edit: none, move: none, park: none, retry: none, skip: none, stack: none };
     }
     // only planned or failed items change: a running, done or skipped item keeps what its run used
-    const editable = item.status === 'planned' || item.status === 'failed';
+    const editable = item.status === 'planned' || endedShort(item);
     const locked = editable ? yes() : no(lockedReason(item.status, 'roadmap.item_cannot_change'));
     // #196: Retry / Skip on a failed run and on a refused start (the item that paused the roadmap, or an
     // error without a run, e.g. kept work of an ended run), never while its run is alive
     // a paused run (#368) is not a failure: only the roadmap's Resume continues it
-    const failed = item.status === 'failed' || (!['paused', 'running', 'waiting_merge'].includes(item.status) && (r?.pausedBy === item.id || refusedStart(item)));
+    const failed = endedShort(item) || (!['paused', 'running', 'waiting_merge'].includes(item.status) && (r?.pausedBy === item.id || refusedStart(item)));
     const fix = failed ? yes() : no(item.status === 'running' ? t('roadmap.item_running_stop_first') : lockedReason(item.status, 'roadmap.item_not_failed'));
     // #395: Move on only past a human gate; the gate stays the owner's (nothing answers it)
     const park = atGate(item) ? yes() : no(t(item.status === 'parked' ? LOCKED.parked
@@ -511,7 +514,7 @@
     return !at.length || Math.max(...at) >= now - rangeMs;
   }
   // how a run that ended reads on an item planned again (the roadmap stopped, a Retry not started yet)
-  const RUN_END = { success: 'done', failed: 'failed', cancelled: 'stopped', interrupted: 'interrupted' };
+  const RUN_END = { success: 'done', failed: 'failed', cancelled: 'stopped', interrupted: 'interrupted', partial: 'partial' };
   /** The status the run chip of an item says. */
   function chipStatus(x) {
     if (x.waiting) return 'waiting';
@@ -651,6 +654,7 @@
     drawnNeighbour,
     dropProblem,
     earlierRuns,
+    endedShort,
     filedRef,
     foldReleases,
     hasUnfinished,

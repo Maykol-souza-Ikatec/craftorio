@@ -43,7 +43,8 @@ function renderSkillList() {
     box.innerHTML = `<div class="empty-state" data-testid="skills-no-match"><b>${t('skills.no_skill_matches')}</b></div>`;
     return;
   }
-  box.innerHTML = `<table class="u-table skills-table">
+  // #516: the table scrolls sideways in a box of its own (.table-wrap), never past the view's margin
+  box.innerHTML = `<div class="table-wrap skills-table-wrap"><table class="u-table skills-table">
     <thead><tr><th>${t('skills.col_name')}</th><th>${t('skills.col_description')}</th><th>${t('skills.used_by')}</th><th class="skills-cell-actions"><span class="sr-only">${t('skills.col_actions')}</span></th></tr></thead>
     <tbody>${shown.map((s) => {
     const users = skillUsers(s).map((a) => a.name);
@@ -58,7 +59,7 @@ function renderSkillList() {
         <button type="button" class="btn sm ghost" data-act="menu" data-testid="skill-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(more)}" title="${esc(more)}">${window.Icons.icon('more')}</button>
       </td>
     </tr>`;
-  }).join('')}</tbody></table>`;
+  }).join('')}</tbody></table></div>`;
   box.querySelectorAll('[data-testid="skill-row"]').forEach((row) => (row.onclick = (e) => {
     const s = state.skills.find((x) => x.id === row.dataset.id);
     const btn = e.target.closest('[data-act]');
@@ -141,7 +142,7 @@ registerView({
         <div id="skills-menu-host"></div>
       </section>`,
   modals: () => `
-  <div id="skill-modal" class="modal hidden">
+  <div id="skill-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="skill-modal-title">
     <form id="skill-form" class="modal-card wide">
       <h3 id="skill-modal-title">${t('skills.new_skill')}</h3>
       <div class="field" id="sk-name-field">
