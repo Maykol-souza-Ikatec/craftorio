@@ -88,5 +88,6 @@ test('the test writer is told where a front test goes', () => {
     ...fs.readdirSync(docsDir).filter((f) => f.endsWith('.md')).map((f) => read(`docs/agents/testing/${f}`))].join('\n');
   const where = /fronts\/<front>\/test\/<suite>\//;
   assert.match(read('skills/unit-test-writer-js/SKILL.md'), where);
+  assert.match(read('skills/e2e-test-writer-js/SKILL.md'), where);
   assert.match(docs, where);
 });

@@ -46,6 +46,13 @@ test('a listed test that is gone or now in its module folder is a finding: the l
   assert.match(found.join('\n'), /lists fronts\/build\/test\/backlog\/moved\.test\.js/);
 });
 
+test('the repository frozen list is sorted, without duplicates, and only holds front tests', () => {
+  const { files } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', FROZEN_FILE), 'utf8'));
+  assert.equal(files.length > 0, true);
+  assert.deepEqual(files, [...new Set(files)].sort());
+  assert.deepEqual(files.filter((f) => !/^fronts\/[^/]+\/test\/.+\.test\.js$/.test(f)), []);
+});
+
 test('--write drops the moved tests and never adds a new one', (t) => {
   const dir = tree(t, {
     'fronts/build/test/old.test.js': '// old\n',
