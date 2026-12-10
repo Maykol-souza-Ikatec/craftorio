@@ -228,6 +228,20 @@ test('termButtons: with no external terminal the ↗ button is disabled with the
   }
 });
 
+// #503: the button draws the kit's "open" icon (no ↗ glyph), so it is named by its aria-label, which
+// stays "… in an external window" even when its title gives the reason it is disabled.
+test('#503 termButtons: the external terminal button draws the kit open icon and keeps its name when disabled', () => {
+  const { icon } = require('../../../../packages/ui-kit/icons.js');
+  const termButtons = loadTermButtons({ platform: 'linux', externalTerminal: { available: false, reason: REASON } });
+  const html = termButtons('live', '');
+  const ext = /<button[^>]*data-ext="1"[^>]*>([\s\S]*?)<\/button>/.exec(html);
+  assert.ok(ext, `external button not found in ${html}`);
+  const label = /aria-label="([^"]*)"/.exec(ext[0])?.[1] || '';
+  assert.equal(label.includes('external window'), true, `aria-label "${label}"`);
+  assert.equal(label.includes('No terminal found'), false, `aria-label "${label}"`);
+  assert.equal(ext[1], icon('open'));
+});
+
 test('termButtons: with an external terminal available the ↗ button is enabled', () => {
   const termButtons = loadTermButtons({ platform: 'darwin', externalTerminal: { available: true } });
   const { ext } = buttons(termButtons('live', ''));

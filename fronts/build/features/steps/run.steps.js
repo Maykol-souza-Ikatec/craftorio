@@ -862,23 +862,28 @@ const stepCard = (page, step) => page.getByTestId('run-step-card').filter({ visi
   .filter({ has: page.getByText(step, { exact: true }) }).first();
 const termDock = (page) => page.getByRole('region', { name: 'Terminals', exact: true });
 
+// The "↗" button is a kit icon (#503), named "<label> in an external window" (aria-label), no longer the glyph.
+const cardButton = (card, name) => (name === '↗'
+  ? card.getByRole('button', { name: /in an external window$/ })
+  : card.getByRole('button', { name, exact: true }));
+
 Then('the {string} step card offers {string} and {string}', async ({ e2e }, step, a, b) => {
   const card = stepCard(e2e.window, step);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  for (const name of [a, b]) await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
-  await expect(card.getByRole('button', { name: a, exact: true })).toBeEnabled();
+  for (const name of [a, b]) await expect(cardButton(card, name)).toBeVisible();
+  await expect(cardButton(card, a)).toBeEnabled();
 });
 
 Then('the {string} step card offers no {string} button', async ({ e2e }, step, name) => {
   const card = stepCard(e2e.window, step);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(card.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(cardButton(card, name)).toHaveCount(0);
 });
 
 When('I click {string} on the {string} step card', async ({ e2e }, name, step) => {
   const card = stepCard(e2e.window, step);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await card.getByRole('button', { name, exact: true }).click();
+  await cardButton(card, name).click();
 });
 
 // the dock's active tab is the step's, marked read-only (its title, label or text says so)
