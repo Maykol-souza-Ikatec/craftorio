@@ -158,8 +158,10 @@ function actionsCard() {
     </div>`;
   }
   if (a.error) {
+    // #519: the engine's "needs the gh user scope" (packages/engine/domains/usage/actions-usage.js) in the interface language
+    const error = typeof window !== 'undefined' && window.I18n?.keyed ? window.I18n.keyed('usage.gh_user_scope_needed', a.error) : a.error;
     return `<div class="card usage-card" data-provider="actions">${head()}
-      <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(a.error) })}</p>
+      <p class="muted small u-note">${t('usage.actions_minutes_unavailable_error', { error: esc(error) })}</p>
       ${a.hint ? `<div class="u-install"><span class="muted small">${t('usage.allow_gh_to_read_billing_usage')}</span>${commandHint(a.hint)}</div>` : ''}
     </div>`;
   }

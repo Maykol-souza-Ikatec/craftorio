@@ -107,13 +107,13 @@ test('#511 kept-work question in pt-BR: title, message, details and choices in P
   assert.deepEqual(kept.choices.filter((c) => c.primary).map((c) => c.id), ['resume']);
 });
 
-test('#511 kept-work question in pt-BR: the one-line text stays English (it goes into engine errors)', async (t) => {
+test('#511 kept-work question in pt-BR: its English form (error) stays English (it goes into engine errors)', async (t) => {
   const kept = await ask(t, 'pt-BR');
-  assert.match(kept.text, /^Failed at Evidence: Tests failed: 3 of 10\. Done: Plan\. Left: Evidence, Merge\. Spent US\$1\.25 in /, kept.text);
-  assert.match(kept.text, /2 commits of its own on its branch/);
+  assert.match(kept.error.text, /^Failed at Evidence: Tests failed: 3 of 10\. Done: Plan\. Left: Evidence, Merge\. Spent US\$1\.25 in /, kept.error.text);
+  assert.match(kept.error.text, /2 commits of its own on its branch/);
   // the roadmap item's error (runs.js refuseDuplicateWork) opens with this English title, not the pt-BR one
-  assert.equal(kept.textTitle, '#3: a run stopped at Evidence');
-  assert.match(kept.text, /Start over: a new run from today's main; spends about \$1\.25 again\. Resume: goes on at Evidence with the old commits\.$/);
+  assert.equal(kept.error.title, '#3: a run stopped at Evidence');
+  assert.match(kept.error.text, /Start over: a new run from today's main; spends about \$1\.25 again\. Resume: goes on at Evidence with the old commits\.$/);
 });
 
 test('#511 kept-work question in English: the same words as before', async (t) => {

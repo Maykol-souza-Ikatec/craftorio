@@ -25,9 +25,10 @@ const stylesOf = (rel) => [...read(rel).matchAll(/<link rel="stylesheet" href="(
 const repoPath = (src) => path.posix.normalize(path.posix.join('apps/desktop/renderer', src));
 const ownScripts = () => scriptsOf(DESKTOP).filter((src) => !src.includes('node_modules/'));
 
-// #245: three scripts more than #242's count, dom.js and page-state.js (out of app.js) and page-boot.js
-test('#242 the desktop page lists 288 scripts (5 of them vendor files) and 55 stylesheets', () => {
-  assert.equal(scriptsOf(DESKTOP).length, 288);
+// #245: three scripts more than #242's count, dom.js and page-state.js (out of app.js) and page-boot.js;
+// #519: one more, packages/shared/keep-awake-label.js
+test('#242 the desktop page lists 289 scripts (5 of them vendor files) and 55 stylesheets', () => {
+  assert.equal(scriptsOf(DESKTOP).length, 289);
   assert.equal(scriptsOf(DESKTOP).filter((src) => src.includes('node_modules/')).length, 5);
   assert.equal(stylesOf(DESKTOP).length, 55);
 });
@@ -35,7 +36,7 @@ test('#242 the desktop page lists 288 scripts (5 of them vendor files) and 55 st
 test('#242 the web page has the same stylesheets and the same scripts plus api-http.js', () => {
   assert.deepEqual(stylesOf(WEB), stylesOf(DESKTOP));
   const web = scriptsOf(WEB);
-  assert.equal(web.length, 289);
+  assert.equal(web.length, 290);
   assert.equal(web.filter((src) => src === 'api-http.js').length, 1);
   assert.equal(scriptsOf(DESKTOP).includes('api-http.js'), false);
   assert.deepEqual(web.filter((src) => src !== 'api-http.js'), scriptsOf(DESKTOP));
@@ -91,9 +92,9 @@ test('#242 the docs generator rewrites both committed pages byte for byte (their
   }
 });
 
-test('#242 pageScripts lists the 283 own scripts in page order, layer prefixes dropped, vendor files and api-http.js left out', () => {
+test('#242 pageScripts lists the 284 own scripts in page order, layer prefixes dropped, vendor files and api-http.js left out', () => {
   const names = pageScripts();
-  assert.equal(names.length, 283);
+  assert.equal(names.length, 284);
   assert.equal(names[0], '../../../packages/shared/platforms/github.js');
   assert.equal(names[names.length - 1], 'views/mockups/mockups.js');
   assert.equal(names.includes('toast.js'), true);

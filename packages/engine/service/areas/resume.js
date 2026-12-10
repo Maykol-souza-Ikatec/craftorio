@@ -165,7 +165,8 @@ module.exports = (ctx) => {
   // what it did, what is left and what it cost; the commit counts and file names in `details`.
   // Resume (at `stoppedAt`, at once) is the primary choice when the old run has commits of its own,
   // Start over (with what it spends again) only when it has none.
-  // { runId, stoppedAt, commits, issues, title, message, details, choices: [{ id, label, line, title, primary }], recommended, text }
+  // { runId, stoppedAt, commits, issues, title, message, details, choices: [{ id, label, line, title, primary }], recommended, text,
+  //   error: { title, text } (the English of title and text, for errors) }
   function keptWorkQuestion(r, asked, work) {
     const numbers = asked.map((i) => Number(i?.number ?? i)).filter(Boolean);
     const own = new Set((r.issues || []).map((i) => Number(i.number)));
@@ -180,14 +181,25 @@ module.exports = (ctx) => {
     const firstLine = String(r.error || '').split('\n')[0].trim().replace(/\.$/, '');
     const stoppedIdx = wfSteps.findIndex((s) => s.id === stop.stoppedAt);
     const recommended = commits > 0 ? 'resume' : 'scratch';
-    // #511: the question's words in one language (packages/shared/i18n kept_work_dialog.*): the
-    // dialog's in the interface language, the one-line `text` in English (it goes into engine
-    // errors, which stay English); a step's own name (workflow YAML), the failure's line, the limit
-    // and the paths are never translated
+    // #511, #519: the question's words in one language (packages/shared/i18n kept_work_dialog.*): the dialog
+    // and its one-line `text` (a confirm without the dialog) in the interface language; `error` is the same
+    // question in English, for the engine's errors and logs (a refused start, a roadmap item's error), which
+    // stay English (decisions.md). The failure's line, the limit and the paths are never translated.
+    // A step's own name is its `display` (engine/run/setup.js displayNames): kept as written unless it is still
+    // a bundled workflow's catalog English (workflow_texts.<file>_step_<id>, I18n.keyed); a step without one is
+    // its bundled agent's name in the interface language (#41)
+    const wfName = String(r.file || '').replace(/\.ya?ml$/, '').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
+    const ownName = (id) => { const s = wfSteps.find((x) => x.id === id); return String(s?.display || s?.name || '').trim(); };
     function words(lang) {
       const say = (key, params) => I18n.t(`kept_work_dialog.${key}`, params, lang);
       const cost = (n, plain) => (lang === 'en' ? (plain ? `$${(Number(n) || 0).toFixed(2)}` : money(n)) : I18n.formatCost(n, lang));
-      const stepName = (id) => wfSteps.find((s) => s.id === id)?.name || displayName(id, null, lang);
+      const stepName = (id) => {
+        const own = ownName(id);
+        const en = own || displayName(id, null, 'en');
+        if (lang === 'en' || !en) return en;
+        const shipped = wfName ? I18n.keyed(`workflow_texts.${wfName}_step_${id}`, en) : en;
+        return shipped !== en ? shipped : own || displayName(id, null, lang);
+      };
       const at = stepName(stop.stoppedAt) || say('its_first_step');
       const reason = stop.limit ? say(r.status === 'interrupted' ? 'reason_limit_app_closed' : 'reason_limit', { limit: stop.limit, step: at })
         : r.status === 'interrupted' ? (stop.gate ? say('reason_gate', { step: stepName(stop.gate.step) }) : say('reason_app_closed', { step: at }))
@@ -215,16 +227,15 @@ module.exports = (ctx) => {
         { id: 'scratch', label: say('start_over'), line: say('start_over_line', { base, cost: cost(r.costUsd, true) }), title: say('start_over_title') },
         { id: 'resume', label: say('resume'), line: say('resume_line', { step: at }) },
       ].map((c) => ({ ...c, primary: c.id === recommended }));
-      return { title: say('title', { issues: names(numbers), step: at }), message, details, choices };
+      const title = say('title', { issues: names(numbers), step: at });
+      // the one-line form (a confirm without the dialog, an error): with the commit count
+      return { title, message, details, choices, text: [message, `${details[0]}.`, ...choices.map((c) => c.line)].join(' ') };
     }
     const shown = words(I18n.getLanguage());
-    const english = I18n.getLanguage() === 'en' ? shown : words('en');
+    const inEnglish = I18n.getLanguage() === 'en' ? shown : words('en');
     return {
       runId: r.runId, stoppedAt: stop.stoppedAt, commits, issues: r.issues, recommended, ...shown,
-      // #511: the title in English too, for engine errors (runs.js refuseDuplicateWork), which stay English
-      textTitle: english.title,
-      // the one-line form (a roadmap item's error, a confirm without the dialog): with the commit count
-      text: [english.message, `${english.details[0]}.`, ...english.choices.map((c) => c.line)].join(' '),
+      error: { title: inEnglish.title, text: inEnglish.text },
     };
   }
 

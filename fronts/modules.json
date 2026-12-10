@@ -2,6 +2,7 @@
   "about": "The front's modules (#239): every front source file in exactly one module (a `!glob` takes a file out); layer 0 the models and the catalogs, 1 the design kit and the page API, 2 the shell's frame, 3 the run kit, 4 the screens (one per E2E suite of e2e-suites.json), 5 the apps' pages. globals and channels are written by node scripts/front-modules.js --write; npm run check fails when a front file is in no module or in two, or when they no longer match the code. docs/agents/renderer/loading-and-composition.md says where a new file goes. screen_layer: the first layer of the screens; the layers below it are the base every page test loads (#242). tests: the module's test folder (#241), fronts/<front>/test/<suite> for a screen, packages/ui-kit/test/<module> for a kit module (a slow test in <package>/test/slow/<folder>); every front test file sits in one (scripts/front-test-folders.js). entry (#246): the module's types-only script listing, with JSDoc, the globals it offers; its globals are then those, entry_hash a hash of them and their JSDoc, and another module reading one it does not offer fails the layers rule. namespaces (#243): the i18n catalog namespaces (a key's prefix before its first dot) the module owns, one to three owners each; the common ones (used by more than three modules) and the ones no front file uses belong to base/i18n; a change to packages/shared/i18n/*.json selects the owners' tests, and a key outside every module's namespaces fails the catalog check (docs/agents/renderer/interface-language.md). engine_namespaces: the namespaces the engine uses too (packages/engine).",
   "screen_layer": 4,
   "engine_namespaces": [
+    "analytics_occupancy",
     "clarity",
     "common",
     "dialog",
@@ -18,6 +19,7 @@
     "po",
     "refactor_cadence",
     "releases",
+    "roadmap_text",
     "run",
     "setup",
     "status_pill",
@@ -43,6 +45,7 @@
         "project_refactor",
         "projects",
         "refactor_cadence",
+        "roadmap_text",
         "run_list",
         "settings"
       ],
@@ -61,6 +64,7 @@
         "agent_names",
         "chain_picker",
         "docs",
+        "keep_awake",
         "live_turn",
         "onboarding",
         "platform",

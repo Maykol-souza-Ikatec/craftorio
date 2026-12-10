@@ -84,6 +84,7 @@
   const COMPLEXITY = /^complexity\s*[:=/-]?\s*(\d+)/i;
   // an item's issues (RoadmapModel.itemIssues: an item stored before #163 is its own one issue)
   const refs = (x) => RoadmapModel.itemIssues(x);
+  const keyed = (...a) => (window.I18n?.keyed ? window.I18n.keyed(...a) : a[1]), itemError = (x) => keyed(x?.errorKey, x?.error, x?.errorParams); // #519: roadmap-text.js
   const may = (r, stage, x) => RoadmapModel.allowedActions(r, stage, x); // #349: the model decides the buttons
   const editable = (x) => may(null, null, x).edit.allowed;
   // #237: the stage run on its own (#141), or -1 when there is none or it is over (no unfinished item,
@@ -571,7 +572,7 @@
       return `<li class="rm-issue"${locked || editingNow ? '' : ` draggable="true" data-drag-issue="${i.number}" data-from="${esc(x.id)}"`} title="${esc(`${label} ${title}`.trim())}"><span class="rm-num mono" data-testid="roadmap-item-issue-id">${esc(label)}</span>${text}${window.BacklogIssueType?.typeChip(own || i) || ''}${window.BacklogOutside?.badge(own || i) || ''}${window.BacklogSimulated?.cardBadge([own]) || ''}</li>`;
     }).join('');
     const count = 1 < issues.length ? `<span class="rm-issues-foot muted" data-testid="roadmap-issues-foot">${plural(issues.length, 'backlog_roadmap.issues_count')}</span>` : '';
-    const error = x.error ? `<div class="small rm-error ${x.status === 'failed' || refused ? 'error' : 'muted'}${r.pausedBy === x.id ? ' rm-error-paused' : ''}" title="${esc(x.error)}">${esc(x.error)}${refused
+    const error = x.error ? `<div class="small rm-error ${x.status === 'failed' || refused ? 'error' : 'muted'}${r.pausedBy === x.id ? ' rm-error-paused' : ''}" title="${esc(itemError(x))}">${esc(itemError(x))}${refused
       ? `<div class="rm-error-hint muted">${t('backlog_roadmap.retry_starts_it_again_when_an')}</div>` : ''}</div>` : '';
     const refusedInputs = x.inputErrors?.length ? t('backlog_roadmap.input_refused', { errors: x.inputErrors.join('; ') }) : ''; // #133: before the start refuses them
     const inputWarning = refusedInputs ? `<div class="small rm-error warn-text" data-testid="roadmap-item-input-warning" title="${esc(refusedInputs)}">${esc(refusedInputs)}</div>` : '';
@@ -1182,7 +1183,7 @@
       id: `roadmap-paused:${ctx.projectId}:${r.pausedBy}`,
       level: 'error',
       title: t('backlog_roadmap.roadmap_paused'),
-      text: r.error,
+      text: keyed(r.errorKey, r.error, r.errorParams, item?.error && r.errorParams?.error === item.error ? { error: itemError(item) } : {}),
       dismissible: false,
       actions: [
         // #395: its run waits at a gate (interrupted there by a closed app): the roadmap may go on without it
