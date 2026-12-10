@@ -732,7 +732,8 @@
     if (i.isEpic) return false;
     if (!matchesLabels(i, bl.labels) || !matchesEpic(i, bl.epic)) return false;
     if (!bl.q) return true;
-    const hay = `#${i.number} ${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.author || ''} ${i.assignees.join(' ')}`.toLowerCase();
+    // #416: a local issue's key ("L-3") too, so an Oracle link finds that one issue
+    const hay = `#${i.number} ${RoadmapModel.isLocalRef(i) ? `${RoadmapModel.issueLabel(i)} ` : ''}${i.title} ${i.labels.map((l) => l.name).join(' ')} ${i.author || ''} ${i.assignees.join(' ')}`.toLowerCase();
     return hay.includes(bl.q.toLowerCase());
   };
   // The state chips only apply to the list (the kanban shows every state in its columns, archived
@@ -1729,10 +1730,10 @@
     assignGroup,
     data: () => bl.data,
     // one issue in the list (a #<number> link in the Oracle's answers, #171): the search "#<n> "
-    // matches that number only
+    // matches that number only; #416: a local issue's key ("L-3") matches that local issue only
     focusIssue: (number) => {
       if (!number) return;
-      bl.q = `#${number} `;
+      bl.q = `${RoadmapModel.keyLabel(number)} `;
       if (bl.mode === 'roadmap') bl.mode = bl.board;
       const input = $b('#bl-search');
       if (input) input.value = bl.q;
