@@ -54,6 +54,13 @@ test('#312 Grok\'s free usage-limit message is a quota error with no reset time'
   assert.equal(quotaResetAt('grok-cli', msg, local(2026, 10, 22, 10)), null);
 });
 
+test('a Claude message "You have hit your 5-hour limit · resets 5:40pm (zone)" is a usage limit that resets today at 17:40 local', () => {
+  const { isQuotaError, quotaResetAt } = require('../../engine/providers');
+  const msg = "Claude returned an error: success You've hit your 5-hour limit · resets 5:40pm (America/Sao_Paulo)";
+  assert.equal(isQuotaError('claude-code', msg), true);
+  assert.equal(quotaResetAt('claude-code', msg, local(2026, 10, 22, 16, 46)), local(2026, 10, 22, 17, 40));
+});
+
 test('#312 quotaResetAt is null for a message with no time, for each CLI', () => {
   const { quotaResetAt } = require('../../engine/providers');
   const now = local(2026, 10, 22, 10);
