@@ -140,12 +140,14 @@ const page = () => {
   return app;
 };
 
-test('#246 the whole page runs without errors and adds 816 globals to the window', () => {
+// 816 on main; 823 with cancelChoiceDialog (#511), KeepAwakeLabel, keepAwakeWork and keepAwakeText (#519),
+// LabPanel and hideToast (#388), Dialog (#389)
+test('#246 the whole page runs without errors and adds 823 globals to the window', () => {
   const full = page();
   assert.equal(full.errors.length, 0, full.errors.map((e) => `${e.script}: ${e.message}`).join('\n'));
   const before = new Set(Object.keys(loadApp({ only: () => false }).sandbox));
   const added = Object.keys(full.sandbox).filter((k) => !before.has(k));
-  assert.equal(added.length, 816);
+  assert.equal(added.length, 823);
 });
 
 for (const [mod, byType] of Object.entries(PAGE_GLOBALS)) {
