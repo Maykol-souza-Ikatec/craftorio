@@ -4,7 +4,7 @@
 //     collectReviewInput({ summary, issues, commits, changedFiles }), reviewPrompt(input),
 //     reviewOutcome(input, answer) → { complete, tasks: [{ task, status: done|missing|unknown, evidence }], text, card }
 //   - createWake (oracle-wake.js): a finished run that delivers code reaches onWake as `reviews: [{ runId, summary }]`,
-//     apart from the routine notices; KIND_LABELS.finished says so
+//     besides its routine notice (#416); KIND_LABELS.finished says so
 //   - createOracle(...).wake({ reviews }) (oracle.js): the review turn counts in the daily budget; propose() of
 //     the review's card waits for the owner's click
 //   - the Settings › Oracle label of the `finished` event (packages/shared/i18n)
@@ -181,11 +181,11 @@ async function batchOf(t, evs, settings = {}) {
 
 const finished = (summary, status = 'success') => ({ type: 'workflow.finished', run_id: summary.run_id, status, summary: { ...summary, status } });
 
-test('#560 wake: a code run that ends in success asks for a review, not a routine notice', async (t) => {
+test('#560 wake: a code run that ends in success asks for a review, and keeps its notice (#416)', async (t) => {
   const b = await batchOf(t, [finished(CASES[2].summary)]);
   assert.ok(b, 'the event reached the Oracle');
   assert.deepEqual((b.reviews || []).map((r) => r.runId), ['20261209-220657-86a2a754']);
-  assert.equal(b.notices.some((n) => n.runId === '20261209-220657-86a2a754'), false);
+  assert.equal(b.notices.some((n) => n.runId === '20261209-220657-86a2a754'), true);
 });
 
 test('#560 wake: an sdlc-record run stays a routine notice, with no review', async (t) => {
