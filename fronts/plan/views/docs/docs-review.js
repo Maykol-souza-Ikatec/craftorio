@@ -99,7 +99,7 @@
     const shown = esc(root.I18n.formatNumber(score)); // as the UI language writes it ("9.7", "9,7")
     return `
       <div class="docs-verdict" data-testid="docs-review-verdict" data-quality="${q}" role="status">
-        <svg class="docs-verdict-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" class="docs-verdict-track"></circle><circle cx="22" cy="22" r="18" class="docs-verdict-arc" stroke-dasharray="${dash}" transform="rotate(-90 22 22)"></circle></svg>
+        <svg data-illustration class="docs-verdict-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" class="docs-verdict-track"></circle><circle cx="22" cy="22" r="18" class="docs-verdict-arc" stroke-dasharray="${dash}" transform="rotate(-90 22 22)"></circle></svg>
         <div class="docs-verdict-text">
           <span class="docs-verdict-score">${t('docs.review_score', { score: shown })}</span>
           <span class="docs-verdict-words">${t(model().VERDICT_KEYS[q])}</span>

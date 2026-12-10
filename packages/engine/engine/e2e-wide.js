@@ -13,7 +13,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { globToRegExp } = require('@craftorio/shared/globs');
+const {
+  globListMatcher,
+  globToRegExp,
+} = require('@craftorio/shared/globs');
 const { changedFiles } = require('./affected-tests');
 
 const slash = (f) => String(f).replace(/\\/g, '/');
@@ -30,13 +33,10 @@ function readConfig(root) {
 function everyScreenFiles(root, files = []) {
   const config = root ? readConfig(root) : null;
   const globs = Array.isArray(config?.everyScreen) ? config.everyScreen.map(String) : [];
-  const take = globs.filter((g) => !g.startsWith('!')).map((g) => globToRegExp(g));
-  if (!take.length) return [];
-  const leave = globs.filter((g) => g.startsWith('!')).map((g) => globToRegExp(g.slice(1)));
+  if (!globs.some((g) => !g.startsWith('!'))) return [];
+  const every = globListMatcher(globs);
   const named = (Array.isArray(config.suites) ? config.suites : []).flatMap((s) => (s.sources || []).map((g) => globToRegExp(g)));
-  return files.map(slash).filter((f) => take.some((re) => re.test(f))
-    && !leave.some((re) => re.test(f))
-    && !named.some((re) => re.test(f)));
+  return files.map(slash).filter((f) => every.test(f) && !named.some((re) => re.test(f)));
 }
 
 /** The files changed since `base` that reach every screen; [] without a folder, a base, or when git fails. */

@@ -1294,7 +1294,7 @@ Then("the wizard's {string} analysis gives a reason that mentions {string}", asy
 //   finding (its title), each with the buttons data-testid="wizard-review-create-issue" ("Create issue")
 //   and "wizard-review-create-issue-prioritize" ("Create issue and prioritize"); once filed, the link
 //   data-testid="wizard-review-finding-issue" ("#<n>", and the roadmap stage when prioritized) takes the
-//   buttons' place (the same ids as fronts/build/test/project-wizard-findings-730.test.js).
+//   buttons' place (the same ids as fronts/build/test/project-wizard/project-wizard-findings-730.test.js).
 
 const REVIEW_FINDING_BUTTONS = { 'Create issue': 'wizard-review-create-issue', 'Create issue and prioritize': 'wizard-review-create-issue-prioritize' };
 const reviewFindings = (page) => review(page).getByTestId('wizard-review-findings').getByTestId('wizard-review-finding');

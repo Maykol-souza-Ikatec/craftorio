@@ -8,6 +8,7 @@
 // a vm sandbox the way test/renderer-command-hint.test.js runs command-hint.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withRegistries } = require('@craftorio/ui-kit/test/page-registries');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -190,13 +191,14 @@ test('externalTerminal: available where a terminal is found, else unavailable wi
 
 // --- the ↗ button (packages/ui-kit/term-dock.js termButtons) -----------------------------------------
 
-const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'packages', 'ui-kit', 'app.js'), 'utf8');
+const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'packages', 'ui-kit', f), 'utf8')).join('\n');
 const dockSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'packages', 'ui-kit', 'term-dock.js'), 'utf8');
 
 function loadTermButtons(api) {
   const sandbox = { api, navigator: { platform: '' } };
   sandbox.window = sandbox;
   withI18n(sandbox);
+  withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
   vm.createContext(sandbox);
   const esc = /const esc = \(s\) => [^\n]+;/.exec(appSrc)?.[0];
   assert.ok(esc, 'esc not found in app.js: the source moved');
@@ -224,6 +226,20 @@ test('termButtons: with no external terminal the ↗ button is disabled with the
     assert.ok(ext.title.includes('No terminal found'), `${kind}: title "${ext.title}"`);
     assert.equal(embedded.disabled, false, `${kind}: the embedded button should stay enabled`);
   }
+});
+
+// #503: the button draws the kit's "open" icon (no ↗ glyph), so it is named by its aria-label, which
+// stays "… in an external window" even when its title gives the reason it is disabled.
+test('#503 termButtons: the external terminal button draws the kit open icon and keeps its name when disabled', () => {
+  const { icon } = require('../../../../packages/ui-kit/icons.js');
+  const termButtons = loadTermButtons({ platform: 'linux', externalTerminal: { available: false, reason: REASON } });
+  const html = termButtons('live', '');
+  const ext = /<button[^>]*data-ext="1"[^>]*>([\s\S]*?)<\/button>/.exec(html);
+  assert.ok(ext, `external button not found in ${html}`);
+  const label = /aria-label="([^"]*)"/.exec(ext[0])?.[1] || '';
+  assert.equal(label.includes('external window'), true, `aria-label "${label}"`);
+  assert.equal(label.includes('No terminal found'), false, `aria-label "${label}"`);
+  assert.equal(ext[1], icon('open'));
 });
 
 test('termButtons: with an external terminal available the ↗ button is enabled', () => {

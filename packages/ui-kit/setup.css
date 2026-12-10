@@ -12,6 +12,8 @@ body.setup-open .term-dock { z-index: 11; }
 .setup-check { flex: none; white-space: nowrap; color: var(--muted); font-weight: 500; }
 .setup-check:hover:not(:disabled) { color: var(--text); }
 .setup-check[hidden] { display: none; }
+.setup-check-icon { display: inline-flex; }
+.setup-check-icon .ui-icon { width: 14px; height: 14px; }
 .setup-check.checking .setup-check-icon { animation: spin 1s linear infinite; }
 /* a step's CLIs as cards: 3 across for the AIs, 2 by 2 for version control */
 .setup-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

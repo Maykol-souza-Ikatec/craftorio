@@ -40,7 +40,7 @@
           <div class="muted small ni-where" data-testid="new-issue-where">${esc(t('backlog.new_issue_where', { project: project.name, kind }))}</div>
         </div>
         <button type="button" class="icon-btn" data-ni-close aria-label="${esc(t('backlog.close_esc'))}" title="${esc(t('backlog.close_esc'))}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+          ${window.Icons.icon('close')}
         </button>
       </div>
       <div class="drawer-body">

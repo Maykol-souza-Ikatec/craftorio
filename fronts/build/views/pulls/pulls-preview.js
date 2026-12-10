@@ -67,7 +67,7 @@
   const platform = () => window.PullsView?.platformOf?.(ui.platform) || null;
   const num = (n) => `${platform()?.request?.sign || '#'}${n}`;
   const pill = (tone, text, testid = '') => `<span class="pulls-pill pulls-tone-${esc(tone)}"${testid ? ` data-testid="${testid}"` : ''}>${esc(text)}</span>`;
-  const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+  const ICON_OUT = window.Icons.icon('open');
   const githubLink = (p, testid = 'pulls-preview-github') => `<a class="btn sm pulls-ext" data-testid="${testid}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">${esc(platform()?.label || '')}${ICON_OUT}</a>`;
   const fmtK = (n) => (window.PrCard?.fmtK ? window.PrCard.fmtK(n) : String(n));
   const base = (path) => String(path || '').split('/').pop();
@@ -478,7 +478,7 @@
   function draftHtml(d) {
     const comments = d.reviewDraft.comments;
     const off = ui.busy ? ' disabled' : '';
-    const list = comments.length ? comments.map((c) => `<div class="pulls-note" data-testid="pr-draft-comment" data-path="${esc(c.path)}" data-line="${esc(c.line ?? '')}" data-to="${esc(c.to)}"><div class="pulls-note-head"><span class="mono muted small text-cut" title="${esc(c.path)}:${esc(c.line ?? '')}">${esc(base(c.path))}:${esc(c.line ?? '')}</span>${pill(c.to === 'agent' ? 'run' : 'idle', L(`draft_to.${c.to}`))}<button type="button" class="link-btn pulls-push" data-pp-act="draft-remove" data-value="${esc(c.id)}" aria-label="${esc(L('draft_remove', { line: c.line ?? '' }))}" title="${esc(L('draft_remove', { line: c.line ?? '' }))}"${off}>×</button></div><span class="text-prose">${esc(c.body)}</span></div>`).join('')
+    const list = comments.length ? comments.map((c) => `<div class="pulls-note" data-testid="pr-draft-comment" data-path="${esc(c.path)}" data-line="${esc(c.line ?? '')}" data-to="${esc(c.to)}"><div class="pulls-note-head"><span class="mono muted small text-cut" title="${esc(c.path)}:${esc(c.line ?? '')}">${esc(base(c.path))}:${esc(c.line ?? '')}</span>${pill(c.to === 'agent' ? 'run' : 'idle', L(`draft_to.${c.to}`))}<button type="button" class="link-btn pulls-push" data-pp-act="draft-remove" data-value="${esc(c.id)}" aria-label="${esc(L('draft_remove', { line: c.line ?? '' }))}" title="${esc(L('draft_remove', { line: c.line ?? '' }))}"${off}>${window.Icons.icon('close')}</button></div><span class="text-prose">${esc(c.body)}</span></div>`).join('')
       : `<p class="muted small">${esc(L('draft_empty'))}</p>`;
     const fixed = requestsOf(d).filter((r) => r.answer).length;
     // #317: the verdicts the signed-in account may give (pulls-review-as.js); #230: no request changes on GitLab

@@ -63,6 +63,7 @@ function contractHash(manifest) {
 }
 
 module.exports = {
+  canonical,
   checkParams,
   checkResult,
   contractHash,

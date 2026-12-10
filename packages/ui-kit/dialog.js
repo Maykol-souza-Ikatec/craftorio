@@ -11,7 +11,8 @@
 //   (input, select, textarea), else its title (h2/h3, made focusable with tabindex=-1), else its first button.
 // - closeOthers(el, { keep }): the open `.modal`s other than el (and than `keep`, a selector), the Start drawer
 //   (closeDrawer, start-drawer.js), the Supervisor drawer (closeSupervisor), the Notifications panel
-//   (toggleNotificationCenter(false)), the usage popover (closeUsagePopover) and the project wizard
+//   (toggleNotificationCenter(false)), the usage popover (closeUsagePopover), each through Actions (actions.js:
+//   the layers above register them), and the project wizard
 //   (window.ProjectWizard.close). A modal marked `data-dialog-stack` (#confirm-modal: a question asked over
 //   another dialog) closes nothing and the Setup (#setup-modal, closed by its own Finish or Skip) is never closed.
 // - Tab and Shift+Tab cycle inside the top dialog; Esc, once the screen's own handlers had it (window, bubbling)
@@ -49,11 +50,11 @@
       close(m, { restore: false });
     }
     const drawer = document.getElementById('drawer');
-    if (drawer !== el && drawer?.classList.contains('open') && typeof closeDrawer === 'function') closeDrawer();
+    if (drawer !== el && drawer?.classList.contains('open')) window.Actions?.call('closeDrawer');
     const sup = document.getElementById('sup-drawer');
-    if (sup !== el && sup?.classList.contains('open') && typeof closeSupervisor === 'function') closeSupervisor();
-    if (shown(document.getElementById('usage-pop')) && typeof closeUsagePopover === 'function') closeUsagePopover();
-    if (shown(document.getElementById('notification-center')) && typeof toggleNotificationCenter === 'function') toggleNotificationCenter(false);
+    if (sup !== el && sup?.classList.contains('open')) window.Actions?.call('closeSupervisor');
+    if (shown(document.getElementById('usage-pop'))) window.Actions?.call('closeUsagePopover');
+    if (shown(document.getElementById('notification-center'))) window.Actions?.call('toggleNotificationCenter', false);
     if (shown(document.getElementById('project-wizard'))) window.ProjectWizard?.close?.();
   }
 

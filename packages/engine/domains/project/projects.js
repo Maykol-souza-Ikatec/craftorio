@@ -756,7 +756,8 @@ async function readUpstreamStatus(folder, base, { fetch = true } = {}) {
   } = require('../../engine/worktree');
   const root = folder ? await repoRoot(folder) : null;
   if (!root || !(await tryGit(['remote', 'get-url', 'upstream'], root))) return null;
-  const name = base || await require('../local/local-push').defaultBase(root);
+  // #177: the base-update's own defaultBase (local-push.js, a releases file, re-exports it)
+  const name = base || await require('../../engine/base-update').defaultBase(root);
   if (!validBranchName(name)) return null;
   const { ahead, behind, compared } = await compareWithRemote({ root, base: name, fetch, remote: 'upstream' });
   if (!compared) return null;

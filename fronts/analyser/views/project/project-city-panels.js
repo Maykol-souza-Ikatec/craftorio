@@ -16,9 +16,9 @@
 (() => {
   const STORE = 'craftorio.city.panels';
   const ICON = {
-    chev: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>',
-    close: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13"/></svg>',
-    legend: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="4" height="4" rx="1"/><path d="M8 5h6"/><rect x="2" y="9" width="4" height="4" rx="1"/><path d="M8 11h6"/></svg>',
+    chev: window.Icons.icon('chevron-down'),
+    close: window.Icons.icon('close'),
+    legend: window.Icons.icon('list'),
   }; // i18n-ignore
   let saved = null; // STORE's value, read once per window
 

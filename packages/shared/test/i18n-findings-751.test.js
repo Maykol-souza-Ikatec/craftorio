@@ -1,7 +1,7 @@
 // #751: the Findings overlay's tool labels, its empty marks list, its undo and its capture failure
 // message are in the catalogs, English and Brazilian Portuguese, under `findings.*` keys (whatever
 // their names: the developer chooses them), the pt-BR value translated. The overlay's use of them is
-// tested in packages/ui-kit/test/findings-capture-751.test.js. Acceptance tests written before the code.
+// tested in packages/ui-kit/test/design-kit/findings-capture-751.test.js. Acceptance tests written before the code.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const en = require('../i18n/en.json');

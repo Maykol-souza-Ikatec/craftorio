@@ -14,7 +14,7 @@
 //   - data-testid="wizard-repo-workflow": one row per repository workflow, data-file="<name>.yaml" (the file's
 //     basename, what workflows:accept takes), data-accepted="true|false" (accepted at the checkout's HEAD), holding
 //     its name and, when not accepted, a role="button" "Review and accept" ("Revisar e aceitar",
-//     data-act="review-accept" data-file, as in fronts/build/test/project-wizard-repo-workflows-142.test.js): it
+//     data-act="review-accept" data-file, as in fronts/build/test/project-wizard/project-wizard-repo-workflows-142.test.js): it
 //     leads to Workflows › Definitions on that workflow of the imported project, as #40's wizard-default-review-accept does;
 //   - data-testid="wizard-also-app-workflows": the option "Also use the app's workflows" ("Usar também os do app"),
 //     a role="checkbox" (or "switch") named so, not checked by default;

@@ -112,3 +112,5 @@ function initNotificationCenter() {
 }
 
 initNotificationCenter();
+// #389: the shared dialog (dialog.js, a lower layer) closes this panel when a dialog opens
+Actions.register('toggleNotificationCenter', toggleNotificationCenter);

@@ -9,7 +9,7 @@
   "apps/desktop/test/testid-check-246.test.js",
   "packages/engine/test/checks/typecheck-coverage-52.test.js",
   "packages/engine/test/oracle/queue-readers-446.test.js",
-  "packages/engine/test/run/engine-run-split-250.test.js",
+  "packages/engine/test/run-kernel/engine-run-split-250.test.js",
   "packages/engine/test/service/channel-schema-ratchet-338.test.js",
   "packages/engine/test/workspace/contract-harness-339.test.js",
   "packages/shared/test/platform-literals-351.test.js",

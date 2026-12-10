@@ -2,118 +2,29 @@
 // The UI shell. Every screen is a folder of views/ that registers itself (view-registry.js) and
 // wires its own controls in its mount(); init() runs once they are all in place. What stays here,
 // and why (each is used by several screens or by the frame around them):
-// - formatting and error helpers ($, esc, fmtDur, errMsg…) and CATEGORIES: every screen uses them;
-// - the shared run state: `state`, each run the window knows as a view rebuilt from its events
+// - CATEGORIES (the formatting and error helpers, $, esc, fmtDur, errMsg…, are the design kit's: dom.js);
+// - the shared run state's updates (`state` itself and its predicates are page-state.js's): each run
+//   the window knows as a view rebuilt from its events
 //   (`state.runs`, onEvent, hydrateRun, viewOf, openPastRun), the runs in progress and their gates from the engine (`loadActiveRuns`
 //   over runs:active, on load, focus, reconnect and after run events, so the sidebar's "waiting
 //   for you" survives a reload) and how a run is opened (selectRun, showRun, openGateOf);
-// - navigation: init(), showView, the top bar (renderHeader) and render(), which also draws the
+// - navigation: init() (showView and paintNav are view-registry.js's), the top bar (renderHeader) and render(), which also draws the
 //   Run screen while it shows (the sidebar's Run item and runs menu: run-meta.js, renderNavRuns);
 // - what the frame shows over any screen: desktop notifications' context, Simulation mode and
-//   Developer mode (#215: the lab screens), the confirm dialog, toasts.
+//   Developer mode (#215: the lab screens), where a toast's click leads (toast.js draws it).
+// The frame never names a part above it (#245): the run kit and the screens register their boot steps
+// (PageBoot, page-boot.js) and the functions the frame calls (Actions, actions.js: noteRunMeta,
+// runLabel, renderNavRuns, loadUsage, renderRunListsSoon, renderHome…).
 // Shared pieces with a file of their own: start-drawer.js, usage-widget.js, gate-panel.js,
 // run-list.js, run-meta.js (run titles, issues and PRs), artifact-render.js, supervisor-drawer.js,
 // resume-dialog.js, code-banner.js, term-dock.js, account.js, chat-models.js, kept-work-dialog.js,
-// toast.js (the toast's countdown and its action).
-const $ = (sel) => document.querySelector(sel);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// numbers, costs and dates in the interface language (#329, shared/i18n.js); English stays en-US
-const uiLocale = () => { const l = window.I18n?.getLanguage(); return !l || l === 'en' ? 'en-US' : l; };
-const fmtNum = (n) => (n || 0).toLocaleString(uiLocale());
-const fmtCost = (n, approx = false) => (n == null ? '—' : `${approx ? '≈ ' : ''}${uiLocale() === 'en-US' ? `$${Number(n).toFixed(4)}` : window.I18n.formatCost(n, uiLocale(), 4)}`);
-function fmtDur(ms) {
-  if (ms == null) return '—';
-  const s = Math.floor(ms / 1000);
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  return h ? `${h}h${String(m).padStart(2, '0')}m` : m ? `${m}m${String(r).padStart(2, '0')}s` : `${r}s`;
-}
-// in the workspace's time zone (#273, time-zone.js); TimeZone.titleOf names the zone for a tooltip
-const timeOf = (iso) => new Date(iso).toLocaleTimeString(uiLocale(), { timeZone: TimeZone.current() });
-const dateOf = (iso) => new Date(iso).toLocaleString(uiLocale(), { dateStyle: 'short', timeStyle: 'short', timeZone: TimeZone.current() });
-// how long ago, in the interface language: just now, N min ago, N h ago, else the local date
-function fmtRelative(iso) {
-  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (!Number.isFinite(s)) return '';
-  if (s < 60) return t('common.ago_now');
-  if (s < 3600) return t('common.ago_minutes', { n: Math.floor(s / 60) });
-  if (s < 86400) return t('common.ago_hours', { n: Math.floor(s / 3600) });
-  return new Date(iso).toLocaleDateString(uiLocale(), { timeZone: TimeZone.current() });
-}
-const USAGE_SCOPE_KEY = 'craftorio.usageScope';
-const RUN_VIEW_KEY = 'craftorio.runView';
-// A channel or method the running main process (or server) doesn't have: the code on disk is newer
-// than the process (#83). The error says so and the restart banner shows.
-const NEEDS_RESTART = 'This feature needs an app restart (the app was updated while running).';
-const missingChannel = (msg) => /No handler registered for '|Unknown channel: |\bapi\.\w+ is not a function/.test(msg);
-const errMsg = (e) => {
-  const msg = String(e?.message || e);
-  if (missingChannel(msg)) { window.showCodeBanner?.(); return NEEDS_RESTART; }
-  return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-};
+// toast.js (the toast, its countdown and its action), dom.js (the page's helpers).
 
 const CATEGORIES = {
   get plan() { return t('app.category_plan'); },
   get build() { return t('app.category_build'); },
   get monitor() { return t('app.category_monitor'); },
 };
-
-// ---------------------------------------------------------------------------
-/** @type {Record<string, any>} */ // each screen adds its own fields
-const state = {
-  view: 'dashboard',
-  ws: null,
-  settings: {},
-  workflows: [],
-  projects: [],
-  skills: [],
-  wf: null,           // workflow selected in the start panel
-  category: null,     // panel category filter (null = all)
-  // Runs followed in this window (several can be in progress: Settings › Execution › Concurrent
-  // runs), by run id; runId is the one the Run screen and the Run item show. state.run, sessions,
-  // steps, orchLog, events, selected and openDetails read the selected run (defined below).
-  runs: new Map(),
-  runId: null,
-  // run id → { title, customTitle, pr } (#84): what every list shows of a run, so they agree; from
-  // runs:list, runs:active, the project's runs and 'run:meta' (PR state changes, a title set)
-  runMeta: new Map(),
-  tab: 'artifacts', // the Run screen's details tab: a run opens on its Artifacts (#410)
-  workflowsTab: 'runs', // 'definitions' | 'runs' | 'builder' | 'pipelines' (the Workflows screen's tabs, each a menu entry)
-  pendingProject: null, // project to preselect in the panel on open
-  mainKey: null,      // the Start drawer's main free-text input (usually `task`), never remembered
-  starting: false,    // a startRun() request is pending: both start buttons stay disabled
-  usage: null,        // last api.getUsage() result
-  usageError: null,
-  actionsUsage: null, // last api.getActionsUsage() result (GitHub Actions minutes)
-  art: { runs: null, error: null, projectId: "", q: "", showSim: false, sel: null, doc: null, mode: "rendered", reveal: null },
-  sup: { runId: null, question: '', loading: false, result: null, error: null, recMsgs: {}, watch: null, watchError: null }, // supervisor panel
-  pv: null,           // project detail view: { id, project, runs, error, filter, showSim, expanded, msgs }
-  wr: { runs: null, error: null, filter: 'all', showSim: false, q: '', workflow: '', expanded: new Set(), msgs: new Map() }, // Workflows > Runs
-  usageScope: (() => { try { return localStorage.getItem(USAGE_SCOPE_KEY) === 'machine' ? 'machine' : 'orchestrator'; } catch { return 'orchestrator'; } })(),
-  // how runs open: 'details' (the Run screen) or 'chat' (the run chat), the last one the owner picked
-  runView: (() => { try { return localStorage.getItem(RUN_VIEW_KEY) === 'chat' ? 'chat' : 'details'; } catch { return 'details'; } })(),
-};
-
-// What the window knows of one run, rebuilt from its events.
-//   run: { id, status, startedAt, finishedAt, mock, workflow, project, issue, inputs }
-//   sessions: id -> { ...snapshot, turnLog: Map, localOpenedAt }; steps: id -> { id, type, agent, visits, status }
-//   approvals: approval id -> approval.requested event (gates waiting)
-//   trail: RunProgress.StepTrail from workflow.started on (null for a run picked up mid-way),
-//   groups: the workflow's `groups:`, openGroups: group name -> open, as toggled in the sidebar
-//   lastSeq: the highest event `seq` applied (a live event at or below it was already replayed)
-//   past: a finished run opened from disk (openPastRun): read-only, no live events expected
-const newRunView = () => ({
-  run: null, sessions: new Map(), steps: new Map(), orchLog: [], events: [], selected: null, openDetails: new Set(), approvals: new Map(),
-  trail: null, groups: [], openGroups: new Map(), allSteps: false, lastSeq: 0, past: false,
-});
-const NO_RUN = newRunView();
-const selectedView = () => state.runs.get(state.runId) || NO_RUN;
-for (const key of ['run', 'sessions', 'steps', 'orchLog', 'events', 'openDetails']) {
-  Object.defineProperty(state, key, { get: () => selectedView()[key] });
-}
-Object.defineProperty(state, 'selected', { get: () => selectedView().selected, set: (v) => { selectedView().selected = v; } });
-const isRunLive = (runId) => state.runs.get(runId)?.run?.status === 'running';
-const liveRuns = () => [...state.runs.values()].filter((v) => v.run?.status === 'running');
-const pendingGates = () => [...state.runs.values()].flatMap((v) => [...v.approvals.values()]);
 
 // Makes a run the selected one and, with `open`, opens it in the remembered run view (showRun).
 // Another run opens on its Artifacts tab (#410; renderRunScreen syncs the tabs to state.tab).
@@ -196,26 +107,28 @@ async function init() {
   refreshUnpushed();
   refreshWorkflowsAcceptance();
 
-  initStartDrawer();
+  // #558: the Findings button (design kit, a lower layer) reads the page's state through this getter
+  window.Findings?.usePageState(() => state);
+  // the run kit's drawers, widgets and timers (#245, PageBoot 'start': the Start drawer, the
+  // supervisor drawer, the usage widget, the terminal dock, the run lists' minute tick)
+  PageBoot.run('start');
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     // the layer on top takes this Esc: the views' own Esc (the city's mode, #440) leaves it alone
     if (document.querySelector('.modal:not(.hidden), #sup-drawer.open, #usage-pop:not(.hidden)')) e.preventDefault();
-    if (!$('#usage-pop').classList.contains('hidden')) return closeUsagePopover();
-    if ($('#sup-drawer').classList.contains('open')) return closeSupervisor();
+    if (!$('#usage-pop').classList.contains('hidden')) return Actions.call('closeUsagePopover');
+    if ($('#sup-drawer').classList.contains('open')) return Actions.call('closeSupervisor');
     // #389: a modal opened with openModal (Budget, New skill, New agent…) is closed by dialog.js's Esc
     if (window.Dialog?.isOpen($('#budget-modal'))) return undefined;
     // the Setup (#319): Esc is its Skip, which asks first (once: not while that question shows)
     if (window.Setup?.isOpen()) return $('#confirm-modal').classList.contains('hidden') ? window.Setup.skip() : undefined;
     // the builder's modals (wb-*) answer Esc with their [data-dialog-cancel] button, in dialog.js
     if (!$('#drawer').classList.contains('open')) return;
-    closeDrawer();
+    Actions.call('closeDrawer');
   });
 
-  // the Run screen wires its own controls (views/run/); the shared drawers and widgets here
-  initSupervisorDrawer();
+  // the Run screen wires its own controls (views/run/); the shared drawers and widgets register theirs
   initAccount();
-  initUsageWidget();
 
   api.onEvent(onEvent);
   api.onRunMeta?.(onRunMeta);
@@ -228,17 +141,14 @@ async function init() {
     e.preventDefault();
     e.stopPropagation();
     if (link) window.open(link.dataset.prUrl, '_blank', 'noopener');
-    else editRunTitle(edit);
+    else Actions.call('editRunTitle', edit);
   }, true);
   api.onWatch(onWatch);
   initNotifications();
-  initTerminalDock();
   // the screens' hooks the shell drives (here, in onEvent, render, renderTicking) are the fronts'
   // globals: a composition may leave their front out (#579), so each is called when it exists
   window.initFullTextPopover?.();
   setInterval(renderTicking, 1000);
-  setInterval(tickRunLists, 60e3); // #320: the run lists' Next turn minutes (run-list.js)
-  const askSlowReads = deferSlowReads(10000); // #389: once Home is drawn (usage-widget.js)
 
   state.ws = await api.getWorkspace();
   state.settings = await api.getSettings();
@@ -253,19 +163,15 @@ async function init() {
   window.CurrentProject.refresh(); // #794: reads the workflows waiting for acceptance too
   renderWorkspacePaths();
   await loadActiveRuns();
-  initCodeBanner();
+  PageBoot.run('runs'); // the code banner (code-banner.js), once the runs in progress are known
   initKeepAwake();
-  renderDashboard();
-  askSlowReads();
+  Actions.call('renderHome'); // Home's (shell/shell-and-home), when on the page (#242)
+  PageBoot.run('home'); // #389: the usage widget's slow reads, once Home is drawn
   // a Run App copy opens on the screen the change is about (#119)
   // (#215: a lab screen while Developer mode is off opens Home and says why, showView)
   if (viewRegistry.has(appInfo.startView)) showView(appInfo.startView);
-
-  // #319: a new workspace opens the first-run Setup once (under the sign-in screen while it shows);
-  // `=== false`: a workspace whose settings say nothing (an old one, a test double) never does
-  if (state.settings.setupDone === false) window.Setup.open();
-  // the Start drawer lists what the chosen workflow lacks (start-drawer.js renderEnvStatus)
-  loadCliStatus();
+  PageBoot.run('opened'); // #319: the first-run Setup (setup.js)
+  PageBoot.run('ready'); // the Start drawer's CLI status (start-drawer.js loadCliStatus)
 }
 
 // The runs in progress and the gates they wait at, from the engine (runs:active): read when the
@@ -279,7 +185,7 @@ async function loadActiveRuns() {
   let list = null;
   try { list = await api.listActiveRuns?.(); } catch { return; }
   if (!Array.isArray(list)) return;
-  noteRunMeta(list);
+  Actions.call('noteRunMeta', list);
   const live = new Set(list.map((a) => a.runId));
   for (const a of list) {
     let v = state.runs.get(a.runId);
@@ -318,25 +224,6 @@ function scheduleActiveSync() {
 // ---------------------------------------------------------------------------
 // Navigation
 // ---------------------------------------------------------------------------
-function showView(view) {
-  // #215: a lab screen hidden from the menu is not opened by a link elsewhere either (a Home card,
-  // a notification): Home instead, with a toast that says it is a lab screen and how to open it
-  if (labScreenBlocked(view)) view = 'dashboard';
-  state.view = view;
-  const def = viewRegistry.get(view);
-  // a screen drawn in another one's section (#254: the Roadmap, in the Backlog's)
-  const section = def?.section || view;
-  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.id !== `view-${section}`));
-  def?.show?.();
-  paintNav();
-  reportNotifyContext();
-}
-// The open screen's menu entry (a screen without one names it in `menu`); a Workflows entry is its tab's.
-function paintNav() {
-  const lit = viewRegistry.get(state.view)?.menu || state.view;
-  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active',
-    b.dataset.view === lit && (!b.dataset.tab || b.dataset.tab === state.workflowsTab)));
-}
 
 // ---------------------------------------------------------------------------
 // Desktop notifications: the engine skips those about the run or session this window shows while
@@ -387,18 +274,6 @@ function initNotifications() {
   reportNotifyContext();
 }
 
-// Simulation mode (Settings › Execution; Developer mode before #215): the Simulation checkboxes
-// (.sim-only) are shown and checked by default; without it they are hidden and every run is real.
-// Simulation only (automated checks, CRAFTORIO_SIMULATION_ONLY) behaves as Simulation mode: the
-// engine refuses real runs anyway.
-const simulationMode = () => !!state.settings?.simulationMode || !!state.simulationOnly;
-// Whether a start is simulated, from its Simulation checkbox. Checked while it can't apply (Simulation
-// mode off) fails instead of silently starting a real run.
-function wantsSimulation(box) {
-  if (!box?.checked) return false;
-  if (!simulationMode()) throw new Error('Simulation is checked but Simulation mode is off (Settings › Execution): turn it on or uncheck Simulation.');
-  return true;
-}
 let paintedSimulationMode = null; // the mode Artifacts' simulated-runs default was last set for
 function applySimulationMode() {
   const on = simulationMode();
@@ -420,10 +295,7 @@ function applySimulationMode() {
   if (modeChanged && window.loadArtifacts) window.loadArtifacts();
   else window.renderArtifactList?.();
 }
-// Developer mode (#215, Settings › Execution, independent of Simulation mode): the lab screens (a nav
-// entry with `lab: true`, view-registry.js, and the Findings button) show in the menu with a LAB
-// badge; off, they are hidden and an open one goes back to Home.
-function developerMode() { return !!state.settings?.developerMode; }
+// Developer mode (#215; developerMode: page-state.js): off, an open lab screen goes back to Home.
 let paintedDeveloperMode = null; // the value the menu and Home were last drawn with
 function applyDeveloperMode() {
   const on = developerMode();
@@ -434,46 +306,17 @@ function applyDeveloperMode() {
   if (!on && window.ViewRegistry?.isLabView(state.view)) showView('dashboard');
   // Home's stages and rows that lead to a lab screen follow the switch (ViewRegistry.available):
   // the cards read again, since their reads filter by it (the error row, ai-home.js)
-  else if (changed && state.view === 'dashboard') renderDashboard({ reload: true });
-}
-/** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
-function labScreenBlocked(view) {
-  if (developerMode() || !window.ViewRegistry?.isLabView(view)) return false;
-  showToast(t('settings.execution.developer_lab_screen'), labHiddenReason(view));
-  return true;
-}
-/** Why a shortcut to the lab screen `view` is disabled: it names the screen and the switch (#215). */
-function labHiddenReason(view) {
-  const key = `nav.${view}`;
-  const name = t(key);
-  return t('settings.execution.developer_lab_hidden', { screen: name && name !== key ? name : view });
+  else if (changed && state.view === 'dashboard') Actions.call('renderHome', { reload: true });
 }
 
-// #389: the shared dialog (dialog.js): one overlay at a time, the focus moved in, held and given back, Esc closes
-function openModal(sel, opts) { window.Dialog ? window.Dialog.open($(sel), opts) : $(sel).classList.remove('hidden'); }
-function closeModal(sel) { window.Dialog ? window.Dialog.close($(sel)) : $(sel).classList.add('hidden'); }
-
-// `tone: 'primary'`: an accent yes button for an action that destroys nothing (red stays for deletes and stops); `command`: shown
-// as code under the message. The default look is restored on close: other dialogs fill this modal themselves (project-remove.js)
-function confirmDialog(title, message, yes = t('common.confirm'), { tone = 'danger', command = '' } = {}) {
-  const yesBtn = $('#btn-confirm-yes');
-  const look = (primary, text) => { yesBtn.classList.toggle('danger-solid', !primary); yesBtn.classList.toggle('primary', primary); $('#confirm-command').textContent = text; $('#confirm-command').classList.toggle('hidden', !text); };
-  $('#confirm-title').textContent = title; $('#confirm-message').textContent = message;
-  $('#confirm-details').classList.add('hidden');
-  yesBtn.textContent = yes; look(tone === 'primary', command);
-  openModal('#confirm-modal');
-  return new Promise((resolve) => {
-    const done = (answer) => { closeModal('#confirm-modal'); look(false, ''); resolve(answer); };
-    yesBtn.onclick = () => done(true); $('#btn-confirm-no').onclick = () => done(false);
-  });
-}
-
+// the screens that show each folder may be left out of the page (#579, a page test's modules #242)
 function renderWorkspacePaths() {
   const ws = state.ws;
-  $('#projects-dir').textContent = ws.projects;
-  $('#skills-dir').textContent = ws.skills;
-  $('#agents-dir').textContent = ws.agents || '';
-  $('#workflows-dir').textContent = ws.workflows;
+  const put = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+  put('#projects-dir', ws.projects);
+  put('#skills-dir', ws.skills);
+  put('#agents-dir', ws.agents || '');
+  put('#workflows-dir', ws.workflows);
 }
 
 const runSessionStatus = (st) => ({ running: 'active', success: 'success', failed: 'failed', interrupted: 'failed', cancelled: 'cancelled', paused: 'cancelled' })[st] || 'idle';
@@ -488,6 +331,7 @@ async function refreshUnpushed() {
   try { list = await api.listUnpushed(); } catch { /* no workspace yet */ }
   const total = list.reduce((a, x) => a + x.ahead, 0);
   const badge = $('#nav-backlog-unpushed');
+  if (!badge) return; // the Backlog (which adds the badge) is not on the page
   badge.textContent = String(total);
   badge.classList.toggle('hidden', !total);
   badge.title = list.map((x) => t('app.commits_not_pushed_on', { name: x.name, count: x.ahead, base: x.base })).join('\n');
@@ -640,7 +484,7 @@ const RUN_EVENT_REDUCERS = {
     v.approvals.clear();
     v.answered?.clear(); // no answered card outlives its run, approval.resolved lost or not (#603)
     orch(ev, `workflow finished: ${ev.status}${ev.error ? ' — ' + ev.error : ''}`, ev.status === 'success' ? 'transition' : 'error');
-    if (liveRuns().length) effects.push({ toast: [`${runLabel(v.run)}: ${statusLabel(v.run)}`, ev.error, ev.run_id] });
+    if (liveRuns().length) effects.push({ toast: [`${Actions.call('runLabel', v.run)}: ${statusLabel(v.run)}`, ev.error, ev.run_id] });
     if (v.saveToIssue) effects.push({ openSaveToIssue: true });
     effects.push({ loadUsage: true });
   },
@@ -750,15 +594,15 @@ function runEventEffects(v, ev, effects) {
     if (fx.gateToast) showGateToast(v, fx.gateToast);
     if (fx.saveToIssue) v.saveToIssue = true;
     if (fx.openSaveToIssue) openSaveAfterAccept(v);
-    if (fx.loadUsage) loadUsage();
-    if (fx.loadUsageThrottled) loadUsageThrottled();
-    if (fx.renderRunLists) renderRunListsSoon();
+    if (fx.loadUsage) Actions.call('loadUsage');
+    if (fx.loadUsageThrottled) Actions.call('loadUsageThrottled');
+    if (fx.renderRunLists) Actions.call('renderRunListsSoon');
   }
   if (PROJECT_REFRESH_EVENTS.has(ev.type)) { window.loadProjectRunsThrottled?.(); window.loadWorkflowRunsThrottled?.(); }
-  if (RUN_ROW_EVENTS.has(ev.type)) refreshRunRow(ev.run_id);
+  if (RUN_ROW_EVENTS.has(ev.type)) Actions.call('refreshRunRow', ev.run_id);
   if (ev.type === 'workflow.finished' || ev.type === 'file.saved') window.loadArtifactsThrottled?.();
   if (ARTIFACT_EVENTS.has(ev.type)) window.ArtifactsPanel?.refreshRun(ev.run_id);
-  if (ev.type.startsWith('local_preview.')) paintGateApps();
+  if (ev.type.startsWith('local_preview.')) Actions.call('paintGateApps');
   // the service re-checks the project's commits not pushed right after a local merge
   if (ev.type === 'worktree.merged' || ev.type === 'workflow.finished') setTimeout(refreshUnpushed, 1500);
   scheduleRender();
@@ -770,7 +614,7 @@ function showGateToast(v, ev) {
   const shown = state.view === 'run' && state.runId === ev.run_id;
   if (shown || window.duoShowsRun?.(ev.run_id) || window.arenaShowsRun?.(ev.run_id) || window.runChatShowsRun?.(ev.run_id)) return;
   // the gate's "What happened" line (#213)
-  showToast(t('app.approval_waiting_run', { run: runLabel(v.run) }), t('app.gate_toast_click_to_open', { what: ev.shape?.what || ev.brief?.headline || t('app.step_id', { step: ev.step_id }) }), ev.run_id, ev);
+  showToast(t('app.approval_waiting_run', { run: Actions.call('runLabel', v.run) }), t('app.gate_toast_click_to_open', { what: ev.shape?.what || ev.brief?.headline || t('app.step_id', { step: ev.step_id }) }), ev.run_id, ev);
 }
 
 // Runs picked up mid-way (a reload, a window opened while runs are in progress) and past runs
@@ -809,9 +653,9 @@ async function hydrateRun(runId) {
   // the gates it still waits at say so, as when they were asked (the badge and gate card read v.approvals)
   const shown = (state.view === 'run' && state.runId === runId) || window.duoShowsRun?.(runId) || window.arenaShowsRun?.(runId) || window.runChatShowsRun?.(runId);
   if (!v.past && !shown) {
-    for (const g of v.approvals.values()) showToast(t('app.approval_waiting_run', { run: runLabel(v.run) }), t('app.step_step_id_click_to_open', { step_id: agentLabel(g.step_id, runStepNames(v.run)) }), runId, g);
+    for (const g of v.approvals.values()) showToast(t('app.approval_waiting_run', { run: Actions.call('runLabel', v.run) }), t('app.step_step_id_click_to_open', { step_id: agentLabel(g.step_id, runStepNames(v.run)) }), runId, g);
   }
-  renderRunListsSoon();
+  Actions.call('renderRunListsSoon');
   scheduleRender();
 }
 
@@ -830,7 +674,7 @@ function runInfo(x) {
   const project = state.projects.find((p) => p.id === (x.project_id || x.projectId)) || state.projects.find((p) => Object.values(inputs).includes(p.folder));
   return {
     id: x.run_id || x.runId, startedAt: Date.parse(x.ts || x.startedAt) || Date.now(), mock: !!x.mock, workflow: x.workflow,
-    version: x.version, inputs, issues: issuesOfRun(x), project: project?.name || null, projectId: project?.id || null,
+    version: x.version, inputs, issues: Actions.call('issuesOfRun', x), project: project?.name || null, projectId: project?.id || null,
     // agent key → name: the YAML's display (#245), the Agents menu's own names winning
     agentNames: x.display?.agents || x.agent_names ? { ...x.display?.agents, ...x.agent_names } : null,
     // step id → name as recorded (#245); runStepNames(run) names them in the interface language (#41)
@@ -881,7 +725,7 @@ function onSupervisorDecision(v, ev) {
   // #71: it answered the gate itself, so nobody was asked
   const what = ev.kind === 'escalation' && ev.action === 'route' ? t('app.supervisor_answered_gate', { step: ev.step_id, answer: ev.route }) : `supervisor → ${ev.action}${target}`;
   orch(ev, `◆ ${what}${ev.cause_class ? ` [${ev.cause_class}]` : ''} — ${ev.explanation || ''}${ev.note ? ` (${ev.note})` : ''}`, 'supervisor');
-  const params = { step: ev.step_id, run: runLabel(v.run), action: SUP_ACTIONS[ev.action] || ev.action };
+  const params = { step: ev.step_id, run: Actions.call('runLabel', v.run), action: SUP_ACTIONS[ev.action] || ev.action };
   return { toast: [liveRuns().length > 1 ? t('app.supervisor_on_step_of_run', params) : t('app.supervisor_on_step', params), ev.explanation, ev.run_id] };
 }
 
@@ -945,29 +789,21 @@ function totals(sessions = state.sessions) {
 // #412: the bar no longer shows a run (its status, KPIs, Stop live on the Run screen): the sidebar's
 // runs, the Start drawer's button and the dashboard
 function renderHeader() {
-  renderNavRuns();
-  const blocked = oneRunAtATime();
-  setStartDisabled(blocked || !state.wf || !!state.wf.error);
+  Actions.call('renderNavRuns');
+  const blocked = Actions.call('oneRunAtATime');
+  Actions.call('setStartDisabled', blocked || !state.wf || !!state.wf.error);
   $('#btn-start').textContent = blocked ? t('app.a_workflow_is_already_running') : state.pipeline ? t('app.start_pipeline') : t('app.start_workflow');
-  if (state.view === 'dashboard') renderDashboard();
+  if (state.view === 'dashboard') Actions.call('renderHome');
 }
 
-// runId: the run it is about (a click shows it); gate: an approval.requested event to open.
-// Never blocks anything: it hides by itself and its × dismisses it.
-// action (#281): { label, run, done? }, a button inside the toast ("Undo"). toast.js (openToast)
-// draws it, runs it and counts the toast down: 10 s with an action, 15 for a gate, 7 otherwise.
-/** @param {any} title @param {any} [detail] @param {any} [runId] @param {any} [gate] @param {{ action?: { label: string, run: () => any } | null }} [options] */
-function showToast(title, detail, runId = null, gate = null, { action = null } = {}) {
-  const html = (head, text) => `<button type="button" class="toast-close" aria-label="${t('common.dismiss')}" title="${t('common.dismiss')}">×</button><b>${esc(head)}</b>${text ? `<span>${esc(String(text).slice(0, 220))}</span>` : ''}`;
-  const onClick = (e) => {
-    if (e.target.closest('.toast-close')) return; // dismissed only
-    // a gate still waiting opens inside its run (its chat, or the Run screen's gate card)
-    if (gate && state.runs.get(gate.run_id)?.approvals.has(gate.approval_id)) return openGateOf(gate.run_id);
-    if (runId && state.runs.has(runId)) selectRun(runId);
-    else if (state.run) selectRun(state.run.id);
-  };
-  openToast($('#toast'), { html, title, detail, action, ms: gate ? 15000 : 7000, onClick });
-}
+// Where a click on a toast leads (toast.js showToast): runId, the run it is about; gate, an
+// approval.requested event still waiting, opened inside its run (its chat, or the Run screen's gate card).
+Actions.register('openToastTarget', ({ runId, gate }) => {
+  if (gate && state.runs.get(gate.run_id)?.approvals.has(gate.approval_id)) return openGateOf(gate.run_id);
+  if (runId && state.runs.has(runId)) selectRun(runId);
+  else if (state.run) selectRun(state.run.id);
+  return undefined;
+});
 
 // #208: the page itself never scrolls (each view scrolls inside); a clipped root still scrolls
 // programmatically (scrollIntoView, focus), which shifted the whole app sideways: undo it at once.

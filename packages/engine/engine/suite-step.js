@@ -59,7 +59,8 @@
 // `isFullSuiteCommand` tells the engine an agent started the whole suite itself (a warn, #177).
 // Affected tests (#212): with `files`, only those test files run (`scope: files`, the step's
 // `scope: affected` rounds and agents' test requests, see packages/engine/engine/affected-tests.js); the output
-// says which files and why (`selection`), and `passed` / `failed` are the runner's counts.
+// says which files and why (`selection`), and `passed` / `failed` are the runner's counts. A
+// `scope: module` round selects by the engine's modules (#175) and the front's (#244, fronts/modules.json).
 // The command line has a limit (#400, packages/engine/engine/suite-command-line.js: cmd.exe 8,191 characters,
 // Linux 128 KiB, macOS 256 KiB, minus a margin): a filtered command over it (wrappers included) gives
 // its files through a list file the runner reads (#553), else runs the whole suite instead

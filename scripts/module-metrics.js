@@ -344,6 +344,7 @@ module.exports = {
   graphMetrics,
   isoWeek,
   quantile,
+  readEvents,
   runFromEvents,
   runMetrics,
   testsReaching,

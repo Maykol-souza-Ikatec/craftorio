@@ -5,7 +5,8 @@
 // script index.html lists, in its order, runs in one vm sandbox with a fake window.api (every method
 // resolves to null, `list*` to [], `on*` records its handler; a test overrides the methods it drives).
 // app.js's init runs on DOMContentLoaded. A script that fails to load is recorded, not thrown
-// (unrelated screens may need APIs the fake DOM lacks).
+// (unrelated screens may need APIs the fake DOM lacks). `loadPage({ modules })` runs only the base
+// layers and the named modules of fronts/modules.json (#242).
 // Used by test/agent-chat-drawers-274.test.js and test/agent-chat-drawers-review-274.test.js.
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -13,9 +14,16 @@ const path = require('path');
 const vm = require('vm');
 const { createDom } = require('./mini-dom');
 const { FileXHR, setCurrentScript } = require('@craftorio/shared/test/page-i18n');
+const { withIcons } = require('./kit-icons');
 // pageScripts / makeStorage are shared with the selector-keyed harness (requiring it also records
 // unhandled rejections a view leaves behind instead of failing the run)
-const { pageScripts, makeStorage, scriptFile, RENDERER } = require('./renderer-app-harness');
+const {
+  makeStorage,
+  moduleScripts,
+  pageScripts,
+  RENDERER,
+  scriptFile,
+} = require('./renderer-app-harness');
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const settle = async (n = 10) => { for (let i = 0; i < n; i++) await tick(); };
@@ -41,7 +49,10 @@ const API_DEFAULTS = {
 };
 
 // location (#488): fields over the default file:///index.html one, e.g. { search: '?import=<url>' }
-async function loadPage({ api: overrides = {}, location = {} } = {}) {
+// modules (#242): the modules of fronts/modules.json to run besides the base layers (renderer-app-harness.js
+// moduleScripts); default: the whole page
+async function loadPage({ api: overrides = {}, location = {}, modules } = {}) {
+  const scripts = moduleScripts(modules);
   const calls = [];
   const handlers = {};
   const api = new Proxy({}, {
@@ -107,9 +118,9 @@ async function loadPage({ api: overrides = {}, location = {} } = {}) {
   sandbox.self = sandbox;
   sandbox.document = dom.document;
   Object.assign(sandbox, dom.classes);
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   dom.loadBody(fs.readFileSync(path.join(RENDERER, 'index.html'), 'utf8'));
-  for (const src of pageScripts()) {
+  for (const src of scripts) {
     try {
       setCurrentScript(dom.document, scriptFile(src));
       vm.runInContext(fs.readFileSync(scriptFile(src), 'utf8'), sandbox, { filename: src });

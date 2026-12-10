@@ -30,12 +30,12 @@ async function refreshProjects() {
   renderProjects();
 }
 
-// the platform's mark (16px, filled), a git repository's or a folder's (strokes)
+// the platform's mark, a git repository's or a folder's: kit icons (#503)
 const MARKS = {
-  github: '<svg viewBox="0 0 16 16" class="pj-mark" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>',
-  gitlab: '<svg viewBox="0 0 24 24" class="pj-mark" aria-hidden="true"><path d="m23.6 9.593-.034-.086L20.3.98a.851.851 0 0 0-.336-.405.875.875 0 0 0-1 .054.875.875 0 0 0-.29.44l-2.205 6.748H7.538L5.332 1.07a.857.857 0 0 0-.29-.441.875.875 0 0 0-1-.054.859.859 0 0 0-.336.405L.433 9.502l-.032.086a6.066 6.066 0 0 0 2.012 7.01l.011.009.03.021 4.976 3.727 2.462 1.863 1.5 1.132a1.009 1.009 0 0 0 1.22 0l1.499-1.132 2.462-1.863 5.006-3.749.012-.01a6.068 6.068 0 0 0 2.01-7.003z"/></svg>',
-  git: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9" /></svg>',
-  folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>',
+  folder: 'folder',
+  git: 'branch',
+  github: 'mark-github',
+  gitlab: 'mark-gitlab',
 };
 const platformOf = (p) => {
   const found = window.Platforms?.projectPlatform?.(p) || null;
@@ -93,13 +93,13 @@ function renderProjects() {
     return `
     <div class="card clickable pj-card" role="link" tabindex="0" data-testid="project-card" data-id="${esc(p.id)}" title="${t('projects.open_this_project_its_runs_conflict')}">
       <div class="card-head">
-        <span class="card-icon" title="${esc(platform.label)}" data-platform="${esc(platform.id)}">${MARKS[platform.id]}</span>
+        <span class="card-icon" title="${esc(platform.label)}" data-platform="${esc(platform.id)}">${window.Icons.icon(MARKS[platform.id])}</span>
         <div class="pj-card-id">
           <b class="card-title">${esc(p.name)}</b>
           <span class="pj-card-repo mono muted${p.repo ? '' : ' pj-card-local'}" title="${esc(p.repo || '')}">${p.repo ? esc(repoShort(p)) : t('projects.local_only')}</span>
         </div>
         ${p.error ? `<span class="badge warn">${t('projects.error')}</span>` : ''}
-        <span class="pj-card-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg></span>
+        <span class="pj-card-go" aria-hidden="true">${window.Icons.icon('chevron-right')}</span>
       </div>
       ${p.description ? `<p class="muted small clamp pj-card-desc">${esc(p.description)}</p>` : ''}
       ${onboardingUnfinished(p) ? `<div class="row"><span class="badge warn" data-testid="project-onboarding-unfinished">${t('projects.onboarding_not_finished')}</span><button class="btn sm" data-act="continue">${t('projects.continue_onboarding')}</button></div>` : ''}
@@ -145,7 +145,7 @@ window.ProjectsView = {
 
 registerView({
   id: 'projects',
-  nav: { label: 'Projects', order: 38, group: 'build', title: 'Your projects: each one\'s runs, conflict map, architecture and refactors', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>' },
+  nav: { label: 'Projects', order: 38, group: 'build', title: 'Your projects: each one\'s runs, conflict map, architecture and refactors', icon: window.Icons.icon('folder') },
   markup: () => `
       <section id="view-projects" class="view hidden" data-testid="projects-screen">
         <div class="page-head">

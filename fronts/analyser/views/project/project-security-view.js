@@ -32,9 +32,9 @@
   const STATES = ['open', 'new', 'filed', 'fixed', 'accepted'];
   const CATEGORIES = ['dependencies', 'secrets', 'platform', 'code', 'container', 'posture'];
   const RISK_DAYS = [30, 90, 180, 365];
-  const ICON_SECRET = '<svg class="psec-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="10.5" r="2.5"/><path d="M7.5 8.5l5-5M10.5 5.5l1.5 1.5"/></svg>';
-  const ICON_CODE = '<svg class="psec-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>';
-  const ICON_FIXED = '<svg class="psec-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+  const ICON_SECRET = `<span class="psec-icon">${window.Icons.icon('key')}</span>`;
+  const ICON_CODE = `<span class="psec-icon">${window.Icons.icon('code')}</span>`;
+  const ICON_FIXED = `<span class="psec-icon">${window.Icons.icon('check')}</span>`;
 
   const k = (key, params) => t(`project_security.${key}`, params);
   const plural = (n, key) => k(key, { count: n });

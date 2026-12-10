@@ -11,7 +11,7 @@
 // - sdlc-record.yaml's record step: an output with status `invalid` ends the run (`end`) with status failed and a
 //   message that starts "Nothing recorded:" and lists each problem (its file and its message); no
 //   "No transition matched". Seam: the engine's transitions (run/transitions.js finishStep) on the loaded
-//   workflow, with a fake run as test/run/pr-no-url-208.test.js.
+//   workflow, with a fake run as test/run-kernel/pr-no-url-208.test.js.
 require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -4,7 +4,8 @@ Feature: Backlog Board and Roadmap
   roadmap with tonight's runs.
 
   # #381: the demo issue #9 "Add a /health endpoint" has `## Depends on` (- #11) and `## Blocks` (- #12) in its body
-  @issue-222 @issue-207 @smoke @issue-381
+  # #503: the Backlog Board draws its icons with the UI kit's icon set
+  @issue-222 @issue-207 @smoke @issue-381 @issue-503
   Scenario: The Backlog Board renders as a kanban with the issues and their labels
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -16,6 +17,7 @@ Feature: Backlog Board and Roadmap
     And the board shows the label "bug"
     And the board shows the label "enhancement"
     And the issue "Add a /health endpoint" shows the dependencies "depends on #11 · blocks #12"
+    And every icon on the screen comes from the kit
 
   # journey (#220): the demo roadmap (paused by a refused start; its stage 5 is the unnamed stage with one
   # planned item; the roadmap run of #13 "Run reports" failed, and the plain queue is retired, #446): its
@@ -162,7 +164,7 @@ Feature: Backlog Board and Roadmap
   # (#220). Run out of quarantine on 2026-12-02, its Archive item is disabled but the menu no longer
   # shows the reason ("Enrich in Documents, Show on the map, Archive"; the original said a tooltip alone is not
   # enough): a possible regression of the app, which this suite does not change, reported in
-  # docs/agents/backlog.md. Only fronts/build/test/renderer-backlog-archive.test.js keeps a check of the reason
+  # docs/agents/backlog.md. Only fronts/build/test/backlog/renderer-backlog-archive.test.js keeps a check of the reason
   # (as the disabled item's tooltip); the #238 archive scenarios above keep the archive checks.
 
   # #445 (a failed roadmap run stays the roadmap's, no queue bar): the Roadmap journey above (#220)

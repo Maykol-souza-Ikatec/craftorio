@@ -15,6 +15,12 @@
 // a parameter, a return type or an export does. packages/contract/module-contracts.json (MODULES_FILE)
 // holds one hash per module; the suite's `scope: module` (packages/engine/engine/affected-tests.js) runs
 // only the consumers' contract tests when a changed module's hash is the base's.
+// #247 (step 9 of #172): every `channel` entry of contract.json carries `hash` (channelHash: its method,
+// params and schema, never the hash itself); changedChannelScreens (the suite's selection,
+// packages/engine/engine/affected-tests.js) compares two contract.json contents and names the screen
+// modules of fronts/modules.json that call a changed, new or gone channel: the suite's affected and module
+// scopes run only those screens' tests (their contract.test.js and page tests). The overall hash
+// (contractHash) ignores the per-channel hashes.
 //   npm run contract            rewrites contract.json, the pin and module-contracts.json
 //   node scripts/contract.js --check   exit 1 when contract.json, the pin or the module hashes are not current
 require('@craftorio/engine/domains/workspace/legacy-env'); // MULTIAGENT_* → CRAFTORIO_* for scripts and shells written before the rename (T2b)
@@ -30,7 +36,20 @@ const PIN_FILE = path.join(__dirname, '..', 'packages', 'engine', 'test', 'servi
 const PIN = /^const MAIN_CONTRACT = '([0-9a-f]+)';$/m;
 const NAME = (e) => e.channel || e.send || e.event || '';
 
-// The contract of the engine's full composition: { hash, entries } in name order
+// #247: the schema hash of one contract entry: 16 hex digits of its method, params and schema (its own
+// `hash` field and its name ignored), the same for the same content
+function channelHash(entry) {
+  const { canonical } = require('@craftorio/engine/service/contract');
+  const { method, params, schema } = entry || {};
+  return crypto.createHash('sha256').update(canonical({ method, params, schema })).digest('hex').slice(0, 16);
+}
+
+// #247: the screens a channel's changed, new or gone hash selects: the suite's selection's own rule
+// (packages/engine/engine/affected-tests.js changedChannelScreens), exported here with channelHash
+const { changedChannelScreens } = require('@craftorio/engine/engine/affected-tests');
+
+// The contract of the engine's full composition: { hash, entries } in name order, each channel with its
+// schema hash (#247)
 function currentContract() {
   process.env.CRAFTORIO_SIMULATION_ONLY = '1';
   const { createService } = require('@craftorio/engine/service');
@@ -40,6 +59,7 @@ function currentContract() {
     const entries = service.manifest
       .map((e) => ({ channel: e.channel, send: e.send, event: e.event, method: e.method, params: e.params, schema: e.schema, desktop: e.desktop }))
       .map((e) => Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)))
+      .map((e) => (e.channel ? { ...e, hash: channelHash(e) } : e))
       .sort((a, b) => (NAME(a) < NAME(b) ? -1 : NAME(a) > NAME(b) ? 1 : 0));
     return { hash: contractHash(service.manifest), entries };
   } finally {
@@ -212,6 +232,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  changedChannelScreens,
+  channelHash,
   checkContract,
   checkModuleHashes,
   checkPin,

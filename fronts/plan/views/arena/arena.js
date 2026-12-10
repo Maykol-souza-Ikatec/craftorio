@@ -28,7 +28,7 @@
     format: { label: 'A critique comes back in the wrong format (asked again)', seq: { invalid_answers: { critique: 1 } } },
   };
   const PHASES = [['compete', 'Compete'], ['critique', 'Critique'], ['synthesize', 'Synthesize'], ['verify', 'Verify'], ['review', 'You']];
-  const ICON_DOC = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><polyline points="14 3 14 8 19 8" /></svg>';
+  const ICON_DOC = window.Icons.icon('document');
   const LS = 'craftorio.arena';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } })();
   const setup = {
@@ -75,7 +75,7 @@
     $a('#arena-count').textContent = `${n} of ${MAX}`;
     box.innerHTML = setup.contenders.map((c, i) => `
       <div class="ar-card" style="--role:${SLOT_COLORS[i]}" data-slot="${i}">
-        ${n > MIN ? `<button type="button" class="ar-remove" data-remove="${i}" title="${t('arena.remove_this_model')}" aria-label="${t('arena.remove_this_model')}">×</button>` : ''}
+        ${n > MIN ? `<button type="button" class="ar-remove" data-remove="${i}" title="${t('arena.remove_this_model')}" aria-label="${t('arena.remove_this_model')}">${window.Icons.icon('close')}</button>` : ''}
         <div class="ar-card-head"><span class="duo-robot" data-slot-robot="${i}"></span></div>
         <div class="ar-card-title">${t('arena.contender')} ${i + 1}</div>
         <div class="field"><label>${t('arena.provider')}</label><select data-field="provider">${Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}"${k === c.provider ? ' selected' : ''}>${p.label}</option>`).join('')}</select></div>
@@ -239,7 +239,7 @@
   const fmtSize = (n) => (n >= 1024 ? `${(n / 1024).toFixed(0)} KB` : `${n} B`);
   function renderAttachments() {
     $a('#arena-attachments').innerHTML = attachments.map((a, i) =>
-      `<span class="ar-chip" title="${esc(a.name)}"><span>${esc(a.name)}</span><small>${fmtSize(a.size)}</small><button type="button" data-unattach="${i}" title="${t('common.remove')}" aria-label="${t('arena.remove_name', { name: esc(a.name) })}">×</button></span>`).join('');
+      `<span class="ar-chip" title="${esc(a.name)}"><span>${esc(a.name)}</span><small>${fmtSize(a.size)}</small><button type="button" data-unattach="${i}" title="${t('common.remove')}" aria-label="${t('arena.remove_name', { name: esc(a.name) })}">${window.Icons.icon('close')}</button></span>`).join('');
     $a('#arena-attach-hint').classList.toggle('hidden', attachments.length > 0);
     $a('#arena-attachments').querySelectorAll('[data-unattach]').forEach((b) => (b.onclick = () => { attachments.splice(+b.dataset.unattach, 1); renderAttachments(); }));
   }
@@ -872,7 +872,7 @@
         <div id="arena-setup" class="duo-setup">
           <div class="page-head">
             <div>
-              <h1>${t('arena.ai_arena')} <span class="duo-lab">${t('arena.lab')}</span> <button id="arena-help-open" class="duo-help-btn" type="button" title="${t('arena.how_the_ai_arena_works')}" aria-label="${t('arena.how_the_ai_arena_works')}">?</button></h1>
+              <h1>${t('arena.ai_arena')} <span class="duo-lab">${t('arena.lab')}</span> <button id="arena-help-open" class="duo-help-btn" type="button" title="${t('arena.how_the_ai_arena_works')}" aria-label="${t('arena.how_the_ai_arena_works')}">${window.Icons.icon('help')}</button></h1>
               <p class="muted small">${t('arena.up_to_five_models_write_the')} <span class="mono">${t('arena.ai_arena_2')}</span> ${t('arena.workflow_past_runs_are_in_workflows')}</p>
             </div>
             <button id="arena-edit-workflow" class="btn ghost sm" type="button" title="${t('arena.open_the_workflow_yaml')}">${t('arena.ai_arena_yaml')}</button>
@@ -889,7 +889,7 @@
               <label>${t('arena.reference_documents')} <span class="muted">${t('arena.optional')}</span></label>
               <div class="row">
                 <button id="arena-attach" class="btn sm" type="button" title="${t('arena.attach_text_files_markdown_plain_text')}">
-                  <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
+                  ${window.Icons.icon('paperclip')}
                   ${t('arena.attach_files')}
                 </button>
                 <input id="arena-files" type="file" multiple hidden accept=".md,.markdown,.txt,.json,.yaml,.yml,.csv,.tsv,.html,.htm,.xml,.rst,.adoc,.log,.sql,.js,.ts,.py,.go,.java,.cs,text/*" />
@@ -943,7 +943,7 @@
             <label class="duo-switch sim-only" id="arena-scenario-wrap" title="${t('arena.what_the_simulated_agents_do')}">${t('arena.scenario')} <select id="arena-scenario"></select></label>
             <label class="duo-switch sim-only" title="${t('arena.simulated_agents_no_cli_is_called')}"><input id="arena-mock" type="checkbox" /> <span>${t('arena.simulation_no_model_calls')}</span></label>
             <button id="arena-run" class="btn primary btn-icon" type="button">
-              <svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" /></svg>
+              ${window.Icons.icon('play')}
               ${t('arena.run')}
             </button>
           </div>
@@ -953,7 +953,7 @@
         <div id="arena-chat" class="duo-chat hidden">
           <div class="duo-chat-main">
             <header class="duo-chat-head">
-              <button id="arena-back" class="icon-btn" type="button" title="${t('arena.back_to_setup')}"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg></button>
+              <button id="arena-back" class="icon-btn" type="button" title="${t('arena.back_to_setup')}">${window.Icons.icon('chevron-left')}</button>
               <div id="arena-cast" class="duo-pair ar-cast"></div>
               <div class="duo-chat-title">
                 <b id="arena-chat-title">${t('arena.ai_arena')}</b>
@@ -961,7 +961,7 @@
               </div>
               <div class="spacer"></div>
               <div id="arena-phases" class="ar-phases"></div>
-              <button id="arena-help-open2" class="duo-help-btn sm" type="button" title="${t('arena.how_the_ai_arena_works')}" aria-label="${t('arena.how_the_ai_arena_works')}">?</button>
+              <button id="arena-help-open2" class="duo-help-btn sm" type="button" title="${t('arena.how_the_ai_arena_works')}" aria-label="${t('arena.how_the_ai_arena_works')}">${window.Icons.icon('help')}</button>
               <button id="arena-logs" class="btn ghost sm" type="button" title="${t('arena.open_the_run_folder_events_proposals')}">${t('arena.run_folder')}</button>
               <button id="arena-stop" class="btn danger sm hidden" type="button">${t('arena.stop')}</button>
             </header>
@@ -994,7 +994,7 @@
     <div class="modal-card duo-help-card">
       <div class="duo-help-head">
         <h3 id="arena-help-title">${t('arena.how_the_ai_arena_works')}</h3>
-        <button id="arena-help-close" class="icon-btn" type="button" title="${t('arena.close_esc')}" aria-label="${t('common.close')}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+        <button id="arena-help-close" class="icon-btn" type="button" title="${t('arena.close_esc')}" aria-label="${t('common.close')}">${window.Icons.icon('close')}</button>
       </div>
       <div class="duo-help-body">
         <p class="duo-help-lead">${t('arena.up_to_five_models_get_the')} <b class="c-synth">${t('arena.synthesizer_2')}</b> ${t('arena.merges_the_best_of_each_into')} <b class="c-verify">${t('arena.verifier_2')}</b> ${t('arena.checks_it_and_the')} <b class="c-supervisor">${t('arena.supervisor_2')}</b> ${t('arena.asks_you_what_to_do_with')}</p>

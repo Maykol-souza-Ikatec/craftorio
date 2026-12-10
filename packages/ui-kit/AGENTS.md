@@ -10,11 +10,11 @@ touch, always [ui-conventions.md](../../docs/agents/renderer/ui-conventions.md) 
   `pt-BR.json`; read `t()` when drawing, never once at load.
 - **Requires only `packages/shared/`** (layer `renderer`); stylesheets are global, so class names
   are per screen, and colours and gaps come from the `:root` tokens of `style.css`.
-- **A ⋮ / ⋯ menu is the shared menu** (`menu.js`, look in `menu.css`, #748), never a screen's own.
-  `Menu.menuHtml(items, { label, testid, className })`: entries `{ id, icon | iconHtml, label, title,
-  disabledReason, danger, testid, attrs }` and `{ divider: true }` (no double divider); a refused entry
-  stays, `aria-disabled`, its reason in its tooltip only. `Menu.bindMenu(menuEl, { onPick, onClose,
-  anchor })`: arrows, Home / End, Enter, Escape, outside click; `close()` unbinds. Example:
-  `Menu.menuHtml([{ id: 'up', label: t('x.up') }, { divider: true }, { id: 'rm', label: t('x.rm'),
-  danger: true }])`, then `Menu.bindMenu(menuEl, { anchor: button, onPick: act, onClose: hide })`.
+- **A ⋮ / ⋯ menu is the shared menu** (`menu.js`, `menu.css`, #748), never a screen's own:
+  `Menu.menuHtml(items, { label, testid, className })` (entries `{ id, icon | iconHtml, label, title,
+  disabledReason, danger, testid, attrs }`, `{ divider: true }`; a refused entry stays `aria-disabled`,
+  its reason in its tooltip), then `Menu.bindMenu(menuEl, { onPick, onClose, anchor })`.
+- **Icons come only from the kit** (#503): `Icons.icon(name)` from `icons.js`, copied from Lucide by
+  `scripts/lucide-icons.js`; no inline `<svg>` (`npm run check`, rule `inline-icons`; illustrations
+  are listed in `scripts/inline-icons.js`). The same action has the same icon everywhere.
 - **"What is happening now" is the shared activity line** (`activity-line.js`, #781): see ui-conventions.md.

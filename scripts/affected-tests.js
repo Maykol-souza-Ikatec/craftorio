@@ -4,7 +4,8 @@
 // for a path the test reads from disk, #695); a shared root (package.json, ...) or a project without a JS
 // graph prints "the whole suite". --json prints the whole selection; --files only the paths (one per
 // line, for `npm test -- <files>`). #175 --scope module: the changed modules' tests and their direct
-// consumers' ("module backlog", "consumer of backlog: po"), from packages/engine/modules.json.
+// consumers' ("module backlog", "consumer of backlog: po"), from packages/engine/modules.json; #244 the
+// front's too, from fronts/modules.json ("module a/two", "contract of base/run-kit: consumer a/one").
 //   node scripts/affected-tests.js [--base main] [--root <dir>] [--scope affected|module] [--json | --files]
 
 const path = require('path');

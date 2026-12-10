@@ -163,7 +163,7 @@
     }).join('');
     const every = Math.ceil(days.length / 10);
     const labels = days.map((d, i) => (i % every === 0 ? `<span style="left:${((i + 0.5) / days.length) * 100}%">${esc(d.day.slice(5))}</span>` : '')).join('');
-    return `<div class="an-chart"><div class="an-ymax muted small">${fmtTok(max)}</div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t('analytics.tokens_per_day')}">${bars}</svg><div class="an-xlabels">${labels}</div></div>`;
+    return `<div class="an-chart"><div class="an-ymax muted small">${fmtTok(max)}</div><svg data-illustration viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t('analytics.tokens_per_day')}">${bars}</svg><div class="an-xlabels">${labels}</div></div>`;
   }
 
   // Horizontal bars: [{ label, value, sub, color }]
@@ -422,7 +422,7 @@
         <div id="an-body"></div>
       </div>`,
     show() {
-      paintHomeTabs();
+      window.Actions.call('paintHomeTabs'); // Home's tabs (dashboard.js, #245)
       wire(); // once: the panel is in place when Home is
       render();
       load();

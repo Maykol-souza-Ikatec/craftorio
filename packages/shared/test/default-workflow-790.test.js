@@ -24,6 +24,8 @@ function renderer(project) {
   const sandbox = { window, state: { workflows: WORKFLOWS, settings: { defaultWorkflow: 'from-settings.yaml' }, projects: project ? [project] : [] } };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
+  // #558: the page's state comes from the getter packages/ui-kit/page-state.js registers
+  window.DefaultWorkflow.usePageState(() => sandbox.state);
   return window.DefaultWorkflow;
 }
 
