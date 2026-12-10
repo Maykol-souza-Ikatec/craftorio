@@ -366,6 +366,20 @@ test('list_workflows omits a next that only names the following step or end afte
   assert.equal('next' in w.steps.ship, false, 'end after the last step: no next');
 });
 
+// #548: refactor.yaml's task_check pushed the list over MAX_CHARS again
+test('list_workflows gives a step\'s own id in its next as "self"; a step without an id keeps its next', async () => {
+  const [w] = await listed([{ file: 'w.yaml', name: 'w', steps: [
+    { id: 'clean', agent: 'a', next: ['clean', 'end'] },
+    { id: 'poll', agent: 'a', next: ['poll'] },
+    { agent: 'a', next: ['clean', 'end'] },
+    { id: 'ship', agent: 'a', next: ['clean', 'end'] },
+  ] }]);
+  assert.deepEqual(w.steps.clean.next, ['self', 'end'], 'its own id among several reads self');
+  assert.equal(w.steps.poll.next, 'self', 'its only next is itself: self');
+  assert.deepEqual(w.steps['#2'].next, ['clean', 'end'], 'a step without an id keeps its next');
+  assert.deepEqual(w.steps.ship.next, ['clean', 'end'], 'another step\'s id never reads self');
+});
+
 test('list_workflows gives a human_approval step as type gate', async () => {
   const [w] = await listed([{ file: 'w.yaml', name: 'w', steps: [{ id: 'ok', type: 'human_approval', next: ['end'] }, { id: 'work', agent: 'a', next: ['ok'] }] }]);
   assert.equal(w.steps.ok.type, 'gate');
