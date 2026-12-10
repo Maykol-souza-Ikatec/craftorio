@@ -721,8 +721,8 @@ registerView({
     </div>
   </div>
   <!-- #474: Workflows > Builder, the first save of a workflow not bundled with the app -->
-  <div id="wb-trust-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wb-trust-title">
-    <div class="modal-card" data-testid="code-trust-warning">
+  <div id="wb-trust-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wb-trust-title" data-testid="code-trust-warning">
+    <div class="modal-card">
       <h3 id="wb-trust-title">${t('workflows.code_warning_title')}</h3>
       <p id="wb-trust-text" class="small"></p>
       <div class="modal-actions">
@@ -733,8 +733,8 @@ registerView({
     </div>
   </div>
   <!-- #488: Workflows > Definitions, what an imported workflow does before it is written (workflow-import.js) -->
-  <div id="wf-import-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wf-import-title">
-    <div class="modal-card wide" data-testid="workflow-import-dialog">
+  <div id="wf-import-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wf-import-title" data-testid="workflow-import-dialog">
+    <div class="modal-card wide">
       <h3 id="wf-import-title">${t('workflows.import_title')}</h3>
       <div id="wf-import-body" class="wf-import-body"></div>
       <div class="modal-actions">
