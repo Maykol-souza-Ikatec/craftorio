@@ -49,12 +49,14 @@ Feature: Night watch
   # #278: Self-healing (Settings › Execution › Oracle, off by default) keeps the Oracle watching with
   # no end time; it saves like the rest of the Execution tab. The demo workspace can start the
   # Oracle (simulated answers), so the row is enabled here.
-  @issue-278
+  # #560: on the same tab, the `finished` event that wakes the Oracle says that it reviews the run
+  @issue-278 @issue-560
   Scenario: With Self-healing on, the Night watch shows it in place of an end time
     Given the app is open
     When I open "Settings" in the sidebar
     And I open the "Oracle" settings tab
-    Then Self-healing is off
+    Then the Oracle wake-up for finished runs mentions "review"
+    And Self-healing is off
     When I turn Self-healing on
     And I reload the app
     And I open "Settings" in the sidebar
