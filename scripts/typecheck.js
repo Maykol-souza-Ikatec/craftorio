@@ -122,6 +122,7 @@ const CHECKED = [
   'packages/engine/domains/releases/release-filters.js',
   'packages/engine/domains/releases/release-flow-templates.js',
   'packages/engine/domains/releases/release-import.js',
+  'packages/engine/domains/releases/release-items.js',
   'packages/engine/domains/releases/release-machine.js',
   'packages/engine/domains/releases/release-notes.js',
   'packages/engine/domains/releases/release-overview.js',

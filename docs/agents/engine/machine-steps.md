@@ -194,3 +194,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   changes, checked for malicious packages, signatures and heuristics: [dependency-check.md](dependency-check.md).
 - A **record docs step** (`type: record_docs`, #702) and a **record release step** (`type: record_release`,
   #304), no agent: the SDLC post-flow's records in the work item's documents: [record-docs.md](record-docs.md).
+  #312: a shipped release chains `sdlc-release` once per initiative whose issues it holds, with its `version`
+  input (`service/areas/releases.js` chainSdlcRelease, `domains/releases/release-items.js` releaseItems,
+  `ChainModel.releaseThens`); `record_release` takes that version first (`version:` of the step), its rule
+  unchanged (released only when the release holds the initiative's last issue).
