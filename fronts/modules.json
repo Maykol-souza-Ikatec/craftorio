@@ -1,10 +1,49 @@
 {
-  "about": "The front's modules (#239): every front source file in exactly one module (a `!glob` takes a file out); layer 0 the models and the catalogs, 1 the design kit and the page API, 2 the shell's frame, 3 the run kit, 4 the screens (one per E2E suite of e2e-suites.json), 5 the apps' pages. globals and channels are written by node scripts/front-modules.js --write; npm run check fails when a front file is in no module or in two, or when they no longer match the code. docs/agents/renderer/loading-and-composition.md says where a new file goes. screen_layer: the first layer of the screens; the layers below it are the base every page test loads (#242). tests: the module's test folder (#241), fronts/<front>/test/<suite> for a screen, packages/ui-kit/test/<module> for a kit module (a slow test in <package>/test/slow/<folder>); every front test file sits in one (scripts/front-test-folders.js). entry (#246): the module's types-only script listing, with JSDoc, the globals it offers; its globals are then those, entry_hash a hash of them and their JSDoc, and another module reading one it does not offer fails the layers rule.",
+  "about": "The front's modules (#239): every front source file in exactly one module (a `!glob` takes a file out); layer 0 the models and the catalogs, 1 the design kit and the page API, 2 the shell's frame, 3 the run kit, 4 the screens (one per E2E suite of e2e-suites.json), 5 the apps' pages. globals and channels are written by node scripts/front-modules.js --write; npm run check fails when a front file is in no module or in two, or when they no longer match the code. docs/agents/renderer/loading-and-composition.md says where a new file goes. screen_layer: the first layer of the screens; the layers below it are the base every page test loads (#242). tests: the module's test folder (#241), fronts/<front>/test/<suite> for a screen, packages/ui-kit/test/<module> for a kit module (a slow test in <package>/test/slow/<folder>); every front test file sits in one (scripts/front-test-folders.js). entry (#246): the module's types-only script listing, with JSDoc, the globals it offers; its globals are then those, entry_hash a hash of them and their JSDoc, and another module reading one it does not offer fails the layers rule. namespaces (#243): the i18n catalog namespaces (a key's prefix before its first dot) the module owns, one to three owners each; the common ones (used by more than three modules) and the ones no front file uses belong to base/i18n; a change to packages/shared/i18n/*.json selects the owners' tests, and a key outside every module's namespaces fails the catalog check (docs/agents/renderer/interface-language.md). engine_namespaces: the namespaces the engine uses too (packages/engine).",
   "screen_layer": 4,
+  "engine_namespaces": [
+    "clarity",
+    "common",
+    "dialog",
+    "discovery",
+    "engine",
+    "gate_panel",
+    "nightwatch",
+    "notify",
+    "onboarding",
+    "oracle",
+    "oracle_wake",
+    "phone_page",
+    "po",
+    "refactor_cadence",
+    "run",
+    "setup",
+    "status_pill",
+    "usage",
+    "ways_of_working",
+    "workflow_texts"
+  ],
   "modules": {
     "base/i18n": {
       "layer": 0,
       "tests": "packages/shared/test",
+      "namespaces": [
+        "backlog_roadmap",
+        "clarity",
+        "common",
+        "dashboard",
+        "dialog",
+        "issue_types",
+        "notify",
+        "oracle_wake",
+        "project",
+        "project_architecture",
+        "project_refactor",
+        "projects",
+        "refactor_cadence",
+        "run_list",
+        "settings"
+      ],
       "files": [
         "packages/shared/i18n.js",
         "packages/shared/i18n/**",
@@ -16,6 +55,22 @@
     "base/models": {
       "layer": 0,
       "tests": "packages/shared/test",
+      "namespaces": [
+        "agent_names",
+        "chain_picker",
+        "docs",
+        "live_turn",
+        "onboarding",
+        "platform",
+        "po",
+        "pr_card",
+        "project_city",
+        "release_version",
+        "roadmap",
+        "run",
+        "setup",
+        "ways_of_working"
+      ],
       "files": [
         "packages/shared/**",
         "!packages/shared/i18n.js",
@@ -30,6 +85,16 @@
     "base/design-kit": {
       "layer": 1,
       "tests": "packages/ui-kit/test/design-kit",
+      "namespaces": [
+        "command_hint",
+        "date_range",
+        "file_view",
+        "findings",
+        "image_viewer",
+        "paste_image",
+        "select",
+        "status_pill"
+      ],
       "entry": "packages/ui-kit/entries/design-kit.js",
       "files": [
         "packages/ui-kit/actions.js",
@@ -92,6 +157,9 @@
     "base/page-api": {
       "layer": 1,
       "tests": "packages/ui-kit/test/page-api",
+      "namespaces": [
+        "api_http"
+      ],
       "entry": "packages/ui-kit/entries/page-api.js",
       "files": [
         "apps/web/renderer/api-http.js",
@@ -105,6 +173,20 @@
     "shell/frame": {
       "layer": 2,
       "tests": "packages/ui-kit/test/frame",
+      "namespaces": [
+        "account",
+        "agents_window",
+        "alerts",
+        "app",
+        "current_project",
+        "keep_awake",
+        "nav",
+        "notification_center",
+        "release",
+        "release_version",
+        "releases",
+        "voice"
+      ],
       "entry": "packages/ui-kit/entries/frame.js",
       "files": [
         "packages/ui-kit/account.js",
@@ -198,6 +280,45 @@
         "build/runs-list"
       ],
       "tests": "packages/ui-kit/test/run-kit",
+      "namespaces": [
+        "agent_chat",
+        "agent_overrides",
+        "agent_request",
+        "agents",
+        "app",
+        "artifact_menu",
+        "artifact_render",
+        "artifacts_panel",
+        "chain_picker",
+        "code_banner",
+        "diff_viewer",
+        "engine",
+        "gate_oracle",
+        "gate_panel",
+        "kept_work_dialog",
+        "live_time",
+        "live_turn",
+        "occupancy_chip",
+        "phone_page",
+        "release",
+        "resume_dialog",
+        "robots",
+        "run",
+        "run3d",
+        "run_controls",
+        "run_meta",
+        "run_queue",
+        "run_slots",
+        "runchat",
+        "runsboard",
+        "start_drawer",
+        "supervisor_drawer",
+        "term_dock",
+        "usage_widget",
+        "workflow_inputs",
+        "workflow_texts",
+        "workflows"
+      ],
       "entry": "packages/ui-kit/entries/run-kit.js",
       "files": [
         "fronts/build/views/workflows/workflows-runs*",
@@ -397,6 +518,15 @@
         "ai/agents-and-oracle-oracle"
       ],
       "tests": "fronts/ai/test/agents-and-oracle",
+      "namespaces": [
+        "agent_chat",
+        "agents",
+        "errors",
+        "oracle",
+        "oracle_chat_model",
+        "skills",
+        "usage"
+      ],
       "files": [
         "fronts/ai/views/agents/**",
         "fronts/ai/views/errors/**",
@@ -489,6 +619,9 @@
         "ai/night-watch"
       ],
       "tests": "fronts/ai/test/night-watch",
+      "namespaces": [
+        "nightwatch"
+      ],
       "files": [
         "fronts/ai/views/nightwatch/**"
       ],
@@ -513,6 +646,23 @@
         "analyser/city-and-quality-ways-of-working"
       ],
       "tests": "fronts/analyser/test/city-and-quality",
+      "namespaces": [
+        "city3d",
+        "city3d_geometry",
+        "po_queue",
+        "project_city",
+        "project_city_agents",
+        "project_city_cards",
+        "project_city_connections",
+        "project_city_impact",
+        "project_city_modal",
+        "project_city_modes",
+        "project_city_notes",
+        "project_city_panels",
+        "project_city_release",
+        "project_conflict_map",
+        "ways_of_working"
+      ],
       "entry": "fronts/analyser/entries/city-and-quality.js",
       "files": [
         "fronts/analyser/city3d/**",
@@ -562,6 +712,13 @@
         "analyser/reports-and-analyses"
       ],
       "tests": "fronts/analyser/test/reports-and-analyses",
+      "namespaces": [
+        "analytics",
+        "analytics_agents",
+        "analytics_occupancy",
+        "analytics_run",
+        "project_seeds"
+      ],
       "files": [
         "fronts/analyser/views/analytics/**",
         "fronts/analyser/views/project/project-seeds*"
@@ -589,6 +746,9 @@
         "analyser/security"
       ],
       "tests": "fronts/analyser/test/security",
+      "namespaces": [
+        "project_security"
+      ],
       "files": [
         "fronts/analyser/views/project/project-security*"
       ],
@@ -612,6 +772,9 @@
         "build/artifacts"
       ],
       "tests": "fronts/build/test/artifacts",
+      "namespaces": [
+        "artifacts"
+      ],
       "files": [
         "fronts/build/views/artifacts/**"
       ],
@@ -657,6 +820,17 @@
         "build/backlog-local"
       ],
       "tests": "fronts/build/test/backlog",
+      "namespaces": [
+        "backlog",
+        "backlog_epics",
+        "backlog_po",
+        "backlog_po_proposals",
+        "backlog_po_reorganize",
+        "backlog_po_settings",
+        "paste_image",
+        "po",
+        "releases_screen"
+      ],
       "entry": "fronts/build/entries/backlog.js",
       "files": [
         "fronts/build/entries/backlog.js",
@@ -727,6 +901,9 @@
         "build/product-owner"
       ],
       "tests": "fronts/build/test/product-owner",
+      "namespaces": [
+        "po_queue"
+      ],
       "files": [
         "fronts/analyser/views/project/po-queue*",
         "packages/ui-kit/po-calibration*"
@@ -747,6 +924,11 @@
         "build/project-wizard-workflows"
       ],
       "tests": "fronts/build/test/project-wizard",
+      "namespaces": [
+        "backlog",
+        "onboarding",
+        "ways_of_working"
+      ],
       "files": [
         "fronts/build/views/projects/project-wizard*"
       ],
@@ -782,6 +964,13 @@
         "build/projects"
       ],
       "tests": "fronts/build/test/projects",
+      "namespaces": [
+        "onboarding",
+        "project_conflict_map",
+        "project_security",
+        "project_seeds",
+        "project_summary"
+      ],
       "files": [
         "fronts/analyser/views/project/project-settings*",
         "fronts/analyser/views/project/project-summary*",
@@ -878,6 +1067,11 @@
         "build/releases"
       ],
       "tests": "fronts/build/test/releases",
+      "namespaces": [
+        "release_version",
+        "releases",
+        "releases_screen"
+      ],
       "files": [
         "fronts/build/views/releases/**"
       ],
@@ -904,6 +1098,13 @@
         "build/roadmap-states"
       ],
       "tests": "fronts/build/test/roadmap",
+      "namespaces": [
+        "backlog",
+        "pr_card",
+        "roadmap",
+        "run_slots",
+        "status_pill"
+      ],
       "entry": "fronts/build/entries/roadmap.js",
       "files": [
         "fronts/build/entries/roadmap.js",
@@ -938,6 +1139,18 @@
         "build/run-start"
       ],
       "tests": "fronts/build/test/run",
+      "namespaces": [
+        "phone_page",
+        "pr_card",
+        "run",
+        "run_chat_model",
+        "run_slots",
+        "runchat",
+        "sessions",
+        "supervisor",
+        "workflow_texts",
+        "workflows"
+      ],
       "entry": "fronts/build/entries/run.js",
       "files": [
         "fronts/build/entries/run.js",
@@ -992,6 +1205,11 @@
         "build/run-pull-requests"
       ],
       "tests": "fronts/build/test/run-pull-requests",
+      "namespaces": [
+        "nav",
+        "pulls",
+        "pulls_preview"
+      ],
       "files": [
         "fronts/build/views/pulls/**"
       ],
@@ -1021,6 +1239,11 @@
         "build/workflows-repository"
       ],
       "tests": "fronts/build/test/workflows",
+      "namespaces": [
+        "app",
+        "builder",
+        "workflows"
+      ],
       "files": [
         "fronts/build/views/projects/project-triggers*",
         "fronts/build/views/projects/project-workflows*",
@@ -1108,6 +1331,14 @@
         "plan/discovery"
       ],
       "tests": "fronts/plan/test/discovery",
+      "namespaces": [
+        "arena",
+        "discovery",
+        "discovery_commit",
+        "duo",
+        "duo_issue",
+        "po"
+      ],
       "entry": "fronts/plan/entries/discovery.js",
       "files": [
         "fronts/plan/entries/discovery.js",
@@ -1161,6 +1392,9 @@
         "plan/documents"
       ],
       "tests": "fronts/plan/test/documents",
+      "namespaces": [
+        "docs"
+      ],
       "files": [
         "fronts/plan/views/docs/**"
       ],
@@ -1207,6 +1441,10 @@
         "plan/inbox"
       ],
       "tests": "fronts/plan/test/inbox",
+      "namespaces": [
+        "discovery",
+        "inbox"
+      ],
       "files": [
         "fronts/plan/views/inbox/**"
       ],
@@ -1236,6 +1474,9 @@
         "plan/mockups"
       ],
       "tests": "fronts/plan/test/mockups",
+      "namespaces": [
+        "mockups"
+      ],
       "files": [
         "fronts/plan/views/mockups/**"
       ],
@@ -1300,6 +1541,11 @@
         "shell/settings-general"
       ],
       "tests": "packages/ui-kit/test/settings",
+      "namespaces": [
+        "command_hint",
+        "release",
+        "setup"
+      ],
       "files": [
         "packages/ui-kit/views/settings/**",
         "!packages/ui-kit/views/settings/settings-language*"
@@ -1410,6 +1656,9 @@
         "shell/setup-and-clis"
       ],
       "tests": "packages/ui-kit/test/setup-and-clis",
+      "namespaces": [
+        "setup"
+      ],
       "files": [
         "packages/ui-kit/setup.*"
       ],
@@ -1426,6 +1675,9 @@
         "shell/shell-and-home"
       ],
       "tests": "packages/ui-kit/test/shell-and-home",
+      "namespaces": [
+        "occupancy_chip"
+      ],
       "files": [
         "packages/ui-kit/views/dashboard/**"
       ],
@@ -1472,6 +1724,11 @@
     "shell/composition": {
       "layer": 5,
       "tests": "packages/ui-kit/test/composition",
+      "namespaces": [
+        "connection",
+        "run_queue",
+        "shell"
+      ],
       "files": [
         "apps/desktop/renderer/**",
         "apps/web/renderer/**",

@@ -43,6 +43,11 @@
 // screens (fronts/modules.json) calling a channel whose schema hash changed, is new or is gone
 // (changedChannelScreens), and only those; a changed screen file selects its <tests>/contract.test.js
 // (screenTestSelection; classifyFailures counts those tests in the change).
+// #243 (step 5 of phase 2 of #172), both scopes: a changed i18n catalog (packages/shared/i18n/en.json,
+// pt-BR.json) selects by the keys the diff changes, not by the file: the tests of the modules owning their
+// namespaces (`namespaces` in fronts/modules.json; base/i18n's common ones the shell/language tests), of the
+// front modules whose code names a changed key, and the catalog guards (catalogSelection). A catalog it
+// cannot tell by keys stays a seed of the import graph.
 // → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why,
 //     total: the project's test files that are not slow (#521; absent when the files could not be listed) }
 // Used by the suite step's `scope: affected` / `module` and by agents' test requests (packages/engine/engine/suite-step.js,
@@ -95,6 +100,15 @@ const FRONT_MODULES = 'fronts/modules.json';
 const PAGE_LOADERS = ['loadApp', 'loadPage'];
 // #247: the page's channels with their schema hashes (scripts/contract.js)
 const CHANNEL_CONTRACT = 'packages/contract/contract.json';
+// #243: the interface catalogs, the module owning the common namespaces and the language screen's module
+const CATALOGS = [
+  'packages/shared/i18n/en.json',
+  'packages/shared/i18n/pt-BR.json',
+];
+const COMMON_NAMESPACES = 'base/i18n';
+const LANGUAGE_MODULE = 'shell/language';
+// a catalog key written in code: 'ns.key', or an open prefix `ns.status_${…}` / 'ns.status_' + …
+const KEY_LITERAL = /(['"`])([a-z][\w-]*\.[\w.-]*)(\$\{|\1\s*\+)?/g;
 const EXTENSIONS = ['', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '/index.js', '/index.ts'];
 const MAX_BYTES = 2e6;
 
@@ -201,6 +215,139 @@ function screenTestSelection(root, graph, changed, base, remote, { anyChannel = 
     }
   }
   return out;
+}
+
+// #243: the keys whose value differs between two catalogs (added, removed or changed), sorted
+function changedKeys(before, after) {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])).sort();
+}
+
+// #243: the first of `keys` (a Set) a code text names: the key itself, or an open prefix of it
+function namedKey(text, keys) {
+  for (const lit of text.matchAll(KEY_LITERAL)) {
+    if (keys.has(lit[2])) return lit[2];
+    if (lit[3] || /[._-]$/.test(lit[2])) for (const k of keys) if (k.startsWith(lit[2])) return k;
+  }
+  return null;
+}
+
+// #243: the tests a changed catalog selects by its keys, not by the file → { handled: [catalog], tests:
+// Map(<test file> → reason) }, null when the map declares no namespace. For each changed catalog (base
+// known, the catalog on the base and on disk both JSON objects) the changed keys' namespaces select:
+// - the tests of the modules owning them (`namespaces` in fronts/modules.json), "key backlog.empty:
+//   namespace backlog of build/backlog"; a common namespace (base/i18n's) the shell/language tests;
+// - the tests of the front modules whose code names a changed key (or an open prefix of it, `ns.x_${`);
+// - a key of an engine namespace (engine_namespaces of the map): the engine tests naming it, reaching an
+//   engine file naming it, or reading the catalog;
+// - the catalog guards (test/guards.json, guardFiles) that reach a catalog.
+// A slow test of an owner module (<package>/test/slow/<folder>, or a *.slow.test.js in its folder) goes to
+// `slow` (a Set), which the suite step's affected rounds run (#736).
+// A catalog it cannot tell (no base, not on the base, not JSON, no key changed (a format-only change, or
+// a file named changed that is not), a namespace nobody owns) is not handled:
+// it stays a seed of the import graph (today's selection, never fewer tests).
+function catalogSelection(root, graph, changed, base, remote) {
+  const map = jsonObject(read(root, FRONT_MODULES));
+  const modules = map?.modules;
+  const owners = modules ? namespaceOwners(modules) : null;
+  if (!owners) return null;
+  const catalogs = changed.filter((f) => CATALOGS.includes(f));
+  const slow = new Set();
+  if (!base || !catalogs.length) return { handled: [], tests: new Map(), slow };
+  const from = mergeBase(root, base, remote);
+  const tests = new Map();
+  const files = graph.files.filter(isTest);
+  const add = (f, reason) => { if (!tests.has(f) && !isSlow(f) && fs.existsSync(path.join(root, f))) tests.set(f, reason); };
+  const addModule = (name, reason) => {
+    const dir = modules[name]?.tests;
+    if (!dir) return;
+    const slowDir = dir.replace(/\/test\/([^/]+)$/, '/test/slow/$1');
+    for (const f of files) {
+      if (isSlow(f) && (f.startsWith(`${dir}/`) || f.startsWith(`${slowDir}/`))) {
+        if (fs.existsSync(path.join(root, f))) slow.add(f);
+      }
+      else if (f.startsWith(`${dir}/`)) add(f, reason);
+    }
+  };
+  const handled = [];
+  const keyed = new Set();
+  for (const catalog of catalogs) {
+    const keys = catalogKeys(root, from, catalog, owners);
+    if (!keys) continue;
+    handled.push(catalog);
+    for (const k of keys) {
+      keyed.add(k);
+      ownerTests(k, owners, addModule);
+    }
+  }
+  if (!handled.length) return { handled, tests, slow: new Set() };
+  keyUserTests(root, graph, keyed, addModule);
+  engineKeyTests(graph, map, keyed, handled, add);
+  const reached = reach(graph, CATALOGS.filter((f) => graph.known.has(f)));
+  for (const f of [...new Set(guardFiles(root))].sort()) if (reached.has(f)) add(f, `a catalog guard: ${handled.join(', ')} changed`);
+  return { handled, tests, slow };
+}
+
+// #243: a catalog key's namespace, its prefix before the first dot (backlog.empty → backlog)
+const namespaceOf = (key) => key.split('.')[0];
+
+// #243: a JSON object parsed from `text`, null when it is not one
+function jsonObject(text) {
+  try { const o = JSON.parse(text); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
+}
+
+// #243: namespace → [module] from the modules' `namespaces`; null when none declares one
+function namespaceOwners(modules) {
+  const owners = new Map();
+  for (const [name, m] of Object.entries(modules)) for (const ns of m?.namespaces || []) owners.set(ns, [...(owners.get(ns) || []), name]);
+  return owners.size ? owners : null;
+}
+
+// #243: the keys a catalog changed since `from`, null when it cannot tell (not on the base, not JSON, no
+// key changed, a namespace nobody owns)
+function catalogKeys(root, from, catalog, owners) {
+  let before = null;
+  try { before = jsonObject(git(root, ['show', `${from}:${catalog}`])); } catch { /* not on the base */ }
+  const after = jsonObject(read(root, catalog));
+  if (!before || !after) return null;
+  const keys = changedKeys(before, after);
+  return !keys.length || keys.some((k) => !owners.has(namespaceOf(k))) ? null : keys;
+}
+
+// #243: the tests of the modules owning key `k`'s namespace; a common one (base/i18n) the shell/language tests
+function ownerTests(k, owners, addModule) {
+  const ns = namespaceOf(k);
+  for (const name of owners.get(ns)) {
+    if (name === COMMON_NAMESPACES) addModule(LANGUAGE_MODULE, `key ${k}: common namespace ${ns} (${COMMON_NAMESPACES}), the ${LANGUAGE_MODULE} tests`);
+    else addModule(name, `key ${k}: namespace ${ns} of ${name}`);
+  }
+}
+
+// #243: the tests of the front modules whose code names a changed key
+function keyUserTests(root, graph, keyed, addModule) {
+  const front = frontModuleOf(root);
+  if (!front || !keyed.size) return;
+  for (const [f, text] of graph.texts) {
+    const m = isTest(f) ? null : front.moduleOf(f);
+    const k = m ? namedKey(text, keyed) : null;
+    if (k) addModule(m.name, `key ${k}: used by ${f} (${m.name})`);
+  }
+}
+
+// #243: a key of a namespace the engine uses too (engine_namespaces): the engine tests naming it, reaching
+// an engine file naming it, or reading the catalog
+function engineKeyTests(graph, map, keyed, handled, add) {
+  const engineNs = new Set(Array.isArray(map.engine_namespaces) ? map.engine_namespaces : []);
+  const engineKeys = new Set([...keyed].filter((k) => engineNs.has(namespaceOf(k))));
+  if (!engineKeys.size) return;
+  const users = new Map(); // engine source file → the key it names
+  for (const [f, text] of graph.texts) {
+    const k = f.startsWith(`${ENGINE}/`) ? namedKey(text, engineKeys) : null;
+    if (k && isTest(f)) add(f, `key ${k}: named by the test`);
+    else if (k) users.set(f, k);
+  }
+  for (const [f, r] of reach(graph, [...users.keys()])) if (isTest(f)) add(f, `key ${users.get(r.seed)}: ${reasonOf(r, f)}`);
+  for (const catalog of handled) for (const t of readersOf(graph, catalog)) if (t.startsWith(`${ENGINE}/`)) add(t, `key ${[...engineKeys][0]}: reads ${catalog}`);
 }
 
 // The files changed since `base` (a ref or commit): committed since the merge-base, uncommitted, untracked.
@@ -612,17 +759,28 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
 
   const graph = importGraph(root, files, out.changed);
   const screens = screenTestSelection(root, graph, out.changed, base, remote);
-  const withScreens = (sel) => {
-    const extra = [...screens].filter(([f]) => !sel.files.includes(f));
-    if (!extra.length) return sel;
-    for (const [f, reason] of extra) sel.reasons[f] = reason;
-    sel.files = [...sel.files, ...extra.map(([f]) => f)].sort();
-    sel.why += `; ${extra.length} screen contract test file(s)`;
+  // #243: a catalog told by its keys is no seed of the import graph (it would reach every test reading it)
+  const catalogs = catalogSelection(root, graph, out.changed, base, remote);
+  const seeds = catalogs ? out.changed.filter((f) => !catalogs.handled.includes(f)) : out.changed;
+  const extras = [[screens, 'screen contract test file(s)'], [catalogs?.tests || new Map(), `test file(s) by the changed catalog keys (${catalogs?.handled.join(', ')})`]];
+  const withExtras = (sel) => {
+    for (const [map, label] of extras) {
+      const extra = [...map].filter(([f]) => !sel.files.includes(f));
+      if (!extra.length) continue;
+      for (const [f, reason] of extra) sel.reasons[f] = reason;
+      sel.files = [...sel.files, ...extra.map(([f]) => f)].sort();
+      sel.why += `; ${extra.length} ${label}`;
+    }
+    const slow = [...(catalogs?.slow || [])].filter((f) => !(sel.slow || []).includes(f));
+    if (slow.length) {
+      sel.slow = [...(sel.slow || []), ...slow].sort();
+      sel.why += `; ${slow.length} slow file(s) of the changed catalog keys' modules`;
+    }
     return sel;
   };
-  const byModule = scope === 'module' ? moduleSelection(root, graph, out.changed, base ? contractHashes(root, base, remote) : null) : null;
-  if (byModule && !byModule.fallback) return withScreens({ ...out, ...byModule });
-  const from = reach(graph, out.changed);
+  const byModule = scope === 'module' ? moduleSelection(root, graph, seeds, base ? contractHashes(root, base, remote) : null) : null;
+  if (byModule && !byModule.fallback) return withExtras({ ...out, ...byModule });
+  const from = reach(graph, seeds);
   const reached = [...from.keys()].filter((f) => isTest(f) && fs.existsSync(path.join(root, f))).sort();
   out.slow = reached.filter(isSlow);
   out.files = reached.filter((f) => !isSlow(f));
@@ -632,7 +790,7 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
     ? `${out.files.length} test file(s) reach the ${out.changed.length} changed file(s)${out.slow.length ? `; ${out.slow.length} slow file(s) reach it too` : ''}`
     : `no test file reaches the ${out.changed.length} changed file(s)`;
   if (byModule) out.why += ` (by import graph: ${byModule.fallback})`;
-  withScreens(out);
+  withExtras(out);
   return out;
 }
 
