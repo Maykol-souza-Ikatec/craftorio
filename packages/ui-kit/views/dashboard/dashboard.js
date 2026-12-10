@@ -329,7 +329,7 @@ function onHomeClick(e) {
 registerView({
   id: 'dashboard',
   // #254: the menu's first entry, Home
-  nav: { label: 'Home', order: 20, icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8" /><path d="M5 9.5V20h14V9.5" /><path d="M10 20v-6h4v6" /></svg>' },
+  nav: { label: 'Home', order: 20, icon: window.Icons.icon('house') },
   // the only section shown before any showView: no `hidden`
   markup: () => `
       <section id="view-dashboard" class="view">

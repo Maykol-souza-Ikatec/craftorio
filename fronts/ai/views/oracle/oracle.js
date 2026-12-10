@@ -602,7 +602,7 @@
       $(`#oracle-status-${w}`).innerHTML = statusHtml();
       $(`#oracle-notice-${w}`).innerHTML = noticeHtml(v);
       // #183: with a context chip, its starters stay under the box (asked while busy, they queue)
-      $(`#oracle-context-${w}`).innerHTML = or.context ? `<span class="oracle-context-chip" data-testid="oracle-context-chip" title="${esc(or.context.label)}"><span class="oracle-cut">${esc(or.context.label)}</span><button class="icon-btn" type="button" data-oracle-uncontext aria-label="${t('oracle.remove_the_gate_context')}" title="${t('oracle.remove_the_gate_context_the_next')}"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg></button></span>` : '';
+      $(`#oracle-context-${w}`).innerHTML = or.context ? `<span class="oracle-context-chip" data-testid="oracle-context-chip" title="${esc(or.context.label)}"><span class="oracle-cut">${esc(or.context.label)}</span><button class="icon-btn" type="button" data-oracle-uncontext aria-label="${t('oracle.remove_the_gate_context')}" title="${t('oracle.remove_the_gate_context_the_next')}">${window.Icons.icon('close')}</button></span>` : '';
       const starters = or.context?.starters?.length ? or.context.starters : null;
       const startersOn = v.state !== 'unavailable' && (v.chipsEnabled || v.state === 'answering');
       $(`#oracle-starters-${w}`).innerHTML = starters
@@ -610,7 +610,7 @@
       // #416: the suggested questions start a conversation, also one that holds only run notices
       $(`#oracle-chips-${w}`).innerHTML = !starters && v.state !== 'unavailable' && M.conversationStart(or.messages)
         ? suggestions().map((q) => `<button class="chip" type="button" data-testid="oracle-suggestion" data-oracle-q="${esc(q)}"${v.chipsEnabled ? '' : ' disabled'}>${esc(q)}</button>`).join('') : '';
-      $(`#oracle-thumbs-${w}`).innerHTML = v.attachments.map((i) => `<span class="oracle-thumb draft" title="${esc(i.name || t('oracle.pasted_image'))}"><img src="${esc(i.dataUrl)}" alt="${t('oracle.pasted_image')}" /><button class="icon-btn" type="button" data-oracle-unpaste="${esc(i.id)}" title="${t('oracle.remove_this_image')}" aria-label="${t('oracle.remove_this_image')}"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg></button></span>`).join('');
+      $(`#oracle-thumbs-${w}`).innerHTML = v.attachments.map((i) => `<span class="oracle-thumb draft" title="${esc(i.name || t('oracle.pasted_image'))}"><img src="${esc(i.dataUrl)}" alt="${t('oracle.pasted_image')}" /><button class="icon-btn" type="button" data-oracle-unpaste="${esc(i.id)}" title="${t('oracle.remove_this_image')}" aria-label="${t('oracle.remove_this_image')}">${window.Icons.icon('close')}</button></span>`).join('');
       chat.form.classList.toggle('hidden', v.state === 'unavailable');
       // #416: the question's label and keyboard hint go with the box (they sit outside the form)
       for (const id of [`oracle-q-label-${w}`, `oracle-hint-${w}`]) $(`#${id}`)?.classList.toggle('hidden', v.state === 'unavailable');
@@ -666,7 +666,7 @@
   }
 
   // #263: the drawer's "Open in a window" (the Agents window on the Oracle; agents-window.js hides it in the browser UI)
-  const OPEN_WINDOW_BUTTON = `<button class="icon-btn" type="button" data-agents-window="oracle" data-testid="agent-chat-open-window" title="${t('oracle.open_in_a_window_ctrl_shift')}" aria-label="${t('oracle.open_the_oracle_in_a_window')}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2" /><path d="M9 3h12v12M21 3l-9 9" /></svg></button>`;
+  const OPEN_WINDOW_BUTTON = `<button class="icon-btn" type="button" data-agents-window="oracle" data-testid="agent-chat-open-window" title="${t('oracle.open_in_a_window_ctrl_shift')}" aria-label="${t('oracle.open_the_oracle_in_a_window')}">${window.Icons.icon('open')}</button>`;
   const surfaceHtml = (w) => `
     <div class="drawer-head oracle-head">
       <div class="oracle-who">${avatar()}
@@ -681,7 +681,7 @@
         <button class="btn ghost sm" type="button" data-oracle-night data-testid="oracle-night-watch" data-i18n="oracle.night_watch" title="${t('oracle.let_the_oracle_fix_what_stops')}">${t('oracle.night_watch')}</button>
         <button class="btn ghost sm" type="button" data-oracle-memory data-i18n="oracle.memory" title="${t('oracle.the_owner_s_standing_decisions_read')}">${t('oracle.memory')}</button>
         <button class="btn ghost sm" type="button" data-oracle-reset data-i18n="oracle.new_session" title="${t('oracle.a_new_session_from_a_handoff')}">${t('oracle.new_session')}</button>
-        ${w === WINDOW ? '' : OPEN_WINDOW_BUTTON}${w === 'drawer' ? `<button id="btn-oracle-close" class="icon-btn" type="button" title="${t('oracle.close_esc')}"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg></button>` : ''}
+        ${w === WINDOW ? '' : OPEN_WINDOW_BUTTON}${w === 'drawer' ? `<button id="btn-oracle-close" class="icon-btn" type="button" title="${t('oracle.close_esc')}">${window.Icons.icon('close')}</button>` : ''}
       </div>
     </div>
     <div id="oracle-chat-${w}" class="drawer-body svc-body oracle-body"></div>`;

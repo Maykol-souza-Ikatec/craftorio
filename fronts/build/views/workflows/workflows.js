@@ -611,10 +611,10 @@ registerView({
   id: 'workflows',
   // #254: one menu entry per tab, under the menu's Workflows group
   nav: [
-    { label: 'Definitions', order: 60, group: 'workflows', tab: 'definitions', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" /></svg>' },
-    { label: 'Runs', order: 61, group: 'workflows', tab: 'runs', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m10 8.5 5.5 3.5-5.5 3.5z" /></svg>' },
-    { label: 'Builder', order: 62, group: 'workflows', tab: 'builder', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="12" r="2.5" /><circle cx="6" cy="18" r="2.5" /><path d="M8.5 6H12a3 3 0 0 1 3 3v.5M8.5 18H12a3 3 0 0 0 3-3v-.5" /></svg>' },
-    { label: 'Pipelines', order: 63, group: 'workflows', tab: 'pipelines', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="5" height="6" rx="1.5" /><rect x="16" y="9" width="5" height="6" rx="1.5" /><path d="M8 12h8" /><path d="m13 9.5 2.5 2.5-2.5 2.5" /></svg>' },
+    { label: 'Definitions', order: 60, group: 'workflows', tab: 'definitions', icon: window.Icons.icon('document') },
+    { label: 'Runs', order: 61, group: 'workflows', tab: 'runs', icon: window.Icons.icon('circle-play') },
+    { label: 'Builder', order: 62, group: 'workflows', tab: 'builder', icon: window.Icons.icon('flow') },
+    { label: 'Pipelines', order: 63, group: 'workflows', tab: 'pipelines', icon: window.Icons.icon('route') },
   ],
   markup: () => `
       <section id="view-workflows" class="view hidden">

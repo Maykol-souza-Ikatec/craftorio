@@ -34,6 +34,7 @@ const yaml = require('js-yaml');
 const AgentColors = require('@craftorio/ui-kit/agent-colors.js');
 const { displayName } = require('@craftorio/shared/display-name.js');
 const { fakeRoot, waitTick } = require('@craftorio/ui-kit/test/artifacts-panel-helpers');
+const { withIcons } = require('@craftorio/ui-kit/test/kit-icons');
 
 const WORKFLOWS = path.join(__dirname, '..', '..', '..', 'workflows');
 const read = (...p) => fs.readFileSync(pageFileOf(p.join('/')), 'utf8');
@@ -92,7 +93,7 @@ function tooltipText(html) {
 function loadRobots() {
   const sandbox = { window: {} };
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('robots.js'), sandbox);
   return sandbox.window.Robots;
 }
@@ -115,7 +116,7 @@ function loadRunList() {
   };
   sandbox.window = sandbox;
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('run-list.js'), sandbox);
@@ -160,7 +161,7 @@ function loadRoadmap() {
   sandbox.window = sandbox;
   sandbox.window.showRun = () => {};
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'default-workflow.js'), sandbox);
@@ -199,7 +200,7 @@ function loadPanel({ ev, files }) {
     setTimeout, clearTimeout, Date,
   };
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('artifacts-panel.js'), sandbox);
   return sandbox.window.ArtifactsPanel;
 }

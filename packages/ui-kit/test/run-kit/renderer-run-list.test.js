@@ -27,7 +27,7 @@ function loadHelpers() {
   }
   const sandbox = { esc: (s) => s };
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(Object.values(code).join('\n') + '\nthis.helpers = { nestChildRuns, childRunBadges, groupArtifacts };', sandbox);
   return sandbox.helpers;
 }
@@ -104,6 +104,7 @@ test('groupArtifacts: a step-less file inside the run folder is "Other files", o
 // title (the hover). The row (runListRow) is rendered with the real StatusPill and run-meta.js
 // (runTitleHtml), and style.css is cascaded onto it with test/css-layout.js (no browser here).
 const { parseHtml, styleSheet, layoutOf, elements, textOf } = require('../css-layout.js');
+const { withIcons } = require('../kit-icons');
 
 const LONG_TITLE = 'Implementar o fluxo de pagamento com cartão salvo e reembolso parcial para pedidos antigos #437';
 
@@ -123,7 +124,7 @@ function runCardRow(r) {
   };
   sandbox.window = sandbox;
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'run-meta.js'), 'utf8'), sandbox);
   vm.runInContext(`${fn[0]}\n${badges.map((m) => m[0]).join('\n')}\nthis.runListRow = runListRow;`, sandbox);
   return String(sandbox.runListRow(r, { expanded: new Set(), id: null }));
@@ -165,7 +166,7 @@ function runTitle437() {
   const sandbox = { esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), console, state: { runMeta: new Map() }, RunBadges: { defaultTitle: () => '', prBadgeHtml: () => '' } };
   sandbox.window = sandbox;
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'run-meta.js'), 'utf8'), sandbox);
   return String(sandbox.runTitleHtml(run('r437', { title: LONG_TITLE, workflow: 'software-development.yaml' })));
 }

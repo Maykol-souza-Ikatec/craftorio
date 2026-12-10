@@ -26,6 +26,7 @@ const path = require('path');
 const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..'), rel);
 const vm = require('vm');
 const { FileXHR, setCurrentScript } = require('@craftorio/shared/test/page-i18n');
+const { withIcons } = require('./kit-icons');
 
 const RENDERER = path.join(__dirname, '..', '..', '..', 'apps', 'desktop', 'renderer');
 // window.api's plain values (not methods), as apps/desktop/host/preload.js exposes them
@@ -444,7 +445,7 @@ function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: st
   sandbox.dispatchEvent = (ev) => document.dispatchEvent(ev);
   sandbox.innerWidth = 1600;
   sandbox.innerHeight = 1000;
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
 
   let scripts = moduleScripts(modules);
   if (fronts) scripts = scripts.filter((name) => !frontOfScript.get(name) || fronts.includes(frontOfScript.get(name)));

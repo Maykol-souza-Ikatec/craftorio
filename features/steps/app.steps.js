@@ -607,24 +607,35 @@ Then('no screen of the menu shows a {string} button in the header', async ({ e2e
 });
 
 // ---- one icon set (#503) --------------------------------------------------------------------------------
-// The UI kit's icons (packages/ui-kit/icons.js, Icons.icon(name)) draw <svg class="ui-icon">: every icon of
-// a button, a menu item, a tab or a link on the screen shown is one of them, never a screen's own inline SVG.
-// Only the icons drawn on screen are checked (a hidden template is not what the user sees); the screen must
-// show at least one icon, so the check never passes on an empty window.
+// The UI kit's icons (packages/ui-kit/icons.js, Icons.icon(name)) draw <svg class="ui-icon">. On the screen
+// shown: every <svg> (inside a control or not, e.g. a PR card's status icons) is a kit icon, or an
+// illustration (a chart, a ring, a robot, a brand logo: the files of scripts/inline-icons.js ILLUSTRATIONS)
+// that says so with data-illustration on itself or an ancestor; and no control (button, menu item, tab,
+// link) is drawn by a text glyph alone (×, ⋮, ☾, ✓, ↻: one or two characters that are neither letters nor
+// digits) instead of a kit icon. Only what is shown is checked (a hidden template is not what the user
+// sees); the screen must show at least one kit icon, so the check never passes on an empty window.
 Then('every icon on the screen comes from the kit', async ({ e2e }) => {
   const { count, offenders } = await e2e.window.evaluate(() => {
     const shown = (el) => el.getClientRects().length > 0;
-    const svgs = [...document.querySelectorAll('button svg, [role="menuitem"] svg, [role="tab"] svg, a svg')]
-      .filter((svg) => !svg.parentElement.closest('svg') && shown(svg));
-    const bad = svgs.filter((svg) => !svg.classList.contains('ui-icon')).map((svg) => {
-      const control = svg.closest('button, [role="menuitem"], [role="tab"], a');
-      const name = control && (control.getAttribute('aria-label') || control.textContent.trim().slice(0, 40));
+    const CONTROL = 'button, [role="button"], [role="menuitem"], [role="tab"], a';
+    const label = (el) => {
+      const control = el.closest(CONTROL);
+      return control && (control.getAttribute('aria-label') || control.textContent.trim().slice(0, 40));
+    };
+    const svgs = [...document.querySelectorAll('svg')].filter((svg) => !svg.parentElement.closest('svg') && shown(svg));
+    const kit = svgs.filter((svg) => svg.classList.contains('ui-icon'));
+    const badSvgs = svgs.filter((svg) => !svg.classList.contains('ui-icon') && !svg.closest('[data-illustration]')).map((svg) => {
+      const name = label(svg);
       return `${name ? `"${name}": ` : ''}${svg.outerHTML.slice(0, 80)}`;
     });
-    return { count: svgs.length, offenders: bad.slice(0, 10).join('\n') + (bad.length > 10 ? `\n… and ${bad.length - 10} more` : '') };
+    const glyphs = [...document.querySelectorAll(CONTROL)]
+      .filter((c) => shown(c) && !c.querySelector('svg.ui-icon') && /^[^\p{L}\p{N}\s]{1,2}$/u.test(c.textContent.trim()))
+      .map((c) => `glyph "${c.textContent.trim()}"${c.getAttribute('aria-label') ? ` ("${c.getAttribute('aria-label')}")` : ''}: ${c.outerHTML.slice(0, 80)}`);
+    const bad = [...badSvgs, ...glyphs];
+    return { count: kit.length, offenders: bad.slice(0, 10).join('\n') + (bad.length > 10 ? `\n… and ${bad.length - 10} more` : '') };
   });
-  expect(count, 'the screen shows icons in its buttons, menus, tabs or links').toBeGreaterThan(0);
-  expect(offenders, `icons not drawn by the UI kit (no class "ui-icon"), out of ${count}`).toBe('');
+  expect(count, 'the screen shows kit icons').toBeGreaterThan(0);
+  expect(offenders, `icons not drawn by the UI kit (an <svg> without class "ui-icon" or data-illustration, or a glyph), besides ${count} kit icons`).toBe('');
 });
 
 // #143 made tokens the default cost unit; the scenarios that read dollar amounts (#72, #117, #369, #421, #555,

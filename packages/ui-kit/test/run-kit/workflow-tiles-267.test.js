@@ -8,13 +8,14 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { createDom, textOf } = require('../mini-dom');
+const { withIcons } = require('../kit-icons');
 
 function load() {
   const sandbox = { console };
   const dom = createDom({ window: sandbox });
   sandbox.window = sandbox;
   sandbox.document = dom.document;
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'workflow-tiles.js'), 'utf8'), sandbox, { filename: 'workflow-tiles.js' });
   const render = (html) => { const host = dom.document.createElement('div'); host.innerHTML = html; return host; };
   return { WorkflowTiles: sandbox.WorkflowTiles, render };

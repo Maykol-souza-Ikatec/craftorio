@@ -41,6 +41,8 @@ function suiteCard(html) {
   }
   return null;
 }
+// #503: the external-window button draws the kit's open icon, no glyph
+const extIn = (card) => H.elements(card.outer).some((e) => e.name === 'button' && 'data-ext' in e.attrs && /ui-icon/.test(card.outer));
 const buttonsIn = (card) => H.elements(card.outer).filter((e) => e.name === 'button').map(textOf);
 
 test('#465 a running suite step\'s card shows "Live terminal" and "↗" for its log', async () => {
@@ -53,7 +55,7 @@ test('#465 a running suite step\'s card shows "Live terminal" and "↗" for its 
   assert.ok(card, `the suite step's card has a "Live terminal" button: ${html.slice(0, 1500)}`);
   const buttons = buttonsIn(card);
   assert.ok(buttons.includes('Live terminal'), JSON.stringify(buttons));
-  assert.ok(buttons.includes('↗'), `and "↗" (an external window): ${JSON.stringify(buttons)}`);
+  assert.ok(extIn(card), `and "↗" (an external window): ${JSON.stringify(buttons)}`);
 });
 
 test('#465 an ended suite step\'s card still shows "Live terminal" and "↗" (its last round\'s log)', async () => {
@@ -66,5 +68,5 @@ test('#465 an ended suite step\'s card still shows "Live terminal" and "↗" (it
   const html = markup(app);
   const card = suiteCard(html);
   assert.ok(card, `the ended suite step's card has a "Live terminal" button: ${html.slice(0, 1500)}`);
-  assert.ok(buttonsIn(card).includes('↗'));
+  assert.ok(extIn(card));
 });

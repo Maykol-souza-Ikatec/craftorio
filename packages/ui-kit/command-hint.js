@@ -6,7 +6,7 @@
 // which refuses any command it does not suggest itself). Uses dom.js's and toast.js's helpers; the terminal
 // dock (term-dock.js, the run kit) through actions.js: openTerminal, renderTermTabs (#245).
 
-const PLAY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>';
+const PLAY_ICON = window.Icons.icon('play');
 
 // `signIn`: a CLI's sign-in command (#319), confirmed with words that fit it.
 function commandHint(command, { signIn = false } = {}) {

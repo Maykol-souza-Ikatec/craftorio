@@ -208,7 +208,7 @@
     if (!open) return '';
     const title = t('backlog_roadmap.proposal_drawer_title');
     return `<div class="drawer-backdrop" data-rm-proposal-close></div><aside class="drawer open rm-proposal-drawer" data-testid="rm-proposal-drawer" aria-label="${esc(title)}">
-      <div class="drawer-head"><h2 class="drawer-title">${esc(title)}</h2><button class="btn sm ghost" type="button" data-rm-proposal-close aria-label="${esc(t('common.close'))}">✕</button></div>
+      <div class="drawer-head"><h2 class="drawer-title">${esc(title)}</h2><button class="btn sm ghost" type="button" data-rm-proposal-close aria-label="${esc(t('common.close'))}">${window.Icons.icon('close')}</button></div>
       <div class="drawer-body"><p class="small muted">${esc(t('backlog_roadmap.paste_the_product_owner_s_build'))}</p>
         <label class="rm-proposal-label small" for="rm-proposal">${esc(t('backlog_roadmap.proposal_field_label'))}</label>
         <textarea id="rm-proposal" rows="12" class="mono small" spellcheck="false"></textarea></div>

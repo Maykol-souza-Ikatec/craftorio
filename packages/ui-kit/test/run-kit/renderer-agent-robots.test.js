@@ -19,13 +19,14 @@ void pageDirs; void pageFiles; void page;
 const vm = require('vm');
 const yaml = require('js-yaml');
 const AgentColors = require('../../agent-colors.js');
+const { withIcons } = require('../kit-icons');
 
 const read = (...p) => fs.readFileSync(page(p.join('/')), 'utf8');
 
 function loadRobots() {
   const sandbox = { window: {} };
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(read('robots.js'), sandbox);
   return sandbox.window.Robots;
 }
@@ -105,7 +106,7 @@ function loadRunList({ looks = {}, workflows = [] } = {}) {
   };
   sandbox.window = sandbox;
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(read('run-list.js'), sandbox);
   return sandbox;
 }
@@ -170,7 +171,7 @@ function loadDuoRobots(looks = {}) {
   sandbox.window.AgentColors = AgentColors;
   sandbox.window.Robots = sandbox.Robots;
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(`${block}\nthis.robotSvg = robotSvg;`, sandbox);
   return sandbox.robotSvg;
 }

@@ -16,6 +16,7 @@ const path = require('path');
 const pageFileOf = (rel) => require('../../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..', '..'), rel);
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
+const { withIcons } = require('@craftorio/ui-kit/test/kit-icons'); // the kit's icons, loaded early in the app (#503)
 const AgentColors = require('@craftorio/ui-kit/agent-colors.js');
 
 const read = (...p) => fs.readFileSync(pageFileOf(p.join('/')), 'utf8');
@@ -26,7 +27,7 @@ const titles = (html) => String(html).match(/\stitle="[^"]*"/g) || [];
 function loadRobots() {
   const sandbox = { window: {} };
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('robots.js'), sandbox);
   return sandbox.window.Robots;
 }
@@ -48,7 +49,7 @@ function loadRunList() {
   };
   sandbox.window = sandbox;
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('run-list.js'), sandbox);
@@ -93,7 +94,7 @@ function loadRoadmap() {
   sandbox.window = sandbox;
   sandbox.window.showRun = () => {};
   withRegistries(sandbox); // scripts register into PageBoot and Actions at load (#245)
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   vm.runInContext(read('status-pill.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'default-workflow.js'), sandbox);

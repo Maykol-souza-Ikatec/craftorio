@@ -14,6 +14,7 @@ const path = require('path');
 const vm = require('vm');
 const { createDom } = require('./mini-dom');
 const { FileXHR, setCurrentScript } = require('@craftorio/shared/test/page-i18n');
+const { withIcons } = require('./kit-icons');
 // pageScripts / makeStorage are shared with the selector-keyed harness (requiring it also records
 // unhandled rejections a view leaves behind instead of failing the run)
 const {
@@ -117,7 +118,7 @@ async function loadPage({ api: overrides = {}, location = {}, modules } = {}) {
   sandbox.self = sandbox;
   sandbox.document = dom.document;
   Object.assign(sandbox, dom.classes);
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   dom.loadBody(fs.readFileSync(path.join(RENDERER, 'index.html'), 'utf8'));
   for (const src of scripts) {
     try {

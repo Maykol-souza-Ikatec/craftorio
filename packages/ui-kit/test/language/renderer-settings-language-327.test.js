@@ -18,6 +18,7 @@ const PAGE_ROOT = path.join(__dirname, '..', '..', '..', '..');
 const page = (rel) => pageFile(PAGE_ROOT, rel);
 void pageDirs; void pageFiles; void page;
 const vm = require('vm');
+const { withIcons } = require('../kit-icons');
 
 const renderer = path.join(__dirname, '..', '..');
 const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
@@ -41,7 +42,7 @@ function loadView({ settings = {} } = {}) {
     ...i18nGlobals(),
   };
   sandbox.window = sandbox;
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(read(renderer, 'select.js'), sandbox);
   vm.runInContext(read(__dirname, '..', '..', '..', '..', 'packages', 'shared', 'language.js'), sandbox);
   vm.runInContext(read(renderer, 'views', 'settings', 'settings-language.js'), sandbox);

@@ -158,8 +158,9 @@ test('#282 planned item: the row says Planned, its Progress cell an empty ring "
   const html = draw(R, one(card()));
   const label = part(html, 'a', 'status-label');
   const actions = text(panel(html));
+  const open = panel(html).outer; // #503: ↑ ↓ are the kit's arrow icons
   assert.deepEqual([text(label), label.attrs['data-status'], /^0%/.test(text(part(html, 'a', 'roadmap-status')))], ['Planned', 'planned', true]);
-  assert.deepEqual([actions.includes('↑'), actions.includes('↓'), /remove/i.test(actions)], [true, true, true]);
+  assert.deepEqual([/data-rm-move="up"/.test(open), /data-rm-move="down"/.test(open), /remove/i.test(actions)], [true, true, true]);
 });
 
 test('#282 planned item: every station is todo, a glyph named "<station>: not reached" that shows no text', async () => {
@@ -474,7 +475,8 @@ test('#282 the stage head has a ⋮ "Stage actions" menu button', async () => {
   const section = stageOf(draw(R, twoStages()), 1);
   const btn = byTestId(section.outer, 'roadmap-stage-menu');
   assert.ok(btn, 'roadmap-stage-menu in the stage');
-  assert.deepEqual([btn.name, btn.attrs['aria-label'], 'aria-haspopup' in btn.attrs, text(btn)], ['button', 'Stage actions', true, '⋮']);
+  // #503: the kit's "more" icon, no glyph
+  assert.deepEqual([btn.name, btn.attrs['aria-label'], 'aria-haspopup' in btn.attrs, text(btn), /class="ui-icon"/.test(btn.outer)], ['button', 'Stage actions', true, '', true]);
 });
 
 async function openStageMenu(R, d, s) {

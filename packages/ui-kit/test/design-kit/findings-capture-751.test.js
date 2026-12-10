@@ -23,6 +23,7 @@ const vm = require('vm');
 const I18n = require('@craftorio/shared/i18n.js');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
 const { createDom } = require('../mini-dom');
+const { withIcons } = require('../kit-icons');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const RENDERER = path.join(__dirname, '..', '..');
@@ -128,7 +129,7 @@ function loadOverlay({ lang = 'en', api = null, bridge = null } = {}) {
     };
   }
   withI18n(sandbox);
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   const files = api === 'http' ? [API_HTTP, path.join(RENDERER, '..', 'shared', 'findings-model.js'), path.join(RENDERER, 'findings.js')] : [path.join(RENDERER, '..', 'shared', 'findings-model.js'), path.join(RENDERER, 'findings.js')];
   for (const file of files) vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: path.basename(file) });
   const q = (id) => dom.document.querySelector(`[data-testid="${id}"]`);

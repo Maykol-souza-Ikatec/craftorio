@@ -494,7 +494,7 @@
     const wells = c ? `<div class="home-wells" data-testid="dash-watch-wells">${well(t('nightwatch.well_runs'), c.runs, t('nightwatch.well_issues_delivered', { count: c.issues }))}${well(t('nightwatch.well_incidents'), c.incidents, t('nightwatch.well_resolved_escalated', { resolved: c.resolved, escalated: c.escalated }))}${well(t('nightwatch.well_active'), `${c.activeHours} h`, t('nightwatch.well_of_hours', { hours: c.windowHours }))}</div>` : `<div class="nw-dash-lines small"><div>${esc(s.ran)}</div><div>${esc(s.did)}</div></div>`;
     const waits = c ? (c.gatesOpen || c.proposed ? `<div>${esc(t('nightwatch.waits_line', { gates: c.gatesOpen, proposed: c.proposed }))}</div>` : '') : `<div>${esc(s.waits)}</div>`;
     const safety = c ? (s.alarm ? t('nightwatch.safety_alarm_line', { gates: c.gatesCrossed, never: c.neverActions }) : t('nightwatch.safety_line', { blocked: c.blocked, refused: c.refused })) : s.safety;
-    box.innerHTML = `<div class="home-card-head"><svg class="home-card-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M11.5 10.5A5.5 5.5 0 0 1 5.5 4.5c0-1 .3-2 .8-2.8A6 6 0 1 0 14.3 9.7c-.8.5-1.8.8-2.8.8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+    box.innerHTML = `<div class="home-card-head"><span class="home-card-icon">${window.Icons.icon('moon')}</span>
         <h2 class="home-card-title">${m.window.selfHealing ? t('nightwatch.self_healing') : t('nightwatch.last_watch')}</h2><span class="muted small" data-testid="dash-watch-when">${when}</span>${s.alarm ? ` <span class="pill pill-failed">${t('nightwatch.safety_alarm_2')}</span>` : ''}
         <span class="spacer"></span><button class="link-btn small" type="button" id="dash-nw-open">${t('nightwatch.view_report')}</button></div>
       ${s.selfHealing ? `<div class="small" data-testid="dash-self-healing">${esc(s.selfHealing)}</div>` : ''}${wells}
@@ -540,7 +540,7 @@
   registerView({
     id: 'nightwatch',
     // #634: in the Monitor group, after Errors
-    nav: { label: 'Night watch', group: 'monitor', order: 105, title: 'Night watch: what the Oracle may do while you are away, and how each night went', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>' },
+    nav: { label: 'Night watch', group: 'monitor', order: 105, title: 'Night watch: what the Oracle may do while you are away, and how each night went', icon: window.Icons.icon('moon') },
     markup: () => `
       <section id="view-nightwatch" class="view hidden">
         <div class="page-head">

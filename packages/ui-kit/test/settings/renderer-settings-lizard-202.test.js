@@ -11,6 +11,7 @@ const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const { t } = require('../settings-source-329');
+const { withIcons } = require('../kit-icons');
 
 const DIR = path.join(__dirname, '..', '..', 'views', 'settings');
 const read = (f) => fs.readFileSync(path.join(DIR, f), 'utf8');
@@ -19,7 +20,7 @@ function drawnMarkup() {
   const sandbox = { t, selfHealingHtml: () => '', appUpdateHtml: () => '', console };
   sandbox.window = sandbox;
   sandbox.Select = require('../../select');
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(read('settings-markup.js'), sandbox);
   return String(sandbox.SettingsMarkup());
 }
@@ -37,7 +38,7 @@ function boundSwitch(setting, settings = {}) {
     api: { setSettings: async (patch) => { saved.push(JSON.stringify(patch)); return { ...sandbox.state.settings, ...patch }; } },
     applyDeveloperMode() {}, refreshControlChannel() {}, window: {},
   };
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(handler[0], sandbox);
   return { box, saved, sandbox };
 }
@@ -59,7 +60,7 @@ test('#202 Settings: a new workspace shows the askInstallLizard switch ticked', 
   assert.ok(fill, 'the [data-setting] switches\' fill not found in settings.js: the source moved');
   const box = { dataset: { setting: 'askInstallLizard' }, checked: false };
   const sandbox = { state: { settings }, document: { querySelectorAll: (sel) => (sel === '[data-setting]' ? [box] : []) } };
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(fill[0], sandbox);
   assert.equal(box.checked, true);
 });

@@ -19,7 +19,7 @@ function termButtons(kind, title, blocked = '') {
   const dis = blocked ? 'disabled' : '';
   const ext = api.externalTerminal || { available: true };
   const extBlocked = blocked || (ext.available ? '' : ext.reason || 'No terminal window available');
-  return `<span class="term-btns"><button class="btn sm ghost" data-term="${kind}" ${dis} title="${esc(t)}">${label}</button><button class="btn sm ghost term-ext" data-term="${kind}" data-ext="1" ${extBlocked ? 'disabled' : ''} title="${esc(extBlocked || I18n.t('term_dock.label_in_an_external_window', { label }))}">↗</button></span>`;
+  return `<span class="term-btns"><button class="btn sm ghost" data-term="${kind}" ${dis} title="${esc(t)}">${label}</button><button class="btn sm ghost term-ext" data-term="${kind}" data-ext="1" ${extBlocked ? 'disabled' : ''} aria-label="${esc(I18n.t('term_dock.label_in_an_external_window', { label }))}" title="${esc(extBlocked || I18n.t('term_dock.label_in_an_external_window', { label }))}">${window.Icons.icon('open')}</button></span>`;
 }
 
 // Why "Open in CLI" is not available for a session right now ('' = available); the Run screen's detail.
@@ -341,7 +341,7 @@ function renderTermTabs() {
     <div class="term-tab ${t === dock.active ? 'active' : ''}" data-i="${i}" role="tab" aria-selected="${t === dock.active}" title="${esc(t.title)}${readOnlyTerm(t.kind) ? ' (read-only)' : ''}">
       <span class="term-dot ${t.exited ? 'exited' : t.id ? 'running' : 'starting'}"></span>
       <span class="term-title">${esc(t.title)}</span>
-      <button class="term-close" data-close="${i}" title="${I18n.t('term_dock.close_ends_the_process')}" aria-label="${I18n.t('common.close')}">×</button>
+      <button class="term-close" data-close="${i}" title="${I18n.t('term_dock.close_ends_the_process')}" aria-label="${I18n.t('common.close')}">${window.Icons.icon('close')}</button>
     </div>`).join('');
   box.querySelectorAll('.term-tab').forEach((el) => (el.onclick = (e) => {
     const t = dock.tabs[Number(el.dataset.i)];

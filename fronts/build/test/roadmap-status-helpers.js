@@ -56,6 +56,7 @@ function loadRoadmap({ listWorkflows, now = NOW, runTitle } = {}) {
   sandbox.clearInterval = () => {};
   sandbox.window = sandbox;
   sandbox.window.showRun = () => {};
+  sandbox.Icons = require('@craftorio/ui-kit/icons.js'); // the kit's icons, loaded early in the app (#503)
   if (runTitle) sandbox.runTitle = runTitle;
   withRegistries(sandbox); // the kit's scripts loaded beside it (term-dock.js) register into PageBoot and Actions (#245)
   vm.createContext(withI18n(sandbox));

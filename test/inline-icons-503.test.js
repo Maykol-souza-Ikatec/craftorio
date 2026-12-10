@@ -1,5 +1,6 @@
-// #503: no screen draws its own icon. An inline `<svg` in a screen file (fronts/*/views/**/*.js) or a
-// top-level UI kit file (packages/ui-kit/*.js) is a finding of `npm run check` (rule `inline-icons`) naming
+// #503: no screen draws its own icon. An inline `<svg` in a screen file (fronts/*/views/**/*.js), a
+// top-level UI kit file (packages/ui-kit/*.js), a kit view (packages/ui-kit/views/**/*.js) or a shared
+// renderer file (packages/shared/*.js) is a finding (test folders are not screen files) of `npm run check` (rule `inline-icons`) naming
 // the file and line and pointing at the kit's icons (packages/ui-kit/icons.js); icons.js itself and the
 // listed illustrations (ILLUSTRATIONS) may draw one. Only .js files are checked; text that merely names
 // SVG ('image/svg+xml', a .svg file) is no finding. Also: this repository passes, and the docs say icons
@@ -51,6 +52,27 @@ test('#503 a top-level UI kit file other than icons.js with an inline <svg> is a
   const { checkInlineIcons } = load();
   const root = tree(t, { 'packages/ui-kit/menu.js': `const x = 1;\nconst s = '${SVG}';\n` });
   assert.deepEqual(where(checkInlineIcons(root)), ['packages/ui-kit/menu.js:2']);
+});
+
+test('#503 a UI kit view (packages/ui-kit/views/**) with an inline <svg> is a finding', (t) => {
+  const { checkInlineIcons } = load();
+  const root = tree(t, { 'packages/ui-kit/views/settings/panel.js': `const s = '${SVG}';\n` });
+  assert.deepEqual(where(checkInlineIcons(root)), ['packages/ui-kit/views/settings/panel.js:1']);
+});
+
+test('#503 a shared renderer file (packages/shared/*.js) with an inline <svg> is a finding', (t) => {
+  const { checkInlineIcons } = load();
+  const root = tree(t, { 'packages/shared/pr-card.js': `const a = 1;\nconst icon = () => '${SVG}';\n` });
+  assert.deepEqual(where(checkInlineIcons(root)), ['packages/shared/pr-card.js:2']);
+});
+
+test('#503 test files are not screen files: an <svg> fixture under a test folder is no finding', (t) => {
+  const { checkInlineIcons } = load();
+  const root = tree(t, {
+    'packages/ui-kit/test/frame/nav.test.js': `const MOON = '${SVG}';\n`,
+    'packages/shared/test/pr-card.test.js': `const s = '${SVG}';\n`,
+  });
+  assert.deepEqual(where(checkInlineIcons(root)), []);
 });
 
 test('#503 a listed illustration may draw an <svg>', (t) => {

@@ -184,7 +184,7 @@ test('#328 close and Esc: the drawer closes, Esc only', () => {
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 function page(lang = 'en') {
   const I18n = require('@craftorio/shared/i18n');
-  const sandbox = { t: (k, p) => I18n.t(k, p, lang), esc: escHtml, console };
+  const sandbox = { t: (k, p) => I18n.t(k, p, lang), esc: escHtml, console, Icons: require('@craftorio/ui-kit/icons.js') }; // #503: the kit's icons load early
   sandbox.window = sandbox;
   for (const f of [path.join(DIR, 'docs-sections.js'), path.join(DIR, 'docs-writer.js')]) {
     vm.runInNewContext(fs.readFileSync(f, 'utf8'), sandbox, { filename: path.basename(f) });
@@ -238,7 +238,8 @@ test('#328 headerHtml: "Pedir ao writer" · the selection · Fila · the close �
   assert.equal(x.includes('data-docs-writer-close'), true);
   assert.equal(attr(x, 'title'), 'Fechar (Esc)');
   assert.equal(attr(x, 'aria-label'), 'Fechar (Esc)');
-  assert.equal(inner(html, 'data-testid="docs-writer-close"'), '×');
+  assert.match(html, /data-testid="docs-writer-close"[^>]*><svg class="ui-icon"/, 'the kit\'s close icon (#503)');
+  assert.equal(inner(html, 'data-testid="docs-writer-close"'), '', 'no text glyph beside the icon');
   assert.equal(text.includes('Fechar o writer'), false, 'the old "Fechar o writer" button is gone');
 });
 

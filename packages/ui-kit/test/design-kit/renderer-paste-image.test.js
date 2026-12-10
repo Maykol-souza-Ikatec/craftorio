@@ -133,6 +133,7 @@ function loadPasteImage(fields) {
       readyState: 'complete',
     },
     FileReader,
+    Icons: require('../../icons.js'), // #503: the kit's icons load early
     MutationObserver,
   };
   sandbox.window = sandbox;

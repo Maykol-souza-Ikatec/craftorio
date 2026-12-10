@@ -138,7 +138,7 @@
     }).join('');
     const rowName = (r) => (r === 'gates' ? t('analytics_run.waiting_for_you') : r === 'orchestrator' ? t('analytics_run.orchestrator') : readable(r, f.agentNames));
     const labels = [...rows, 'gates'].map((r, i) => `<text x="4" y="${i * RH + RH / 2 + 2}" class="an-gantt-row">${esc(rowName(r))}</text>`).join('');
-    return `<div class="an-gantt" data-testid="an-run-timeline"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('analytics_run.timeline_of_the_run_by_agent')}">
+    return `<div class="an-gantt" data-testid="an-run-timeline"><svg data-illustration viewBox="0 0 ${W} ${H}" role="img" aria-label="${t('analytics_run.timeline_of_the_run_by_agent')}">
       <defs><pattern id="an-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="an-hatch-line" /></pattern></defs>
       ${gates}${bars}${labels}</svg>
       <div class="an-xlabels"><span style="left:${(LW / W) * 100}%">${esc(dateOf(new Date(t0).toISOString()))}</span><span style="left:96%">${esc(fmtDur(t1 - t0))}</span></div></div>`;

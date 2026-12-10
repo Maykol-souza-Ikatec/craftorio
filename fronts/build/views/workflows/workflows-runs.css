@@ -79,14 +79,14 @@
 .rnb-tag-origin { color: var(--purple); }
 .rnb-child { padding-left: 16px; border-left: 2px solid var(--border); }
 .rnb-fold { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; border-radius: 4px; }
-.rnb-fold svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; transition: transform .15s; }
+.rnb-fold svg { width: 14px; height: 14px; transition: transform .15s; }
 .rnb-fold.open svg { transform: rotate(90deg); }
 .rnb-caret { color: var(--muted); display: inline-flex; }
-.rnb-caret svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.rnb-caret svg { width: 14px; height: 14px; }
 
 /* steps */
 .rnb-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--check-border); display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; }
-.rnb-dot svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; }
+.rnb-dot svg { width: 12px; height: 12px; }
 .rnb-dot.sm { width: 12px; height: 12px; border-width: 2px; }
 .rnb-dot.ok { border-color: var(--green); color: var(--green); }
 .rnb-dot.bad { border-color: var(--red); color: var(--red); }

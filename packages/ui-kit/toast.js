@@ -58,7 +58,7 @@ function openToast(el, { html, title, detail, action = null, ms, onClick }) {
 // and counts the toast down: 10 s with an action, 15 for a gate, 7 otherwise.
 /** @param {any} title @param {any} [detail] @param {any} [runId] @param {any} [gate] @param {{ action?: { label: string, run: () => any } | null }} [options] */
 function showToast(title, detail, runId = null, gate = null, { action = null } = {}) {
-  const html = (head, text) => `<button type="button" class="toast-close" aria-label="${t('common.dismiss')}" title="${t('common.dismiss')}">×</button><b>${esc(head)}</b>${text ? `<span>${esc(String(text).slice(0, 220))}</span>` : ''}`;
+  const html = (head, text) => `<button type="button" class="toast-close" aria-label="${t('common.dismiss')}" title="${t('common.dismiss')}">${window.Icons.icon('close')}</button><b>${esc(head)}</b>${text ? `<span>${esc(String(text).slice(0, 220))}</span>` : ''}`;
   const onClick = (e) => {
     if (e.target.closest('.toast-close')) return; // dismissed only
     window.Actions.call('openToastTarget', { runId, gate });

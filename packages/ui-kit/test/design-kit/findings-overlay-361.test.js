@@ -9,6 +9,7 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
 const { createDom } = require('../mini-dom');
+const { withIcons } = require('../kit-icons');
 
 const RENDERER = path.join(__dirname, '..', '..');
 
@@ -47,7 +48,7 @@ function loadOverlay() {
     });
   }
   withI18n(sandbox);
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   for (const file of ['../shared/findings-model.js', 'findings.js']) {
     vm.runInContext(fs.readFileSync(path.join(RENDERER, file), 'utf8'), sandbox, { filename: file });
   }

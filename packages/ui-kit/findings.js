@@ -78,7 +78,7 @@
     button.className = 'nav-item nav-findings hidden';
     button.dataset.testid = 'findings-button';
     button.title = t('findings.findings_freeze_this_view_mark_what', { SHORTCUT: M.SHORTCUT });
-    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" /><line x1="12" y1="1.5" x2="12" y2="5" /><line x1="12" y1="19" x2="12" y2="22.5" /><line x1="1.5" y1="12" x2="5" y2="12" /><line x1="19" y1="12" x2="22.5" y2="12" /></svg><span>${t('findings.findings')}</span>${window.ViewRegistry?.LAB_BADGE || ''}`;
+    button.innerHTML = `${window.Icons.icon('crosshair')}<span>${t('findings.findings')}</span>${window.ViewRegistry?.LAB_BADGE || ''}`;
     // not a screen of the sidebar: app.js's navigation never sees this click
     button.addEventListener('click', (e) => { e.stopPropagation(); open(); });
     // #411 at the menu's end: entries registered later go before the highest order (view-registry.js)
@@ -330,7 +330,7 @@
       <li class="fd-mark">
         <span class="fd-mark-name" title="${esc(markLabel(m))}">${esc(markLabel(m))}</span>
         <input type="text" data-fd-note="${i}" value="${esc(m.note || '')}" placeholder="${t('findings.note_optional')}" aria-label="${t('findings.note_for_m', { m: esc(markLabel(m)) })}" />
-        <button type="button" class="link-btn" data-fd-remove="${i}" aria-label="${t('findings.remove_m', { m: esc(markLabel(m)) })}" title="${t('findings.remove_this_mark')}">✕</button>
+        <button type="button" class="link-btn" data-fd-remove="${i}" aria-label="${t('findings.remove_m', { m: esc(markLabel(m)) })}" title="${t('findings.remove_this_mark')}">${window.Icons.icon('close')}</button>
       </li>`).join('');
     renderPins();
   }

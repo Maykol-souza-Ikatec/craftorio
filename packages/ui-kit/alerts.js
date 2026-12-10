@@ -13,14 +13,16 @@
 (function (root) {
   const t = (...a) => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];
   const LEVELS = ['error', 'warning', 'info'];
+  // the kit's icons (#503), looked up when drawn
+  const kitIcon = (name) => (typeof module === 'object' && module.exports ? require('./icons.js') : root.Icons).icon(name);
   const ICON = {
-    error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.2" /></svg>',
-    warning: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19z" /><path d="M12 10v4.5M12 17.3v.2" /></svg>',
-    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.5v.2" /></svg>',
+    error: 'circle-alert',
+    info: 'info',
+    warning: 'alert',
   };
   const ARROW = {
-    prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg>',
-    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>',
+    next: 'chevron-right',
+    prev: 'chevron-left',
   };
   const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const levelOf = (a) => (LEVELS.includes(a?.level) ? a.level : 'info');
@@ -46,14 +48,14 @@
     const at = Math.min(Math.max(0, Number(index) || 0), list.length - 1);
     const a = list[at];
     const level = levelOf(a);
-    const nav = (dir, label) => `<button type="button" class="icon-btn" data-alert-nav="${dir}" aria-label="${label}" title="${label}">${ARROW[dir]}</button>`;
+    const nav = (dir, label) => `<button type="button" class="icon-btn" data-alert-nav="${dir}" aria-label="${label}" title="${label}">${kitIcon(ARROW[dir])}</button>`;
     return `<div class="page-alerts" data-testid="page-alerts">
       <div class="alert alert-${level}" role="${level === 'error' ? 'alert' : 'status'}" data-testid="page-alert" data-level="${level}">
-        <span class="alert-icon" aria-hidden="true">${ICON[level]}</span>
+        <span class="alert-icon" aria-hidden="true">${kitIcon(ICON[level])}</span>
         <div class="alert-body"><b class="alert-title">${escHtml(a.title)}</b>${a.text ? `<span class="alert-text">${escHtml(a.text)}</span>` : ''}</div>
         <div class="alert-actions">${(a.actions || []).map((action, n) => actionHtml(a, action, n)).join('')}</div>
         ${list.length > 1 ? `<span class="alerts-nav">${nav('prev', 'Previous alert')}<span class="alerts-count" data-testid="alerts-counter">${at + 1}/${list.length}</span>${nav('next', 'Next alert')}</span>` : ''}
-        ${a.dismissible && level !== 'error' ? `<button type="button" class="icon-btn alert-close" data-alert-dismiss="${escHtml(a.id)}" aria-label="${t('common.dismiss')}" title="${t('alerts.dismiss_it_comes_back_when_it')}">×</button>` : ''}
+        ${a.dismissible && level !== 'error' ? `<button type="button" class="icon-btn alert-close" data-alert-dismiss="${escHtml(a.id)}" aria-label="${t('common.dismiss')}" title="${t('alerts.dismiss_it_comes_back_when_it')}">${kitIcon('close')}</button>` : ''}
       </div>
     </div>`;
   }

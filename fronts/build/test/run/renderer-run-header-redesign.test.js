@@ -69,7 +69,7 @@ test('the tab row: a finished run with changes shows Review changes as the accen
   const { el } = await runScreen({ status: 'success', past: true, events: [{ type: 'worktree.ready', run_id: 'r1' }] });
   const row = html(el('run-actions'));
   assert.match(row, /<button type="button" class="btn sm primary" id="btn-run-diff"/);
-  assert.match(row, /data-testid="run-actions-more"[^>]*>⋮<\/button>/);
+  assert.match(row, /data-testid="run-actions-more"[^>]*><svg class="ui-icon"[^>]*>(?:(?!<\/button>).)*<\/svg><\/button>/, 'the kit\'s "more" icon (#503)');
   assert.match(row, /<div class="run-actions-pop hidden" data-run-more-pop>/, 'the menu is closed');
   assert.match(row, /role="menuitem"[^>]*id="btn-run-analytics"/, 'Open in Analytics is a ⋮ entry with its old id');
   assert.match(row, /aria-haspopup="menu" aria-expanded="false"/);

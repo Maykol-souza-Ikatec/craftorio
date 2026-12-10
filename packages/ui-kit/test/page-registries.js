@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { withIcons } = require('./kit-icons');
 
 const ACTIONS_SRC = fs.readFileSync(path.join(__dirname, '..', 'actions.js'), 'utf8');
 const PAGE_BOOT_SRC = fs.readFileSync(path.join(__dirname, '..', 'page-boot.js'), 'utf8');
@@ -17,7 +18,7 @@ const PAGE_BOOT_SRC = fs.readFileSync(path.join(__dirname, '..', 'page-boot.js')
 /** Runs a registry's browser file in a context of its own and returns what it puts on `window`. */
 function loadRegistry(src, filename, name) {
   const ctx = { window: {}, console };
-  vm.createContext(ctx);
+  vm.createContext(withIcons(ctx));
   vm.runInContext(src, ctx, { filename });
   return ctx.window[name];
 }

@@ -20,6 +20,7 @@ const vm = require('vm');
 const { t } = require('../settings-source-329');
 const { elements } = require('../page-pieces');
 const { t: translate } = require('@craftorio/shared/i18n');
+const { withIcons } = require('../kit-icons');
 
 const DIR = path.join(__dirname, '..', '..', 'views', 'settings');
 const SECTIONS = ['general', 'interface', 'notifications', 'agents', 'execution', 'backlog', 'budget', 'oracle', 'data', 'advanced', 'about'];
@@ -28,7 +29,7 @@ function drawnMarkup() {
   const sandbox = { t, selfHealingHtml: () => '', appUpdateHtml: () => '', console };
   sandbox.window = sandbox;
   sandbox.Select = require('../../select');
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(fs.readFileSync(path.join(DIR, 'settings-markup.js'), 'utf8'), sandbox);
   return String(sandbox.SettingsMarkup());
 }
@@ -114,7 +115,7 @@ test('opening a section from the menu shows it from its top', () => {
     document: { querySelectorAll: (sel) => (sel === '.settings-tab' ? tabs : pages), querySelector: (sel) => (sel === '.settings-body' ? body : null) },
     renderTools() {}, renderAbout() {}, window: { PhoneGatesSettings: { render() {} } },
   };
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(`${fn[0]}\nshowSettingsTab('oracle');`, sandbox);
   assert.equal(body.scrollTop, 0, 'the section starts at its top');
   assert.deepEqual(pages.filter((p) => !p.hidden).map((p) => p.dataset.spage), ['oracle']);

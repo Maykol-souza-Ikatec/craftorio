@@ -55,7 +55,7 @@
         <div class="fv-bar">
           <span class="mono fv-path" data-testid="file-view-path" title="${esc(opts.file || '')}">${esc(opts.file || '')}</span>
           <span class="badge">${t('file_view.read_only')}</span>
-          <button type="button" class="btn sm ghost fv-close" data-testid="file-view-close" data-fv-close title="${esc(t('file_view.close'))}" aria-label="${esc(t('common.close'))}">✕</button>
+          <button type="button" class="btn sm ghost fv-close" data-testid="file-view-close" data-fv-close title="${esc(t('file_view.close'))}" aria-label="${esc(t('common.close'))}">${window.Icons.icon('close')}</button>
         </div>
         ${contextHtml(opts.context)}
         <div class="fv-notes"></div>

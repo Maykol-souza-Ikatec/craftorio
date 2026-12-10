@@ -22,7 +22,20 @@
 // redrawMarkup); the menu's texts come from the catalog (packages/shared/i18n.js) by key, `nav.<id>`
 // (`nav.<id>.<tab>` for a tab, `nav.<id>.title` for the hover text, `nav.group.<id>` for a group's
 // title), else the entry's own text, so the views keep their English `nav`; relabelNav repaints them.
+// #503 the shell's own icons: index.html marks each with `<span data-icon="name">` (its bell, the drawers'
+// close buttons, the terminal dock's buttons…), which fillPageIcons swaps for the kit's icon once the page is
+// parsed (any name of Icons.names(); an unknown name is reported, never left empty); every menu entry gives its
+// `nav.icon` as the kit's markup (Icons.icon(name)).
 const viewRegistry = new Map();
+
+function fillPageIcons(root = document) {
+  const names = window.Icons.names();
+  for (const el of root.querySelectorAll('[data-icon]')) {
+    if (names.includes(el.dataset.icon)) el.outerHTML = window.Icons.icon(el.dataset.icon);
+    else console.warn(`index.html: data-icon="${el.dataset.icon}" is not a kit icon (packages/ui-kit/icons.js)`);
+  }
+}
+document.addEventListener?.('DOMContentLoaded', () => fillPageIcons());
 const navGroupBoxes = new Map(); // a group's id → the element that holds its entries
 
 // The catalog's text of a key, else `fallback` (a view without a catalog entry keeps its English).
@@ -49,7 +62,7 @@ function navGroupBox(menu, group) {
   const title = document.createElement('button');
   title.type = 'button';
   title.className = 'nav-group-title';
-  title.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
+  title.innerHTML = window.Icons.icon('chevron-down');
   const label = document.createElement('span');
   label.textContent = navText(`nav.group.${group.id}`, group.title);
   title.append(label);

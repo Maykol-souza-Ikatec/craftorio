@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox');
+const { withIcons } = require('../kit-icons');
 
 const src = fs.readFileSync(path.join(__dirname, '..', '..', 'artifact-menu.js'), 'utf8');
 
@@ -80,7 +81,7 @@ function load(opts = {}) {
     setTimeout, clearTimeout,
   };
   withI18n(sandbox);
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(src, sandbox);
   return { ArtifactMenu: window.ArtifactMenu, toasts, document, docListeners: bodyListeners, winListeners };
 }

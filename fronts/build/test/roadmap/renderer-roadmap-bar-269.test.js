@@ -118,7 +118,8 @@ test('#269 Clear is no longer a bar button: a ⋮ menu button (aria-haspopup) en
   assert.equal(!!H.findEl(bar, (e) => e.attrs['data-rm'] === 'clear'), false, 'no Clear button while the menu is closed');
   const menuBtn = H.findEl(bar, (e) => 'data-rm-menu' in e.attrs);
   assert.ok(menuBtn, 'a [data-rm-menu] button in the bar');
-  assert.deepEqual([menuBtn.name, menuBtn.attrs['aria-haspopup'], menuBtn.attrs['aria-expanded'], H.visibleText(menuBtn.inner)], ['button', 'menu', 'false', '⋮']);
+  // #503: the kit's "more" icon, no glyph
+  assert.deepEqual([menuBtn.name, menuBtn.attrs['aria-haspopup'], menuBtn.attrs['aria-expanded'], H.visibleText(menuBtn.inner), /class="ui-icon"/.test(menuBtn.inner)], ['button', 'menu', 'false', '', true]);
   const actions = H.findAll(bar, (e) => e.name === 'button').map((e) => e.start);
   assert.equal(Math.max(...actions), menuBtn.start, 'the ⋮ button is the last button of the bar');
 });

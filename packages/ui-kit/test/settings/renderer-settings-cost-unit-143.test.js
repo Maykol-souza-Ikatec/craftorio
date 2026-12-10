@@ -23,6 +23,7 @@ const path = require('path');
 const vm = require('vm');
 const { t } = require('../settings-source-329');
 const { findEl, decode } = require('../page-pieces');
+const { withIcons } = require('../kit-icons');
 
 const DIR = path.join(__dirname, '..', '..', 'views', 'settings');
 const catalog = (lang) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'shared', 'i18n', `${lang}.json`), 'utf8'));
@@ -31,7 +32,7 @@ function drawnMarkup() {
   const sandbox = { t, selfHealingHtml: () => '', appUpdateHtml: () => '', console };
   sandbox.window = sandbox;
   sandbox.Select = require('../../select');
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(fs.readFileSync(path.join(DIR, 'settings-markup.js'), 'utf8'), sandbox);
   return String(sandbox.SettingsMarkup());
 }

@@ -11,6 +11,7 @@ const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const { withRegistries } = require('../page-registries');
+const { withIcons } = require('../kit-icons');
 
 const appSrc = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8')).join('\n');
 const hintSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'command-hint.js'), 'utf8');
@@ -39,7 +40,7 @@ function loadCommandHint({ confirmResult = true, openTerminal } = {}) {
   // #245: the hint opens the terminal dock's tab through actions.js (term-dock.js registers openTerminal)
   withRegistries(sandbox);
   sandbox.Actions.register('openTerminal', sandbox.openTerminal);
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   const esc = /const esc = \(s\) => [^\n]+;/.exec(appSrc)[0];
   assert.ok(esc, 'esc not found in app.js: the source moved');
   vm.runInContext(`${esc}\n${hintSrc}\nthis.commandHint = commandHint;\nthis.runSuggestedCommand = runSuggestedCommand;`, sandbox);

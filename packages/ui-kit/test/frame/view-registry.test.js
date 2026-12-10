@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { withIcons } = require('../kit-icons');
 
 const src = fs.readFileSync(path.join(__dirname, '..', '..', 'view-registry.js'), 'utf8');
 
@@ -43,7 +44,7 @@ function makeFakeDom({ navItems = [] } = {}) {
 function load(dom) {
   const sandbox = { document: dom.document };
   sandbox.window = sandbox;
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(src, sandbox);
   return sandbox.registerView;
 }
@@ -193,7 +194,7 @@ function loadWithLanguage(dom, catalog) {
     NavGroups: { GROUPS: [] },
   };
   sandbox.window = sandbox;
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(src, sandbox);
   return sandbox;
 }

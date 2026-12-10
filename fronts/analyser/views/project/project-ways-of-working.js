@@ -528,7 +528,7 @@
     el.innerHTML = `<div class="drawer-head">
         <h2 class="drawer-title" id="wow-title">${t('ways_of_working.title', { name: esc(p.name || p.id) })}</h2>
         <button type="button" class="icon-btn" data-wow-close data-testid="ways-of-working-close" aria-label="${t('common.close')}" title="${t('common.close')}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+          ${window.Icons.icon('close')}
         </button>
       </div>
       <div class="drawer-body"></div>

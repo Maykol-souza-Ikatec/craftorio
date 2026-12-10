@@ -168,10 +168,11 @@ test('#750 band 1: the controls per state, last in the row: running Pausar Parar
   lang(t, out, 'pt-BR');
   const po = 'Pedir uma proposta ao Product Owner';
   const cases = [
-    [{ state: 'running' }, ['pause', 'stop', 'menu'], `Pausar Parar ${po} ⋮`],
-    [{ state: 'paused' }, ['start', 'stop', 'menu'], `Retomar Parar ${po} ⋮`],
-    [{ state: 'planned' }, ['start', 'menu'], `Iniciar ${po} ⋮`],
-    [{ state: 'done' }, ['start', 'menu'], `Iniciar ${po} ⋮`],
+    // #503: the menu button draws the kit's "more" icon, no ⋮ text
+    [{ state: 'running' }, ['pause', 'stop', 'menu'], `Pausar Parar ${po}`],
+    [{ state: 'paused' }, ['start', 'stop', 'menu'], `Retomar Parar ${po}`],
+    [{ state: 'planned' }, ['start', 'menu'], `Iniciar ${po}`],
+    [{ state: 'done' }, ['start', 'menu'], `Iniciar ${po}`],
   ];
   const got = cases.map(([r]) => {
     const row = band(html(out, example(r)), 'rm-head-row');

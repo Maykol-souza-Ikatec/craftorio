@@ -31,7 +31,10 @@ function rootAttr(svg, name) {
   return (new RegExp(`\\s${name}="([^"]*)"`).exec(open) || [])[1] ?? null;
 }
 
-// The files a screen draws from: fronts/*/views/**/*.js and the kit's top-level *.js, icons.js aside.
+// The files a screen draws from, icons.js aside: fronts/*/views/**/*.js, the kit's top-level *.js and
+// packages/ui-kit/views/**/*.js, packages/shared/*.js, and the shells' apps/*/renderer/index.html (their
+// data-icon="<name>" slots). A name is in use when one of them quotes it, so no list of names kept only to
+// satisfy this test is needed.
 function screenFiles() {
   const out = [];
   const walk = (dir) => {
@@ -42,14 +45,23 @@ function screenFiles() {
       else if (e.isFile() && e.name.endsWith('.js')) out.push(p);
     }
   };
-  const fronts = path.join(ROOT, 'fronts');
-  for (const e of fs.readdirSync(fronts, { withFileTypes: true })) {
-    if (e.isDirectory()) walk(path.join(fronts, e.name, 'views'));
+  const topJs = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isFile() && e.name.endsWith('.js') && e.name !== 'icons.js') out.push(path.join(dir, e.name));
+    }
+  };
+  for (const parent of ['fronts', 'apps']) {
+    for (const e of fs.readdirSync(path.join(ROOT, parent), { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      if (parent === 'fronts') walk(path.join(ROOT, parent, e.name, 'views'));
+      const html = path.join(ROOT, parent, e.name, 'renderer', 'index.html');
+      if (parent === 'apps' && fs.existsSync(html)) out.push(html);
+    }
   }
-  const kit = path.join(ROOT, 'packages', 'ui-kit');
-  for (const e of fs.readdirSync(kit, { withFileTypes: true })) {
-    if (e.isFile() && e.name.endsWith('.js') && e.name !== 'icons.js') out.push(path.join(kit, e.name));
-  }
+  topJs(path.join(ROOT, 'packages', 'ui-kit'));
+  walk(path.join(ROOT, 'packages', 'ui-kit', 'views'));
+  topJs(path.join(ROOT, 'packages', 'shared'));
   return out;
 }
 

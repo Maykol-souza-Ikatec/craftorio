@@ -3,7 +3,8 @@
 // lucide-static's icons/ folder, rescales it from Lucide's 24 × 24 grid to the kit's 16 × 16 one (toKitIcon:
 // no <svg> wrapper, no licence comment, no class; icons.js wraps it at a 1.5 px stroke in the current
 // colour) and rewrites the block of icons.js between its `lucide:begin` and `lucide:end` lines, each icon
-// with its Lucide name. Lucide is ISC licensed (the notice is kept in icons.js's header); no bundler and no
+// with the Lucide file it comes from (`<lucide name>.svg`: the platform marks' bare names would read as a
+// platform branch, #351; the brand icons are kit-named `mark-<platform>`). Lucide is ISC licensed (the notice is kept in icons.js's header); no bundler and no
 // runtime dependency: lucide-static is only read here, from a folder you point at.
 // Checked by test/lucide-icons-503.test.js and packages/ui-kit/test/design-kit/icons-lucide-503.test.js.
 //
@@ -52,10 +53,8 @@ const ICONS = {
   compare: 'columns-2',
   copy: 'copy',
   crosshair: 'crosshair',
-  database: 'database',
   desktop: 'monitor',
   document: 'file-text',
-  dollar: 'circle-dollar-sign',
   download: 'download',
   eraser: 'eraser',
   expand: 'maximize-2',
@@ -63,16 +62,12 @@ const ICONS = {
   'file-stack': 'file-stack',
   files: 'files',
   fit: 'scan',
-  flag: 'flag',
   flow: 'workflow',
   focus: 'focus',
   folder: 'folder',
-  freeze: 'snowflake',
   gauge: 'gauge',
   'git-merge': 'git-merge',
-  github: 'github',
-  gitlab: 'gitlab',
-  hand: 'hand',
+  help: 'circle-help',
   history: 'history',
   house: 'house',
   inbox: 'inbox',
@@ -87,7 +82,10 @@ const ICONS = {
   'list-checks': 'list-checks',
   lock: 'lock',
   map: 'map',
+  'mark-github': 'github',
+  'mark-gitlab': 'gitlab',
   mic: 'mic',
+  minus: 'minus',
   'monitor-check': 'monitor-check',
   moon: 'moon',
   more: 'ellipsis',
@@ -120,6 +118,8 @@ const ICONS = {
   undo: 'undo-2',
   unlink: 'unlink',
   user: 'user',
+  users: 'users',
+  wrench: 'wrench',
   zap: 'zap',
   zoom: 'search',
   'zoom-in': 'zoom-in',
@@ -186,7 +186,7 @@ function block(dir) {
     if (!fs.existsSync(file)) throw new Error(`${ICONS[name]}.svg is not in ${dir} (kit icon "${name}")`);
     const text = fs.readFileSync(file, 'utf8');
     version = versionOf(text);
-    return `    ${key(name)}: ['${ICONS[name]}', '${toKitIcon(text)}'],`;
+    return `    ${key(name)}: ['${ICONS[name]}.svg', '${toKitIcon(text)}'],`;
   });
   return [`  // lucide:begin (lucide-static v${version}, written by scripts/lucide-icons.js: do not edit by hand)`, '  const LUCIDE = {', ...lines, '  };', '  // lucide:end'];
 }

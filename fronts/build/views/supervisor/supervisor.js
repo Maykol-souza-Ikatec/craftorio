@@ -213,7 +213,7 @@
     if (!box) return;
     const r = sv.attached;
     box.classList.toggle('hidden', !r);
-    box.innerHTML = r ? `<span class="muted small">${t('supervisor.attached')}</span><span class="badge po-file" data-testid="supervisor-attachment" title="${esc(`Run ${r.runId}${r.workflow ? ` (${r.workflow})` : ''}, ${r.status || 'unknown status'}${r.error ? `: ${r.error}` : ''}`)}"><span class="mono">${esc(r.runId)}</span> <span class="muted">${esc([r.workflow, r.status].filter(Boolean).join(' · '))}</span><button type="button" data-svc-unattach aria-label="${t('supervisor.remove_the_run')}"${sv.busy ? ' disabled' : ''}>×</button></span>` : '';
+    box.innerHTML = r ? `<span class="muted small">${t('supervisor.attached')}</span><span class="badge po-file" data-testid="supervisor-attachment" title="${esc(`Run ${r.runId}${r.workflow ? ` (${r.workflow})` : ''}, ${r.status || 'unknown status'}${r.error ? `: ${r.error}` : ''}`)}"><span class="mono">${esc(r.runId)}</span> <span class="muted">${esc([r.workflow, r.status].filter(Boolean).join(' · '))}</span><button type="button" data-svc-unattach aria-label="${t('supervisor.remove_the_run')}"${sv.busy ? ' disabled' : ''}>${window.Icons.icon('close')}</button></span>` : '';
   }
 
   // #409: the Workflows screen's round button: the Supervisor's robot, and the yellow dot of an
@@ -300,9 +300,9 @@
       <div class="row">
         <button id="btn-svc-full" class="btn ghost sm" type="button" aria-pressed="false" title="${t('supervisor.the_whole_conversation_and_what_the')}">${t('supervisor.expand')}</button>
         <button class="btn ghost sm svc-clear" type="button" title="${t('supervisor.new_conversation_the_supervisor_forgets_this')}">${t('supervisor.new')}</button>
-        <button class="icon-btn" type="button" data-agents-window="supervisor" data-testid="agent-chat-open-window" title="${t('supervisor.open_in_a_window_ctrl_shift')}" aria-label="${t('supervisor.open_the_supervisor_in_a_window')}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2" /><path d="M9 3h12v12M21 3l-9 9" /></svg></button>
+        <button class="icon-btn" type="button" data-agents-window="supervisor" data-testid="agent-chat-open-window" title="${t('supervisor.open_in_a_window_ctrl_shift')}" aria-label="${t('supervisor.open_the_supervisor_in_a_window')}">${window.Icons.icon('open')}</button>
         <button id="btn-svc-close" class="icon-btn" title="${t('supervisor.close_esc')}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+          ${window.Icons.icon('close')}
         </button>
       </div>
     </div>

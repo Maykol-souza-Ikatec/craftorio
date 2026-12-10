@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
+const { withIcons } = require('@craftorio/ui-kit/test/kit-icons'); // the kit's icons, loaded early in the app (#503)
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -101,7 +102,7 @@ async function renderDefinitions({ workflows = bundled(), projects = [], current
   sandbox.window = sandbox;
   sandbox.$ = (sel) => el(sel);
   sandbox.document = { querySelector: (sel) => el(sel), querySelectorAll: () => [], getElementById: (id) => el(`#${id}`), addEventListener() {} };
-  vm.createContext(withI18n(sandbox));
+  vm.createContext(withIcons(withI18n(sandbox)));
   const app = ['dom.js', 'page-state.js', 'view-registry.js', 'app.js'].map((f) => read('packages', 'ui-kit', f)).join('\n');
   vm.runInContext([/const CATEGORIES = \{[\s\S]*?\n\};/, /const esc = \(s\) => [^\n]+;/].map((re) => re.exec(app)[0]).join('\n'), sandbox);
   for (const f of ['issue-types.js', 'display-name.js', 'default-workflow.js']) vm.runInContext(read('packages', 'shared', f), sandbox);

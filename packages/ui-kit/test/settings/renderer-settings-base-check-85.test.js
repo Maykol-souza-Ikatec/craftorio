@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const { t } = require('../settings-source-329');
+const { withIcons } = require('../kit-icons');
 
 const DIR = path.join(__dirname, '..', '..', 'views', 'settings');
 const read = (f) => fs.readFileSync(path.join(DIR, f), 'utf8');
@@ -23,7 +24,7 @@ function drawnBaseCheckSelect() {
   const sandbox = { t, selfHealingHtml: () => '', appUpdateHtml: () => '', console };
   sandbox.window = sandbox;
   sandbox.Select = require('../../select');
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(read('settings-markup.js'), sandbox);
   const html = String(sandbox.SettingsMarkup());
   const select = /<select\b[^>]*id="set-base-check-on-red"[^>]*>([\s\S]*?)<\/select>/.exec(html);
@@ -37,7 +38,7 @@ function filledValue(settings) {
   assert.ok(fill, 'the base check select\'s fill not found in settings.js: the source moved');
   const el = { value: '' };
   const sandbox = { state: { settings }, $: (sel) => (sel === '#set-base-check-on-red' ? el : null) };
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
   vm.runInContext(fill[0], sandbox);
   return String(el.value);
 }
