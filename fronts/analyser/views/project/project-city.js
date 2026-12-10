@@ -131,7 +131,7 @@
     // a message in place of the scene (the scene, if any, gives its WebGL context back)
     function stageMessage(html, { alert = false, testid = 'project-city-message' } = {}) {
       if (c.handle) { try { c.handle.unmount(); } catch { /* already gone */ } c.handle = null; c.drawn = null; }
-      el.dataset.scene = 'none'; // #515: no scene under the HUD ("drawn" once one mounts): project-city.css hides the panels that act on one
+      el.dataset.scene = 'none'; // #515: no scene under the HUD ("drawn" once one mounts): project-city.css hides what acts on one and gives the message a column between the panels
       stage.innerHTML = `<div class="r3d-message"${alert ? ' role="alert"' : ' role="status"'} data-testid="${testid}">${html}</div>`;
     }
 

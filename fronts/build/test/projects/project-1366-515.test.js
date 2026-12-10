@@ -11,7 +11,8 @@
 //   at 1366 px (the issue's measure), so Complexity, Worst function and Quadrant only show with a
 //   horizontal scroll; the File cell's max-width (420 px) does not hold in a table.
 // - Code › City without WebGL: the legend, the "Most connected" panel and the camera's buttons were drawn
-//   over the message that stands in for the scene; with no scene (data-scene="none") they are hidden.
+//   over the message that stands in for the scene; with no scene (data-scene="none") the camera's buttons
+//   and the hint are hidden and the message takes the column between the panels.
 // - Settings › Workflows › Workflow per issue type: in the Mode cell a word wider than its tile, or the
 //   workflow file the row fills, ran over the next tile and the "What it proves" column.
 // Seams: the whole page (packages/ui-kit/test/agent-chat-page-harness.js), ProjectSummary.show,

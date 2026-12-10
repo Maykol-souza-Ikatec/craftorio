@@ -30,19 +30,21 @@
 .pc-city .r3d-detail { top: 78px; right: 12px; max-height: calc(100% - 150px); }
 .pc-city .r3d-hint { top: auto; bottom: 14px; }
 .pc-city .r3d-message .r3d-bar { width: 240px; }
-/* #515: no scene (no WebGL, no bundle, a draw that failed: project-city.js data-scene="none"): the stage's message is
-   the view. The panels that act on the scene are hidden instead of covering it; the header and the notes (the
-   plan, the tab's action) stay, and the message sits right of the notes' column rather than under it */
-.pc-city[data-scene="none"] .pc-legend,
-.pc-city[data-scene="none"] .pc-legend-btn,
+/* #515: no scene (no WebGL, no bundle, a draw that failed: project-city.js data-scene="none"): only what acts on the
+   drawing itself is hidden (the camera's buttons, the hint, the hover card). The panels people use without a scene
+   (the analysis' notes, the impact or stage card, the legend and the release, "Most connected", the agents, the
+   pinned card) stay, in two side columns: the left one (--pc-side: the notes, the mode's card, the legend) and the
+   right one (304px: the connections, the pinned card, the agents, moved off the hidden camera's place). The message
+   takes the column between them, under the header, so nothing is drawn over it */
+.pc-city[data-scene="none"] { --pc-side: min(460px, calc((100% - 352px) / 2)); }
 .pc-city[data-scene="none"] .r3d-zoom,
 .pc-city[data-scene="none"] .r3d-hint,
-.pc-city[data-scene="none"] .pc-hover,
-.pc-city[data-scene="none"] .r3d-detail,
-.pc-city[data-scene="none"] .pcc,
-.pc-city[data-scene="none"] .pca,
-.pc-city[data-scene="none"] .pci { display: none; }
-.pc-city[data-scene="none"]:has(.pc-notes) .r3d-message { padding: 78px 24px 24px calc(min(460px, 100% - 360px) + 36px); }
+.pc-city[data-scene="none"] .pc-hover { display: none; }
+.pc-city[data-scene="none"] .pc-left { width: var(--pc-side); }
+.pc-city[data-scene="none"] .pc-legend { max-width: var(--pc-side); }
+.pc-city[data-scene="none"] .pcc { width: 304px; }
+.pc-city[data-scene="none"] .pca { right: 12px; width: 304px; }
+.pc-city[data-scene="none"] .r3d-message { inset: 78px 328px 12px calc(var(--pc-side) + 24px); padding: 0 12px; overflow: auto; }
 
 /* #428: the left column under the header: a mode's card on top (the impact or stage card), the notes under it;
    each part scrolls on its own, the column lets the pointer through to the city around them */
