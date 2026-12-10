@@ -48,6 +48,12 @@
 // namespaces (`namespaces` in fronts/modules.json; base/i18n's common ones the shell/language tests), of the
 // front modules whose code names a changed key, and the catalog guards (catalogSelection). A catalog it
 // cannot tell by keys stays a seed of the import graph.
+// #244 (step 6 of phase 2 of #172), `scope: 'module'`: the front's modules (fronts/modules.json) join #175's
+// rule (front-module-selection.js): a changed front module file selects its module's tests (page tests
+// included), its direct consumers' contract.test.js (their whole tests when its entry_hash, its public
+// globals, changed; one level up only), and the tests importing or reading it; it is no seed of the import
+// graph, so a base module (base/models, base/design-kit, shell/frame, base/run-kit) no longer reaches
+// every page test. A front file in no module stays a seed (today's selection).
 // → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why,
 //     total: the project's test files that are not slow (#521; absent when the files could not be listed) }
 // Used by the suite step's `scope: affected` / `module` and by agents' test requests (packages/engine/engine/suite-step.js,
@@ -93,10 +99,15 @@ const ENGINE = 'packages/engine';
 const MODULE_MAP = `${ENGINE}/modules.json`;
 // #178: the modules' contract hashes (scripts/contract.js MODULES_FILE) and a module's contract test
 const MODULE_HASHES = 'packages/contract/module-contracts.json';
-const CONTRACT_TEST = 'contract.test.js';
 // #242: the front's module map (its screen_layer: the first layer of the screens, below it the base
-// layers) and the page loaders' functions (renderer-app-harness.js loadApp, agent-chat-page-harness.js loadPage)
-const FRONT_MODULES = 'fronts/modules.json';
+// layers) and the page loaders' functions (renderer-app-harness.js loadApp, agent-chat-page-harness.js loadPage);
+// #244: the front's selection by module, and a module's contract test
+const {
+  CONTRACT_TEST,
+  FRONT_MODULES,
+  frontModuleSelection,
+  noFrontSelection,
+} = require('./front-module-selection');
 const PAGE_LOADERS = ['loadApp', 'loadPage'];
 // #247: the page's channels with their schema hashes (scripts/contract.js)
 const CHANNEL_CONTRACT = 'packages/contract/contract.json';
@@ -259,14 +270,9 @@ function catalogSelection(root, graph, changed, base, remote) {
   const files = graph.files.filter(isTest);
   const add = (f, reason) => { if (!tests.has(f) && !isSlow(f) && fs.existsSync(path.join(root, f))) tests.set(f, reason); };
   const addModule = (name, reason) => {
-    const dir = modules[name]?.tests;
-    if (!dir) return;
-    const slowDir = dir.replace(/\/test\/([^/]+)$/, '/test/slow/$1');
-    for (const f of files) {
-      if (isSlow(f) && (f.startsWith(`${dir}/`) || f.startsWith(`${slowDir}/`))) {
-        if (fs.existsSync(path.join(root, f))) slow.add(f);
-      }
-      else if (f.startsWith(`${dir}/`)) add(f, reason);
+    for (const f of frontModuleTests(modules, name, files)) {
+      if (!isSlow(f)) add(f, reason);
+      else if (fs.existsSync(path.join(root, f))) slow.add(f);
     }
   };
   const handled = [];
@@ -433,8 +439,9 @@ function testReads(texts) {
   }
   return out;
 }
-// #242 `page`: only the page tests loading the file's module (pageEdges)
-const readersOf = (graph, file, { page = false } = {}) => new Set(graph.reads.filter((r) => r.test !== file && (!page || r.page) && r.re.test(file)).map((r) => r.test));
+// #242 `page`: only the page tests loading the file's module (pageEdges); #244 `pages: false`: only the
+// tests reading the file from disk, not the page tests loading it
+const readersOf = (graph, file, { page = false, pages = true } = {}) => new Set(graph.reads.filter((r) => r.test !== file && (!page || r.page) && (pages || !r.page) && r.re.test(file)).map((r) => r.test));
 
 // The project's import graph: { files, code (its JS/TS files), texts (code without comments),
 // importers (file → the files that import it), baseCount (basename → how many files have it),
@@ -473,7 +480,18 @@ function frontModuleOf(root) {
     if (!seen.has(f)) seen.set(f, list.find((m) => m.files.test(f)) || null);
     return seen.get(f);
   };
-  return { moduleOf, screenLayer: map.screen_layer };
+  // #244: `modules`, the map's (tests, globals, entry_hash) for the selection by module
+  return { moduleOf, screenLayer: map.screen_layer, modules };
+}
+
+// #243/#244: a front module's test files among `files` (the map's `modules`, the module's name): its
+// `tests` folder, and the slow ones of <package>/test/slow/<folder> (slow tests included: the caller splits
+// them with isSlow)
+function frontModuleTests(modules, name, files) {
+  const dir = modules?.[name]?.tests;
+  if (!dir) return [];
+  const slowDir = dir.replace(/\/test\/([^/]+)$/, '/test/slow/$1');
+  return files.filter((f) => f.startsWith(`${dir}/`) || (isSlow(f) && f.startsWith(`${slowDir}/`)));
 }
 
 // #242 the page tests: the page loaders (helpers, not tests, declaring a PAGE_LOADERS function) run the
@@ -666,11 +684,13 @@ function moduleEdges(graph, moduleOf, isSource) {
 // project's map leaves out; this repository's maps every one, #528): the map has no tests for
 // them, so the import graph names them, the test files that import such a consumer directly (a direct
 // consumer's tests, not its consumers'). → [[test file, reason]]
-function unmappedConsumerTests(graph, owned, moduleOf, isSource) {
+// #244 `within` '': the front's changed module files, whose consumers in no module (front nor engine:
+// moduleOf tells both) may live anywhere (scripts/, apps/)
+function unmappedConsumerTests(graph, owned, moduleOf, isSource, within = `${ENGINE}/`) {
   const unmapped = new Map();
   for (const f of owned) {
     for (const g of graph.importers.get(f) || []) {
-      if (!unmapped.has(g) && isSource(g) && !moduleOf(g) && g.startsWith(`${ENGINE}/`)) unmapped.set(g, f);
+      if (!unmapped.has(g) && isSource(g) && !moduleOf(g) && g.startsWith(within)) unmapped.set(g, f);
     }
   }
   return [...unmapped].flatMap(([g, f]) => [...(graph.importers.get(g) || [])].map((t) => [t, `imports ${g}, in no module, which requires ${f}`]));
@@ -691,25 +711,31 @@ function unmappedConsumerTests(graph, owned, moduleOf, isSource) {
 // consumes workspace").
 // → the selection, or { fallback: why } when it cannot be told by module: no map, or a changed engine source
 // file in no module (never fewer than asked: today's selection for the whole change).
-function moduleSelection(root, graph, changed, hashes = null) {
+// #244 `base`, `remote`: the front's modules join the rule (frontSelection): a changed file of a front
+// module is no seed of the import graph (from a base module it would reach every page test).
+function moduleSelection(root, graph, changed, hashes = null, { base = null, remote = true } = {}) {
   const moduleOf = moduleOfFile(root);
   if (!moduleOf) return { fallback: `no module map (${MODULE_MAP})` };
   const isSource = (f) => !isTest(f) && !SUPPORT.test(f);
-  const loose = changed.filter((f) => !isTest(f) && !(isSource(f) && moduleOf(f)));
-  const orphan = loose.find((f) => isSource(f) && CODE.test(f) && f.startsWith(`${ENGINE}/`));
+  const notEngine = changed.filter((f) => !isTest(f) && !(isSource(f) && moduleOf(f)));
+  const orphan = notEngine.find((f) => isSource(f) && CODE.test(f) && f.startsWith(`${ENGINE}/`));
   if (orphan) return { fallback: `${orphan} is in no module` };
-  const modules = [...new Set(changed.filter(isSource).map(moduleOf).filter(Boolean))].sort();
+  const front = frontSelection(root, graph, changed, { base, remote, moduleOf });
+  const byFront = new Set(front.handled);
+  const loose = notEngine.filter((f) => !byFront.has(f));
+  const engineModules = [...new Set(changed.filter(isSource).map(moduleOf).filter(Boolean))].sort();
+  const modules = [...new Set([...engineModules, ...front.modules])].sort();
   const { consumers, consumes, deep } = moduleEdges(graph, moduleOf, isSource);
   const reasons = new Map();
   const add = (f, reason) => { if (!reasons.has(f) && isTest(f) && fs.existsSync(path.join(root, f))) reasons.set(f, reason); };
   for (const f of changed) add(f, 'changed');
   const engineTests = graph.files.filter((f) => f.startsWith(`${ENGINE}/test/`) && isTest(f));
   const testsOf = (m) => engineTests.filter((f) => ownerOf(f) === m);
-  for (const m of modules) for (const f of testsOf(m)) add(f, `module ${m}`);
+  for (const m of engineModules) for (const f of testsOf(m)) add(f, `module ${m}`);
   const sameContract = (m) => !!hashes?.before[m] && hashes.before[m] === hashes.after[m];
   const contractOf = (n) => `${ENGINE}/test/${n}/${CONTRACT_TEST}`;
-  const kept = modules.filter(sameContract);
-  for (const m of modules) {
+  const kept = engineModules.filter(sameContract);
+  for (const m of engineModules) {
     const byConsumer = [...(consumers.get(m) || [])].sort();
     for (const n of byConsumer) {
       const throughEntry = !deep.has(`${m}>${n}`);
@@ -717,13 +743,16 @@ function moduleSelection(root, graph, changed, hashes = null) {
       else for (const f of testsOf(n)) add(f, `consumer of ${m}: ${n}${kept.includes(m) ? ' (requires its internal files)' : ''}`);
     }
   }
-  for (const m of modules) for (const n of [...(consumes.get(m) || [])].sort()) add(contractOf(n), `contract of ${m}: consumes ${n}`);
+  for (const m of engineModules) for (const n of [...(consumes.get(m) || [])].sort()) add(contractOf(n), `contract of ${m}: consumes ${n}`);
+  for (const [f, reason] of front.tests) add(f, reason);
   const owned = changed.filter((f) => isSource(f) && moduleOf(f));
   for (const f of owned) for (const t of readersOf(graph, f)) add(t, `reads ${f}`);
   for (const [t, reason] of unmappedConsumerTests(graph, owned, moduleOf, isSource)) add(t, reason);
   const looseFrom = reach(graph, loose);
   for (const [f, r] of looseFrom) add(f, reasonOf(r, f));
-  const ownedFrom = reach(graph, owned);
+  // #244: an engine module's file in a front module too (packages/shared) reaches no test outside the engine
+  // by the graph: the front's rule told its tests
+  const ownedFrom = reach(graph, owned.filter((f) => !byFront.has(f)));
   for (const [f, r] of ownedFrom) if (!f.startsWith(`${ENGINE}/`)) add(f, reasonOf(r, f));
   const all = [...reasons.keys()].sort();
   const files = all.filter((f) => !isSlow(f));
@@ -732,8 +761,32 @@ function moduleSelection(root, graph, changed, hashes = null) {
     files,
     slow: all.filter(isSlow),
     reasons: Object.fromEntries(files.map((f) => [f, reasons.get(f)])),
-    why: `${files.length} test file(s) of the ${modules.length} changed module(s)${modules.length ? ` (${modules.join(', ')})` : ''} and their direct consumers, for the ${changed.length} changed file(s)${kept.length ? `; same contract hash, only the consumers' contract tests: ${kept.join(', ')}` : ''}`,
+    why: `${files.length} test file(s) of the ${modules.length} changed module(s)${modules.length ? ` (${modules.join(', ')})` : ''} and their direct consumers, for the ${changed.length} changed file(s)${kept.length ? `; same contract hash, only the consumers' contract tests: ${kept.join(', ')}` : ''}${front.note}`,
   };
+}
+
+// #244: the front's selection by module (front-module-selection.js) from the map on disk and on the merge base;
+// nothing without a map. The front's changed files are no seed of the graph: a direct consumer of one in
+// no module (front nor engine, `moduleOf` the engine's) adds the tests importing it (scripts/source-tree.js
+// for packages/shared/globs.js), as unmappedConsumerTests does for the engine
+function frontSelection(root, graph, changed, { base, remote, moduleOf }) {
+  const front = frontModuleOf(root);
+  if (!front) return noFrontSelection();
+  let before = null;
+  if (base) try { before = jsonObject(git(root, ['show', `${mergeBase(root, base, remote)}:${FRONT_MODULES}`])); } catch { /* not on the base */ }
+  const isSource = (f) => !isTest(f) && !SUPPORT.test(f);
+  const isFront = (f) => isSource(f) && !CATALOGS.includes(f) && !!front.moduleOf(f);
+  const readers = (f) => readersOf(graph, f, { pages: false });
+  const testFiles = graph.files.filter(isTest);
+  const testsOf = (m) => frontModuleTests(front.modules, m, testFiles);
+  const now = jsonObject(read(root, FRONT_MODULES));
+  const selection = frontModuleSelection({ root, graph, changed, front, before, now, isTest, isSource, isFront, readers, testsOf });
+  const inAnyModule = (g) => moduleOf(g) || front.moduleOf(g);
+  const owned = selection.handled.filter((f) => f !== FRONT_MODULES);
+  for (const [t, reason] of unmappedConsumerTests(graph, owned, inAnyModule, isSource, '')) {
+    if (isTest(t) && !selection.tests.has(t)) selection.tests.set(t, reason);
+  }
+  return selection;
 }
 
 // root: the project folder (a git checkout); base: the ref to compare with; changed: the changed
@@ -778,7 +831,7 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
     }
     return sel;
   };
-  const byModule = scope === 'module' ? moduleSelection(root, graph, seeds, base ? contractHashes(root, base, remote) : null) : null;
+  const byModule = scope === 'module' ? moduleSelection(root, graph, seeds, base ? contractHashes(root, base, remote) : null, { base, remote }) : null;
   if (byModule && !byModule.fallback) return withExtras({ ...out, ...byModule });
   const from = reach(graph, seeds);
   const reached = [...from.keys()].filter((f) => isTest(f) && fs.existsSync(path.join(root, f))).sort();

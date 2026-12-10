@@ -459,6 +459,7 @@ const MODULE_PATHS = {
     'engine/deps-cache.js',
     'engine/e2e-wide.js',
     'engine/format-only.js',
+    'engine/front-module-selection.js',
     'engine/measure-step.js',
     'engine/scenarios.js',
     'engine/server-commands.js',

@@ -96,6 +96,20 @@ The affected tests, the slow suite and who runs what (#212); the module scope of
   consumers (`contract of backlog: consumer po`); a changed hash, or none on the base, runs the
   consumers' whole tests as above. Either way a changed module adds the `contract.test.js` of the
   modules it consumes (`contract of backlog: consumes workspace`). How to write a contract test: `module-contracts.md`.
+  #244 (step 6 of phase 2 of #172): the front's modules (`fronts/modules.json`) join the same rule
+  (`frontModuleSelection`): a changed file of a front module (not a test, helper, fixture or i18n
+  catalog) runs every test under its module's `tests` folder, page tests included (`module a/two`);
+  its direct consumers (a module whose source requires one of its files, or uses one of its `globals`
+  as a page global without declaring it) run only `<tests>/contract.test.js` when its public globals
+  are the same on the merge base (`entry_hash`, or the `globals` list without an entry;
+  `contract of base/run-kit: consumer build/run`), else their whole tests (`consumer of
+  base/design-kit: build/run (its public globals changed)`); one level up only. The tests importing
+  the file directly or reading it from disk run too; the page tests the harness reaches do not. Such a
+  file is no seed of the import graph, also when the engine's map owns it (`packages/shared`: its
+  engine consumers by #175, no transitive reach). A changed `fronts/modules.json` whose only changes
+  are the generated `entry_hash`/`globals`/`channels` is told by the modules' files; any other change
+  of the map, a front file in no module and an untold catalog stay seeds (today's selection). Channel
+  schemas (#247) and catalog keys (#243) add their screens' and namespaces' tests in both scopes.
   Inside `scripts/test.js` no test file is on a child's command line (#597): the whole suite, a
   selection in its arguments, a `CRAFTORIO_TEST_FILES` list and `--workspace` alike, each time-budget
   group's files, concurrency, timeout and reporters go to a JSON file in its temp folder, and the

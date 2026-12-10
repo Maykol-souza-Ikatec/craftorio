@@ -90,7 +90,17 @@ function withoutComments(src, { blankStrings = false } = {}) {
 // A text → the same text matching itself literally in a RegExp.
 const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Every name the text uses the way a page global is used (`X(`, `X.`, `X?`; not a property, not part of
+// another name; moved from scripts/source-scan.js for the front's selection by module, #244).
+const usedNames = (text) => new Set([...text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?=\s*[(.?])/g)].map((m) => m[1]));
+
+// The names a file declares anywhere with class, const, function, let or var (a local `state` is its
+// own, not the page's global `state`; moved from scripts/source-scan.js, #244).
+const declaredNames = (text) => new Set([...text.matchAll(/\b(?:class|const|function|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+
 module.exports = {
+  declaredNames,
   escapeRegExp,
+  usedNames,
   withoutComments,
 };

@@ -10,7 +10,12 @@
 const fs = require('fs');
 const path = require('path');
 
-const { withoutComments } = require('@craftorio/engine/engine/source-text');
+// usedNames, declaredNames: the engine's (#244: the front's selection by module reads them too)
+const {
+  declaredNames,
+  usedNames,
+  withoutComments,
+} = require('@craftorio/engine/engine/source-text');
 const { resolvePackagePath } = require('./source-tree');
 
 // The .js file a require names, from the file `from` (absolute), or null (an npm package, a missing file).
@@ -53,13 +58,6 @@ function definedGlobals(text) {
 
 // A RegExp matching a use of the global `name` (not a property, not part of another name).
 const globalUse = (name) => new RegExp(`(?<![\\w$.])${name.split('$').join('\\$')}(?=\\s*[(.?])`);
-
-// Every name the text uses the way globalUse matches it, at once.
-const usedNames = (text) => new Set([...text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?=\s*[(.?])/g)].map((m) => m[1]));
-
-// The names a file declares anywhere with class, const, function, let or var (a local `state` is its
-// own, not the page's global `state`; moved from scripts/front-modules.js).
-const declaredNames = (text) => new Set([...text.matchAll(/\b(?:class|const|function|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
 
 // The text with its comments and the contents of its strings, regex and template literals blanked (a
 // template's `${…}` stays code), newlines kept so the offsets keep their lines (#240: a name in a

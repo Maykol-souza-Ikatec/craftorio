@@ -29,6 +29,8 @@ const RUNNER = [
   'packages/engine/engine/source-text.js', 'packages/engine/engine/test-reads.js',
   // #495: affected-tests.js shares the import rule of the move check
   'packages/engine/engine/import-specifiers.js',
+  // #244: affected-tests.js selects the front's tests by module
+  'packages/engine/engine/front-module-selection.js',
   // #444: affected-tests.js resolves a branch base in the order of the worktree's resolver
   'packages/engine/engine/base-ref.js',
   // T2b: the runner bridges the old MULTIAGENT_* names first
