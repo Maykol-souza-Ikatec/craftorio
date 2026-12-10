@@ -37,6 +37,11 @@ module.exports = {
    */
   get slugify() { return require('./projects').slugify; },
   /**
+   * A folder's project subfolders (dot folders and node_modules aside) a predicate keeps.
+   * @returns {typeof import('./npm-workspaces').subfolders}
+   */
+  get subfolders() { return require('./npm-workspaces').subfolders; },
+  /**
    * A run's inputs with the repository's language.
    * @returns {typeof import('./project-manifest').withRepositoryLanguage}
    */

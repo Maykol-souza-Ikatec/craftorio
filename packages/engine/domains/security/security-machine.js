@@ -1,7 +1,8 @@
 // The security module's operations of the run's machine adapter (#353, moved out of engine/machine-actions.js, #177):
 // `securityRerun` (#159, `type: security_rerun`: the security tools run again on the checkout with the Security tab's
 // runners, or their recorded outputs in a simulation) and `dependencyCheckInputs` (#166, `type: dependency_check`:
-// the checkout's package.json/package-lock.json against the merge-base's, with the real lookups; the E2E hook's facts
+// the checkout's package.json/package-lock.json against the merge-base's, each subfolder's when the root has none
+// (#510: backend/, frontend/), with the real lookups; the E2E hook's facts
 // in a simulation). They join the adapter through the run's step registry (engine/run/step-registry.js):
 // machine-actions.js adds `real()` to its real adapter and `simulated({ sequences })` to its simulated one.
 
@@ -12,6 +13,7 @@ const path = require('path');
 const { git, resolveBaseRef } = require('../../engine/worktree');
 const { e2eDependencyChanges } = require('../../engine/simulation');
 const dependencyGuard = require('./dependency-guard');
+const { subfolders } = require('../project');
 const securityRun = require('./security-run');
 const securityTools = require('./security-tools');
 
@@ -68,21 +70,58 @@ function projectRegistries(dir) {
 // run's worktree.remote): origin/<base> first for a remote run, the local <base> first for a local one; any other
 // revision (HEAD, a commit) as it is. A base found nowhere gives { missingBase, head } and no comparison: an
 // empty base snapshot would list the whole lockfile as added.
+// #510: the folders whose package.json the check reads: the root ('') when it has one, else each subfolder
+// one level down that has one (`backend/`, `frontend/`: independent Node projects), sorted; [] for none
+/** @param {string} dir */
+function manifestFolders(dir) {
+  if (fs.existsSync(path.join(dir, 'package.json'))) return [''];
+  return subfolders(dir, (sub) => fs.existsSync(path.join(sub, 'package.json')));
+}
+
+// #510: the subprojects' snapshots as one, read by the guard as a workspaces lock: each one's lock entries under
+// its folder (`backend/node_modules/vitest`) and an entry `backend` with its manifest's dependency fields (its
+// direct dependencies); a subproject without a lock gets one entry per manifest dependency (the range's version,
+// as the guard reads a manifest alone). The root's own snapshot is returned as it is.
+/** @param {{ folder: string, snap: { manifest: any, lock: any } }[]} parts */
+function combinedSnapshot(parts) {
+  if (parts.length === 1 && parts[0].folder === '') return parts[0].snap;
+  /** @type {Record<string, any>} */
+  const packages = {};
+  for (const { folder, snap } of parts) {
+    const own = Object.fromEntries(dependencyGuard.DEP_FIELDS.filter((f) => snap.manifest?.[f]).map((f) => [f, snap.manifest[f]]));
+    const lock = snap.lock?.packages;
+    if (lock && typeof lock === 'object') {
+      for (const [key, e] of Object.entries(lock)) if (key) packages[`${folder}/${key}`] = e;
+    } else {
+      for (const { name, version } of dependencyGuard.manifestEntries(snap.manifest)) packages[`${folder}/node_modules/${name}`] = { version };
+    }
+    packages[folder] = { name: snap.manifest?.name || folder, ...own };
+  }
+  return { manifest: {}, lock: { lockfileVersion: 3, packages } };
+}
+
 /** @param {{ dir: string, base: string, signal?: any, remote?: boolean }} opts */
 async function realDependencyInputs({ dir, base, signal, remote = true }) {
-  /** @param {string} name */
-  const file = (name) => path.join(dir, name);
-  if (!fs.existsSync(file('package.json'))) return null;
-  const head = snapshotOf((name) => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : null));
+  const folders = manifestFolders(dir);
+  if (!folders.length) return null;
+  /** @param {string} folder @param {string} name */
+  const rel = (folder, name) => (folder ? `${folder}/${name}` : name);
+  /** @param {string} folder @param {string} name */
+  const file = (folder, name) => path.join(dir, folder, name);
+  const head = combinedSnapshot(folders.map((folder) => ({ folder, snap: snapshotOf((name) => (fs.existsSync(file(folder, name)) ? fs.readFileSync(file(folder, name), 'utf8') : null)) })));
   const ref = (base !== 'HEAD' && await resolveBaseRef(dir, base, { remote }))
     || (!String(base).startsWith('-') && await git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], dir).then(() => base, () => null));
   if (!ref) return { missingBase: base, head };
   const from = (await git(['merge-base', ref, 'HEAD'], dir).catch(() => '')) || ref;
   /** @type {Record<string, string | null>} */
   const baseText = {};
-  for (const name of ['package.json', 'package-lock.json']) baseText[name] = await git(['show', `${from}:${name}`], dir).catch(() => null);
+  for (const folder of folders) {
+    for (const name of ['package.json', 'package-lock.json']) baseText[rel(folder, name)] = await git(['show', `${from}:${rel(folder, name)}`], dir).catch(() => null);
+  }
+  const baseSnap = combinedSnapshot(folders.map((folder) => ({ folder, snap: snapshotOf((name) => baseText[rel(folder, name)]) })));
+  const dirs = folders.map((folder) => path.join(dir, folder));
   const facts = new Map();
-  const registryUrl = projectRegistry(dir);
+  const registryUrl = projectRegistry(dir) || dirs.map(projectRegistry).find(Boolean);
   /** @param {string} name @param {string} version */
   const registry = (name, version) => {
     const key = `${name}@${version}`;
@@ -91,9 +130,9 @@ async function realDependencyInputs({ dir, base, signal, remote = true }) {
   };
   const project = { folder: dir };
   return {
-    base: snapshotOf((name) => baseText[name]),
+    base: baseSnap,
     head,
-    registries: projectRegistries(dir),
+    registries: [...new Set([dir, ...dirs].flatMap(projectRegistries))],
     lookups: {
       /** @param {any[]} pkgs */
       osv: async (pkgs) => {
@@ -103,7 +142,9 @@ async function realDependencyInputs({ dir, base, signal, remote = true }) {
       },
       /** @param {any[]} pkgs */
       signatures: async (pkgs) => {
-        const { invalid } = await securityRun.npmAuditSignatures({ folder: dir, signal });
+        // #510: each subproject's own install is checked in its folder
+        const invalid = [];
+        for (const folder of dirs) invalid.push(...(await securityRun.npmAuditSignatures({ folder, signal })).invalid);
         const bad = new Set(invalid.map((e) => `${e.name}@${e.version}`));
         // an alias (`lodash@npm:other`): failed under its real name or the name it is installed under
         return pkgs.map((p) => ({ name: p.name, version: p.version, ok: !bad.has(`${p.name}@${p.version}`) && !(p.alias && bad.has(`${p.alias}@${p.version}`)) }));

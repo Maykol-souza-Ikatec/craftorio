@@ -228,8 +228,11 @@ async function glMonitor(mr, t, reader, url) {
   const ci = { ...gitlab.pullCi(ps), failed: failedJobs.map((j) => j.name) };
   const changesBy = (reviewers || []).filter(gitlab.asksForChanges).map((r) => r.user?.username).filter(Boolean);
   const approvedBy = (approvals?.approved_by || []).map((a) => a.user?.username).filter(Boolean);
+  // #509: an approval is missing only when one is left or GitLab says not_approved; `approved: false` alone is any
+  // MR nobody approved (GitLab CE and projects with no approval rule answer it), not a required review
+  const approvalMissing = approvals?.approvals_left > 0 || (mr.detailed_merge_status || mr.merge_status) === 'not_approved';
   const review = changesBy.length ? { status: 'changes_requested', by: changesBy }
-    : approvals?.approvals_left > 0 || approvals?.approved === false ? { status: 'required', by: [] }
+    : approvalMissing ? { status: 'required', by: [] }
       : approvedBy.length ? { status: 'approved', by: approvedBy } : { status: 'none', by: [] };
   const conflicts = { status: gitlab.pullConflict(mr) ? 'base' : 'none' };
   const open = (discussions || []).filter((d) => (d.notes || []).some((n) => n.resolvable && !n.resolved));
