@@ -141,6 +141,8 @@ const inflight = new Map(); // normPath(runDir) → Promise<entry>
  * A run's artifact index: { files: [artifact entries, sorted by rel], count, images }. Cached; a
  * finished run unchanged since it was computed is not read again, a live run only from where its
  * events.jsonl was read last.
+ * @param {string} runDir
+ * @returns {Promise<{ files: Record<string, any>[], count: number, images: number }>}
  */
 function artifactIndex(runDir) {
   const key = normPath(runDir);

@@ -35,19 +35,8 @@
 //                            (TOPIC_INTROS). Committed; a test fails when stale.
 //   apps/<app>/renderer/index.html  each app's page (apps/desktop, phase 3's apps/web): its stylesheets
 //                            and scripts, between `<!-- generated:styles -->` / `<!-- generated:scripts -->`
-//                            markers (#152), from the app's composition (`<app>/composition.js`, the
-//                            fronts it ships; scripts/source-tree.js): adding a screen or a module adds
-//                            files, never a hand-edited line. Committed (the page loads it as is).
-//                            Order, per list: the pure modules of packages/shared/ (scripts, `<relative
-//                            path>/<file>`, #345; its subfolders first, each folder's index.js after
-//                            its other files, #351), then the files whose header has `load: early`
-//                            (any layer), then the UI kit (packages/ui-kit: app.js first, its other
-//                            root files, its views/<view>/), then each front of the composition in
-//                            order (fronts/<id>/views/<view>/), then the app's own page files, each
-//                            group sorted by path; `load: after <file> [<file>…]` in a header puts a
-//                            file after the ones it needs as it loads (a file of the same layer, else
-//                            of the kit). A reason may follow in parentheses. Vendor files (node_modules)
-//                            stay hand-kept outside the markers. Paths are relative to the page.
+//                            markers (#152), built by scripts/front-page.js (its header: the sources
+//                            and the order); re-exported here. Committed (the page loads it as is).
 //
 //   npm run docs                   everything
 //   node scripts/docs.js --derived only the gitignored files (the npm hooks)
@@ -64,15 +53,20 @@ const yaml = require('js-yaml');
 const { testMap, testMapMarkdown } = require('@craftorio/engine/engine/affected-tests');
 const { fieldReference } = require('@craftorio/engine/engine/run/field-rules');
 const {
-  appPages,
-  composition,
   frontEngineDirs,
   pageDirs,
   sourceFiles,
-  uiKit,
   viewsOf,
-  workspaces,
 } = require('./source-tree');
+const {
+  checkPages,
+  loadRule,
+  pageApps,
+  pageLayers,
+  rendererAssets,
+  renderIndexHtml,
+  writePages,
+} = require('./front-page');
 
 const ROOT = path.join(__dirname, '..');
 const CODE_MAP = path.join('docs', 'agents', 'code-map.md');
@@ -452,130 +446,6 @@ function oversizedDocs(root = ROOT, limit = DOC_LINE_LIMIT) {
     .filter((d) => d.lines > limit);
 }
 
-// ---- the pages: index.html generated from each app's composition (phase 3 of the reorganisation study) ----
-// The apps whose page is generated: those with a page folder (scripts/source-tree.js appPages, the one
-// place that knows the page folder's name) holding an index.html.
-const pageApps = (root) => appPages(root).filter((a) => fs.existsSync(path.join(root, ...a.page.split('/'), 'index.html'))).map((a) => a.app);
-const DEFAULT_APP = 'apps/desktop';
-const indexHtmlOf = (root, app) => `${composition(root, app).page}/index.html`;
-// The shared package's folder (path from root, with /): the workspace named @craftorio/shared
-// (scripts/source-tree.js), so index.html's <script> paths follow the package wherever it lives.
-const SHARED_PACKAGE = '@craftorio/shared';
-function sharedDir(root) {
-  const w = workspaces(root).find((x) => x.name === SHARED_PACKAGE);
-  if (w) return w.dir;
-  return fs.existsSync(path.join(root, 'packages', 'shared')) ? 'packages/shared' : null;
-}
-const RENDERER_MAIN = 'app.js';
-
-// The `load:` line of a file's header: { early, after: [paths relative to the file's own layer] }.
-function loadRule(text, file) {
-  const m = /^\s*load:\s*([^(\n]*?)\s*(?:\(.*\))?\s*$/m.exec(headerOf(text));
-  if (!m) return { early: false, after: [] };
-  const [kind, ...files] = m[1].split(/\s+/);
-  if (kind === 'early' && !files.length) return { early: true, after: [] };
-  if (kind === 'after' && files.length) return { early: false, after: files };
-  throw new Error(`${file}: unknown load rule "load: ${m[1]}" (use \`load: early\` or \`load: after <file> …\`).`);
-}
-
-// The page files of one layer (the UI kit, a front, the app's own renderer folder): its root files,
-// then its views/<view>/ files, each sorted by path; nothing deeper (run3d/, city3d/, test/ are not page files).
-function layerFiles(root, dir, ext) {
-  const abs = path.join(root, dir);
-  if (!fs.existsSync(abs)) return [];
-  const filesIn = (rel) => fs.readdirSync(path.join(abs, rel), { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith(ext)).map((e) => posix(path.join(rel, e.name))).sort();
-  const views = viewsOf(root, dir).flatMap((v) => filesIn(path.join('views', v)));
-  return [...filesIn('.'), ...views];
-}
-
-// The layers of an app's page, in load order: the UI kit (packages/ui-kit, when installed), the
-// fronts its composition names (scripts/source-tree.js composition), then the app's own page folder
-// (`<app>/renderer/`: index.html and the files only that app has, e.g. the browser's api-http.js).
-// Each: { id, dir, prefix (from the page folder to the layer, '' for the page itself), kit }.
-function pageLayers(root, app = DEFAULT_APP) {
-  const { page, fronts: list } = composition(root, app);
-  const kit = uiKit(root);
-  const layers = [
-    ...(kit ? [{ id: 'ui-kit', dir: kit.dir, kit: true }] : []),
-    ...list.map((f) => ({ id: f.id, dir: f.dir, kit: false })),
-    { id: 'app', dir: page, kit: false },
-  ];
-  return layers.map((l) => ({ ...l, prefix: l.dir === page ? '' : `${posix(path.relative(path.join(root, page), path.join(root, l.dir)))}/` }));
-}
-
-// The page's own files with extension `ext` ('.js' or '.css'), as paths relative to its index.html,
-// in load order (see the header): the shared package's pure modules (scripts), then the files whose
-// header has `load: early` (any layer), then the kit's app.js, then the kit's other root files, the
-// kit's views, each front's files in the composition's order, and the app's own files last; a
-// `load: after <file> …` names a file of the same layer, else one of the UI kit (which loads before
-// every front); every group in path order, a file moved down only until what it names is placed.
-function rendererAssets(root, ext, app = DEFAULT_APP) {
-  const layers = pageLayers(root, app);
-  const kitLayer = layers.find((l) => l.kit) || null;
-  const items = layers.flatMap((layer) => layerFiles(root, layer.dir, ext).map((file) => ({ layer, file, key: `${layer.dir}/${file}`, out: `${layer.prefix}${file}` })));
-  // the shell's files live where app.js is: the kit, or the page folder itself while the kit is empty
-  const shell = items.find((it) => it.file === RENDERER_MAIN)?.layer || kitLayer || layers[layers.length - 1];
-  const byKey = new Map(items.map((it) => [it.key, it]));
-  for (const it of items) {
-    it.rule = loadRule(read(root, it.key), it.key);
-    it.deps = it.rule.after.map((dep) => {
-      const own = byKey.get(`${it.layer.dir}/${dep}`);
-      const kit = kitLayer && byKey.get(`${kitLayer.dir}/${dep}`);
-      if (!own && !kit) throw new Error(`${it.key}: "load: after ${dep}" names no file of ${it.layer.dir}/${kitLayer && kitLayer !== it.layer ? ` or of ${kitLayer.dir}/` : ''}.`);
-      return (own || kit).key;
-    });
-  }
-  const isView = (it) => it.file.startsWith('views/');
-  const groups = [
-    items.filter((it) => it.rule.early),
-    items.filter((it) => it.layer === shell && it.file === RENDERER_MAIN && !it.rule.early),
-    items.filter((it) => it.layer === shell && !isView(it) && it.file !== RENDERER_MAIN && !it.rule.early),
-    items.filter((it) => it.layer === shell && isView(it) && !it.rule.early),
-    ...layers.filter((l) => l !== shell).map((l) => items.filter((it) => it.layer === l && !it.rule.early)),
-  ];
-  const placed = [];
-  const done = new Set();
-  for (const group of groups) {
-    const left = [...group];
-    while (left.length) {
-      const i = left.findIndex((it) => it.deps.every((dep) => done.has(dep)));
-      if (i < 0) throw new Error(`${app}: the load: after rules of ${left.map((it) => it.key).join(', ')} name a later file or form a cycle.`);
-      const [it] = left.splice(i, 1);
-      placed.push(it.out);
-      done.add(it.key);
-    }
-  }
-  // the pure modules of the shared package first: they need nothing as they load, the page's files read them
-  const pageDir = composition(root, app).page;
-  const sharedRel = sharedDir(root);
-  const shared = ext === '.js' && sharedRel && fs.existsSync(path.join(root, sharedRel)) ? sharedScripts(path.join(root, sharedRel), ext, posix(path.relative(path.join(root, pageDir), path.join(root, sharedRel)))) : [];
-  return [...shared, ...placed];
-}
-
-// The scripts of the shared package, as `<prefix>/<file>` paths relative to index.html: its subfolders
-// first (e.g. platforms/, #351: the adapters, then the folder's index.js, which reads them as it loads),
-// then its own files, each sorted by name. Its test/ folder is not loaded.
-function sharedScripts(sharedAbs, ext, prefix) {
-  const entries = fs.readdirSync(sharedAbs, { withFileTypes: true });
-  const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(ext)).map((e) => e.name).sort();
-  const indexLast = (names) => [...names.filter((n) => n !== `index${ext}`), ...names.filter((n) => n === `index${ext}`)];
-  const nested = entries.filter((e) => e.isDirectory() && !['node_modules', 'test'].includes(e.name)).map((e) => e.name).sort()
-    .flatMap((d) => indexLast(files(path.join(sharedAbs, d))).map((n) => `${prefix}/${d}/${n}`));
-  return [...nested, ...files(sharedAbs).map((n) => `${prefix}/${n}`)];
-}
-
-const ASSET_SECTIONS = {
-  styles: (root, app) => rendererAssets(root, '.css', app).map((f) => `  <link rel="stylesheet" href="${f}" />`).join('\n'),
-  scripts: (root, app) => rendererAssets(root, '.js', app).map((f) => `  <script src="${f}"></script>`).join('\n'),
-};
-
-// An app's index.html with its generated stylesheet and script lists replaced (the markers stay).
-function renderIndexHtml(text, root = ROOT, app = DEFAULT_APP) {
-  const sections = Object.fromEntries(Object.entries(ASSET_SECTIONS).map(([name, build]) => [name, () => build(root, app)]));
-  return renderSections(text, sections, indexHtmlOf(root, app));
-}
-
 // The channel reference (#338): the request/reply channels of this app's manifest, by area file, each
 // with its window.api method, its arguments (one row per named param, or the one argument) and its
 // result, as JSON Schema. The channel files are loaded with a stand-in ctx: an entry only reads ctx
@@ -620,8 +490,9 @@ function channelReference() {
   return `${lines.join('\n')}\n`;
 }
 
-// the problems `--check` reports (also run by npm run check, scripts/check.js)
-function checkDocs(root = ROOT) {
+// the problems `--check` reports (also run by npm run check, scripts/check.js, with `pages: false`: its
+// `generated` rule reports a stale page, scripts/generated-files.js, #242)
+function checkDocs(root = ROOT, { pages = true } = {}) {
   const problems = [];
   const current = (rel) => (fs.existsSync(path.join(root, rel)) ? read(root, rel) : null);
   if (buildReadme(root) !== current('README.md')) problems.push('README.md is out of date with docs/readme/: run `npm run docs` and commit it.');
@@ -629,12 +500,7 @@ function checkDocs(root = ROOT) {
     if (topicIndex(root, topic) !== current(path.join(AGENTS_DOCS, `${topic}.md`))) problems.push(`docs/agents/${topic}.md is out of date with docs/agents/${topic}/: run \`npm run docs\` and commit it.`);
     for (const t of topics(root, topic)) if (!t.heading || !t.summary) problems.push(`docs/agents/${topic}/${t.file} has no first heading and summary line (its index lists them): start it with \`# <Title>\` and a one-line summary.`);
   }
-  for (const app of pageApps(root)) {
-    const html = read(root, indexHtmlOf(root, app));
-    try {
-      if (renderIndexHtml(html, root, app) !== html) problems.push(`${indexHtmlOf(root, app)}'s script and style lists are out of date: run \`npm run docs\` and commit it.`);
-    } catch (err) { problems.push(err.message); }
-  }
+  if (pages) problems.push(...checkPages(root));
   for (const f of missingHeaders(root)) problems.push(`${f} has no header comment (the code map is built from it).`);
   return problems;
 }
@@ -659,13 +525,12 @@ function main(argv = process.argv.slice(2), root = ROOT) {
   if (!derivedOnly) {
     fs.writeFileSync(path.join(root, 'README.md'), buildReadme(root));
     for (const topic of topicFolders(root)) fs.writeFileSync(path.join(root, AGENTS_DOCS, `${topic}.md`), topicIndex(root, topic));
-    for (const app of pageApps(root)) fs.writeFileSync(path.join(root, indexHtmlOf(root, app)), renderIndexHtml(read(root, indexHtmlOf(root, app)), root, app));
+    writePages(root);
   }
   return 0;
 }
 
-if (require.main === module) process.exit(main());
-
+// exported before main runs: scripts/front-page.js requires this file back for headerOf / renderSections
 module.exports = {
   assembleReadme,
   buildReadme,
@@ -686,9 +551,12 @@ module.exports = {
   rendererAssets,
   renderIndexHtml,
   renderReadme,
+  renderSections,
   screensTable,
   skillsTable,
   topicFolders,
   topicIndex,
   topics,
 };
+
+if (require.main === module) process.exit(main());

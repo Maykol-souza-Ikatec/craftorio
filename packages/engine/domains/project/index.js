@@ -1,0 +1,54 @@
+// @ts-check
+// The project module's public entry (#178): what other modules may use of packages/engine/domains/project/.
+// Each export is read from its file when it is first used; its types are the implementation's (typeof
+// import), the module's contract, hashed by `npm run contract` and checked by test/project/contract.test.js.
+// Other modules still require its files directly: those deep imports are counted in scripts/deep-imports.json
+// and may only go down (scripts/layers.js).
+
+module.exports = {
+  /**
+   * The main language of a project's folder.
+   * @returns {typeof import('./project-inputs').detectLanguage}
+   */
+  get detectLanguage() { return require('./project-inputs').detectLanguage; },
+  /**
+   * Where a project's documents live.
+   * @returns {typeof import('./docs-location').docsLocation}
+   */
+  get docsLocation() { return require('./docs-location').docsLocation; },
+  /**
+   * The entries of a lock file's packages.
+   * @returns {typeof import('./lock-entries').lockEntries}
+   */
+  get lockEntries() { return require('./lock-entries').lockEntries; },
+  /**
+   * A project's manifest (.craftorio/project.yaml).
+   * @returns {typeof import('./project-manifest').readManifest}
+   */
+  get readManifest() { return require('./project-manifest').readManifest; },
+  /**
+   * A project of the workspace, or null.
+   * @returns {typeof import('./projects').readProject}
+   */
+  get readProject() { return require('./projects').readProject; },
+  /**
+   * A project's id from its name.
+   * @returns {typeof import('./projects').slugify}
+   */
+  get slugify() { return require('./projects').slugify; },
+  /**
+   * A folder's project subfolders (dot folders and node_modules aside) a predicate keeps.
+   * @returns {typeof import('./npm-workspaces').subfolders}
+   */
+  get subfolders() { return require('./npm-workspaces').subfolders; },
+  /**
+   * A run's inputs with the repository's language.
+   * @returns {typeof import('./project-manifest').withRepositoryLanguage}
+   */
+  get withRepositoryLanguage() { return require('./project-manifest').withRepositoryLanguage; },
+  /**
+   * The npm workspaces' folders of a project.
+   * @returns {typeof import('./npm-workspaces').workspaceFolders}
+   */
+  get workspaceFolders() { return require('./npm-workspaces').workspaceFolders; },
+};

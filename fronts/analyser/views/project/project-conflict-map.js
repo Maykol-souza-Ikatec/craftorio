@@ -246,7 +246,7 @@
   function onLinkClick(e) {
     const link = e.target.closest('[data-pcm-link]');
     if (!link) return false;
-    openProjectView(link.dataset.pcmLink, { tab: 'conflicts' });
+    window.Actions.call('openProject', link.dataset.pcmLink, { tab: 'conflicts' });
     return true;
   }
 

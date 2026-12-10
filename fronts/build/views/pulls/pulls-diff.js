@@ -36,7 +36,7 @@
       if (l.kind === 'hunk') return hunkHtml(l.text);
       const line = l.kind === 'del' ? null : l.new;
       const mark = line != null && drafted.has(line) ? ' mark' : '';
-      const add = line != null ? `<button type="button" class="pulls-diff-c" data-testid="pr-diff-comment" data-pp-act="line-comment" data-line="${esc(line)}" aria-label="${esc(L('comment_on_line', { line }))}" title="${esc(L('comment_on_line', { line }))}">+</button>` : '';
+      const add = line != null ? `<button type="button" class="pulls-diff-c" data-testid="pr-diff-comment" data-pp-act="line-comment" data-line="${esc(line)}" aria-label="${esc(L('comment_on_line', { line }))}" title="${esc(L('comment_on_line', { line }))}">${window.Icons.icon('plus')}</button>` : '';
       const row = `<div class="pulls-diff-line pulls-diff-${l.kind}${mark}" data-testid="pr-diff-line" data-path="${esc(path)}" data-line="${esc(line ?? '')}"><span class="pulls-diff-n">${esc(l.kind === 'del' ? l.old : l.new ?? '')}</span><span class="pulls-diff-s">${add || ({ del: '−' }[l.kind] || '')}</span><span class="pulls-diff-t">${esc(l.text)}</span></div>`;
       return composer && composer.path === path && composer.line === line ? row + composerHtml(composer, ctx) : row;
     }).join('')}</div>`;

@@ -19,6 +19,7 @@ const {
 
 const VERSION = nullable(text(100));
 const TAG = text(200);
+const BASE = nullable(text(200, 'A branch to release from (empty: the project\'s default branch).'));
 // #274 upstream: a fork's { repo, url } (its releases are the upstream's); importError: why the platform's releases
 // could not be read (the tags still list); platformLabel: the platform they came from (GitHub, GitLab)
 const IMPORT = { upstream: ANY, importError: ANY, platformLabel: ANY };
@@ -45,12 +46,13 @@ module.exports = (ctx) => [
   // the next release's notes as the owner edited them (empty: generated again) → the list
   { channel: 'releases:notes', method: 'saveReleaseNotes', params: ['projectId', 'notes'], schema: { params: args({ projectId: PROJECT_ID, notes: nullable(STRING) }, ['projectId']), result: RELEASES }, fn: (opts) => ctx.saveReleaseNotes(opts) },
   // starts the release run (the whole unit and E2E suites, then the Ship gate) → { runId, runDir }
+  // #500 base: the branch to release from (empty: the project's default branch, the overview's next.base)
   {
     channel: 'releases:start',
     method: 'startRelease',
-    params: ['projectId', 'version', 'simulated'],
-    schema: { params: args({ projectId: PROJECT_ID, version: VERSION, simulated: FLAG }, ['projectId']), result: STARTED },
-    fn: ({ projectId, version, simulated }) => ctx.startRelease({ projectId, version: version || '', simulated: !!simulated }),
+    params: ['projectId', 'version', 'simulated', 'base'],
+    schema: { params: args({ projectId: PROJECT_ID, version: VERSION, simulated: FLAG, base: BASE }, ['projectId']), result: STARTED },
+    fn: ({ projectId, version, simulated, base }) => ctx.startRelease({ projectId, version: version || '', simulated: !!simulated, base: base || '' }),
   },
   // #489: a release candidate on Hold (the night's train never promotes it), or off (held: false) → the list
   {

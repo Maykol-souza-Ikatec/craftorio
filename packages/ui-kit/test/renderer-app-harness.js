@@ -14,12 +14,19 @@
 // Nothing is parsed: a test reads the markup strings the views produce.
 // registerView mounts each view as it registers, like the page; `boot()` then fires DOMContentLoaded
 // (app.js's init: the top bar, the sidebar's listeners, the first data from the fake api).
+// #247 the answers a test's own `api` overrides give are recorded (app.answersTo(name), recordedAnswers())
+// and, at the end of a page test file, checked against their channels' schema.result in
+// packages/contract/contract.json (helpers/screen-contract.js); `loadApp({ test })` names them.
+// #242 `loadApp({ modules: ['build/backlog'] })` runs only the base layers (fronts/modules.json, layer < screen_layer)
+// and the named modules (moduleScripts); the test selection (packages/engine/engine/affected-tests.js)
+// then runs the test for a change to those modules only. No `modules`: the whole page.
 const fs = require('fs');
 const path = require('path');
 // a page file by its page-relative name, in whichever layer holds it (the UI kit, a front, the page folder)
 const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(path.join(__dirname, '..', '..', '..'), rel);
 const vm = require('vm');
 const { FileXHR, setCurrentScript } = require('@craftorio/shared/test/page-i18n');
+const { withIcons } = require('./kit-icons');
 
 const RENDERER = path.join(__dirname, '..', '..', '..', 'apps', 'desktop', 'renderer');
 // window.api's plain values (not methods), as apps/desktop/host/preload.js exposes them
@@ -40,6 +47,42 @@ const API_DEFAULTS = {
 let current = null;
 process.on('unhandledRejection', (e) => { current?.errors.push(e); });
 
+// #247 the answers the tests' own `api` overrides gave in this process, in call order: { test, method,
+// value } slots (`done` once a promise resolved; the harness's defaults are never recorded). When a page
+// test file's process is done, fakeAnswersHook checks them against their channels' schema.result
+// (helpers/screen-contract.js), so a fake that drifted from its channel fails the file that holds it.
+const recorded = [];
+/** The fake answers recorded in this process so far: [{ test, method, value }], resolved ones only. */
+const recordedAnswers = () => recorded.filter((a) => a.done).map(({ test, method, value }) => ({ test, method, value }));
+
+// the test file that called loadApp (path from the repository), for the answers' `test`
+function callerTest() {
+  const frame = String(new Error().stack).split('\n').map((l) => /\(?((?:[A-Za-z]:)?[^():]+\.test\.js):\d+:\d+\)?$/.exec(l.trim())?.[1]).find(Boolean);
+  return frame ? path.relative(path.join(__dirname, '..', '..', '..'), frame).split(path.sep).join('/') : 'a page test';
+}
+
+function fakeAnswersHook() {
+  const { checkFakeAnswers, screenOfTest } = require('./helpers/screen-contract');
+  const root = path.join(__dirname, '..', '..', '..');
+  // the drifts known when the check landed (helpers/fake-answers-known.json): a ratchet, never added to
+  const { known } = require('./helpers/fake-answers-known.json');
+  const answers = recorded.filter((a) => a.done && !(known[a.file] || []).includes(a.method));
+  const problems = [...new Set(answers.map((a) => a.file))].flatMap((file) => {
+    const mine = answers.filter((a) => a.file === file);
+    return checkFakeAnswers(screenOfTest(path.join(root, file)) || 'page', mine);
+  });
+  if (problems.length) throw new Error(`#247 fake answers outside their channels' result schemas (packages/contract/contract.json):\n${problems.join('\n')}`);
+}
+// a page test file's process (node --test, or node <file>.test.js): the check runs once its tests are
+// done, when the process has nothing left to do. A process hook, not node:test's `after`: a file that
+// loads the harness inside a test would tie `after` to that test, and the later tests' fakes would go
+// unchecked. A drift prints its problems and fails the file (exit code 1).
+if (/\.test\.js$/.test(require.main?.filename || '') || process.env.NODE_TEST_CONTEXT) {
+  process.once('beforeExit', () => {
+    try { fakeAnswersHook(); } catch (e) { console.error(e.message); process.exitCode = 1; }
+  });
+}
+
 // The page's `<script src>` entries: `src` as index.html has it (relative to the page, e.g.
 // `../../../packages/ui-kit/app.js`, phase 3 of the reorganisation study), `name` the script's
 // page-relative name (`app.js`, `views/run/run.js`: the layer's prefix dropped, so a test names a
@@ -59,6 +102,35 @@ const scriptFile = (name) => fileOfScript.get(name);
 /** The page's scripts by their page-relative names (the shared package's keep their `../../../packages/shared/` path), in the order index.html loads them, vendor files and api-http.js left out. */
 function pageScripts() {
   return pageEntries().map((e) => e.name).filter((name) => name !== 'api-http.js');
+}
+
+// #242 the module of fronts/modules.json each page script belongs to (scripts/source-tree.js frontModulesOf)
+const ROOT = path.join(__dirname, '..', '..', '..');
+let moduleMap = null;
+function frontMap() {
+  if (!moduleMap) {
+    const { frontModules, frontModulesOf } = require('../../../scripts/source-tree');
+    const map = frontModules(ROOT);
+    const moduleOf = new Map(pageEntries().map((e) => [e.name, frontModulesOf(map, path.relative(ROOT, e.file))[0] || null]));
+    // map.screen_layer: below it, the base layers every page test loads (models, i18n, design kit, page
+    // API, frame, run kit); the test selection (affected-tests.js) reads the same field
+    moduleMap = { modules: map.modules, moduleOf, screenLayer: map.screen_layer };
+  }
+  return moduleMap;
+}
+
+/**
+ * The page scripts a page test runs (#242): with `modules` (names of fronts/modules.json), the base
+ * layers' scripts and the named modules', in the page's order; without, every page script. An unknown
+ * module name throws.
+ */
+function moduleScripts(modules) {
+  const scripts = pageScripts();
+  if (!modules) return scripts;
+  const { modules: all, moduleOf, screenLayer } = frontMap();
+  for (const name of modules) if (!all[name]) throw new Error(`unknown module ${name}: fronts/modules.json has no such module`);
+  const keep = (m) => !!m && (all[m].layer < screenLayer || modules.includes(m));
+  return scripts.filter((name) => keep(moduleOf.get(name)));
 }
 
 // #330 a view's markup, modals and panel are functions (drawn again in a new language): the tests read
@@ -94,12 +166,26 @@ function makeStorage(initial = {}) {
  * - fronts: the ids of the fronts to load (default: every front of the page): the page of a composition
  *   of those fronts, the kit's, the shared package's and the page's own scripts kept (#579).
  * - only: a filter over the script list (default: every script).
+ * - modules: the modules of fronts/modules.json to load (#242): the base layers' scripts and theirs, in
+ *   the page's order (default: the whole page). The test selection runs a page test for a change to
+ *   its modules' files only when it names them here.
+ * - test: the name the recorded fake answers carry (#247; default: the calling test file).
  */
-function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: stateFields = {}, only, fronts } = {}) {
+function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: stateFields = {}, only, fronts, modules, test: testName } = {}) {
   const elements = new Map(); // selector → fake element
   const created = []; // elements made by document.createElement
   const docListeners = {};
   const apiCalls = [];
+  // #247 this app's fake answers (slots of `recorded`), in call order
+  const apiAnswers = [];
+  const file = callerTest();
+  let loading = true; // the answers views get while they mount: checked, not in answersTo
+  const answer = (method) => {
+    const slot = { test: testName || file, file, method, value: undefined, done: false, loading };
+    apiAnswers.push(slot);
+    recorded.push(slot);
+    return (value) => { slot.value = value; slot.done = true; };
+  };
   const apiHandlers = {};
   const errors = [];
   const defs = new Map(); // view id → registerView def
@@ -278,8 +364,16 @@ function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: st
       if (typeof name !== 'string' || name === 'then') return undefined;
       if (name in API_VALUES && !(name in apiOverrides)) return API_VALUES[name];
       if (name in apiOverrides) {
-        if (typeof apiOverrides[name] !== 'function') return apiOverrides[name];
-        return (...args) => { apiCalls.push([name, args]); return apiOverrides[name](...args); };
+        if (typeof apiOverrides[name] !== 'function') { answer(name)(apiOverrides[name]); return apiOverrides[name]; }
+        return (...args) => {
+          apiCalls.push([name, args]);
+          const done = answer(name);
+          const out = apiOverrides[name](...args);
+          // the resolved value is the answer; a rejection is the test's to see, not recorded
+          if (out && typeof out.then === 'function') Promise.resolve(out).then(done, () => {});
+          else done(out);
+          return out;
+        };
       }
       if (/^on[A-Z]/.test(name)) return (fn) => { (apiHandlers[name] ||= []).push(fn); return () => {}; };
       return async (...args) => { apiCalls.push([name, args]); return name in API_DEFAULTS ? API_DEFAULTS[name]() : /^list/.test(name) ? [] : null; };
@@ -351,9 +445,9 @@ function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: st
   sandbox.dispatchEvent = (ev) => document.dispatchEvent(ev);
   sandbox.innerWidth = 1600;
   sandbox.innerHeight = 1000;
-  vm.createContext(sandbox);
+  vm.createContext(withIcons(sandbox));
 
-  let scripts = pageScripts();
+  let scripts = moduleScripts(modules);
   if (fronts) scripts = scripts.filter((name) => !frontOfScript.get(name) || fronts.includes(frontOfScript.get(name)));
   if (only) scripts = scripts.filter(only);
   for (const src of scripts) {
@@ -379,6 +473,7 @@ function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: st
     }
   }
 
+  loading = false;
   current = { errors };
   const settle = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
 
@@ -405,6 +500,12 @@ function loadApp({ api: apiOverrides = {}, storage = {}, session = {}, state: st
     run: (code) => vm.runInContext(code, sandbox),
     /** The api calls made to `name`, as arrays of arguments. */
     callsTo: (name) => apiCalls.filter(([n]) => n === name).map(([, args]) => args),
+    /**
+     * #247 What the test's own `api` overrides answered for `name` once the page loaded, in call order
+     * (resolved values; never the harness's defaults; the answers views got while mounting are left out
+     * here, but still checked against the contract at the end of the file).
+     */
+    answersTo: (name) => apiAnswers.filter((a) => a.method === name && a.done && !a.loading).map((a) => a.value),
     /**
      * Clicks the element `sel` (with optional dataset/attrs/checked): its onclick and click
      * listeners, then the given ancestors' (selectors), then the document's, until one stops it.
@@ -449,4 +550,4 @@ function navEntries(defs) {
 const text = (html) => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
-module.exports = { loadApp, makeStorage, navEntries, pageScripts, scriptFile, text, RENDERER };
+module.exports = { loadApp, makeStorage, moduleScripts, navEntries, pageScripts, recordedAnswers, scriptFile, text, RENDERER };

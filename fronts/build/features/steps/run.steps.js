@@ -479,11 +479,13 @@ Then('the run chat notes {string}', async ({ e2e }, text) => {
 });
 
 // #147: the run's context allowance, an info line of its chat (NEW: data-testid="run-chat-context-allowance",
-// one per run, from the engine's log event at the run's start), e.g. "Context allowance: complexity 8 → 64M".
-// Its numbers depend on the run's issues and the YAML limits: only its form is checked. "At its start":
+// one per run, from the engine's log event at the run's start). #309: a bundled workflow has no context keys,
+// so its run gets the context guard rail (Settings › Execution, 200M by default) and the line reads
+// "Context allowance: 200M (the context guard rail, Settings › Execution)" (costs.js contextAllowanceText()).
+// The guard rail's value is a setting: only the line's form is checked. "At its start":
 // once the first agent message (data-speaker="agent", runchat.js mould()) is drawn, none precedes the line.
-const ALLOWANCE = /complexity\s+\d+\s*→\s*\d+(?:[.,]\d+)?\s*M\b/i;
-Then("the run chat shows the run's context allowance with its complexity before the agents' messages", async ({ e2e }) => {
+const ALLOWANCE = /Context allowance:\s*\d+(?:[.,]\d+)?M \(the context guard rail, Settings › Execution\)/;
+Then("the run chat shows the run's context allowance from the context guard rail before the agents' messages", async ({ e2e }) => {
   const page = e2e.window;
   const line = visibleTestId(page, 'run-chat-context-allowance');
   await expect(line).toBeVisible({ timeout: GATE_TIMEOUT });
@@ -860,23 +862,28 @@ const stepCard = (page, step) => page.getByTestId('run-step-card').filter({ visi
   .filter({ has: page.getByText(step, { exact: true }) }).first();
 const termDock = (page) => page.getByRole('region', { name: 'Terminals', exact: true });
 
+// The "↗" button is a kit icon (#503), named "<label> in an external window" (aria-label), no longer the glyph.
+const cardButton = (card, name) => (name === '↗'
+  ? card.getByRole('button', { name: /in an external window$/ })
+  : card.getByRole('button', { name, exact: true }));
+
 Then('the {string} step card offers {string} and {string}', async ({ e2e }, step, a, b) => {
   const card = stepCard(e2e.window, step);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  for (const name of [a, b]) await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
-  await expect(card.getByRole('button', { name: a, exact: true })).toBeEnabled();
+  for (const name of [a, b]) await expect(cardButton(card, name)).toBeVisible();
+  await expect(cardButton(card, a)).toBeEnabled();
 });
 
 Then('the {string} step card offers no {string} button', async ({ e2e }, step, name) => {
   const card = stepCard(e2e.window, step);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(card.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(cardButton(card, name)).toHaveCount(0);
 });
 
 When('I click {string} on the {string} step card', async ({ e2e }, name, step) => {
   const card = stepCard(e2e.window, step);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await card.getByRole('button', { name, exact: true }).click();
+  await cardButton(card, name).click();
 });
 
 // the dock's active tab is the step's, marked read-only (its title, label or text says so)

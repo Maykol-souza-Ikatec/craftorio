@@ -4,7 +4,7 @@ description: Reviews a diff/branch on three separate axes - correctness (bugs, s
 summary: "Correctness, spec and standards axes, severities, `rules/` per language (JS/TS, Python, Go, Java/Kotlin, C#, Rust, SQL, Shell/CI) and `rules/smells.md`"
 used_by: "reviewer"
 # the reuse pass is one text shared with the developer's self-review (#756), the secret triage with the developer a finding goes back to (#49), the security review is the method of the Security bullet (#203)
-uses: [reuse-pass, secret-triage, security-review]
+uses: [human-writing, reuse-pass, secret-triage, security-review]
 ---
 
 # Code review
@@ -148,6 +148,10 @@ also run by the developer's self-review, #756) on every new function, constant a
 - A raised `budget` in `e2e-suites.json` (a suite's `scenarios` or `stepDefinitions` going up,
   #219) is always a `minor` finding on axis `spec`: the suite, old → new, and the reason the run
   gave in `e2e_note` ("no reason given" when none), so the owner sees it at the gate.
+- Readability (#432): the run's human-facing text (the PR body, docs, review replies) is read
+  against `human-writing` and the slop check of `clarity-score`; each hit is a `minor` finding on
+  axis `standards`, pinned to the passage (file and line, or the quoted sentence) with its rewrite.
+- Your own findings follow `human-writing` too: the problem first, no filler.
 
 ## Never
 

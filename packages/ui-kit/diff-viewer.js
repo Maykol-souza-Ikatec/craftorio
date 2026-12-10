@@ -42,7 +42,7 @@
           </div>
           <label class="small dv-wrap"><input type="checkbox" data-dv-wrap> ${t('diff_viewer.wrap_lines')}</label>
           <span class="badge" data-dv-viewed></span>
-          <button type="button" class="btn sm ghost" data-dv-close title="${t('diff_viewer.close_esc')}" aria-label="${t('common.close')}">✕</button>
+          <button type="button" class="btn sm ghost" data-dv-close title="${t('diff_viewer.close_esc')}" aria-label="${t('common.close')}">${window.Icons.icon('close')}</button>
         </div>
         <div class="dv-note small hidden" data-dv-note></div>
         <div class="dv-body">

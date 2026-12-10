@@ -8,6 +8,8 @@
 /* #254: the Runs tabs (All runs / Artifacts), as wide as their two buttons */
 .art-tabs { justify-self: start; }
 .art-toggle-all { justify-self: start; }
+/* #503: the kit's chevron-up points down when everything is collapsed (Expand all) */
+.art-toggle-all[aria-pressed="true"] .ui-icon { transform: rotate(180deg); }
 #art-error:empty { display: none; }
 #art-error { padding: 0 14px; }
 .art-list { flex: 1; overflow: auto; padding: 6px 8px 16px; }

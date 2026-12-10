@@ -1,13 +1,20 @@
 // The repository's fast, deterministic rule checks in one command (issue #404), run by the developer
 // before its final answer and by feature.yaml's rule_check after develop. Each
 // rule calls the same code its test asserts with: lint:lists, layers, the file-size ratchet, code
-// health, the decisions log, docs --check, the Oracle's capabilities list, the workflows' load checks
-// (#469, #474), tests reading no live document under docs/work/ (#695), the generated files and limits
+// health, the frozen module cycle (#536, scripts/module-cycle.js), the decisions log, docs --check, the Oracle's capabilities list, the workflows' load checks
+// (#469, #474), tests reading no live document under docs/work/ (#695), every engine test file in its
+// module's folder (#174, scripts/test-owner-rule.js), every engine source file in a module of the map
+// (#528, scripts/layers.js checkModuleCoverage), the generated files and limits
 // the suite would otherwise fail on late (scripts/generated-files.js: contract.json, the #590 test's
 // contract hash pin, the docs' size limit, each naming its command), every E2E feature file in its
 // suite folder with one @screen- tag per scenario (#217, scripts/e2e-suite-rule.js), each suite within
-// its budget of scenarios and step definitions (#219, scripts/e2e-budget.js) and the typecheck (the
-// ratchet, with the rule for new files and the silenced lines of #52, and the checker). One line per finding (`<rule>: <what broke and how to fix it>`), then
+// its budget of scenarios and step definitions (#219, scripts/e2e-budget.js), every screen file under
+// fronts/*/views/ in a suite's `sources` (#505, scripts/e2e-screen-files.js), every front source file
+// in exactly one module of fronts/modules.json with its globals and channels up to date (#239,
+// scripts/front-modules.js), a screen module and its E2E suites agreeing on files (#248, scripts/e2e-screens.js), every new front test file in its module's test folder, the root ones
+// frozen in a shrinking list (#506, scripts/front-test-folders.js) and the typecheck (the
+// ratchet, with the rule for new files and the silenced lines of #52, and the checker), and no screen drawing its own
+// inline <svg> icon outside the kit's icons.js (#503, scripts/inline-icons.js). One line per finding (`<rule>: <what broke and how to fix it>`), then
 // `checks: pass` or `checks: N finding(s)` and exit 1. The suite still runs the rule tests.
 //
 //   npm run check                       every rule on this checkout
@@ -20,12 +27,19 @@ const { checkComplexity, checkDuplication } = require('./code-health');
 const { checkDecisions, checkOracleCapabilities } = require('./doc-rules');
 const { checkDocs } = require('./docs');
 const { checkE2eBudget } = require('./e2e-budget');
+const { checkE2eScreenFiles } = require('./e2e-screen-files');
+const { checkScreenModules } = require('./e2e-screens');
 const { checkE2eSuites } = require('./e2e-suite-rule');
 const { checkFileSizes } = require('./file-size-ratchet');
+const { checkFrontModules } = require('./front-modules');
+const { checkFrontTestFolders } = require('./front-test-folders');
 const { checkGenerated } = require('./generated-files');
-const { checkLayers } = require('./layers');
+const { checkInlineIcons } = require('./inline-icons');
+const { checkLayers, checkModuleCoverage } = require('./layers');
 const { lintFiles } = require('./lint-lists');
+const { checkModuleCycle } = require('./module-cycle');
 const { checkTestFixtures } = require('./test-fixture-rule');
+const { checkTestOwners } = require('./test-owner-rule');
 const { checkRatchet, checkSilenced, typecheck } = require('./typecheck');
 
 const ROOT = path.join(__dirname, '..');
@@ -45,16 +59,24 @@ function checkWorkflows(root) {
 const RULES = [
   ['lint:lists', (root) => lintFiles(root).map((p) => p.message)],
   ['layers', (root) => checkLayers({ root }).map((p) => p.message)],
+  ['module-cycle', (root) => checkModuleCycle({ root }).map((p) => p.message)],
   ['file-size', (root) => checkFileSizes({ root }).map((p) => p.message)],
   ['code-health', (root) => [...checkComplexity({ root }), ...checkDuplication({ root })].map((p) => p.message)],
   ['decisions', (root) => checkDecisions(root).map((p) => p.message)],
-  ['docs', (root) => checkDocs(root)],
+  ['docs', (root) => checkDocs(root, { pages: false })], // the pages: the `generated` rule (#242)
   ['oracle-capabilities', (root) => checkOracleCapabilities(root).map((p) => p.message)],
   ['workflows', (root) => checkWorkflows(root)],
   ['test-fixtures', (root) => checkTestFixtures(root).map((p) => p.message)],
+  ['test-owners', (root) => checkTestOwners(root).map((p) => p.message)],
+  ['module-map', (root) => checkModuleCoverage(root).map((p) => p.message)],
   ['generated', (root) => checkGenerated(root)],
   ['e2e-suites', (root) => checkE2eSuites(root).map((p) => p.message)],
   ['e2e-budget', (root) => checkE2eBudget(root).map((p) => p.message)],
+  ['e2e-screen-files', (root) => checkE2eScreenFiles(root).map((p) => p.message)],
+  ['screen-modules', (root) => checkScreenModules(root).map((p) => p.message)],
+  ['front-modules', (root) => checkFrontModules(root).map((p) => p.message)],
+  ['front-test-folders', (root) => checkFrontTestFolders(root).map((p) => p.message)],
+  ['inline-icons', (root) => checkInlineIcons(root).map((p) => p.message)],
   ['typecheck', async (root) => [
     ...checkRatchet({ root }).map((p) => p.message),
     ...checkSilenced({ root }).map((p) => p.message),

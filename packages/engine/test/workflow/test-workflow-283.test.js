@@ -10,6 +10,7 @@
 //   pass only when every run passes; a file that passes in one run and fails in another is listed in
 //   the output's `flaky`; the output's `runs` is the number of runs made. In simulation each run takes
 //   the next entry of mockSequences.suite.<step>.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

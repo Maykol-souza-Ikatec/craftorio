@@ -12,7 +12,8 @@
 // - formatLocale(t, options, tz, lang): the instant in words (Intl options) in the interface language
 //   (#329, packages/shared/i18n.js) unless lang is given ('04/10/2026' in pt-BR, '10/4/26' in English);
 // - inputValue / parseInput: a datetime-local field's value in the zone; nextAt(h, mi): the next local h:mi;
-// - zones(): the IANA list for the Settings select; current(): the renderer's zone (state.settings);
+// - zones(): the IANA list for the Settings select; current(): the renderer's zone (state.settings,
+//   #558: from the getter usePageState(get) registers, packages/ui-kit/page-state.js; none in Node);
 //   onChange(fn) / notify(): open screens redraw when the zone is loaded or changed.
 // Browser: window.TimeZone; Node: module.exports (packages/engine/domains/analytics/time-zone.js re-exports it).
 (function (root) {
@@ -192,9 +193,14 @@
     return [...new Set([...list, 'UTC', systemZone(), ...extra.filter(Boolean)])].sort();
   }
 
+  // #558: the page's state (packages/ui-kit/page-state.js registers its getter), {} until then and in Node
+  let pageState = () => ({});
+  /** #558: the getter of the page's state that current() reads (page-state.js calls it as it loads). */
+  const usePageState = (get) => { pageState = get; };
+
   /** The renderer's zone: the workspace setting (state.settings, app.js), else the computer's. */
   function current() {
-    const g = typeof state !== 'undefined' ? state : {};
+    const g = pageState() || {};
     return zoneOf(g.settings?.timeZone);
   }
 
@@ -233,6 +239,7 @@
     startOfWeek,
     systemZone,
     titleOf,
+    usePageState,
     zoneOf,
     zones,
   };

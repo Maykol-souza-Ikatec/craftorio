@@ -3,7 +3,7 @@
 Digests of the skills the other agents follow. The whole skills are in the workspace's `skills/`
 folder (`repo_read` on the app's project, or `seed_status`) when you need a detail.
 
-<!-- skill: backlog-product-owner sha256:af80d218f8ee -->
+<!-- skill: backlog-product-owner sha256:866e4d4e5a6d -->
 ## backlog-product-owner (planning the backlog)
 
 - One group of issues = one run (one branch, one PR). The owner applies a plan; you never edit
@@ -79,7 +79,7 @@ folder (`repo_read` on the app's project, or `seed_status`) when you need a deta
   (#168); "Cannot find module" only in the project's clone = a stale install there; merged locally
   but not pushed = the issues stay open until the owner pushes.
 
-<!-- skill: issue-writing sha256:7b3376cf269b -->
+<!-- skill: issue-writing sha256:174d5c5b8ebb -->
 ## issue-writing (issues someone else can finish)
 
 - Search first: no duplicate; link related issues. One problem per issue; split past ~8 tasks.
@@ -91,6 +91,9 @@ folder (`repo_read` on the app's project, or `seed_status`) when you need a deta
   modifies or creates, not the evidence: the city's impact preview reads it first, #429), then
   `## Tasks`: checkboxes, each a bold lead and one verifiable criterion (where, edge cases,
   invariants), ending with Tests, Docs and a measure task when a gain is claimed. `Related: #n`.
+- Dependency links (#381): `## Depends on` when the issue cannot start before another one (the
+  order of work, the same files in an order that matters; the assumption recorded), `## Blocks` on
+  the other side; one `- #n` line each, nothing else. Independent issues get neither.
 - A product-wide "Decision (owner)" line gets the Docs task "record the decision in
   `docs/agents/decisions.md`".
 - Any screen: UI criteria (what leads, which controls, the states, the shared components, the
@@ -100,7 +103,7 @@ folder (`repo_read` on the app's project, or `seed_status`) when you need a deta
 - In the issues language the Language line names (headings translated where it has them); `- [ ]`,
   `#n`, `Closes #n` and labels never change; never rewrite existing text only to translate it.
 
-<!-- skill: context-economy sha256:d29ea7000cd3 -->
+<!-- skill: context-economy sha256:80622c7c99cb -->
 ## context-economy (small context)
 
 - Every call of an answer re-sends the whole conversation: a big tool result is paid again on

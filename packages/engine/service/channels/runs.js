@@ -161,6 +161,14 @@ module.exports = (ctx) => [
     schema: { params: args({ projectId: orNone(PROJECT_ID) }), result: shape({ used: NUMBER, max: NUMBER, waiting: NUMBER }, ['used', 'max', 'waiting']) },
     fn: (opts) => ctx.runSlots(opts?.projectId || null),
   },
+  // #424: the run queue (who waits for a free slot, in order) and the runs that only wait, of one project or all
+  {
+    channel: 'runs:queue',
+    method: 'runQueue',
+    params: ['projectId'],
+    schema: { params: args({ projectId: orNone(PROJECT_ID) }), result: shape({ queued: listOf(OBJECT), waiting: listOf(OBJECT) }, ['queued', 'waiting']) },
+    fn: (opts) => ctx.runQueue(opts?.projectId || null),
+  },
   // opts (#200): { offset, limit, filter, showSim, q, upTo } for one page, or { ids } for just those rows
   {
     channel: 'runs:list',

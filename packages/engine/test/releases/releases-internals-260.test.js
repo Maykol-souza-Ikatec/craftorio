@@ -3,6 +3,7 @@
 // cut line's state through an edit, a release run and a resume (packages/engine/domains/roadmap/roadmap.js), and the engine's
 // `ship:` transition (where it is accepted; a simulation pushes nothing). Throwaway repositories in
 // os.tmpdir() with a local bare origin, as in test/releases-260.test.js.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

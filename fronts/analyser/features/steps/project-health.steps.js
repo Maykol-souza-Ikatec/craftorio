@@ -9,7 +9,7 @@
 // Locators are roles and data-testid only (skills/ui-conventions).
 //
 // What the screens expose (the renderer's contract for these steps, fronts/analyser/views/project/; the same
-// test ids as the unit acceptance tests fronts/analyser/test/project-health-730.test.js and project-tabs-730):
+// test ids as the unit acceptance tests fronts/analyser/test/city-and-quality/project-health-730.test.js and fronts/build/test/projects/project-tabs-730):
 // - the project page's tablist (role="tablist"): its role="tab" buttons carry data-testid="project-tab-<id>"
 //   (data-pv-tab summary | runs | code | quality | security | reports | settings, panels #project-panel-<id>);
 // - #project-panel-city: the Code tab's City (the project city of #373), with no "architecture-mode-facts" /

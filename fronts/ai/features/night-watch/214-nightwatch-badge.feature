@@ -5,7 +5,7 @@ Feature: The Night watch item's moon badge reads on one line
   cannot fit, its full text in the item's tooltip) and the item is as tall as the other menu items, in
   English and in Português (Brasil). The other sidebar badges do not wrap either.
 
-  # The Night watch is turned on from its own screen (the switch, then "Turn on"), as in
+  # The Night watch is turned on from its own screen (its status block's "Turn the night watch on", #411), as in
   # fronts/ai/features/nightwatch.feature; the badge's number is the active run count the app reports
   # (api.nightWatchState().runs.active), 0 or more in the demo workspace. The sidebar has a fixed width
   # (200px, no resize), so there is no narrower sidebar to try.
@@ -13,11 +13,11 @@ Feature: The Night watch item's moon badge reads on one line
   # not merged with the next scenario (#220): it shares the walk up to the confirm, but the next one switches
   # the interface language; the English and pt-BR checks stay apart so a pt-BR failure never hides the English
   # layout check
-  @issue-214
+  # #411: confirming is the status block's "Turn the night watch on"
+  @issue-214 @issue-411
   Scenario: In English, the Night watch item's moon badge and label each read on one line
     Given the app is open
     When I open "Night watch" in the sidebar
-    And I start turning the Night watch on
     And I confirm turning the Night watch on
     Then the Night watch item's badge reads the moon and the number of active runs
     And the Night watch item's badge reads on one line
@@ -28,7 +28,6 @@ Feature: The Night watch item's moon badge reads on one line
   Scenario: In Português (Brasil), "Vigília noturna" and its moon badge each read on one line, as tall as the other items
     Given the app is open
     When I open "Night watch" in the sidebar
-    And I start turning the Night watch on
     And I confirm turning the Night watch on
     And I open "Settings" in the sidebar
     And I open the "General" settings tab

@@ -2,7 +2,7 @@
 Feature: A project with no remote keeps a local backlog, so its first issue needs no repository
   A project created in the wizard with "Create a new project" and "Also create a private repository" left
   unticked (the default; the simulated app has no gh / glab signed in) has a local backlog: its issues live in
-  the workspace, so the Backlog's "New issue…", the Product Owner and the Roadmap work as they do for a project
+  the workspace, so the Backlog's "New issue", the Product Owner and the Roadmap work as they do for a project
   with a repository, and nothing is sent to a platform (#35). The wizard no longer warns that the Backlog and the
   Roadmap are not available, and the project's Next steps start with "Create an issue with the PO".
 
@@ -12,7 +12,7 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
   # simulated draft at once; in simulation Create only previews the filing.
   # not merged with the Backlog scenario below and the Create + roadmap scenario of
   # 38-local-backlog-simulation.feature (#220): the Backlog checks would read a backlog with a simulated issue
-  # and a running stage instead of an empty one, and "New issue…" opens a Start panel no step closes
+  # and a running stage instead of an empty one, and "New issue" opens a drawer no step closes
   @issue-35
   Scenario: A new project created without a repository starts its Next steps with the Product Owner, who drafts its first issue
     Given the app is open
@@ -35,11 +35,14 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
     And the Product Owner's drawer shows a draft of the issue, ready to create
     And the Product Owner's drawer does not say the project has no repository
 
-  # #277: New issue asks what the issue is: a type picker offering the 11 types, the one suggested by the
-  # request pre-selected (a request that fixes a crash suggests fix); #288: and whether it is a breaking change, a
-  # "Breaking change" checkbox left unticked
-  @issue-35 @issue-277 @issue-288
-  Scenario: The Backlog of a project with no repository offers New issue…, which opens the Start panel on the issue workflow, and no Sync
+  # #277: New issue asks what the issue is: a type picker, the one suggested by the request pre-selected (a request
+  # that fixes a crash suggests Fix); #288: and whether it is a breaking change, a checkbox left unticked.
+  # #403: New issue is the Backlog's primary button and opens its own "New issue" drawer (until #403 "New issue…"
+  # opened the Start panel on the issue workflow, with the 11 types "feat, fix, perf, …" and "Breaking change"):
+  # the type is one of Feature / Fix / Other and the checkbox reads "Breaks compatibility". Assumption: the drawer
+  # still suggests the type from the request, as the Start panel did.
+  @issue-35 @issue-277 @issue-288 @issue-403
+  Scenario: The Backlog of a project with no repository offers New issue as its primary button, which opens the New issue drawer, and no Sync
     Given the app is open
     When I open the project wizard
     And I choose to create a new project in the wizard
@@ -54,9 +57,9 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
     And I choose the project "Garden Log" in the header
     Then the open screen does not say "This project has no repository"
     And the Backlog does not offer "Sync"
-    And the Backlog offers "New issue…", enabled
-    When I choose "New issue…" on the Backlog
-    Then the Start panel opens on the workflow "issue"
-    When I write the request "Fix the crash when the harvest list is empty" in the Start panel
-    Then the issue type picker offers "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert", with "fix" selected
-    And the Start panel offers the checkbox "Breaking change", unticked
+    And the Backlog's primary button is "New issue"
+    When I choose "New issue" on the Backlog
+    Then the "New issue" drawer opens, naming "in Garden Log · local backlog"
+    When I write "Fix the crash when the harvest list is empty" in the "What needs to be done?" field of the "New issue" drawer
+    Then the issue type picker offers "Feature, Fix, Other", with "Fix" selected
+    And the "New issue" drawer offers the checkbox "Breaks compatibility", unticked

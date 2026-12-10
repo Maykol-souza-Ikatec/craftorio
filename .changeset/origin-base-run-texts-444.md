@@ -1,6 +1,5 @@
 ---
 "@craftorio/engine": patch
-"@craftorio/ui-kit": patch
 "@craftorio/shared": patch
 ---
 

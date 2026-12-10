@@ -44,7 +44,7 @@ Feature: Live updates from the engine
   # choices are gone once the live updates stop (no run-gate-choice in the card of approval a1), so the
   # step cannot answer it: a possible regression of the app, which this suite does not change, reported in
   # docs/agents/backlog.md. The already-answered check is kept only by
-  # fronts/build/test/renderer-run-gate-answer-603.test.js; the #603 scenarios around it keep the reconnecting
+  # fronts/build/test/run/renderer-run-gate-answer-603.test.js; the #603 scenarios around it keep the reconnecting
   # checks.
 
   @issue-603

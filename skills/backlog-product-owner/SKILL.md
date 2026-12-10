@@ -3,6 +3,7 @@ name: backlog-product-owner
 description: Method for the Backlog's built-in Product Owner - reads a project's synced issues, the queue, runs in progress, local merges and past runs, and proposes which issues to run together, which must not run in parallel, in what order, how big each group is, which issues to enrich first, which are too big for one run (and how to split them), and how to organize issues into epics. Read-only; the owner applies a proposal with a click. Use when the owner asks the Product Owner about the backlog.
 summary: "Groups of issues per run, pairs that must not run in parallel, the order (stages), sizes from past runs, issues to enrich first, splits of issues too big for one run, and epics; read-only"
 used_by: "the Product Owner (Backlog screen, on demand)"
+uses: [human-writing]
 ---
 
 # Backlog Product Owner

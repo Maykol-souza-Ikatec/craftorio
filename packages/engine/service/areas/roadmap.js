@@ -25,6 +25,7 @@
 // Simulated issues (#38): a real start of an item with a local issue marked simulated is refused (the item records
 // the error, local-backlog.js simulatedRefusal): whatever planned it, a real run never takes simulated work.
 // Finished (#417): the "Roadmap finished" notice is the catalogue's (notifications.js roadmapFinishedNotice).
+// Run queue (#424): queuedRoadmapItems lists the items advance would start that no free run slot lets start (areas/runs.js runQueue).
 
 const fs = require('fs');
 const path = require('path');
@@ -38,6 +39,7 @@ const localIssues = require('../../domains/backlog/local-backlog');
 const budget = require('../../domains/usage/budget');
 const costEstimate = require('../../domains/usage/cost-estimate');
 const roadmaps = require('../../domains/roadmap/roadmap');
+const { markWaits } = require('../../domains/roadmap/roadmap-schedule');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const notifier = require('../../domains/workspace/notifications');
@@ -48,6 +50,12 @@ const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const RunProgress = require('@craftorio/shared/run-progress-model');
 const { inputErrors } = require('@craftorio/shared/run-inputs');
 const { clientError } = require('../common');
+
+// #381: whether the backlog's issues hold `key` open (an issue it never read, e.g. older than the issues it reads, never holds)
+function openIssues(cache) {
+  const keys = new Set((cache?.issues || []).filter((i) => i.state !== 'closed').map(RoadmapModel.issueKey));
+  return (key) => keys.has(key);
+}
 
 module.exports = (ctx) => {
   // a call while one is going runs again right after it (a run that ends meanwhile is never missed)
@@ -84,6 +92,8 @@ module.exports = (ctx) => {
     const read = roadmaps.readRoadmap(ctx.ws.backlog, path.basename(String(projectId)));
     const stored = { ...read, stages: read.stages.map((s) => ({ ...s, items: s.items.map((x) => resumedItem(x, find)) })) };
     const roadmap = stored.state === 'paused' ? roadmaps.advance(stored, { runOf: runOfItem, canStart: () => false }).roadmap : roadmaps.withStatus(stored, runOfItem);
+    // #381: why each planned item waits (links, cycles, shared files), as the scheduler sees it, for the card
+    markWaits(roadmap, { open: openIssues({ issues: issues || backlog.readBacklog(ctx.ws.backlog, path.basename(String(projectId)))?.issues }) });
     const byId = new Map(list.map((r) => [r.runId, r]));
     // a run the caller did not list (roadmap:get lists none): its index row
     const runOf = (runId) => byId.get(runId) || find(runId);
@@ -524,23 +534,36 @@ module.exports = (ctx) => {
     if (refusal) throw clientError(`${refusal} Start it as a simulated run, or remove the simulated issues.`);
   }
 
+  // What advanceRoadmap (and the run queue, #424) gives roadmaps.advance for `projectId`'s roadmap `before`: the
+  // backlog cache, whether an item runs simulated (mockOf), whether it reads its issues from the platform, and the
+  // closed-issue test (an item whose issues are all closed is skipped, not started)
+  function advanceEnv(projectId, before) {
+    const cache = backlog.readBacklog(ctx.ws.backlog, projectId);
+    // #207: by issueKey ("L-<n>" for a local issue): a closed L-206 never skips the platform's #206, nor the other way round
+    const closedKeys = new Set((cache?.issues || []).filter((i) => i.state === 'closed').map(RoadmapModel.issueKey));
+    const mockOf = (item) => !!item.mock || !!before.simulated;
+    // a missing project fails each start below (the item records the error), not the whole step
+    let known = null;
+    try { known = projects.readProject(ctx.ws.projects, projectId); } catch { /* reported at the start */ }
+    // an item that reads its issues from the platform at its start (#168) is never skipped on the
+    // cache's state (an issue reopened since the sync still runs): the fresh read decides below
+    const fromPlatform = platformReader(known, mockOf);
+    return {
+      cache, mockOf, fromPlatform,
+      closed: (n, item) => !(item && fromPlatform(item)) && closedKeys.has(n),
+      // #381: a dependency outside the roadmap holds only while the backlog knows it open (an unknown one never)
+      open: openIssues(cache),
+    };
+  }
+
   async function advanceRoadmap(projectId) {
     const { ws } = ctx;
     const before = roadmaps.readRoadmap(ws.backlog, projectId);
     // a planned roadmap has no run to follow; a paused one still refreshes its items from their runs (#112)
     if (before.state === 'planned') return;
-    const cache = backlog.readBacklog(ws.backlog, projectId);
-    // #207: by issueKey ("L-<n>" for a local issue): a closed L-206 never skips the platform's #206, nor the other way round
-    const closed = new Set((cache?.issues || []).filter((i) => i.state === 'closed').map(RoadmapModel.issueKey));
-    const mockOf = (item) => !!item.mock || !!before.simulated;
-    // a missing project fails each start below (the item records the error), not the whole step
-    let known = null;
-    try { known = projects.readProject(ws.projects, projectId); } catch { /* reported at the start */ }
-    // an item that reads its issues from the platform at its start (#168) is never skipped on the
-    // cache's state (an issue reopened since the sync still runs): the fresh read decides below
-    const fromPlatform = platformReader(known, mockOf);
+    const { cache, mockOf, fromPlatform, closed, open } = advanceEnv(projectId, before);
     const { roadmap, start, refill, release } = roadmaps.advance(before, {
-      runOf: roadmapRun, closed: (n, item) => !fromPlatform(item) && closed.has(n), canStart: (item) => !ctx.slotProblem({ mock: mockOf(item), projectId }),
+      runOf: roadmapRun, closed, open, canStart: (item) => !ctx.slotProblem({ mock: mockOf(item), projectId }),
     });
     // derived statuses are not stored (roadmaps.persisted): only a stored change is written
     const changed = JSON.stringify({ ...roadmaps.persisted(roadmap), updatedAt: null }) !== JSON.stringify({ ...before, updatedAt: null });
@@ -771,6 +794,39 @@ module.exports = (ctx) => {
     return live ? live.pauseState() : line;
   }
 
+  // #424: when each roadmap item was first seen in the run queue ("<projectId>:<itemId>" → ms; no time is stored)
+  const queuedSince = new Map();
+  // #424: the run queue's roadmap items (areas/runs.js runQueue): the items of a started roadmap that advanceRoadmap's
+  // own rule (roadmaps.advance: the stage run on its own, a pending release, waitsFor, a stacked stage, closed issues)
+  // would start now, but that no free run slot lets start (its canStart refuses them on slotProblem). Nothing written.
+  function queuedRoadmapItems(projectId = null) {
+    const out = [];
+    const ids = projectId ? [projectId] : roadmaps.roadmapProjects(ctx.ws.backlog);
+    for (const id of ids) {
+      const r = roadmaps.readRoadmap(ctx.ws.backlog, id);
+      if (r.state !== 'running') continue;
+      const { mockOf, closed, open } = advanceEnv(id, r);
+      const held = [];
+      const { roadmap } = roadmaps.advance(r, {
+        runOf: roadmapRun, closed, open,
+        canStart: (item) => { const busy = ctx.slotProblem({ mock: mockOf(item), projectId: id }); if (busy) held.push(item); return !busy; },
+      });
+      for (const x of held) {
+        const at = roadmap.stages.findIndex((s) => (s.items || []).some((i) => i.id === x.id));
+        const key = `${id}:${x.id}`;
+        if (!queuedSince.has(key)) queuedSince.set(key, Date.now());
+        const issue = x.issues?.[0] || null;
+        out.push({
+          runId: null, itemId: x.id, projectId: id, stage: RoadmapModel.stageNumber(roadmap, at), title: x.title || issue?.title || x.workflowName || x.workflow,
+          issue: issue?.number ?? null, reason: 'slot', since: new Date(queuedSince.get(key)).toISOString(), returning: false,
+        });
+      }
+    }
+    const listed = new Set(out.map((x) => `${x.projectId}:${x.itemId}`));
+    for (const key of queuedSince.keys()) if (!listed.has(key) && (!projectId || key.startsWith(`${projectId}:`))) queuedSince.delete(key);
+    return out;
+  }
+
   return {
     allowKeptWork,
     checkWaitingPrs,
@@ -781,6 +837,7 @@ module.exports = (ctx) => {
     parkStage,
     parkedRun,
     pauseStage,
+    queuedRoadmapItems,
     roadmapView,
     startRoadmap,
     startTest,

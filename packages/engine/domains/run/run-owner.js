@@ -24,7 +24,12 @@ function pidAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-/** Whether the owner record ({ pid, host, heartbeat_at }) is a live process. */
+/**
+ * Whether the owner record ({ pid, host, heartbeat_at }) is a live process.
+ * @param {{ pid?: number, host?: string, heartbeat_at?: string } | null | undefined} owner
+ * @param {number} [now]
+ * @returns {boolean}
+ */
 function ownerAlive(owner, now = Date.now()) {
   if (!owner) return false;
   const beat = Date.parse(owner.heartbeat_at || '');
@@ -58,7 +63,11 @@ function hold(file, extra) {
 
 const ownerFile = (runDir) => path.join(runDir, 'owner.json');
 
-/** The owner of a run folder, or null. */
+/**
+ * The owner of a run folder, or null.
+ * @param {string} runDir
+ * @returns {{ pid: number, host: string, started_at?: string, heartbeat_at: string, [k: string]: any } | null}
+ */
 const readOwner = (runDir) => readJson(ownerFile(runDir));
 
 /** Marks this process as the owner of a run; returns { release }. */

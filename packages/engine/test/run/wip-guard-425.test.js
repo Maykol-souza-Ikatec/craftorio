@@ -6,6 +6,7 @@
 //   - mergeWorktreeLocally (run/transitions.js): the local merge refuses WIP commits only in such a workflow;
 //   - actionErrorRoute: a local merge refused for WIP commits (code wip_commits) goes back to the history step;
 //   - squashRunHistory: the clean_history step's output gets `history`.
+require('../../domains/run').useRunComposition(); // #179: the run's own machine steps come with its composition too
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');

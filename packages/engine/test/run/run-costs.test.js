@@ -20,6 +20,7 @@
 //   the step with `estimated: true` and its `cost_usd`, which Analytics counts in the step's cost.
 // - an old run's stopped attempt (a turn sent, never received): runFigures flags the agent and the
 //   step bar with `costNotRecorded: true`.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');

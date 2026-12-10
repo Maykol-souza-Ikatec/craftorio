@@ -58,7 +58,7 @@ const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-g
 const DocModel = require('@craftorio/shared/doc-model');
 const { DOCS_FOLDER, workItemFolder } = require('@craftorio/engine/engine/work-item');
 const { parseRepoUrl } = require('@craftorio/shared/platforms');
-const { compareSemver, releaseSemver } = require('@craftorio/engine/domains/releases/semver');
+const { compareSemver, releaseSemver } = require('@craftorio/engine/domains/releases');
 const { gitOut } = require('@craftorio/engine/service/common');
 
 const DOCS = ['intent', 'spec', 'plan']; // #633: the plan, the pre-flow's third document

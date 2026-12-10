@@ -1,5 +1,5 @@
 // The themes of the run's 3D view (run3d.js, the overlay; run3d/ draws with them), as plain data
-// (test/run3d-theme.test.js): which one is on, and the colours of the 3D scene in each.
+// (test/run-kit/run3d-theme.test.js): which one is on, and the colours of the 3D scene in each.
 // - dark (the default): the app's own dark tokens (style.css :root: --bg, --panel, --panel-2,
 //   --border, --text, --muted, --accent, --green, --yellow, --red), so the overlay looks like the
 //   rest of the app. A test compares `app` below with style.css.

@@ -1,12 +1,21 @@
 /* Settings screen (views/settings/settings.js): a page of sections, as the project's Settings (#267). The menu on
-   the left (its items are style.css's .sec-nav-item: an icon, a name, a summary) under three captions, the open
-   section beside it; at a narrow window the menu is a row of pills above the section. The shared rows (.s-group,
-   .s-row, .switch) are in style.css. */
+   the left (its items are style.css's .sec-nav-item, one line here: an icon and a name, #412) under three captions
+   and the "Search settings" field, the open section beside it (its header with the "saved automatically" note);
+   at a narrow window the menu is a row of pills above the section. The shared rows (.s-group, .s-row, .switch)
+   are in style.css. */
 .settings { display: flex; height: 100%; }
 .settings-nav { width: 264px; flex: none; overflow: auto; padding: 28px 12px 28px 20px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .settings-nav h1 { margin-bottom: 4px; padding-left: 10px; }
-.settings-nav-group { margin: 14px 0 4px; padding-left: 10px; }
+.settings-nav-group { margin: 12px 0 4px; padding-left: 10px; }
 .settings-tab.active { font-weight: inherit; }
+/* #412: one-line items, so the 11 sections fit a 900px window; the search filters them (hidden) */
+.settings-nav .sec-nav-item { padding: 6px 10px; }
+.settings-nav .sec-nav-icon { grid-row: auto; }
+.settings-nav .settings-tab[hidden], .settings-nav-group[hidden] { display: none; }
+/* the field is style.css's .list-search (theme, focus ring), full width in the menu */
+.settings-search { flex: none; width: 100%; max-width: none; margin: 6px 0 2px; }
+.settings-search-empty { margin: 6px 0 0; padding-left: 10px; }
+.settings-page .sec-head .settings-saved { margin-top: 4px; }
 .settings-body { flex: 1; min-width: 0; overflow: auto; padding: 28px 40px; }
 .settings-page { max-width: 880px; }
 .settings-title { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 4px; }
@@ -18,6 +27,8 @@
   .settings { flex-direction: column; }
   .settings-nav { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; overflow: visible; padding: 16px 20px 12px; border-right: none; border-bottom: 1px solid var(--border); }
   .settings-nav h1 { width: 100%; margin: 0 0 4px; padding-left: 0; }
+  .settings-search { width: 100%; margin: 0 0 4px; }
+  .settings-search-empty { width: 100%; margin: 0 0 4px; padding-left: 0; }
   .settings-nav-group { display: none; }
   .settings-body { padding: 20px 24px; }
 }

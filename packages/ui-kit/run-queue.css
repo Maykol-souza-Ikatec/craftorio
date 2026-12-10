@@ -1,0 +1,15 @@
+/* The sidebar's run queue indicator and its panel (#424, run-queue.js): in the footer's flow, under the Run item. */
+.nav-run-queue { font-size: 12px; color: var(--muted); }
+.nav-run-queue .nrq-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-run-queue[aria-expanded="true"] { color: var(--text); background: var(--panel-2); }
+.run-queue-panel { flex: none; max-height: 30vh; overflow: auto; margin: 2px 0 4px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); font-size: 12px; }
+.run-queue-panel .rqp-head { font-weight: 600; margin-bottom: 6px; }
+.run-queue-panel .rqp-lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 6px 0 2px; }
+.run-queue-panel .rqp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.run-queue-panel .rqp-item { display: flex; flex-direction: column; min-width: 0; padding: 2px 0; }
+.run-queue-panel .rqp-link { display: flex; align-items: center; gap: 6px; min-height: 24px; min-width: 0; padding: 2px 4px; border: 0; border-radius: var(--radius); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.run-queue-panel .rqp-link:hover { background: var(--panel-2); }
+.run-queue-panel .rqp-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.run-queue-panel .rqp-pos { flex: none; min-width: 18px; padding: 0 4px; border-radius: 8px; background: var(--panel-2); color: var(--muted); font-family: var(--mono); font-size: 11px; text-align: center; }
+.run-queue-panel .rqp-title { min-width: 0; }
+.run-queue-panel .rqp-sub { padding-left: 4px; font-size: 11px; }

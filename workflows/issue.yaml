@@ -235,7 +235,7 @@ agents:
     effort: low
     session: ephemeral
     capabilities: *vcs_only
-    skills: ["issue-creator-{% if inputs.git_platform == 'gl' %}gl{% else %}gh{% endif %}"]
+    skills: ["issue-creator-{% if inputs.git_platform == 'gl' %}gl{% else %}gh{% endif %}", human-writing]
     system_prompt: |
       You are the issue filer. The owner approved the drafts at the review gate; you file them
       exactly as approved with {% if inputs.git_platform == 'gl' %}glab{% else %}gh{% endif %} (create, comment or edit), with their labels, and
@@ -382,6 +382,8 @@ steps:
 
   - id: write
     agent: issue_writer
+    # #432: what the owner and the issue's readers read passes the slop check (hits go back to the writer once)
+    human_text: [message, "issues[].body", addition]
     save_as:
       - { path: "drafts/v{{ steps.write.visits }}.md", content: "{% for i in output.issues %}# {{ i.title }}\n\nLabels: {{ i.labels | join(', ') }}\n\n{{ i.body }}\n\n{% endfor %}" }
     prompt: |

@@ -1,5 +1,5 @@
 // @ts-check
-// #388 the lab panel: what app.js's showView draws in place of a lab screen (#215, a view's
+// #388 the lab panel: what view-registry.js's showView draws in place of a lab screen (#215, a view's
 // `nav.lab: true`) opened while Developer mode is off, from a Home card, a notification or a deep
 // link. It shows the screen's title with the LAB badge, "Lab screen: not finished yet", a primary
 // "Turn on Developer mode" button (saves the setting like Settings' switch, then applyDeveloperMode

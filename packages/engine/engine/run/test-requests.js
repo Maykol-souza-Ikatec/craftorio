@@ -34,10 +34,11 @@ const methods = {
   // Simulation: two simulated files. A run without a worktree or a base: the whole suite (the
   // machine adapter's affectedTests, packages/engine/engine/machine-actions.js). #553 `since`: a commit (the run's
   // whole suite) the changes are taken from instead of the base. #234 `failed`: the failed files to add
-  // instead of every file that failed in the run (a red round's own failures).
-  affectedSelection({ since = '', failed = null } = {}) {
+  // instead of every file that failed in the run (a red round's own failures). #175 `scope`: 'module' selects
+  // by module (affected-tests.js moduleSelection), 'affected' (default) by the import graph.
+  affectedSelection({ since = '', failed = null, scope = 'affected' } = {}) {
     const base = since || this.worktree?.base || render(this.wf.orchestrator?.worktree?.base || '', this.ctx).trim();
-    return this.machine.affectedTests({ root: this.ctx.worktree_dir, base, failed: failed || this.suiteFailedFiles, remote: this.worktree?.remote !== false });
+    return this.machine.affectedTests({ root: this.ctx.worktree_dir, base, failed: failed || this.suiteFailedFiles, remote: this.worktree?.remote !== false, scope });
   },
 
   // The numbers of the run's issues, for the engine's own commits (`(#n)`, #279; also run/format-check-step.js)
@@ -205,6 +206,21 @@ const methods = {
       + `Put them back as they were before your turn (\`git checkout ${head} -- <file>\` for a changed or deleted file, \`git rm\` for a new one)`
       + ' and commit, keeping your production changes. Describe what should be tested in your answer instead (in `test_notes` when the answer has it).'
       + ' Then answer again in full, in the format you were asked for.';
+    return this.followUpPrompt(agentName, prompt, previous, fix);
+  },
+
+  // #495: a turn refused under `edits_tests: paths` (the Refactor workflow's `move` kind): it changed test
+  // files beyond their paths. Same shape as testsRefusedPrompt; says what a move allows.
+  testsPathsRefusedPrompt(agentName, prompt, previous, files, head) {
+    const fix = 'The orchestrator refused your last turn: it changed test files beyond their paths, and in a move'
+      + ' refactor (edits_tests: paths) a test may only move:\n' + files.map((f) => `- ${f}`).join('\n') + '\n'
+      + 'A move allows two things in tests: moving or renaming a test file (content unchanged apart from its'
+      + ' require/import lines) to a path the suite runs (tests_paths), and changing only the module path of a'
+      + ' `require(...)` or `import ... from` line. Nothing else: no changed assertion, no new or deleted test,'
+      + ' no `.skip`, no changed imported names (a renamed export is a contract change).\n'
+      + `Put the rest back as it was before your turn (\`git checkout ${head} -- <file>\` for a changed or deleted file, \`git rm\` for a new one)`
+      + ' and commit, keeping your production changes and the moves. Describe what should change in the tests in your answer'
+      + ' instead (in `test_notes` when the answer has it). Then answer again in full, in the format you were asked for.';
     return this.followUpPrompt(agentName, prompt, previous, fix);
   },
 

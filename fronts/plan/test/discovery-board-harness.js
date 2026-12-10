@@ -1,6 +1,8 @@
 // Test helper (not a test) for the Discovery board screen's tests (#257,
-// fronts/plan/views/discovery/discovery.js): the whole page loaded with test/agent-chat-page-harness.js
-// (index.html parsed into test/mini-dom.js, every page script in one vm sandbox), the board's
+// fronts/plan/views/discovery/discovery.js): the page loaded with test/agent-chat-page-harness.js
+// (index.html parsed into test/mini-dom.js; #242: the base layers' scripts and those of
+// plan/discovery and the two screens it calls at run time, plan/inbox (DiscoveryCardParts) and
+// plan/documents (writeDocForCard), from fronts/modules.json, no build screen, in one vm sandbox), the board's
 // window.api methods backed by a small in-memory store, the header's project set to 'p1', then
 // showView('discovery'). The view's script is run by hand when index.html does not list it yet, so a
 // missing view fails the test that opens the board, never the file.
@@ -101,7 +103,8 @@ async function openBoard(opts = {}) {
   // #215: Discovery is a lab screen, shown only with Developer mode on
   const settingsOf = methods.getSettings || (() => ({}));
   methods.getSettings = async () => ({ ...(await settingsOf()), developerMode: true });
-  const page = await loadPage({ api: methods });
+  // #242: the base layers, the board's module and the plan screens it calls, no build screen
+  const page = await loadPage({ api: methods, modules: ['plan/discovery', 'plan/documents', 'plan/inbox'] });
   if (!page.sandbox.CurrentProject) page.sandbox.CurrentProject = {};
   page.sandbox.CurrentProject.get = () => P;
   const listed = require('@craftorio/ui-kit/test/renderer-app-harness').pageScripts().includes(VIEW);

@@ -1,0 +1,409 @@
+{
+  "modules": {
+    "agents": {
+      "layer": 3,
+      "paths": [
+        "domains/agents/"
+      ]
+    },
+    "backlog": {
+      "layer": 3,
+      "paths": [
+        "domains/backlog/"
+      ]
+    },
+    "chat": {
+      "layer": 3,
+      "paths": [
+        "domains/chat/"
+      ]
+    },
+    "checks": {
+      "layer": 2,
+      "paths": [
+        "engine/affected-tests.js",
+        "engine/agent-test-report.js",
+        "engine/build-cache.js",
+        "engine/cargo-affected.js",
+        "engine/check-findings.js",
+        "engine/check-logs.js",
+        "engine/check-step.js",
+        "engine/check-tools.js",
+        "engine/command-missing.js",
+        "engine/deps-cache.js",
+        "engine/e2e-wide.js",
+        "engine/format-only.js",
+        "engine/front-module-selection.js",
+        "engine/measure-step.js",
+        "engine/scenarios.js",
+        "engine/server-commands.js",
+        "engine/suite-command-line.js",
+        "engine/suite-counts.js",
+        "engine/suite-environment.js",
+        "engine/suite-failures.js",
+        "engine/suite-flaky.js",
+        "engine/suite-last-green.js",
+        "engine/suite-no-command.js",
+        "engine/suite-slot.js",
+        "engine/suite-step.js",
+        "engine/suite-test-files.js",
+        "engine/suite-text.js",
+        "engine/test-paths.js",
+        "engine/test-reads.js",
+        "engine/test-timeouts.js"
+      ]
+    },
+    "evidence": {
+      "layer": 3,
+      "paths": [
+        "domains/evidence/",
+        "domains/mockup/",
+        "engine/redact-baseline.js",
+        "engine/source-text.js",
+        "engine/test-ids.js",
+        "engine/ui-review-checks.js"
+      ]
+    },
+    "front-ai": {
+      "layer": 5,
+      "paths": [
+        "fronts/ai/"
+      ]
+    },
+    "front-analyser": {
+      "layer": 5,
+      "paths": [
+        "fronts/analyser/"
+      ]
+    },
+    "front-build": {
+      "layer": 5,
+      "paths": [
+        "fronts/build/"
+      ]
+    },
+    "front-plan": {
+      "layer": 5,
+      "paths": [
+        "fronts/plan/"
+      ]
+    },
+    "insights": {
+      "layer": 3,
+      "paths": [
+        "domains/analytics/",
+        "domains/usage/"
+      ]
+    },
+    "monitor": {
+      "layer": 3,
+      "paths": [
+        "domains/monitor/"
+      ]
+    },
+    "night": {
+      "layer": 3,
+      "paths": [
+        "domains/night/"
+      ]
+    },
+    "oracle": {
+      "layer": 3,
+      "paths": [
+        "domains/oracle/"
+      ]
+    },
+    "platform": {
+      "layer": 3,
+      "paths": [
+        "domains/cli/",
+        "domains/machine/",
+        "domains/platform/",
+        "domains/workspace/app-root.js",
+        "domains/workspace/legacy-env.js",
+        "domains/workspace/worker-client.js",
+        "engine/child-env.js",
+        "engine/engine-git.js",
+        "engine/machine-slot.js",
+        "engine/push-access.js",
+        "engine/run/field-rules.js",
+        "engine/simulation.js"
+      ]
+    },
+    "po": {
+      "layer": 3,
+      "paths": [
+        "domains/discovery/discovery-commit.js",
+        "domains/po/"
+      ]
+    },
+    "project": {
+      "layer": 3,
+      "paths": [
+        "domains/discovery/",
+        "domains/local/",
+        "domains/project/",
+        "domains/seed/"
+      ]
+    },
+    "providers": {
+      "layer": 3,
+      "paths": [
+        "domains/providers/",
+        "engine/capabilities.js",
+        "engine/mock-interview.js",
+        "engine/mock-plan.js",
+        "engine/providers.js"
+      ]
+    },
+    "refactor": {
+      "layer": 3,
+      "paths": [
+        "domains/refactor/"
+      ]
+    },
+    "releases": {
+      "layer": 3,
+      "paths": [
+        "domains/local/local-push.js",
+        "domains/releases/"
+      ]
+    },
+    "roadmap": {
+      "layer": 3,
+      "paths": [
+        "domains/project/base-health.js",
+        "domains/roadmap/"
+      ]
+    },
+    "run": {
+      "layer": 3,
+      "paths": [
+        "domains/night/night-watch.js",
+        "domains/run/"
+      ]
+    },
+    "run-base": {
+      "layer": 3,
+      "paths": [
+        "domains/writing/",
+        "engine/"
+      ]
+    },
+    "run-git": {
+      "layer": 2,
+      "paths": [
+        "engine/base-health-store.js",
+        "engine/base-update.js",
+        "engine/conventional-commits.js",
+        "engine/docs-push.js",
+        "engine/history-clean.js",
+        "engine/issue-labels.js",
+        "engine/merge-queue.js",
+        "engine/pr-closing.js",
+        "engine/pr-watcher.js",
+        "engine/probes.js",
+        "engine/project-document.js"
+      ]
+    },
+    "run-kernel": {
+      "layer": 2,
+      "paths": [
+        "engine/ci-triggers.js",
+        "engine/machine-actions.js",
+        "engine/refactor-contract.js",
+        "engine/run/accounts.js",
+        "engine/run/checkout.js",
+        "engine/run/closing-issues.js",
+        "engine/run/context-allowance.js",
+        "engine/run/costs.js",
+        "engine/run/gate-shape.js",
+        "engine/run/gates.js",
+        "engine/run/human-text.js",
+        "engine/run/load.js",
+        "engine/run/orchestrator-choice.js",
+        "engine/run/outputs.js",
+        "engine/run/pr-auto-merge.js",
+        "engine/run/pr-fix.js",
+        "engine/run/pr-footer.js",
+        "engine/run/rebase-guard.js",
+        "engine/run/resume.js",
+        "engine/run/schema-text.js",
+        "engine/run/sessions.js",
+        "engine/run/setup.js",
+        "engine/run/start-then.js",
+        "engine/run/step-registry.js",
+        "engine/run/supervision.js",
+        "engine/run/templates.js",
+        "engine/run/transitions.js",
+        "engine/run/turns.js",
+        "engine/run/wait-probe.js",
+        "engine/workflow.js"
+      ]
+    },
+    "run-steps": {
+      "layer": 2,
+      "paths": [
+        "engine/record-docs-step.js",
+        "engine/run/",
+        "engine/visual-baselines.js"
+      ]
+    },
+    "security": {
+      "layer": 3,
+      "paths": [
+        "domains/security/"
+      ]
+    },
+    "service": {
+      "layer": 4,
+      "paths": [
+        "service/"
+      ]
+    },
+    "service-backlog": {
+      "layer": 4,
+      "paths": [
+        "service/areas/backlog-watch.js",
+        "service/areas/backlog.js",
+        "service/areas/chain.js",
+        "service/areas/live-roadmap.js",
+        "service/areas/pipelines.js",
+        "service/areas/pr-review.js",
+        "service/areas/pulls.js",
+        "service/areas/releases.js",
+        "service/areas/roadmap.js",
+        "service/areas/triggers.js",
+        "service/channels/backlog.js",
+        "service/channels/chain.js",
+        "service/channels/nightwatch.js",
+        "service/channels/pipelines.js",
+        "service/channels/pulls.js",
+        "service/channels/releases.js",
+        "service/channels/roadmap.js",
+        "service/channels/triggers.js"
+      ]
+    },
+    "service-projects": {
+      "layer": 4,
+      "paths": [
+        "service/areas/oracle.js",
+        "service/areas/project-onboarding.js",
+        "service/areas/project-remove.js",
+        "service/areas/workflow-interview.js",
+        "service/areas/workflows.js",
+        "service/channels/onboarding.js",
+        "service/channels/product-owner.js",
+        "service/channels/projects.js",
+        "service/channels/workflows.js"
+      ]
+    },
+    "service-runs": {
+      "layer": 4,
+      "paths": [
+        "service/areas/app-update.js",
+        "service/areas/artifacts.js",
+        "service/areas/base-health.js",
+        "service/areas/budget.js",
+        "service/areas/chat-turns.js",
+        "service/areas/conflict-map.js",
+        "service/areas/gates.js",
+        "service/areas/insights.js",
+        "service/areas/keep-awake.js",
+        "service/areas/local-push.js",
+        "service/areas/phone-gates.js",
+        "service/areas/recover.js",
+        "service/areas/repository-workflows.js",
+        "service/areas/resume.js",
+        "service/areas/run-lists.js",
+        "service/areas/run-meta.js",
+        "service/areas/runs.js",
+        "service/areas/sessions.js",
+        "service/areas/terminals.js",
+        "service/areas/usage.js",
+        "service/channels/analytics.js",
+        "service/channels/app-update.js",
+        "service/channels/app.js",
+        "service/channels/artifacts.js",
+        "service/channels/chat.js",
+        "service/channels/phonegates.js",
+        "service/channels/runs.js",
+        "service/channels/sessions.js",
+        "service/channels/usage.js"
+      ]
+    },
+    "service-workspace": {
+      "layer": 4,
+      "paths": [
+        "service/areas/cli-setup.js",
+        "service/areas/findings.js",
+        "service/areas/index-db.js",
+        "service/areas/interface-language.js",
+        "service/areas/notifications.js",
+        "service/areas/settings.js",
+        "service/areas/workspace.js",
+        "service/channels/agents.js",
+        "service/channels/cli-setup.js",
+        "service/channels/findings.js",
+        "service/channels/notify.js",
+        "service/channels/pasted-images.js",
+        "service/channels/skills.js",
+        "service/channels/storage.js",
+        "service/channels/voice.js"
+      ]
+    },
+    "shared": {
+      "layer": 0,
+      "paths": [
+        "../shared/"
+      ]
+    },
+    "supervisor": {
+      "layer": 3,
+      "paths": [
+        "domains/supervisor/"
+      ]
+    },
+    "transport": {
+      "layer": 4,
+      "paths": [
+        "bin/",
+        "control/",
+        "server/"
+      ]
+    },
+    "triggers": {
+      "layer": 3,
+      "paths": [
+        "domains/triggers/"
+      ]
+    },
+    "workflow": {
+      "layer": 3,
+      "paths": [
+        "domains/workflow/"
+      ]
+    },
+    "workspace": {
+      "layer": 3,
+      "paths": [
+        "domains/account/",
+        "domains/cli/cli-trust.js",
+        "domains/session/",
+        "domains/workspace/"
+      ]
+    },
+    "worktree": {
+      "layer": 3,
+      "paths": [
+        "domains/run/run-owner.js",
+        "engine/base-ref.js",
+        "engine/closing-trailer.js",
+        "engine/git-exec.js",
+        "engine/pr-review.js",
+        "engine/push-refusal.js",
+        "engine/worktree.js"
+      ]
+    }
+  }
+}

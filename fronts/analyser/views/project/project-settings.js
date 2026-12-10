@@ -46,15 +46,15 @@
   let loaded = null; // { id, workflows, hints }: read once per project, kept across redraws
   const SECTIONS = ['workflows', 'params', 'documents', 'general', 'advanced'];
   const KINDS = () => window.DefaultWorkflow.SETTINGS_KINDS;
-  // the sections' icons (24px strokes, the frozen mockup's line icons)
+  // the sections' icons (the kit's, packages/ui-kit/icons.js)
   const SECTION_ICON = {
-    workflows: 'M6 3v12M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a9 9 0 0 1-9 9',
-    params: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M16 4v4M8 10v4M14 16v4',
-    documents: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6',
-    general: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2',
-    advanced: 'M4 17l6-5-6-5M12 19h8',
+    workflows: 'branch',
+    params: 'sliders',
+    documents: 'document',
+    general: 'settings',
+    advanced: 'terminal',
   };
-  const svg = (d, size = 16, box = 24) => `<svg aria-hidden="true" viewBox="0 0 ${box} ${box}" width="${size}" height="${size}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const icon = (name) => window.Icons.icon(name);
   const clone = (v) => JSON.parse(JSON.stringify(v || {}));
   const same = (a, b) => String(a ?? '') === String(b ?? '');
 
@@ -264,7 +264,8 @@
     return `<span class="badge ps-origin" data-origin="${origin}" data-testid="param-origin-${esc(key)}">${esc(t(`project.settings_origin_${origin}`))}</span>${reset}${fallback}`;
   }
 
-  const icon16 = (d) => (d ? `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` : '');
+  // a mode tile's icon: WorkflowTiles.ICONS names the kit icon
+  const tileIcon = (name) => (name ? icon(name) : '');
   // the mark of the workflow's default, on its option and in the legend
   const defaultDot = () => `<span class="ps-default-dot" title="${esc(t('project.settings_default_mark'))}"></span><span class="sr-only"> (${esc(t('project.settings_default_mark'))})</span>`;
   // a group's name in the interface language (the YAML's English one when there is no key for it)
@@ -282,7 +283,7 @@
     const label = labelOf(key, def);
     const choices = Array.isArray(def.enum) ? def.enum : def.type === 'boolean' ? [true, false] : null;
     const control = choices && !def.multiple
-      ? `<div class="ps-tiles" role="group" aria-label="${esc(label)}">${choices.map((v) => `<button type="button" class="ps-tile" data-ps-act="param" data-kind="${esc(kind)}" data-key="${esc(key)}" data-value="${esc(v)}" data-testid="param-tile-${esc(key)}-${esc(v)}" aria-pressed="${same(v, value)}">${key === 'mode' ? icon16(window.WorkflowTiles?.ICONS?.mode?.[v]) : ''}${esc(def.type === 'boolean' && !def.options ? t(v ? 'project.settings_yes' : 'project.settings_no') : optionText(def, v))}${hasDefault(def) && same(v, def.default) ? defaultDot() : ''}</button>`).join('')}</div>`
+      ? `<div class="ps-tiles" role="group" aria-label="${esc(label)}">${choices.map((v) => `<button type="button" class="ps-tile" data-ps-act="param" data-kind="${esc(kind)}" data-key="${esc(key)}" data-value="${esc(v)}" data-testid="param-tile-${esc(key)}-${esc(v)}" aria-pressed="${same(v, value)}">${key === 'mode' ? tileIcon(window.WorkflowTiles?.ICONS?.mode?.[v]) : ''}${esc(def.type === 'boolean' && !def.options ? t(v ? 'project.settings_yes' : 'project.settings_no') : optionText(def, v))}${hasDefault(def) && same(v, def.default) ? defaultDot() : ''}</button>`).join('')}</div>`
       : `<input type="text" id="ps-param-${esc(kind)}-${esc(key)}" data-ps-input="${esc(key)}" data-kind="${esc(kind)}" aria-label="${esc(label)}" value="${esc(Array.isArray(value) ? value.join(', ') : value ?? '')}" />`;
     return `<div class="ps-param${choices && !def.multiple ? '' : ' ps-param-text'}" data-testid="workflow-param-${esc(key)}" data-key="${esc(key)}"${shown ? '' : ' hidden'}>
         <div class="ps-param-info">
@@ -490,7 +491,7 @@
   }
 
   const menu = (p) => SECTIONS.map((id) => `<button type="button" class="sec-nav-item${cur.section === id ? ' active' : ''}" data-ps-act="section" data-section="${id}" data-testid="project-settings-nav-${id}"${cur.section === id ? ' aria-current="page"' : ''}>
-      <span class="sec-nav-icon">${svg(SECTION_ICON[id])}</span><b>${esc(t(`project.settings_section_${id}`))}</b>
+      <span class="sec-nav-icon">${icon(SECTION_ICON[id])}</span><b>${esc(t(`project.settings_section_${id}`))}</b>
       <span class="sec-nav-summary muted small" data-testid="project-settings-summary-${id}">${esc(summaryOf(p, id))}</span></button>`).join('');
 
   const section = (id, body) => `<section class="ps-sec${cur.section === id ? '' : ' hidden'}" id="ps-sec-${id}" data-testid="project-settings-section-${id}" aria-labelledby="ps-h-${id}">
@@ -512,7 +513,7 @@
               ${field('ps-description', t('projects.description'), p.description, { optional: true })}`)}
             ${group(t('project.settings_group_source'), `
               ${field('ps-repo', t('projects.git_repository'), p.repo, { optional: true, placeholder: t('projects.https_github_com_owner_repo_git') })}
-              ${field('ps-folder', t('projects.folder_2'), p.folder, { row: `<button type="button" id="ps-pick" class="btn sm" aria-label="${esc(t('project.settings_pick_folder'))}">…</button>` })}`)}
+              ${field('ps-folder', t('projects.folder_2'), p.folder, { row: `<button type="button" id="ps-pick" class="btn sm" aria-label="${esc(t('project.settings_pick_folder'))}">${window.Icons.icon('folder')}</button>` })}`)}
             ${group(t('project.settings_group_branch'), `
               ${field('ps-base', t('project.settings_base_branch'), p.runDefaults?.base_branch, { optional: true, hint: t('project.settings_base_branch_hint') })}
               ${baseBehind(p.runDefaults?.base_behind)}`)}`)}

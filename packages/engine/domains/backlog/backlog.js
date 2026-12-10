@@ -66,6 +66,7 @@ const {
   withSyncedText,
 } = require('./issues');
 const { refreshCopies } = require('../roadmap/roadmap');
+const { dependencyNote } = require('../roadmap/roadmap-schedule');
 const TimeZone = require('../analytics/time-zone');
 const { ARCHIVED_LABEL, archiveBlockReason } = require('@craftorio/shared/backlog-archive');
 const { namesOf } = require('@craftorio/shared/default-workflow');
@@ -757,12 +758,15 @@ function withOutsideNotice(inputs, notice) {
 
 // The task of a group: every issue (title, URL and body) in the order selected, shipped together.
 // #207: a local issue is named "L-<n>" (issueLabel), never "#<n>" (the platform's issue or PR with that number).
+// #381: the issues' dependency links as one "Order:" line (roadmap-schedule.js dependencyMap), when any link is known.
 function groupTask(issues) {
   const refs = issues.map(issueLabel).join(', ');
+  const order = dependencyNote(issues.filter((i) => !isLocalRef(i)));
   return [
     `Implement these ${issues.length} issues together (${refs}).`,
     'They ship together in one branch and one PR/MR that closes every one of them. Account for each issue: '
       + 'say what was done for each one, and if one cannot be done, say which and why (never drop it silently).',
+    ...(order ? [`Order: ${order}.`] : []),
     ...issues.map((i, n) => `## ${n + 1}. ${issueLabel(i)} ${i.title}\n\n${outsideNotice(i)}${securityNotice(i)}${issueLine(i)}${i.body || ''}`.trim()),
   ].join('\n\n');
 }
@@ -875,6 +879,7 @@ module.exports = {
   archiveIssues,
   backlogState,
   cliTarget,
+  dependencyNote, // #381: the issues' order for the Product Owner's report (roadmap-schedule.js)
   fetchIssue,
   freshIssues,
   issueAppendBody,

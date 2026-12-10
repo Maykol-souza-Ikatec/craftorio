@@ -4,7 +4,8 @@
 // the gate brief) and waits for `resolveApproval` (the public API the service and the UI answer
 // with; a `feedback_required` choice without a text is refused); `withdrawApproval` closes an
 // open gate, `pendingGates` lists them for runs:active. The time a gate is open is not run time
-// (`syncGateClock`, #416; a gate a recovery asks again keeps its first requested_at, #10), and an
+// (`syncGateClock`, #416; a gate a recovery asks again keeps its first requested_at, #10; #451: a workflow
+// gate a recovered run waited at is kept as it was, `restoreGate`, with no new event), and an
 // answer given while the run is over a limit stops the run at the gate before it is taken. Automation never crosses a gate:
 // `kind: escalation` only lets the supervisor on call try first (packages/engine/engine/run/supervision.js).
 // #165: a gate's message reads in the interface language with `message_key` + `message_params` (gateMessage), a
@@ -15,7 +16,7 @@
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
 const { gateStatusOf } = require('@craftorio/shared/gate-facts');
-const dependencyGuard = require('../../domains/security/dependency-guard');
+const { dependencyGuard } = require('./step-registry');
 const { checkAttachments } = require('../providers');
 const gateSummary = require('../gate-summary');
 const {
@@ -128,21 +129,48 @@ function gateDependencies(step, ctx) {
   };
 }
 
+// the gates the supervisor on call tries first: an escalation, or one an exhausted loop leads to;
+// never a human_edit gate (#647), which only the person ends
+const supervisedGate = (step, exhausted) => step.type === 'human_approval' && (step.kind === 'escalation' || !!exhausted);
+
 const methods = {
+  // A gate step's visit (runStep, packages/engine/engine/workflow.js): `kind: escalation`, or a gate an exhausted loop
+  // leads to: the supervisor on call tries first; else the gate opens with its diagnosis or the answer it may not take
+  // alone (#124). A decision gate: it may only send the run back. A human_edit gate (#647) is the person's.
+  // #451: a restored gate (takeRestoredGate) was opened after its supervisor on call already tried: never a second try.
+  // Resolves to { next: <step> } (the supervisor's goto, a failed check's recovery route) or { output, scope }.
+  async runGateStep(step, st, t0, exhausted, restored) {
+    const oc = !restored && supervisedGate(step, exhausted) ? await this.superviseEscalation(step, st, t0, { decision: step.kind !== 'escalation' }) : null;
+    if (oc?.goto) { exhausted?.refund(); return { next: oc.goto }; }
+    const routed = oc?.route !== undefined;
+    const gate = routed ? { answer: oc.route, feedback: '' } : await this.openGate(step, t0, oc?.diagnosis, restored);
+    if (gate.recover) return { next: gate.recover }; // #423: an answered gate already waited for a free slot (requestApproval)
+    // who answered (#260): a `ship:` transition only follows the owner's own answer
+    st.answeredBy = routed ? 'supervisor' : gate.by || 'unknown';
+    // #124: a gate the supervisor answered alone says who, why and the answer's label
+    const { output, scope } = gateScope(this.ctx, step, gate.answer, gate.feedback, routed ? oc.answer : {});
+    const picked = (step.choices || []).find((c) => c.id === gate.answer);
+    if (picked?.then !== undefined) this.thenFromChoice(step, picked);
+    st.output = output;
+    return { output, scope };
+  },
+
   // A gate with `check:` (approve_merge): the PR/MR is checked right before the gate opens (its
   // message shows `check`), and again each time another run merges into the same repository while
   // it is open. With `check.on_fail`, a PR/MR that is not mergeable never reaches the person: the
   // gate is not opened (or is withdrawn) and the run takes the recovery route (recoverFromActionError).
   // A check that could not run (`error`) opens the gate anyway; the approved merge checks again.
   // Resolves to the approval ({ answer, feedback }) or { recover: <next step> }.
-  async openGate(step, t0, diagnosis = null) {
+  // restored: the gate a recovery kept open (#451): its check already ran before it opened, only the watch goes on.
+  /** @param {{ id: string, answered: Promise<any> } | null} [restored] */
+  async openGate(step, t0, diagnosis = null, restored = null) {
     const c = step.check;
-    if (!c) return this.requestApproval(step, diagnosis);
+    if (!c) return this.requestApproval(step, diagnosis, restored);
     const failed = (r) => !!c.on_fail && !['passed', 'error'].includes(r.state);
-    const first = await this.runCheck(c, step, 'check', this.ctx);
-    if (failed(first)) return { recover: await this.gateCheckFailed(step, first, t0) };
-    const pending = this.requestApproval(step, diagnosis);
-    const id = `a${this.nApproval}`;
+    const first = restored ? null : await this.runCheck(c, step, 'check', this.ctx);
+    if (first && failed(first)) return { recover: await this.gateCheckFailed(step, first, t0) };
+    const pending = this.requestApproval(step, diagnosis, restored);
+    const id = restored ? restored.id : `a${this.nApproval}`;
     const key = this.mergeKey(c, this.ctx);
     const off = mergeQueue.onMerged(async (m) => {
       if (m.runId === this.runId || m.key !== key || !this.approvals.has(id)) return;
@@ -193,10 +221,13 @@ const methods = {
   // diagnosis: the supervisor on call could not solve the problem of an escalation gate
   // ({ explanation, what, recommend: { option, reason }, options: [{ id, consequence }], details, user_action, note }):
   // it goes in `supervisor` and in the gate's shape (#438), the explanation under the message for the timeline.
-  /** @param {{ explanation?: string, what?: string, recommend?: { option: string, reason: string } | null, options?: { id: string, consequence: string }[] | null, details?: string[] | null, user_action?: string | null, note?: string } | null} [diagnosis] */
-  requestApproval(step, diagnosis = null) {
+  /** @param {{ explanation?: string, what?: string, recommend?: { option: string, reason: string } | null, options?: { id: string, consequence: string }[] | null, details?: string[] | null, user_action?: string | null, note?: string } | null} [diagnosis]
+   *  @param {{ id: string, answered: Promise<any> } | null} [restored] */
+  // restored: the gate a recovery kept open (#451, takeRestoredGate): its answer, nothing asked again.
+  requestApproval(step, diagnosis = null, restored = null) {
     // #368: a run pausing after its current turn asks nothing more (a gate is never answered by a pause)
     if (this.pausing) return Promise.reject(pausedError());
+    if (restored) return this.afterAnswer(step, restored.answered);
     const id = `a${++this.nApproval}`;
     const own = this.gateMessage(step);
     let message = own + diagnosisText(diagnosis);
@@ -275,28 +306,64 @@ const methods = {
     };
 
     // registered before its event, so runs:active lists it as soon as anyone hears of it
-    const answered = new Promise((resolve, reject) => {
+    const answered = this.holdGate(step, { approval_id: id, step_id: step.id, message, choices, feedback, ...extra, requested_at: requestedAt }, timeout || null);
+    this.emitEvent('approval.requested', { approval_id: id, step_id: step.id, message, choices, feedback, ...extra });
+    if (this.approvals.has(id)) this.setStatus(this.orchestrator, 'waiting'); // not answered by a listener already
+    return this.afterAnswer(step, answered);
+  },
+
+  // An open gate waiting for its answer: registered in `approvals` with what pendingGates() hands the UI (so a
+  // reloaded window rebuilds the gate without its event), its timeout (ms, null: none) answering the last choice
+  // (or rejecting a yes/no gate). Resolves to { answer, feedback, by } or { withdrawn }.
+  holdGate(step, gate, timeout) {
+    return new Promise((resolve, reject) => {
       const onTimeout = step.choices ? step.choices[step.choices.length - 1].id : false;
-      const timer = timeout ? setTimeout(() => this.resolveApproval(id, onTimeout, 'timeout'), timeout) : undefined;
-      this.approvals.set(id, {
+      const timer = timeout != null ? setTimeout(() => this.resolveApproval(gate.approval_id, onTimeout, 'timeout'), timeout) : undefined;
+      this.approvals.set(gate.approval_id, {
         stepId: step.id,
-        // what pendingGates() hands the UI, so a reloaded window rebuilds the gate without its event
-        gate: { approval_id: id, step_id: step.id, message, choices, feedback, ...extra, requested_at: requestedAt },
+        gate,
         resolve: (v) => { clearTimeout(timer); resolve(v); },
         reject: (e) => { clearTimeout(timer); reject(e); },
       });
       this.syncGateClock();
     });
-    this.emitEvent('approval.requested', { approval_id: id, step_id: step.id, message, choices, feedback, ...extra });
-    if (this.approvals.has(id)) this.setStatus(this.orchestrator, 'waiting'); // not answered by a listener already
-    // #423: the one place every gate's answer comes back through: the run held no slot while a person decided
-    // (service onlyWaits), so it waits for a free one before working again. A gate of the PR monitor keeps the run
-    // waiting for its merge (no slot: runPrFix takes one for a fix), a withdrawn gate waits in openGate before its
-    // recovery route, and an answer that only ends the run (answerEnds) has no work to wait for.
+  },
+
+  // #423: the one place every gate's answer comes back through: the run held no slot while a person decided
+  // (service onlyWaits), so it waits for a free one before working again. A gate of the PR monitor keeps the run
+  // waiting for its merge (no slot: runPrFix takes one for a fix), a withdrawn gate waits in openGate before its
+  // recovery route, and an answer that only ends the run (answerEnds) has no work to wait for.
+  afterAnswer(step, answered) {
     return answered.then(async (v) => {
       if (!this.prMonitor && !v?.withdrawn && !answerEnds(this.ctx, step, v)) await this.waitForSlot?.();
       return v;
     });
+  },
+
+  // #451: a recovered run that waited at a workflow gate opens it again as it was recorded (`ev`, its
+  // approval.requested: same id, message, choices and requested_at), with no new event: nothing wakes the Oracle
+  // or notifies again, and the step that opened it is not entered again (runStep takes it, takeRestoredGate).
+  // Its timeout counts from when it was first asked. Returns the gate's id.
+  restoreGate(step, ev) {
+    const { seq, ts, run_id: runId, type, ...fields } = ev;
+    const requestedAt = Date.parse(ts);
+    const gate = { ...fields, requested_at: new Date(Number.isFinite(requestedAt) ? requestedAt : Date.now()).toISOString() };
+    if (this.recovered) this.recovered.openGate = null; // its requested_at is the gate's own (firstAskedAt)
+    const timeout = parseDuration(step.timeout, null);
+    const left = timeout == null ? null : Math.max(0, timeout - (Date.now() - Date.parse(gate.requested_at)));
+    const answered = this.holdGate(step, gate, left);
+    answered.catch(() => {}); // a stop or a pause before runStep takes it: the run ends, nobody awaits it yet
+    this.restoredGate = { stepId: step.id, id: gate.approval_id, answered };
+    this.setStatus(this.orchestrator, 'waiting');
+    return gate.approval_id;
+  },
+
+  // #451: the gate restoreGate kept for the step's first visit after the recovery ({ id, answered }), once; else null
+  takeRestoredGate(stepId) {
+    const r = this.restoredGate;
+    if (!r || r.stepId !== stepId) return null;
+    this.restoredGate = null;
+    return r;
   },
 
   // #567: an agent step with `ask_human: true` whose answer has `needs_human.question` (12-Factor
@@ -370,6 +437,19 @@ const methods = {
       return `\n\n---\nYou asked "${a.question}" again. The supervisor on call answered for the owner with your own default: ${pick}. Go on with it${a.feedback ? `\n${a.feedback}` : ''}`;
     }
     return `\n\n---\nThe owner answered your question "${a.question}": ${pick}${a.feedback ? `\n${a.feedback}` : ''}`;
+  },
+
+  // The run's one-shot notes for the next agent turn (consumed by runAgentStep): the work restored from
+  // the previous attempt and, #403, a suite round's rebase onto the moved base. A fan-out (e.g. reviewers)
+  // sees them and leaves them for the next single-agent turn.
+  runNotes(step) {
+    let notes = '';
+    for (const key of ['restoredWorkNote', 'baseSyncNote']) {
+      if (!this[key]) continue;
+      notes += `\n\n---\n${this[key]}`;
+      if (!step.agents) this[key] = null;
+    }
+    return notes;
   },
 
   // A gate's summary template (#213), rendered and trimmed: '' when the step has none, is engine-made
@@ -550,7 +630,7 @@ const methods = {
     if (!scripts.length || this.machine?.simulated) return;
     const root = path.dirname(path.dirname(this.runDir));
     for (const p of scripts) {
-      try { dependencyGuard.allowInstallScript(root, p.name, p.version); } catch (e) {
+      try { dependencyGuard().allowInstallScript(root, p.name, p.version); } catch (e) {
         this.emitEvent('log', { level: 'warn', message: `could not remember the install script of ${p.name}@${p.version}: ${e.message}` });
       }
     }

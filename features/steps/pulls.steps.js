@@ -887,7 +887,7 @@ Then('the details say the pull request cannot be read: {string}', async ({ e2e }
 //                                             data-ci="passed | failed | running"; its text has the message, the
 //                                             author, its age ("4 h ago") and its CI status; a click shows only
 //                                             that commit's files in Files changed
-// (the same data-testids as fronts/build/test/renderer-pulls-files-227.test.js)
+// (the same data-testids as fronts/build/test/run-pull-requests/renderer-pulls-files-227.test.js)
 
 const detailFiles = (page) => preview(page).getByTestId('pull-file');
 const detailFile = (page, p) => detailFiles(page).and(page.locator(`[data-path="${p}"]`));

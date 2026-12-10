@@ -26,6 +26,10 @@ Unset: leave the runner's default.
   runs it after your step (never run it yourself then); only without a suite step, use it for the full run.
 - Package manager from the lockfile: `package-lock.json` → npm, `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn.
 - No framework yet: plain Node → `node:test` + `node:assert/strict`; Vite/TS front end → Vitest.
+- Where a new test file goes: the project's placement doc first (this orchestrator:
+  `docs/agents/testing/running-and-placement.md`). Here a front test goes in its module's folder,
+  `fronts/<front>/test/<suite>/` (`<suite>` from the module `<front>/<suite>` of `fronts/modules.json`
+  it mainly tests), never at the root of `fronts/<front>/test/`: `npm run check` refuses it (#506).
 - Always non-interactive (`vitest run`, never watch mode; set `CI=true` if needed).
 - While iterating run single files, filtered to the tests you write (`--test-name-pattern`, `-t`,
   `--grep`), a slow file at most once per round; the whole suite is the orchestrator's (see

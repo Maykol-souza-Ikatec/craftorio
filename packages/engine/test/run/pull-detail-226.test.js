@@ -1,7 +1,7 @@
 // #226 the channel pulls:detail ({ projectId, url } → the detail of one PR) for the PRs screen: any PR (a run's, a
 // person's, Dependabot's), its body, labels and reviewers, the run that opened it (issue, gates, fix rounds) and one
 // timeline of the run's and the PR's events by time. Acceptance tests, written before the code.
-// Seams (as ../service/pulls-area-225.test.js): the service on a scratch workspace (../service/helpers makeService)
+// Seams (as ../service-backlog/pulls-area-225.test.js): the service on a scratch workspace (../service/helpers makeService)
 // with one project on github.com/acme/shop, the platform's CLI through the host's readPrJson (the fake gh below), a
 // finished run that opened PR 11 written to the workspace's runs (events.jsonl, as pulls-area-812.test.js). Under
 // the test runner every service call is also checked against the channel's schema.result.

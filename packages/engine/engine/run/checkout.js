@@ -50,10 +50,7 @@ const buildCache = require('../build-cache');
 const { pathCrates } = require('../cargo-affected');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
-const {
-  installScriptAllowed,
-  projectApprovedScripts,
-} = require('../../domains/security/dependency-guard');
+const { dependencyGuard } = require('./step-registry');
 const {
   DEVELOPER_STEPS,
   developerOutput,
@@ -107,7 +104,7 @@ function baseApprovedScripts(wt) {
   };
   const base = wt.remote !== false && exists(remote) ? remote : wt.base;
   const dir = wt.dir && wt.workDir ? path.relative(wt.dir, wt.workDir).split(path.sep).join('/') : '';
-  return projectApprovedScripts({ repo: wt.repo, base, dir });
+  return dependencyGuard().projectApprovedScripts({ repo: wt.repo, base, dir });
 }
 
 // #166: the install scripts the owner allowed at a dependency gate (the workspace's list) run after the install;
@@ -117,7 +114,48 @@ function scriptAllowance(run) {
   let approved;
   const workspace = path.dirname(path.dirname(run.runDir));
   return (name, version) => (approved ??= new Set(baseApprovedScripts(run.worktree))).has(`${name}@${version}`)
-    || installScriptAllowed(workspace, name, version);
+    || dependencyGuard().installScriptAllowed(workspace, name, version);
+}
+
+// #472: the dependency install the run does for the lockfile `detect` found (`d`), said in a folder `where`
+// (#510: ` in backend/`), or null without one
+function installOf(d, ignoreScripts, where = '') {
+  if (d?.manager && !d.notCached) return `\`${d.manager} ${depsCache.installArgs(d, ignoreScripts).join(' ')}\`${where}`;
+  if (d?.notCached) return `none by the run${where} (${d.lockfile} is not cached: ${d.notCached})`;
+  return null;
+}
+
+// #472: the dependency install of the run's checkout `dir` for its repository-commands line: the root's, else
+// (#510) one per subproject in its own folder, else a package.json without a lockfile's, else null
+function repoInstall(dir, ignoreScripts) {
+  const d = depsCache.detect(dir);
+  if (d) return installOf(d, ignoreScripts);
+  const subs = depsCache.subprojects(dir);
+  if (subs.length) return subs.map((sub) => installOf(depsCache.detect(path.join(dir, sub)), ignoreScripts, ` in ${sub}/`)).join(', ');
+  return fs.existsSync(path.join(dir, 'package.json')) ? 'none by the run (package.json without a lockfile: npm scripts run only when an agent runs them)' : null;
+}
+
+// The agents' guide lines of a folder's deps-cache result `w` linked to the cache (`nm`: how its node_modules is
+// named: `node_modules`, #510 `backend/node_modules`)
+function readyLines(w, nm) {
+  const lines = [`- Dependencies are ready: \`${nm}\` links to the shared dependency cache (installed once per ${w.lockfile} content). Never run ${w.manager === 'npm' ? '`npm ci`' : `a clean ${w.manager} install`} and never delete \`${nm}\`: it would empty the cache for every run. Adding a package with the package manager (\`${w.manager} ${w.manager === 'npm' ? 'install' : 'add'} <pkg>\`) is fine: the engine installs the new lockfile into the cache after your turn. To check that the dependencies match package.json, use \`npm ls --all\`.`];
+  // #599: the workspace packages are links into this worktree, not into the cache
+  if (w.workspace_links != null) lines.push(`- The workspace packages in \`${nm}\` (${w.workspace_links}) link to this worktree's own folders: edit them there; the other runs never see your changes.`);
+  return lines;
+}
+
+const linkedToCache = (w) => !!w?.entry && ['hit', 'linked', 'miss'].includes(w.status);
+
+// The agents' guide lines of the worktree's deps-cache result `w`: linked to the cache, or to install by hand;
+// #510: one per subproject (`w.subprojects`), each linked or not on its own (a yarn workspaces one is not cached)
+function worktreeDepsLines(w) {
+  if (w?.subprojects) {
+    return w.subprojects.flatMap((s) => (linkedToCache(s)
+      ? readyLines(s, `${s.dir}/node_modules`)
+      : [`- Dependencies of \`${s.dir}/\` are not linked from the shared cache (${s.reason || s.status}): install them yourself in \`${s.dir}/\` when they are missing.`]));
+  }
+  if (linkedToCache(w)) return readyLines(w, 'node_modules');
+  return w && w.status !== 'none' ? [`- Dependencies are not linked from the shared cache (${w.reason || w.status}): install them yourself when they are missing.`] : [];
 }
 
 // The `deps.ready` event of a deps-cache result
@@ -225,7 +263,7 @@ const methods = {
     const fromId = this.resume.runId;
     const fromDir = path.join(path.dirname(this.runDir), String(fromId || ''));
     if (fromId && runOwnedElsewhere(fromDir)) {
-      throw new Error(`Run ${fromId} is still running (its owner, pid ${readOwner(fromDir).pid}, is alive): its worktree ${dir} is not reused; resume it once it has stopped`);
+      throw new Error(`Run ${fromId} is still running (its owner, pid ${readOwner(fromDir)?.pid}, is alive): its worktree ${dir} is not reused; resume it once it has stopped`);
     }
     if (!this.stopProcesses || !dir || !fs.existsSync(dir)) return;
     if (fromId && (readOwner(fromDir) || fs.existsSync(path.join(fromDir, 'summary.json')))) return;
@@ -271,12 +309,7 @@ const methods = {
   // so the recording shows the repository code the run is about to run
   logRepoCommands(dir) {
     if (!dir) return;
-    const d = depsCache.detect(dir);
-    const hasPackage = fs.existsSync(path.join(dir, 'package.json'));
-    let install = null;
-    if (d?.manager && !d.notCached) install = `\`${d.manager} ${depsCache.installArgs(d, this.ignoreInstallScripts).join(' ')}\``;
-    else if (d?.notCached) install = `none by the run (${d.lockfile} is not cached: ${d.notCached})`;
-    else if (hasPackage) install = 'none by the run (package.json without a lockfile: npm scripts run only when an agent runs them)';
+    const install = repoInstall(dir, this.ignoreInstallScripts);
     const given = this.ctx?.inputs?.check_command;
     const checks = checkStep.checkCommands(dir, given);
     // #50: said here too, for a workflow whose route skips a check step with nothing to run
@@ -399,14 +432,7 @@ const methods = {
   depsGuide() {
     const w = this.deps?.worktree;
     const b = this.deps?.base;
-    const lines = [];
-    if (w?.entry && ['hit', 'linked', 'miss'].includes(w.status)) {
-      lines.push(`- Dependencies are ready: \`node_modules\` links to the shared dependency cache (installed once per ${w.lockfile} content). Never run ${w.manager === 'npm' ? '`npm ci`' : `a clean ${w.manager} install`} and never delete \`node_modules\`: it would empty the cache for every run. Adding a package with the package manager (\`${w.manager} ${w.manager === 'npm' ? 'install' : 'add'} <pkg>\`) is fine: the engine installs the new lockfile into the cache after your turn. To check that the dependencies match package.json, use \`npm ls --all\`.`);
-      // #599: the workspace packages are links into this worktree, not into the cache
-      if (w.workspace_links != null) lines.push(`- The workspace packages in \`node_modules\` (${w.workspace_links}) link to this worktree's own folders: edit them there; the other runs never see your changes.`);
-    } else if (w && w.status !== 'none') {
-      lines.push(`- Dependencies are not linked from the shared cache (${w.reason || w.status}): install them yourself when they are missing.`);
-    }
+    const lines = worktreeDepsLines(w);
     // #166: the dependency check's gate shows each new direct dependency with the developer's own reason
     if ((this.wf?.steps || []).some((s) => s.type === 'dependency_check')) {
       lines.push('- A new direct dependency (a package added to a package.json) stops the run at the owner\'s New dependency gate, after the dependency check: name each one in your answer as `new_dependencies: [{ "name": "<package>", "reason": "<why it is needed>", "alternatives": ["<an existing dependency or the standard library you considered>"] }]`. Prefer an existing dependency or the standard library.');

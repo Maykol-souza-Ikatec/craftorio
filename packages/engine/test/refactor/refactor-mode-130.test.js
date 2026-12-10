@@ -17,6 +17,7 @@
 // - the roadmap's ending of a refactor item (DefaultWorkflow.runEnding, what the card's badge shows) in a
 //   Remote project is the pull request ('pr'), not 'local'.
 // Each test loads the workflows itself.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

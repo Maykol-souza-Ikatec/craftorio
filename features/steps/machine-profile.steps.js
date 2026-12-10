@@ -7,6 +7,8 @@
 // data-testids: machine-profile-line (the line), machine-profile-state (data-state="auto|manual|unknown"),
 // machine-profile-use ("Use these values" button), machine-profile-back-to-auto (the link).
 // The manual value is the existing "Maximum concurrent runs" number input (aria-label).
+// #309: the same number-field steps set and read Settings › Execution's context guard rail
+// (data-testid="setting-context-guard-rail", in millions of tokens: "... to 300 million tokens").
 
 const { expect } = require('@playwright/test');
 const { Then, When } = require('./fixtures');
@@ -46,15 +48,20 @@ When('I go back to auto in the machine profile', async ({ e2e }) => {
   await e2e.window.getByTestId('machine-profile-back-to-auto').click();
 });
 
+// Settings › Execution's number fields by their name in the steps
+const executionField = (page, name) => (name === 'context guard rail'
+  ? page.getByTestId('setting-context-guard-rail')
+  : maxRuns(page));
+
 // fills the field and leaves it (Tab): the Execution tab saves on change
-When('I set the maximum concurrent runs to {int}', async ({ e2e }, value) => {
-  const input = maxRuns(e2e.window);
+When(/^I set the (maximum concurrent runs|context guard rail) to (\d+)(?: million tokens)?$/, async ({ e2e }, name, value) => {
+  const input = executionField(e2e.window, name);
   await input.fill(String(value));
   await input.press('Tab');
 });
 
-Then('the maximum concurrent runs is {int}', async ({ e2e }, value) => {
-  await expect(maxRuns(e2e.window)).toHaveValue(String(value));
+Then(/^the (maximum concurrent runs|context guard rail) is (\d+)(?: million tokens)?$/, async ({ e2e }, name, value) => {
+  await expect(executionField(e2e.window, name)).toHaveValue(String(value));
 });
 
 Then("the maximum concurrent runs is the machine profile's runs at once", async ({ e2e }) => {

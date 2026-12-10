@@ -28,8 +28,10 @@
 // agent-chat.js): the box empties as soon as Send is clicked (the question shows at once) and gets
 // the question back with the error when the send fails or a budget refuses it; while it answers Send
 // is locked and the box stays free.
+// #416: the question box has a visible label and its keyboard hint below it; a finished run of an issue reads as
+// a sentence with the issue as the link (runs that finished together: one message); the suggestions start a conversation.
 // Uses app.js globals ($, esc, state, api, errMsg, simulationMode, fmtCost, markdownHtml, confirmDialog,
-// selectRun, showView, openArtifactsAt, showSettingsTab, registerView, viewRegistry, Robots).
+// selectRun, showView, openArtifactsAt, registerView, viewRegistry, Robots).
 (() => {
   const M = window.OracleChatModel;
   /** @type {Record<string, any>} */
@@ -290,8 +292,7 @@
   function openSettings() {
     if (toMain('oracle:settings', null)) return;
     closeDrawer();
-    showView('settings');
-    showSettingsTab('budget');
+    showView('settings', { tab: 'budget' });
     setTimeout(() => { $('#set-oracle-budget')?.focus({ preventScroll: true }); $('#set-oracle-budget')?.scrollIntoView({ block: 'center' }); }, 100);
   }
   window.AgentsWindow?.onNavigate?.('oracle:follow', follow);
@@ -370,7 +371,28 @@
       <div class="oracle-text">${esc(b)}</div>
       ${ref ? `<div class="row oracle-card-actions"><button class="btn primary sm" type="button" data-oracle-use-text="${esc(ref)}" data-text="${esc(b)}" title="${t('oracle.put_this_text_in_the_gate')}">${t('oracle.use_this_text')}</button></div>` : ''}
     </div>`).join('');
-  function messageHtml(m, ref = '') {
+  // #416: a run notice's issue, key and title, as the link that opens its run (the run id only in the tooltip)
+  const runLinkHtml = (n) => `<a href="#" class="oracle-run-link" data-oracle-open-run="${esc(n.runId || '')}" title="${esc(`${n.issueKey} ${n.issueTitle || ''} · ${t('oracle.open_the_run')} ${n.runId || ''}`)}">${esc(n.issueKey)}${n.issueTitle ? ` ${esc(n.issueTitle)}` : ''}</a>`;
+  // #244: a routine run event, written by the app (no model call): the status leads, the run id opens the run.
+  // #416: a finished run of an issue reads as a sentence, its issue (key and title) the link to the run; the runs
+  // that finished together are one message, "2 runs finished", a line each ('' for the notices the first draws).
+  function runNoticeHtml(m, i, all) {
+    const group = M.noticeGroup(all, i);
+    if (group === null) return '';
+    if (!group) {
+      return `<div class="sup-wmsg system oracle-notice-msg" data-testid="oracle-run-notice" data-run="${esc(m.runId || '')}"><div class="sup-wmsg-meta oracle-meta">${esc(time(m.ts))} · ${StatusPill.statusPill(m.status || 'notice')}${m.runId ? ` · <a href="#" data-oracle-open-run="${esc(m.runId)}" title="${t('oracle.open_the_run')}">${esc(m.runId)}</a>` : ''}</div><div>${esc(m.text)}</div></div>`;
+    }
+    const cost = (n) => esc(I18n.formatCost(n.runCostUsd || 0));
+    if (group.length === 1) {
+      // a failed run keeps why it failed: the engine's notice text ends with "(<error>)." after the issue
+      const reason = M.noticeReason(m);
+      return `<div class="sup-wmsg system oracle-notice-msg" data-testid="oracle-run-event" data-run="${esc(m.runId || '')}"><div class="sup-wmsg-meta oracle-meta">${esc(time(m.ts))} · ${StatusPill.statusPill(m.status || 'notice')}</div><div>${t('oracle.run_finished_issue', { issue: runLinkHtml(m), cost: cost(m) })}</div>${reason ? `<div class="muted small" data-testid="oracle-run-reason">${esc(reason)}</div>` : ''}</div>`;
+    }
+    const rows = group.map((n) => `<li class="oracle-notice-row" data-run="${esc(n.runId || '')}">${runLinkHtml(n)} ${StatusPill.statusPill(n.status || 'notice')} <span class="muted">${cost(n)}</span>${M.noticeReason(n) ? ` <span class="muted">(${esc(M.noticeReason(n))})</span>` : ''}</li>`).join('');
+    return `<div class="sup-wmsg system oracle-notice-msg" data-testid="oracle-run-event"><div class="sup-wmsg-meta oracle-meta">${esc(time(m.ts))} · ${esc(t('oracle.runs_finished', { count: group.length }))}</div>
+        <ul class="oracle-notice-group small">${rows}</ul></div>`;
+  }
+  function messageHtml(m, ref, i, all) {
     if (m.role === 'user') {
       loadAttachments(m.attachments);
       return `<div class="sup-wmsg user"><div class="sup-wmsg-meta oracle-meta">${t('oracle.you')} ${esc(time(m.ts))}${m.screen ? ` · <span class="oracle-cut" title="${esc(m.screen)}">${esc(m.screen)}</span>` : ''}${m.unanswered ? ` · <span class="badge warn">${t('oracle.no_answer')}</span>` : ''}${m.refused ? ` · <span class="badge warn" title="${esc(m.refused.text || '')}">${t('oracle.not_sent')} ${m.refused.reason === 'daily-budget' ? t('oracle.daily_budget') : t('oracle.monthly_budget')}</span>` : ''}</div>${m.context?.label ? `<div class="oracle-cut small muted" title="${esc(m.context.label)}">${t('oracle.about')} ${esc(m.context.label)}</div>` : ''}<div class="oracle-text">${esc(m.text)}</div>${thumbsHtml(m.attachments)}</div>`;
@@ -394,10 +416,7 @@
       return `<div class="sup-wmsg system oracle-wake"><details class="oracle-fold"><summary><span class="sup-wmsg-meta">${esc(time(m.ts))}</span> ${esc(m.text)}</summary>
         <ul class="oracle-events small">${(m.events || []).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${mutes ? `<div class="row oracle-card-actions">${mutes}</div>` : ''}</details></div>`;
     }
-    // #244: a routine run event, written by the app (no model call): the status leads, the run id opens the run
-    if (m.kind === 'notice') {
-      return `<div class="sup-wmsg system oracle-notice-msg" data-testid="oracle-run-notice" data-run="${esc(m.runId || '')}"><div class="sup-wmsg-meta oracle-meta">${esc(time(m.ts))} · ${StatusPill.statusPill(m.status || 'notice')}${m.runId ? ` · <a href="#" data-oracle-open-run="${esc(m.runId)}" title="${t('oracle.open_the_run')}">${esc(m.runId)}</a>` : ''}</div><div>${esc(m.text)}</div></div>`;
-    }
+    if (m.kind === 'notice') return runNoticeHtml(m, i, all);
     // #244: the wake-ups a budget refused, as one digest
     if (m.kind === 'wake-refused') {
       return `<div class="sup-wmsg system oracle-wake"><details class="oracle-fold"><summary><span class="sup-wmsg-meta">${esc(time(m.lastTs || m.ts))}</span> <span class="badge warn">${t('oracle.paused_by_budget')}</span> ${esc(m.text)}</summary>
@@ -536,7 +555,12 @@
   // written once, as the page loaded, before the chosen language applied)
   function localizeForm(w) {
     const input = $(`#oracle-q-${w}`);
-    if (input && input.placeholder !== t('oracle.ask_the_oracle_enter_to_send')) input.placeholder = t('oracle.ask_the_oracle_enter_to_send');
+    if (input && input.placeholder !== t('oracle.ask_the_oracle')) input.placeholder = t('oracle.ask_the_oracle');
+    // #416: the box's label and its keyboard hint below it
+    const label = $(`#oracle-q-label-${w}`);
+    if (label && label.textContent !== t('oracle.your_question')) label.textContent = t('oracle.your_question');
+    const hint = $(`#oracle-hint-${w}`);
+    if (hint && hint.textContent !== t('oracle.question_hint')) hint.textContent = t('oracle.question_hint');
     const send = $(`#oracle-chat-${w} .oracle-send`);
     if (send && !send.querySelector('*') && send.textContent !== t('agent_chat.send')) send.textContent = t('agent_chat.send');
   }
@@ -578,15 +602,18 @@
       $(`#oracle-status-${w}`).innerHTML = statusHtml();
       $(`#oracle-notice-${w}`).innerHTML = noticeHtml(v);
       // #183: with a context chip, its starters stay under the box (asked while busy, they queue)
-      $(`#oracle-context-${w}`).innerHTML = or.context ? `<span class="oracle-context-chip" data-testid="oracle-context-chip" title="${esc(or.context.label)}"><span class="oracle-cut">${esc(or.context.label)}</span><button class="icon-btn" type="button" data-oracle-uncontext aria-label="${t('oracle.remove_the_gate_context')}" title="${t('oracle.remove_the_gate_context_the_next')}"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg></button></span>` : '';
+      $(`#oracle-context-${w}`).innerHTML = or.context ? `<span class="oracle-context-chip" data-testid="oracle-context-chip" title="${esc(or.context.label)}"><span class="oracle-cut">${esc(or.context.label)}</span><button class="icon-btn" type="button" data-oracle-uncontext aria-label="${t('oracle.remove_the_gate_context')}" title="${t('oracle.remove_the_gate_context_the_next')}">${window.Icons.icon('close')}</button></span>` : '';
       const starters = or.context?.starters?.length ? or.context.starters : null;
       const startersOn = v.state !== 'unavailable' && (v.chipsEnabled || v.state === 'answering');
       $(`#oracle-starters-${w}`).innerHTML = starters
         ? starters.map((q) => `<button class="chip" type="button" data-oracle-q="${esc(q)}"${startersOn ? '' : ' disabled'}>${esc(q)}</button>`).join('') : '';
-      $(`#oracle-chips-${w}`).innerHTML = !starters && (v.state === 'empty' || (v.state === 'answering' && !or.messages.length))
+      // #416: the suggested questions start a conversation, also one that holds only run notices
+      $(`#oracle-chips-${w}`).innerHTML = !starters && v.state !== 'unavailable' && M.conversationStart(or.messages)
         ? suggestions().map((q) => `<button class="chip" type="button" data-testid="oracle-suggestion" data-oracle-q="${esc(q)}"${v.chipsEnabled ? '' : ' disabled'}>${esc(q)}</button>`).join('') : '';
-      $(`#oracle-thumbs-${w}`).innerHTML = v.attachments.map((i) => `<span class="oracle-thumb draft" title="${esc(i.name || t('oracle.pasted_image'))}"><img src="${esc(i.dataUrl)}" alt="${t('oracle.pasted_image')}" /><button class="icon-btn" type="button" data-oracle-unpaste="${esc(i.id)}" title="${t('oracle.remove_this_image')}" aria-label="${t('oracle.remove_this_image')}"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg></button></span>`).join('');
+      $(`#oracle-thumbs-${w}`).innerHTML = v.attachments.map((i) => `<span class="oracle-thumb draft" title="${esc(i.name || t('oracle.pasted_image'))}"><img src="${esc(i.dataUrl)}" alt="${t('oracle.pasted_image')}" /><button class="icon-btn" type="button" data-oracle-unpaste="${esc(i.id)}" title="${t('oracle.remove_this_image')}" aria-label="${t('oracle.remove_this_image')}">${window.Icons.icon('close')}</button></span>`).join('');
       chat.form.classList.toggle('hidden', v.state === 'unavailable');
+      // #416: the question's label and keyboard hint go with the box (they sit outside the form)
+      for (const id of [`oracle-q-label-${w}`, `oracle-hint-${w}`]) $(`#${id}`)?.classList.toggle('hidden', v.state === 'unavailable');
       // Send and the text box follow the state (paused, unavailable, answering); the chips just redrawn get the busy lock
       chat.refresh();
       const pe = $(`#oracle-paste-error-${w}`);
@@ -639,7 +666,7 @@
   }
 
   // #263: the drawer's "Open in a window" (the Agents window on the Oracle; agents-window.js hides it in the browser UI)
-  const OPEN_WINDOW_BUTTON = `<button class="icon-btn" type="button" data-agents-window="oracle" data-testid="agent-chat-open-window" title="${t('oracle.open_in_a_window_ctrl_shift')}" aria-label="${t('oracle.open_the_oracle_in_a_window')}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2" /><path d="M9 3h12v12M21 3l-9 9" /></svg></button>`;
+  const OPEN_WINDOW_BUTTON = `<button class="icon-btn" type="button" data-agents-window="oracle" data-testid="agent-chat-open-window" title="${t('oracle.open_in_a_window_ctrl_shift')}" aria-label="${t('oracle.open_the_oracle_in_a_window')}">${window.Icons.icon('open')}</button>`;
   const surfaceHtml = (w) => `
     <div class="drawer-head oracle-head">
       <div class="oracle-who">${avatar()}
@@ -654,7 +681,7 @@
         <button class="btn ghost sm" type="button" data-oracle-night data-testid="oracle-night-watch" data-i18n="oracle.night_watch" title="${t('oracle.let_the_oracle_fix_what_stops')}">${t('oracle.night_watch')}</button>
         <button class="btn ghost sm" type="button" data-oracle-memory data-i18n="oracle.memory" title="${t('oracle.the_owner_s_standing_decisions_read')}">${t('oracle.memory')}</button>
         <button class="btn ghost sm" type="button" data-oracle-reset data-i18n="oracle.new_session" title="${t('oracle.a_new_session_from_a_handoff')}">${t('oracle.new_session')}</button>
-        ${w === WINDOW ? '' : OPEN_WINDOW_BUTTON}${w === 'drawer' ? `<button id="btn-oracle-close" class="icon-btn" type="button" title="${t('oracle.close_esc')}"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg></button>` : ''}
+        ${w === WINDOW ? '' : OPEN_WINDOW_BUTTON}${w === 'drawer' ? `<button id="btn-oracle-close" class="icon-btn" type="button" title="${t('oracle.close_esc')}">${window.Icons.icon('close')}</button>` : ''}
       </div>
     </div>
     <div id="oracle-chat-${w}" class="drawer-body svc-body oracle-body"></div>`;
@@ -666,8 +693,8 @@
       ...(w === WINDOW ? { agentId: 'oracle' } : {}),
       ids: { messages: `oracle-log-${w}`, input: `oracle-q-${w}` },
       classes: { messages: 'svc-log oracle-log', form: 'svc-form', input: 'svc-input oracle-input', send: 'oracle-send', live: 'oracle-live' },
-      placeholder: t('oracle.ask_the_oracle_enter_to_send'),
-      renderMessage: (m, i, all) => messageHtml(m, refAt(all, i)),
+      placeholder: t('oracle.ask_the_oracle'),
+      renderMessage: (m, i, all) => messageHtml(m, refAt(all, i), i, all),
       emptyHtml,
       pendingHtml,
       afterHtml,
@@ -687,8 +714,12 @@
     chat.slot('pills').innerHTML = `<div id="oracle-notice-${w}" class="oracle-notice"></div>
       <div id="oracle-chips-${w}" class="svc-chips"></div>`;
     chat.slot('compose').innerHTML = `<div id="oracle-thumbs-${w}" class="oracle-thumbs"></div>
-      <div id="oracle-context-${w}" class="oracle-context"></div>`;
-    chat.slot('foot').innerHTML = `<div id="oracle-starters-${w}" class="svc-chips oracle-starters" role="group" aria-label="${t('oracle.suggested_questions_about_the_gate')}"></div>
+      <div id="oracle-context-${w}" class="oracle-context"></div>
+      <label for="oracle-q-${w}" id="oracle-q-label-${w}" class="oracle-q-label">${t('oracle.your_question')}</label>`;
+    // #416: the visible label names the box (the shared chat's aria-label would win over it)
+    $(`#oracle-q-${w}`)?.removeAttribute('aria-label');
+    chat.slot('foot').innerHTML = `<p id="oracle-hint-${w}" class="muted small oracle-q-hint" data-testid="oracle-question-hint">${t('oracle.question_hint')}</p>
+      <div id="oracle-starters-${w}" class="svc-chips oracle-starters" role="group" aria-label="${t('oracle.suggested_questions_about_the_gate')}"></div>
       <p id="oracle-paste-error-${w}" class="error small oracle-paste-error hidden"></p>
       <p id="oracle-foot-${w}" class="muted small svc-note"></p>`;
     chats[w] = chat;

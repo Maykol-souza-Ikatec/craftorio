@@ -16,7 +16,7 @@
 // The run is started the way the Start panel starts one (window.api.startRun, simulated), with a finding's data
 // as its inputs (what the Security tab plans: security-workflow.js runInputsOf), then shown on the Run screen
 // (window.showRun), as releases.steps.js does for a release run. Its major_tests suite is recorded failing
-// (mockSequences.suite.major_tests), as packages/engine/test/slow/security-major-159.slow.test.js.
+// (mockSequences.suite.major_tests), as packages/engine/test/slow/security/security-major-159.slow.test.js.
 // "shows none of these English texts:" follows features/support/english-texts.js (a short text only as a whole
 // element's text, a longer one anywhere in the part's text, folded parts included).
 // Reuses app.steps.js ("the app is open", "I open {string} in the sidebar", "I open the {string} settings tab"),

@@ -1,6 +1,7 @@
 // The search box of a long select (#383): a select with more than 10 options opens select.js's list
 // with a search box on top, and typing keeps the options whose label holds the query.
 // - needsSearch(optionCount): true above 10 options.
+// - fold(s): the text a search compares (trimmed, lower case, no accents); Settings' search uses it (#412).
 // - matchOption(label, query): a trimmed, case- and accent-insensitive substring match; a blank
 //   query matches every label.
 // Browser: window.SelectSearch; Node: module.exports.
@@ -20,6 +21,7 @@
   }
 
   const api = {
+    fold,
     matchOption,
     needsSearch,
   };

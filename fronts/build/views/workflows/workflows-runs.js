@@ -4,7 +4,8 @@
 // Project still uses): it reads window.RunsBoardData (workflows-runs-data.js: the engine's runs:board and
 // runs:board-detail) and draws a summary strip (now, waiting for you, last 24 h, spent today, average
 // duration), the "Needs you" band (open gates, paused runs, failures nobody resumed), the status chips
-// and filters, the runs in progress in one lane per workflow with the Roadmap's stations as columns,
+// and filters, the run queue and the runs that only wait (#424: runs:board's queue, areas/runs.js runQueue; texts from
+// run-queue.js RunQueue), the runs in progress in one lane per workflow with the Roadmap's stations as columns,
 // the finished runs by the owner's day (a parent's child runs under it; older days as totals until
 // Show) and the selected run's stations (who worked there, time, cost, why it failed).
 // #406: in Simulation mode simulated runs are listed by default (decided the first time it shows);
@@ -50,9 +51,9 @@
   const readable = (id) => String(id || '').replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
   const stationName = (st) => (st.gate ? t('backlog_roadmap.your_check') : st.grouped ? RunProgress.groupName(st.name, t) : readable(st.name));
   const ICON = {
-    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>',
-    cross: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>',
-    caret: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>',
+    check: window.Icons.icon('check'),
+    cross: window.Icons.icon('close'),
+    caret: window.Icons.icon('chevron-right'),
   };
   const SEP = ' · ';
   // the timeline's dot of each station state (the others: a hollow dot)
@@ -123,6 +124,52 @@
 
   // #423: "0/3 working · 1 waiting": the run slots in use (of the limit) vs the live runs that only wait and hold none
   const slotsHtml = (slots) => (slots ? `<div class="small muted" data-testid="run-slots-summary" title="${esc(t('run_slots.hint'))}">${esc(t('run_slots.summary', { used: slots.used, max: slots.max, waiting: slots.waiting }))}</div>` : '');
+
+  // #424: since when an entry of the queue or the waiting list waits ("2 min ago", the full time on hover)
+  const sinceHtml = (iso, testid) => (iso ? `<span class="rnb-queue-since muted" data-testid="${testid}"${window.TimeZone ? ` title="${esc(TimeZone.titleOf(iso, TimeZone.current()))}"` : ''}>${esc(fmtRelative(iso) || dateOf(iso))}</span>` : '');
+  const issueHtml = (n) => (n ? `<span class="rnb-queue-issue">#${esc(String(n))}</span>` : '');
+  // #424: the run queue (areas/runs.js runQueue), above the runs: who waits for a free run slot, in order (a returning
+  // run first, marked as going first), with its title, issue, why and since when; a click opens its run or its stage
+  function queueHtml(q) {
+    const list = q?.queued || [];
+    if (!list.length) return '';
+    const row = (e, i) => {
+      return `<li class="rnb-queue-item${e.returning ? ' returning' : ''}" data-testid="runs-queue-item">
+        <span class="rnb-queue-pos" aria-label="${esc(t('run_queue.position', { n: e.position }))}">${esc(String(e.position))}</span>
+        <button type="button" class="rnb-queue-title text-cut" data-rb-act="queue_entry" data-rb-id="q${i}" title="${esc(e.title)}">${esc(e.title)}</button>
+        ${issueHtml(e.issue)}
+        ${e.returning ? `<span class="badge live" title="${esc(t('run_queue.goes_first_hint'))}">${esc(t('run_queue.goes_first'))}</span>` : ''}
+        <span class="rnb-queue-why muted text-cut">${esc(RunQueue.reasonText(e))}</span>
+        ${sinceHtml(e.since, 'runs-queue-since')}
+      </li>`;
+    };
+    return `<section class="rnb-queue" data-testid="runs-queue-section" aria-label="${esc(t('run_queue.title'))}">
+      <div class="rnb-queue-head"><b>${esc(t('run_queue.title'))}</b> <span class="badge">${esc(String(list.length))}</span></div>
+      <ol class="rnb-queue-list">${list.map(row).join('')}</ol>
+    </section>`;
+  }
+  // #424: the live runs that only wait (a merge, a person's answer) and hold no slot (#423), apart from the queue, each
+  // with the link to its gate or its PR
+  function waitingHtml(q) {
+    const list = q?.waiting || [];
+    if (!list.length) return '';
+    const link = (w) => {
+      if (w.waits === 'gate') return `<button type="button" class="btn sm" data-testid="runs-waiting-link" data-rb-act="review" data-rb-id="${esc(w.runId)}">${esc(t('run_queue.open_gate'))}</button>`;
+      if (w.prUrl) return `<a class="btn sm" data-testid="runs-waiting-link" href="${esc(w.prUrl)}" target="_blank" rel="noopener">${esc(t('run_queue.open_pr', { pr: w.pr }))}</a>`;
+      return `<button type="button" class="btn sm" data-testid="runs-waiting-link" data-rb-act="open" data-rb-id="${esc(w.runId)}">${esc(t('runsboard.open'))}</button>`;
+    };
+    const row = (w) => `<li class="rnb-queue-item" data-testid="runs-waiting-item">
+        <button type="button" class="rnb-queue-title text-cut" data-rb-act="open" data-rb-id="${esc(w.runId)}" title="${esc(w.title)}">${esc(w.title)}</button>
+        ${issueHtml(w.issue)}
+        <span class="badge ${w.waits === 'gate' ? 'warn' : ''}">${esc(RunQueue.waitsText(w))}</span>
+        ${sinceHtml(w.since, 'runs-waiting-since')}
+        ${link(w)}
+      </li>`;
+    return `<section class="rnb-queue rnb-waiting" data-testid="runs-waiting-section" aria-label="${esc(t('run_queue.waiting_title'))}">
+      <div class="rnb-queue-head"><b>${esc(t('run_queue.waiting_title'))}</b> <span class="badge">${esc(String(list.length))}</span></div>
+      <ul class="rnb-queue-list">${list.map(row).join('')}</ul>
+    </section>`;
+  }
 
   function summaryHtml(s, slots = null) {
     const card = (cls, head, big, foot, extra = '') => `<div class="rnb-kpi ${cls}"><div class="rnb-kpi-head">${head}</div><div class="rnb-kpi-big">${big}</div>${extra}<div class="rnb-kpi-foot">${foot}</div></div>`;
@@ -280,7 +327,7 @@
     const d = rb.data;
     if (!d) { box.innerHTML = rb.error ? `<p class="error small">${esc(rb.error)}</p>` : `<p class="muted small">${t('runsboard.loading')}</p>`; return; }
     const focus = focusKey();
-    box.innerHTML = noRunsAtAll(d) ? emptyHtml() : `${rb.error ? `<p class="error small">${esc(rb.error)}</p>` : ''}${summaryHtml(d.summary, d.slots)}${attentionHtml(d.attention)}${toolbarHtml(d)}${runningHtml(d.running)}
+    box.innerHTML = noRunsAtAll(d) ? emptyHtml() : `${rb.error ? `<p class="error small">${esc(rb.error)}</p>` : ''}${summaryHtml(d.summary, d.slots)}${attentionHtml(d.attention)}${toolbarHtml(d)}${queueHtml(d.queue)}${waitingHtml(d.queue)}${runningHtml(d.running)}
       <div class="rnb-split">${doneHtml(d.done)}${detailHtml(rb.detail)}</div>`;
     wireRunCards(box, wr(), render, { rows: false });
     restoreFocus(focus);
@@ -366,6 +413,7 @@
     try {
       if (action === 'open') return showRun(id);
       if (action === 'review') return state.runs.has(id) ? openGateOf(id) : showRun(id);
+      if (action === 'queue_entry') return RunQueue.openEntry?.(rb.data?.queue?.queued?.[Number(String(id).slice(1))]);
       if (action === 'retry') return window.openResumeDialog ? window.openResumeDialog(id) : showRun(id);
       if (action === 'new_run') return openDrawer();
       if (action === 'open_folder') return await api.openPath(state.ws.workflows);
@@ -460,3 +508,8 @@
 
   window.RunsBoard = { load, query: () => ({ ...rb.query }), refreshSoon, render: () => { if (visible()) render(); }, setQuery, show, showRun };
 })();
+
+// #245: the run lists (run-list.js renderRunListsSoon) and the frame repaint Workflows › Runs while it
+// shows: these live here, in the run kit, so the kit never reads the Workflows screen (workflows.js)
+const workflowRunsVisible = () => state.view === 'workflows' && state.workflowsTab === 'runs';
+function renderWorkflowRuns() { window.RunsBoard?.render(); }

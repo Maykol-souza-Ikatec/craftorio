@@ -7,15 +7,32 @@ const path = require('path');
 
 const caseInsensitive = (platform) => platform === 'win32' || platform === 'darwin';
 
+/**
+ * @param {string | null | undefined} p
+ * @param {string} [platform]
+ * @returns {string}
+ */
 function pathKey(p, platform = process.platform) {
   const flavour = platform === 'win32' ? path.win32 : path.posix;
   const resolved = flavour.resolve(String(p || ''));
   return caseInsensitive(platform) ? resolved.toLowerCase() : resolved;
 }
 
+/**
+ * @param {string | null | undefined} a
+ * @param {string | null | undefined} b
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
 const samePath = (a, b, platform = process.platform) => pathKey(a, platform) === pathKey(b, platform);
 
 // whether `dir` is `root` or a path inside it (never one escaping it); strict: inside only, not the root itself
+/**
+ * @param {string} dir
+ * @param {string} root
+ * @param {{ strict?: boolean, platform?: string }} [opts]
+ * @returns {boolean}
+ */
 function insideFolder(dir, root, { strict = false, platform = process.platform } = {}) {
   const flavour = platform === 'win32' ? path.win32 : path.posix;
   const rel = flavour.relative(pathKey(root, platform), pathKey(dir, platform));

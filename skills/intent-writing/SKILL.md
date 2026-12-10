@@ -3,6 +3,7 @@ name: intent-writing
 description: Writes and scores the intent of a work item (docs/work/<item>/intent.md and its pt-BR translation) - the problem, the proposed outcome, who and what it affects, the constraints and the open questions with a recommended answer, plus the rubric the reviewer scores it with. Use in the write-doc workflow for the intent stage.
 summary: "Intent structure (problem, proposed outcome, affected users and systems, constraints, open questions) and scoring rubric"
 used_by: "write-doc (`document: intent`)"
+uses: [human-writing]
 ---
 
 # Intent

@@ -294,7 +294,7 @@ function nextStepsMarkup(pv) {
   return `<section class="card pr-next-steps" data-testid="project-next-steps">
       <header class="pr-next-steps-head"><h3>${esc(t('onboarding.next_steps_title'))}</h3>
         <span class="muted small pr-next-steps-ready">${esc(ready.join(' · '))}</span>
-        <button type="button" class="btn ghost sm" data-testid="next-steps-dismiss" data-next-steps-dismiss aria-label="${esc(t('onboarding.next_steps_dismiss'))}">×</button></header>
+        <button type="button" class="btn ghost sm" data-testid="next-steps-dismiss" data-next-steps-dismiss aria-label="${esc(t('onboarding.next_steps_dismiss'))}">${window.Icons.icon('close')}</button></header>
       <ul class="pr-next-steps-list">${shown.map(entry).join('')}</ul>
     </section>`;
 }
@@ -368,7 +368,9 @@ function openProjectView(id, { tab = null, nextSteps: withNextSteps = false, set
   window.CurrentProject?.set(id, { redraw: false });
   showView('project');
 }
-window.Actions.register('openProject', openProjectView); // the Projects cards ask for it (actions.js)
+window.Actions.register('openProject', openProjectView); // the Projects cards and the page's tabs ask for it (actions.js)
+// #245: the page's tabs of another module (analyser/city-and-quality: ways of working) redraw it
+window.Actions.register('renderProject', () => renderProjectView());
 
 // mode: 'reset' | 'more' | 'refresh' (run-list.js loadRunListPage)
 let pvLoading = null;
@@ -418,11 +420,21 @@ async function startSyncFork(p) {
   }
 }
 
+// #420: the language the repository's .craftorio/project.yaml sets for what Craftorio writes into it, and why;
+// nothing when it sets none (the person's choice applies)
+function repoLanguageLine(p) {
+  const code = p?.manifest?.language;
+  if (!code) return '';
+  const language = window.Language.labelOf(window.Language.issuesLanguage({ language: { repository: code } }));
+  return `<p class="small muted" data-testid="project-repo-language">${t('project.repo_language', { language: esc(language), file: '.craftorio/project.yaml' })}</p>`;
+}
+
 function paintProjectHead(pv, p) {
   $('#project-head').innerHTML = `
     <div class="pr-head-info">
       <h1>${esc(p?.name || t('project.project'))}</h1>
       ${p?.description ? `<p class="muted">${esc(p.description)}</p>` : ''}
+      ${repoLanguageLine(p)}
       ${window.ForkSync.statusLine(p, { button: 'id="pv-sync-fork"', estimate: true })}
     </div>
     <div class="row">
@@ -486,7 +498,7 @@ const PROJECT_TAB_PAINTERS = {
     const f = pv.codeFile;
     const place = f ? `${f.file}${f.line ? `:${f.line}` : ''}` : '';
     $('#project-code-file').innerHTML = f
-      ? `<div class="pv-code-file small" data-testid="project-code-file" role="status"><span class="text-cut" title="${esc(place)}">${t('project.code_file', { place: `<span class="mono">${esc(place)}</span>` })}</span><button type="button" class="link-btn small" data-pv-code-file-close aria-label="${esc(t('common.close'))}">×</button></div>`
+      ? `<div class="pv-code-file small" data-testid="project-code-file" role="status"><span class="text-cut" title="${esc(place)}">${t('project.code_file', { place: `<span class="mono">${esc(place)}</span>` })}</span><button type="button" class="link-btn small" data-pv-code-file-close aria-label="${esc(t('common.close'))}">${window.Icons.icon('close')}</button></div>`
       : '';
     $('#project-code-switch').innerHTML = PV_CODE_VIEWS.map(([id, label]) =>
       `<button type="button" class="${pv.codeView === id ? 'active' : ''}" data-pv-code="${id}" data-testid="project-code-${id}" aria-pressed="${pv.codeView === id}">${t(label)}</button>`).join('');

@@ -7,9 +7,11 @@ const fs = require('fs');
 const path = require('path');
 
 /**
+ * @template T
  * @param {string} file
- * @param {any} data
- * @param {{ validate?: (data) => string | null }} [opts] validate: the problem, or null when valid
+ * @param {T} data
+ * @param {{ validate?: (data: T) => string | null }} [opts] validate: the problem, or null when valid
+ * @returns {T} data, as written
  */
 function writeJsonSafe(file, data, { validate } = {}) {
   const problem = validate ? validate(data) : null;

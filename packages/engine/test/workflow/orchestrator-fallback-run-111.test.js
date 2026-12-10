@@ -8,6 +8,7 @@
 // ~/.codex) and applies orchestrator-models codexFallback to the Codex agents; each replacement is a run note: a
 // `log` event (the run's notices channel, events.jsonl) whose message names both the mapped and the used model.
 // Only the filesystem is faked (CODEX_HOME at a temp folder); mock provider, no real CLI.
+require('../../domains/run').useRunComposition(); // #499: these tests start runs, so they hand the run its composition
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

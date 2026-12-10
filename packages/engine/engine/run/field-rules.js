@@ -51,6 +51,9 @@
   // once a turn ends above it); ephemeral: a fresh session per turn with only the step prompt;
   // handoff: a fresh session per turn that starts from the agent's latest handoff note.
   const SESSION_MODES = ['persistent', 'ephemeral', 'handoff'];
+  // #495: edits_tests' values (`paths`: tests may only move, test-paths.js)
+  const EDITS_TESTS = [true, false, 'paths'];
+  const EDITS_TESTS_MESSAGE = 'edits_tests must be true, false or "paths".';
   // Step types without an agent: the engine does the work (no supervisor, no stall check, no agent keys)
   const MACHINE_STEP_TYPES = [
     'check',
@@ -83,7 +86,7 @@
   const GATE_KINDS = ['decision', 'escalation'];
   // `type: project_map` (#372, analyze #381): what the step does (packages/engine/engine/run/project-map-steps.js)
   const PROJECT_MAP_ACTIONS = ['facts', 'validate', 'save', 'analyze', 'fail'];
-  // `type: refactor_proposals` (#378): what the step does (packages/engine/engine/run/refactor-proposals-steps.js)
+  // `type: refactor_proposals` (#378): what the step does (packages/engine/domains/refactor/refactor-proposals-steps.js)
   const REFACTOR_PROPOSALS_ACTIONS = ['facts', 'propose', 'prioritize', 'file'];
   const DISPLAY_MAX = 40;
 
@@ -120,7 +123,7 @@
 
   /**
    * @typedef {{ field: string, appliesTo: any, type: string, template: boolean, required: boolean, message: string,
-   *   values?: string[], placeMessage?: string, elsewhere?: string }} FieldRule
+   *   values?: any[], placeMessage?: string, elsewhere?: string }} FieldRule
    * @returns {FieldRule}
    */
   const entry = (field, appliesTo, type, message, more = {}) => ({ field, appliesTo, type, template: false, required: false, message, ...more });
@@ -143,7 +146,8 @@
     entry('agents.*.max_requests', AGENTS, 'request count', 'max_requests must be a whole number of model requests such as 40.', { template: true }),
     entry('agents.*.fresh_after_idle', AGENTS, 'duration', 'fresh_after_idle must be a duration such as 55m.'),
     entry('agents.*.persona', AGENTS, 'one of', 'persona must be "random".', { values: ['random'] }),
-    entry('agents.*.edits_tests', AGENTS, 'boolean', 'edits_tests must be true or false.'),
+    // #495: `paths` = test files may only move and change their require/import paths (a move refactor)
+    entry('agents.*.edits_tests', AGENTS, 'one of', EDITS_TESTS_MESSAGE, { values: EDITS_TESTS }),
     // #283: false = the agent writes tests only (a file outside tests_paths sends the turn back)
     entry('agents.*.edits_code', AGENTS, 'boolean', 'edits_code must be true or false.'),
     entry('agents.*.protect_files', AGENTS, 'file list', 'protect_files must be a file list: a template or a list of paths.', { template: true }),
@@ -152,7 +156,8 @@
     // #267: a parameter the project's Settings edit per kind of work (load.js checks each input as { inputs: { '*': def } })
     entry('inputs.*.project', INPUTS, 'boolean', 'project must be true or false.'),
     entry('steps[].display', 'all', 'display name', `display must be a name of 1 to ${DISPLAY_MAX} characters.`),
-    entry('steps[].edits_tests', 'all', 'boolean', 'edits_tests must be true or false.'),
+    // #495: a template too (the Refactor workflow's `paths` for a `move` contract), rendered when the step runs
+    entry('steps[].edits_tests', 'all', 'one of', EDITS_TESTS_MESSAGE, { values: EDITS_TESTS, template: true }),
     entry('steps[].edits_code', 'all', 'boolean', 'edits_code must be true or false.'),
     // #220: files its agent may not change (a template, e.g. another step's tests_added)
     entry('steps[].protect_files', AGENT_STEPS, 'file list', 'protect_files must be a file list: a template or a list of paths.', { template: true, placeMessage: 'protect_files is only valid on an agent step.' }),
@@ -180,14 +185,17 @@
     entry('steps[].checkout', ['measure'], 'one of', 'checkout must be "base" (the baseline on the base) or "run" (the run\'s checkout), on a measure step.', { values: ['base', 'run'], template: true, elsewhere: 'skip' }),
     text('compare', ['measure']),
     entry('steps[].timeout', ['check', 'suite'], 'duration', 'timeout must be a duration such as 30m.', { template: true, elsewhere: 'skip' }),
-    // #212: affected = the affected test files each visit, the whole suite once when they pass;
-    // #324: failed = whole first, then the files that failed in the previous round and the whole suite
-    entry('steps[].scope', ['suite'], 'one of', 'scope must be affected, failed or full.', { values: ['affected', 'failed', 'full'], template: true, elsewhere: 'skip' }),
+    // #212/#521: affected = the affected test files each visit, the run's gate (the whole suite only for a
+    // whole-suite selection); #324: failed = whole first, then the files that failed in the previous round
+    // and the whole suite; #175: module = the changed modules' tests and their direct consumers'; full = every test
+    entry('steps[].scope', ['suite'], 'one of', 'scope must be affected, failed, module or full.', { values: ['affected', 'failed', 'module', 'full'], template: true, elsewhere: 'skip' }),
     // #197: the moved local base is merged into the branch before the round instead of rebasing it (sync-fork.yaml)
     entry('steps[].keep_merges', ['suite'], 'boolean', 'keep_merges must be true or false.', { elsewhere: 'skip' }),
     // #220: given test files only, and `expect: red` for tests written before the code (the red check);
     // #355: `expect: green` for tests that pin the current behaviour (they must pass on the unchanged code)
     entry('steps[].files', ['suite'], 'file list', 'files must be a file list: a template or a list of paths.', { template: true, elsewhere: 'skip' }),
+    // #495: the commit whose test files and tests a green round must still have (a move refactor; empty: no check)
+    entry('steps[].same_test_files', ['suite'], 'text', 'same_test_files must be a commit: a template such as "{{ steps.pin_behaviour.output.commit }}".', { template: true, elsewhere: 'skip' }),
     entry('steps[].expect', ['suite'], 'one of', 'expect must be "red", with files (the red check of tests written before the code), or "green" (the green check of tests that pin the current behaviour).', { values: ['red', 'green'], elsewhere: 'skip' }),
     // #283: the stability check: the listed files run that many times, alone (a flaky one fails it)
     entry('steps[].runs', ['suite'], 'request count', 'runs must be a whole number of runs such as 3, with files (the stability check).', { elsewhere: 'skip' }),
@@ -243,6 +251,8 @@
     entry('steps[].choices', GATE, 'any', 'choices is only valid for human_approval.', { present: 'truthy' }),
     entry('steps[].full_suite', AGENT_STEPS, 'one of', 'full_suite must be "warn", on an agent step (a whole-suite command its agent starts is noted, #177).', { values: ['warn'] }),
     entry('steps[].commit_tests', AGENT_STEPS, 'one of', 'commit_tests must be true, on a single-agent step (the orchestrator commits the test files its agent left uncommitted, #209).', { values: [true] }),
+    // #432: the output fields a person reads (`issues[].body`, `text` for a text answer): the slop check sends hits back once
+    entry('steps[].human_text', AGENT_STEPS, 'field names', 'human_text must be a non-empty list of output field names (e.g. message, issues[].body), on an agent step.'),
     entry('steps[].base_worktree', AGENT_STEPS, 'boolean', 'base_worktree must be true or false, on an agent step of a workflow with orchestrator.worktree.'),
     // #425: after the turn the engine squashes the run's branch into the agent's output.commits (worktree.js cleanHistory)
     entry('steps[].squash_history', AGENT_STEPS, 'one of', 'squash_history must be true, on a single-agent step whose output has commits (the orchestrator squashes the run\'s branch into them, #425).', { values: [true] }),
