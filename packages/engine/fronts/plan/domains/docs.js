@@ -22,8 +22,10 @@
 // - applyRequest(dir, { item, doc, messageId, request?, source: { lines, text }, translation: { lines, text } })
 //   → { commit, problems }: the lines swapped in <doc>.md and <doc>.pt-BR.md, ONE commit whose message
 //   has the request (subject) and the `Doc-Request: <messageId>` trailer; problems: the lint after it;
+//   #569 lines that already say it: { commit: null, unchanged: true, problems }, no commit (the request is covered);
 // - listChanges(dir, { base?, item?, doc? }) → [{ commit, messageId, subject, files, undone }] one per
 //   request, newest last; undoChange(dir, { commit }) → { commit }: a revert with the `Doc-Undo:` trailer;
+//   #569 refused: { commit: null, blockedBy: { commit, subject } | null }, the later request in the way;
 // - unreviewed(dir, runDir, { base? }) / markReviewed(runDir, commit): the changes not undone and not
 //   marked, the marks in <runDir>/docs-reviewed.json;
 // - readAt(dir, { item, doc, commit }) → { file, before, after, translation }: the source at the change's parent and
@@ -41,7 +43,7 @@
 // - writePostMortem(dir, { item, intent, text }) → { commit }: a ### <intent> paragraph under ## Post-mortems;
 // - listIntents(dir) → [{ item, title?, file, status, from }] every docs/work/<item>/intent.md (from: the
 //   link back of an incident's intent, null otherwise), the Documents' Intents tab.
-// undoChange refuses (the files as they were) when a later request changed the same lines.
+// undoChange refuses (the files as they were, blockedBy) when a later request changed the same lines.
 // A request, an item or a document outside docs/work/<item>/ is refused before anything is written.
 // A repository without an identity commits as the person at this machine (user.name/user.email given
 // to that commit only). git(dir, args) and commit(dir, files, message) are shared with the mockups
@@ -373,6 +375,8 @@ function applyRequest(dir, { item, doc, messageId, request, source, translation,
   }
   fs.writeFileSync(f.full(f.source), nextEn);
   if (nextPt !== pt) fs.writeFileSync(f.full(f.translation), nextPt);
+  // #569 the lines already said it: nothing to commit, the request is covered (never git's "nothing to commit" error)
+  if (!git(dir, ['status', '--porcelain', '--', ...changed])) return { commit: null, unchanged: true, problems: lint(doc, nextEn, nextPt) };
   const subject = String(request || `edit the ${doc}`).replace(/\s+/g, ' ').trim().slice(0, 120);
   const sha = commit(dir, changed, `docs(${f.item}): ${subject}\n\nDoc-Request: ${messageId}`);
   return { commit: sha, problems: lint(doc, nextEn, nextPt) };
@@ -399,6 +403,39 @@ function listChanges(dir, { base, item, doc, folder } = {}) {
   }));
 }
 
+// does undoing `full` apply on top of `rev`? (a revert is the merge of full^ into rev with full as the base)
+// true / false (a conflict) / null (git could not say: no merge-tree --merge-base before git 2.40)
+function revertApplies(dir, full, rev) {
+  try {
+    git(dir, ['merge-tree', '--write-tree', '--quiet', `--merge-base=${full}`, rev, `${full}^`]);
+    return true;
+  } catch (e) {
+    return e.status === 1 ? false : null;
+  }
+}
+
+// #569 the later request in the way of undoing `full` ({ commit, subject }), null when none is found: walking the
+// commits after it from the oldest, the one from which the undo conflicts until HEAD (every request of a document
+// touches the same file, so the newest one is not the one that rewrote the lines); a request already undone is never named
+function blockerOf(dir, full, changed) {
+  const out = gitOrNull(dir, ['log', '--reverse', '--format=%x1e%H%x1f%B', `${full}..HEAD`, '--', ...changed]) || '';
+  const records = out.split('\x1e').filter(Boolean).map((rec) => {
+    const [hash, body = ''] = rec.split('\x1f');
+    return { commit: hash.trim(), body };
+  });
+  const undone = new Set(records.map((r) => r.body.match(UNDO_TRAILER)?.[1]).filter(Boolean));
+  const requests = records.filter((r) => REQUEST_TRAILER.test(r.body) && !undone.has(r.commit));
+  let from = null;
+  for (const r of records) {
+    const applies = revertApplies(dir, full, r.commit);
+    if (applies === null) { from = requests[requests.length - 1] || null; break; }
+    if (applies) from = null;
+    else if (!from) from = r;
+  }
+  const later = from && requests.includes(from) ? from : null;
+  return later ? { commit: later.commit, subject: later.body.split('\n')[0].replace(/^docs\([^)]*\): /, '') } : null;
+}
+
 function undoChange(dir, { commit: sha }) {
   if (!COMMIT.test(String(sha ?? ''))) throw new Error('Not a commit.');
   const body = git(dir, ['log', '-1', '--format=%B', sha]);
@@ -409,9 +446,10 @@ function undoChange(dir, { commit: sha }) {
   try {
     git(dir, ['revert', '--no-commit', full]);
   } catch {
-    // a later request changed the same lines: the files go back as they were, nothing is undone
+    // a later request changed the same lines: the files go back as they were, nothing is undone; #569 the answer
+    // names the later change in the way (the screen says it in the interface's language, with an action)
     gitOrNull(dir, ['revert', '--abort']);
-    throw new Error(`A later change touches the same lines as ${full.slice(0, 8)}: undo that one first.`);
+    return { commit: null, blockedBy: blockerOf(dir, full, changed) };
   }
   const subject = body.split('\n')[0].replace(/^docs\(([^)]*)\): /, 'docs($1): undo ');
   return { commit: commit(dir, changed, `${subject}\n\nDoc-Undo: ${full}`) };

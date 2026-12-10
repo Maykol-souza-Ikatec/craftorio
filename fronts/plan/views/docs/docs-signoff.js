@@ -29,7 +29,8 @@
 // the document's place (the gate, the creating state, the done state of the open run; not the record's on reopen);
 // the #369 request carries the plan's execution mode. The score's rule and words are DocModel's (scoreQuality).
 // Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), cancel(o), feedback(o, choice), click(el), filed(o),
-// render(o, textLeft, kept) (the box and the document's body), replaces(o, textLeft?, kept?), request(o) };
+// render(o, textLeft, kept) (the box and the document's body), replaces(o, textLeft?, kept?), request(o), resume(o) (#569
+// Try again at issues_blocked, whose gate stops the creating state: the record polled again) };
 // ctx: { docs, render, error, showView, refresh?, repo? } (refresh: the list read again once the issues were filed;
 // repo: the project's repository URL).
 // The engine side: packages/engine/fronts/plan/channels/plan-signoff.js (docs:signoff-choose, docs:plan-signoff,
@@ -363,7 +364,9 @@
     // #376 accepted on this run (choose) and the issues not there yet, the run still going: the creating state stays
     // once the gate is answered (docs.js clears o.gate, so the preview's own rule no longer holds)
     // (review of #376) the poll gave up (the run ended without the issues, or 10 minutes passed): no longer creating
-    const creatingNow = (o) => !!(s?.runId && s.item === o?.item && !s.record?.result && !s.stopped && s.record?.live !== false && (!o.runId || s.runId === o.runId));
+    // #569 the run waiting at issues_blocked (nothing could be created) is not creating: its gate says why
+    const creatingNow = (o) => !!(s?.runId && s.item === o?.item && !s.record?.result && !s.stopped && s.record?.live !== false && (!o.runId || s.runId === o.runId)
+      && o?.gate?.step_id !== 'issues_blocked');
     function stateOf(o) {
       if (!o || o.doc !== 'plan') return null;
       const run = o.runId || null;
@@ -427,6 +430,13 @@
       st.stopped = !count; // (review of #376) nothing to create: no "Creating the issues… 0 of 0"
       if (count) poll();
       return st.language;
+    }
+
+    // #569 "Try again" at issues_blocked: the issues are on their way again, the record read again
+    function resume(o) {
+      if (!s || s.item !== o?.item || s.runId !== o?.runId || s.record?.result) return;
+      s.stopped = false;
+      poll();
     }
 
     // (review of #376) the accept failed after the choices were sent (acceptDoc or resolveApproval, docs.js): the gate
@@ -536,6 +546,7 @@
       render,
       replaces,
       request,
+      resume,
     };
   }
 

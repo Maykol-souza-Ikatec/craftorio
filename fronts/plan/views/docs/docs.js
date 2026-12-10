@@ -333,7 +333,7 @@
   const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer: showDrawer } = DocsSectionView.create({
     docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar, // i18n-ignore
     pendingBySection: (o) => review.pendingBySection(o), notesBySection: (o, list) => notes.bySection(o, list), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
-  const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c) }); // #326 one change at a time
+  const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer, accept: (c) => markReviewed(c), reload: () => reload(), editorError: (m) => editorError(m), showTab: (tab) => showTab(tab) }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m), chooseSection, renderSections, showTab: (tab) => showTab(tab) }); // #327, #374 a decision's row
   const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v), refresh: () => refresh(), repo: projectRepo, repoLanguage: () => (state.projects || []).find((p) => p.id === docs.projectId)?.manifest?.language || null }); // #331 a plan's issues; #420 the repository's content language
   const notes = DocsNotes.create({ docs, outline, sectionsOf, sectionAt, matchesNote, noteKey, renderSections, renderGate, renderChip, setDrawer, sendFromView, answerGate, yesNoGate: (g) => DocsPrimary.yesNoGate(g), editorError, stale: (o) => DocsChanges.changedSince(liveChanges(o), o.reviewedChanges), readOnly: (o) => language.readOnly(o) }); // #329; #366 stale: changed since the verdict; #332
@@ -471,10 +471,13 @@
       o.problems = done.problems || [];
       o.selection = null;
       o.changeOpen = null;
-      o.messages = [...o.messages, { role: 'agent', text: out.reply || turn.text || '', ts: new Date().toISOString() }];
+      // #569 the lines already said it: nothing changed, the request is covered and the chat says so
+      const covered = !!done.unchanged;
+      const reply = [out.reply || turn.text || '', covered ? t('docs.request_already_covered') : ''].filter(Boolean).join('\n\n');
+      o.messages = [...o.messages, { role: 'agent', text: reply, ts: new Date().toISOString() }];
       o.requesting = false;
       await reload();
-      return { messages: o.messages };
+      return { messages: o.messages, ...(covered ? { covered } : {}) };
     } catch (e) {
       o.messages = o.messages.slice(0, -1);
       return { ok: false, error: errMsg(e) };
@@ -580,11 +583,14 @@
     docs.chat?.refresh?.();
   }
 
-  // #362 the bar's step while changes are left: Looks good on the shown change, else the section of the next one
+  // #362 the bar's step while changes are left: Looks good on the shown change, else the section of the next one, else
+  // (#569) that change in Compare versions
   function reviewNext() {
     const o = docs.open;
     const next = review.next();
     if (next?.commit) return markReviewed(next.commit);
+    // #569 a change no section shows: Compare versions on it, where its Mark reviewed and Undo are
+    if (next?.change) { o.changeOpen = next.change; return showTab('diff'); }
     if (!next?.section) return undefined;
     o.source = false;
     if (o.tab !== 'edit') showTab('edit');
@@ -613,19 +619,6 @@
       unreviewed: toReviewIds(o).includes(c.commit),
       diff: o.diffs[c.commit],
     });
-  }
-
-  async function undoChange(commit) {
-    const o = docs.open;
-    const change = o.changes.find((c) => c.commit === commit);
-    try {
-      await api.undoDocChange(docs.projectId, commit, o.runId);
-      review.answer(commit); // #362 the counter keeps its position
-      o.changeOpen = null;
-      o.focusReview = true; // #326 the focus moves to the next change
-      await reload();
-      showToast(t('docs.change_undone'), change?.subject || '');
-    } catch (e) { editorError(errMsg(e)); }
   }
 
   async function markReviewed(commit) {
@@ -671,11 +664,13 @@
     if (g?.edit && !DocsPrimary.signoffGate(g)) {
       html = ''; // a run started before #366: Send to review is the next step bar's (#325)
     } else if (g && DocsPrimary.yesNoGate(g)) {
-      // merge_blocked: the local merge failed, a yes/no gate (try again, stop as failed); #322 the bar says why they are off
+      // merge_blocked: the local merge failed, a yes/no gate (try again, stop as failed); #322 the bar says why they are off;
+      // #569 issues_blocked: the plan's issues could not be created, the reason and the next step in its message
       if (wait) note = t('docs.primary_wait_request');
+      const retry = g.step_id === 'issues_blocked' ? t('docs.try_again') : t('docs.retry_the_merge');
       html = `
         <p class="muted small docs-gate-message" title="${esc(g.message || '')}">${esc(g.message || '')}</p>
-        <button type="button" class="btn" data-testid="doc-gate-retry" data-docs-gate="yes"${wait}>${t('docs.retry_the_merge')}</button>
+        <button type="button" class="btn" data-testid="doc-gate-retry" data-docs-gate="yes"${wait}>${retry}</button>
         <button type="button" class="btn ghost" data-testid="doc-gate-stop" data-docs-gate="no"${wait}>${t('docs.stop_as_failed')}</button>`;
     } else if (g) {
       // #329 no sign-off panel over the document: the accept is the bar's, Back to editing / Stop secondary (a plan's
@@ -718,6 +713,7 @@
       // the SDLC gate: the front matter changes and commits before the run hears accept; #331 a plan's sign-off choices first
       if (choice === 'accept' && !yesNo) await signoff.choose(o).then(() => api.acceptDoc(docs.projectId, o.item, o.doc, o.runId));
       await api.resolveApproval(g.approval_id, yesNo ? choice === 'yes' : choice, signoff.feedback(o, choice), o.runId);
+      if (g.step_id === 'issues_blocked' && choice === 'yes') signoff.resume(o); // #569 the issues tried again: creating once more
       if (o.gate === g) o.gate = null;
       await reload();
     } catch (e) {
@@ -775,7 +771,7 @@
     if (el('[data-docs-writer-toggle]')) return setDrawer(!drawerOpen());
     if (el('[data-docs-unselect]')) { o.selection = null; renderChip(); return docs.chat?.refresh?.(); }
     const undo = el('[data-docs-undo]'), reviewed = el('[data-docs-reviewed]');
-    if (undo) return undoChange(undo.dataset.docsUndo);
+    if (undo) return review.undo(undo.dataset.docsUndo); // #569 its refusal said in plain words (DocsChanges)
     if (reviewed) return markReviewed(reviewed.dataset.docsReviewed);
     const adjust = el('[data-docs-adjust]'); // #326 Ask for an adjustment
     if (adjust) return review.adjust(adjust.dataset.docsAdjust);

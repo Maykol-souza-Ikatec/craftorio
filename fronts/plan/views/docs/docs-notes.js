@@ -262,7 +262,8 @@
       return changed();
     }
 
-    // one note as a request on `o`; it leaves the list once the change is in
+    // one note as a request on `o`; it leaves the list once the change is in; #569 a change that left the text as it
+    // was closes it as already covered, and the person is told
     async function apply(o, n) {
       o.mode = 'now';
       o.selection = selection(o, n);
@@ -271,6 +272,7 @@
       n.queued = false;
       if (res?.ok === false) ctx.editorError(res.error);
       else o.notes = o.notes.filter((x) => x !== n);
+      if (res?.covered) showToast(t('docs.note_already_covered'), n.text);
       changed();
     }
 
