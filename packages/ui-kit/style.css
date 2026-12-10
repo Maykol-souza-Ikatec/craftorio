@@ -593,6 +593,8 @@ input.s-num.invalid { border-color: var(--red); outline-color: var(--red); }
    actions): the tabs at the same place in both; the row wraps on a narrow window */
 .run-tab-row { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .run-tab-row > .tabs { align-self: flex-start; background: none; border-bottom: none; }
+/* #513: six tabs share the row with the run's title and actions; 12px sides leave the title its room at 1366 px */
+.run-tab-row > .tabs .tab { padding: 10px 12px; }
 .run-tab-row > .tabs .tab:disabled { opacity: .45; cursor: not-allowed; }
 .run-tab-row > .tabs .tab:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
