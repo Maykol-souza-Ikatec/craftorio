@@ -4,11 +4,19 @@
 // (e2e-suites.json), the page globals its files define and the window.api methods
 // (packages/contract/contract.json) its files call. The globals and the channels are read from the
 // code (scripts/source-scan.js, the scanners scripts/dep-map.js uses), never kept by hand.
+// A module with an `entry` (#246: a types-only script with `// @ts-check` that no page loads, e.g.
+// packages/ui-kit/entries/run-kit.js) offers only the globals its entry lists: its `globals` are those, and
+// `entry_hash` is a hash of the entry's list and JSDoc (a change of the public globals: its consumers run
+// their whole tests). Another module reading a global the entry does not offer fails the layers rule
+// (scripts/layers.js). A module without an entry offers every global its page scripts define.
 //
 //   checkFrontModules(root)  [{ file, message }]: a front file in no module or in two, a layer out of
 //                            0..5, a suite e2e-suites.json lacks, globals or channels the code no
-//                            longer matches (npm run check, rule `front-modules`); [] without a map
-//   writeFrontModules(root)  rewrites each module's globals and channels from the code
+//                            longer matches, an entry missing, without `// @ts-check`, offering a global
+//                            its module does not define or one without JSDoc, an entry_hash out of date
+//                            (npm run check, rule `front-modules`); [] without a map
+//   writeFrontModules(root)  rewrites each module's globals, channels and entry_hash from the code
+//   moduleEntries(root, map) the entries of the modules that have one (readEntry, below)
 //   modulesReport(root)      the report of `node scripts/dep-map.js --modules`: the modules (files,
 //                            the unit tests requiring them, the suites), the uses per pair of modules
 //                            (requires + globals, one per pair of files), the uses against the layers
@@ -22,6 +30,7 @@
 
 'use strict';
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -84,8 +93,42 @@ function pageDefiners(root, map, text = (f) => fs.readFileSync(path.join(root, f
   return { files, moduleOf, scripts, definer };
 }
 
-// { map, files, moduleOf, unmapped, twice, offered: { module: { globals, channels } }, uses: [{ from,
-// to, requires, globals }] } (from uses to, modules), filePairs (the uses between files)
+const ENTRY_OBJECT = /^const [A-Za-z_$][\w$]* = \{/;
+const ENTRY_GLOBAL = /^ {2}([A-Za-z_$][\w$]*)\s*[,:]/;
+
+// A module's entry (#246), `file` from root: its one object literal (`const <Name>Entry = {` … `};`, or
+// `= {};` when it offers nothing) lists the globals the module offers, one per line, each under its JSDoc.
+// → { file, globals (in the entry's order), undocumented (an offered global without JSDoc above it),
+// checked (it starts with `// @ts-check`), hash (sha256 of the object's text, LF line endings, 16 hex
+// digits) }, `object: false` without such an object, `missing: true` without the file.
+function readEntry(root, file) {
+  const abs = path.join(root, file);
+  if (!fs.existsSync(abs)) return { file, missing: true, globals: [], undocumented: [] };
+  const lines = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n').split('\n');
+  const checked = lines[0] === '// @ts-check';
+  const start = lines.findIndex((l) => ENTRY_OBJECT.test(l));
+  if (start < 0) return { file, checked, object: false, globals: [], undocumented: [] };
+  const end = /\{\};\s*$/.test(lines[start]) ? start : lines.findIndex((l, i) => i > start && /^\};/.test(l));
+  const block = lines.slice(start, (end < 0 ? lines.length : end) + 1);
+  const globals = [];
+  const undocumented = [];
+  block.forEach((l, i) => {
+    const m = l.match(ENTRY_GLOBAL);
+    if (!m) return;
+    globals.push(m[1]);
+    if (!/\*\/\s*$/.test(block[i - 1] || '')) undocumented.push(m[1]);
+  });
+  const hash = crypto.createHash('sha256').update(block.join('\n')).digest('hex').slice(0, 16);
+  return { file, checked, object: true, globals, undocumented, hash };
+}
+
+// { module: readEntry(...) } for the modules of `map` with an `entry`
+function moduleEntries(root, map = frontModules(root)) {
+  return Object.fromEntries(Object.entries(map.modules).filter(([, m]) => m.entry).map(([name, m]) => [name, readEntry(root, m.entry)]));
+}
+
+// { map, files, moduleOf, unmapped, twice, offered: { module: { globals, channels } }, entries (moduleEntries),
+// uses: [{ from, to, requires, globals }] } (from uses to, modules), filePairs (the uses between files)
 function analyse(root, map = frontModules(root)) {
   const texts = {};
   const text = (f) => (texts[f] ??= fs.readFileSync(path.join(root, f), 'utf8'));
@@ -105,7 +148,7 @@ function analyse(root, map = frontModules(root)) {
   // every global a page script defines, also one a later script defines again (definer keeps the last)
   for (const f of scripts) for (const name of definedGlobals(text(f))) offered[moduleOf[f]].globals.add(name);
   const fileUses = usesBetweenFiles(root, { files, moduleOf, scripts, definer, text });
-  return { map, files, moduleOf, unmapped, twice, offered, uses: usesBetweenModules(fileUses, moduleOf) };
+  return { map, files, moduleOf, unmapped, twice, offered, entries: moduleEntries(root, map), uses: usesBetweenModules(fileUses, moduleOf) };
 }
 
 // The uses between files of two different modules, one per pair of files (a require wins over a
@@ -145,6 +188,25 @@ function usesBetweenModules(fileUses, moduleOf) {
 const sorted = (set) => [...set].sort();
 const sameList = (a, b) => JSON.stringify(a || []) === JSON.stringify(b);
 
+// The globals fronts/modules.json records for a module: its entry's when it has one, else every global
+// its page scripts define.
+const recordedGlobals = (facts, name) => sorted(facts.entries[name] ? facts.entries[name].globals : facts.offered[name].globals);
+
+// What is wrong with the entry of the module `name` (#246): [{ file, message }]
+function entryProblems(facts, name) {
+  const e = facts.entries[name];
+  const doc = 'docs/agents/renderer/loading-and-composition.md';
+  if (e.missing) return [{ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the entry ${e.file} of ${name} does not exist (${doc})` }];
+  const out = [];
+  if (facts.moduleOf[e.file] !== name) out.push({ file: e.file, message: `${e.file}, the entry of ${name}, is not one of its files: add it to the module's \`files\`` });
+  if (!e.checked) out.push({ file: e.file, message: `${e.file}, the entry of ${name}, does not start with // @ts-check` });
+  if (!e.object) out.push({ file: e.file, message: `${e.file}, the entry of ${name}, has no \`const <Name>Entry = { … };\` listing the globals it offers (${doc})` });
+  for (const g of e.undocumented) out.push({ file: e.file, message: `${e.file}: the global ${g} that ${name} offers has no JSDoc above it` });
+  for (const g of e.globals.filter((x) => !facts.offered[name].globals.has(x))) out.push({ file: e.file, message: `${e.file}: ${name} offers the global ${g}, which none of its page scripts defines` });
+  if (e.object && facts.map.modules[name].entry_hash !== e.hash) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the entry_hash of ${name} is not its entry's (its public globals changed): run node scripts/front-modules.js --write` });
+  return out;
+}
+
 function checkFrontModules(root = ROOT) {
   const map = frontModules(root);
   if (!map) return [];
@@ -157,19 +219,21 @@ function checkFrontModules(root = ROOT) {
   for (const [name, m] of Object.entries(map.modules)) {
     if (!Number.isInteger(m.layer) || m.layer < 0 || m.layer > TOP_LAYER) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the module ${name} has no layer from 0 to ${TOP_LAYER}` });
     for (const s of m.suites || []) if (!suites.has(s)) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the module ${name} names the suite ${s}, which e2e-suites.json lacks` });
-    for (const key of ['globals', 'channels']) {
-      if (!sameList(m[key], sorted(facts.offered[name][key]))) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the ${key} of ${name} are not the ones its files define or call: run node scripts/front-modules.js --write` });
-    }
+    if (!sameList(m.globals, recordedGlobals(facts, name))) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the globals of ${name} are not the ones ${facts.entries[name] ? 'its entry offers' : 'its files define or call'}: run node scripts/front-modules.js --write` });
+    if (!sameList(m.channels, sorted(facts.offered[name].channels))) out.push({ file: FRONT_MODULES_FILE, message: `${FRONT_MODULES_FILE}: the channels of ${name} are not the ones its files define or call: run node scripts/front-modules.js --write` });
+    if (facts.entries[name]) out.push(...entryProblems(facts, name));
   }
   return out;
 }
 
 function writeFrontModules(root = ROOT) {
   const map = frontModules(root);
-  const { offered } = analyse(root, map);
+  const facts = analyse(root, map);
   for (const [name, m] of Object.entries(map.modules)) {
-    m.globals = sorted(offered[name].globals);
-    m.channels = sorted(offered[name].channels);
+    m.globals = recordedGlobals(facts, name);
+    m.channels = sorted(facts.offered[name].channels);
+    if (facts.entries[name]?.hash) m.entry_hash = facts.entries[name].hash;
+    else delete m.entry_hash;
   }
   fs.writeFileSync(path.join(root, FRONT_MODULES_FILE), `${JSON.stringify(map, null, 2)}\n`);
 }
@@ -235,6 +299,7 @@ if (require.main === module) {
 module.exports = {
   analyse,
   checkFrontModules,
+  moduleEntries,
   modulesReport,
   pageDefiners,
   pageScripts,

@@ -304,11 +304,10 @@ const FRONT_FROZEN = [];
 // May a front module of layer `from` use one of layer `to`? Only a lower layer, or layer 0 from layer 0.
 const frontAllowed = (from, to) => to < from || (to === 0 && from === 0);
 
-// The front uses against the layers (requires among `edges`, page globals from scripts/dep-map.js) that
-// FRONT_FROZEN does not list: 'front-layer' problems naming both files, the global and both modules;
-// and the frozen entries no use needs any more: 'leave-list'. [] without fronts/modules.json.
-function frontLayerProblems(root, edges, frozen) {
-  const found = require('./dep-map').globalUseEdges(root);
+// The front uses against the layers (requires among `edges`, page globals `found` by scripts/dep-map.js
+// globalUseEdges) that FRONT_FROZEN does not list: 'front-layer' problems naming both files, the global and
+// both modules; and the frozen entries no use needs any more: 'leave-list'. [] without fronts/modules.json.
+function frontLayerProblems(found, edges, frozen) {
   if (!found) return [];
   const { modules, moduleOf } = found;
   const layer = (f) => modules[moduleOf[f]].layer;
@@ -347,16 +346,64 @@ function frontLayerProblems(root, edges, frozen) {
   return problems;
 }
 
+// The front modules' public globals (#246, step 8 of phase 2 of #172): a module with an `entry` in
+// fronts/modules.json offers only the globals its entry lists (scripts/front-modules.js readEntry); another
+// module reading one it does not offer is a violation. A read the layers already refuse is a 'front-layer'
+// problem only; a module without an entry is not checked yet. A read left would be frozen in
+// UNOFFERED_FROZEN ({ from, to, globals }: the reading file, the defining file, the names) with the reason
+// (empty: each entry offers every global another module read when it was written); the list may only
+// shrink: a frozen read no file has any more, or one the entry offers now, fails ('leave-list').
+const UNOFFERED_FROZEN = [];
+
+// The reads of a global the defining module's entry does not offer that UNOFFERED_FROZEN does not list:
+// 'unoffered-global' problems naming both files, the global, the entry and both modules; and the frozen
+// reads no file needs any more: 'leave-list'. [] without fronts/modules.json.
+function unofferedProblems(root, found, frozen) {
+  if (!found) return [];
+  const { modules, moduleOf } = found;
+  const entries = require('./front-modules').moduleEntries(root, { modules });
+  const layer = (f) => modules[moduleOf[f]].layer;
+  const unoffered = (u) => {
+    const e = entries[moduleOf[u.to]];
+    return !!e && !e.missing && moduleOf[u.from] !== moduleOf[u.to] && frontAllowed(layer(u.from), layer(u.to)) && !e.globals.includes(u.name);
+  };
+  const reads = found.edges.filter(unoffered);
+  const isFrozen = (u) => frozen.some((x) => x.from === u.from && x.to === u.to && (x.globals || []).includes(u.name));
+  const problems = [];
+  for (const u of reads.filter((x) => !isFrozen(x))) {
+    const [a, b] = [moduleOf[u.from], moduleOf[u.to]];
+    problems.push({
+      file: u.from,
+      line: u.line,
+      kind: 'unoffered-global',
+      message: `${u.from}:${u.line} reads the global ${u.name} of ${u.to}: the front module ${a} uses ${b}, whose entry ${entries[b].file} does not offer it (scripts/layers.js; offer it in the entry with its JSDoc, or keep the piece in ${a}: ${FRONT_DOC})`,
+    });
+  }
+  for (const x of frozen) {
+    for (const name of (x.globals || []).filter((n) => !reads.some((u) => u.from === x.from && u.to === x.to && u.name === n))) {
+      problems.push({
+        file: x.from,
+        line: 0,
+        kind: 'leave-list',
+        message: `${x.from} -> ${x.to} ${name} is frozen in UNOFFERED_FROZEN of scripts/layers.js but no read of it is left unoffered: remove it from the list`,
+      });
+    }
+  }
+  return problems;
+}
+
 // Problems [{ file, line, kind, message }], kind 'forbidden', 'leave-list', 'cycle', 'deep-import',
-// 'deep-import-count' or 'front-layer'; [] when clean.
-function checkLayers({ root = ROOT, exceptions = EXCEPTIONS, frozen = FRONT_FROZEN } = {}) {
+// 'deep-import-count', 'front-layer' or 'unoffered-global'; [] when clean.
+function checkLayers({ root = ROOT, exceptions = EXCEPTIONS, frozen = FRONT_FROZEN, unoffered = UNOFFERED_FROZEN } = {}) {
   const edges = requireGraph(root);
+  const found = require('./dep-map').globalUseEdges(root);
   return [
     ...forbiddenProblems(edges, exceptions),
     ...staleExceptionProblems(edges, exceptions),
     ...cycleProblems(edges),
     ...deepImportProblems(root, edges, readDeepImportCounts(root)),
-    ...frontLayerProblems(root, edges, frozen),
+    ...frontLayerProblems(found, edges, frozen),
+    ...unofferedProblems(root, found, unoffered),
   ];
 }
 
@@ -645,6 +692,7 @@ module.exports = {
   PACKAGES,
   renderModuleMap,
   requireGraph,
+  UNOFFERED_FROZEN,
 };
 
 if (require.main === module) {

@@ -93,6 +93,27 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   *navigation through the frame* (a screen asks the frame to show another screen at a tab,
   `showView('settings', { tab })`, `showView('workflows', { tab })`; `showView` passes the options
   to the view's `show(opts)`), never by calling that screen's own functions.
+- **How a module offers a global** (#246, step 8 of phase 2 of #172): a module with an `entry` in
+  `fronts/modules.json` offers only the globals its entry lists. The entry is a types-only script
+  that no page loads (`packages/ui-kit/entries/<module>.js` for the kit's modules,
+  `fronts/<id>/entries/<module>.js` for a screen: `scripts/front-page.js` loads a workspace's root files
+  and `views/<view>/`, nothing deeper), listed in the module's `files`, in `jsconfig.pages.json` and in
+  `CHECKED` of `scripts/typecheck.js`. It starts with `// @ts-check` and holds one object,
+  `const <Name>Entry = { … };`, one offered global per line under its JSDoc (`/** What it does. */`
+  then `esc,`; `name: other,` when the page sets it as `window.name = other`). The checker types each
+  offered global from the script that defines it and fails on a name no script defines;
+  `packages/contract/page-globals.js` gives each entry's globals one type (`RunKitGlobals`…). **To
+  offer one more global**: add it to the entry with its JSDoc, then `node scripts/front-modules.js
+  --write` (the module's `globals` become the entry's list and `entry_hash`, a hash of the list and
+  its JSDoc, changes: its consumers run their whole tests). `npm run check` fails on an entry missing,
+  without `// @ts-check`, offering a global its module does not define or one without JSDoc, a stale
+  `globals` or `entry_hash` (rule `front-modules`), and on a read of a global the defining module's
+  entry does not offer, naming both files, the global, the entry and both modules (rule `layers`,
+  kind `unoffered-global`; a read the layers already refuse is a `front-layer` finding only).
+  `UNOFFERED_FROZEN` of `scripts/layers.js` is empty (each entry offers every global another module
+  read when it was written) and only shrinks. A module without an entry offers every global its page
+  scripts define, unchecked: the base modules and five screens (`build/backlog`, `build/run`,
+  `build/roadmap`, `plan/discovery`, `analyser/city-and-quality`) have one; a screen offers none.
 - Several runs can be in progress: `state.runs` (run id → view: run, sessions, steps, log, gates) and
   `state.runId` (the one the Run screen shows; #412: the top bar shows no run); `state.run`, `state.sessions`… read the
   selected one. Route anything run-specific by `ev.run_id` and pass the `runId` to `stopRun`,

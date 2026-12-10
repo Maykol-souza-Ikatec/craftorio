@@ -8,7 +8,16 @@
     ]
   },
   "files": [
-    "packages/contract/page-globals.js"
+    "packages/contract/page-globals.js",
+    "fronts/analyser/entries/city-and-quality.js",
+    "fronts/build/entries/backlog.js",
+    "fronts/build/entries/roadmap.js",
+    "fronts/build/entries/run.js",
+    "fronts/plan/entries/discovery.js",
+    "packages/ui-kit/entries/design-kit.js",
+    "packages/ui-kit/entries/frame.js",
+    "packages/ui-kit/entries/page-api.js",
+    "packages/ui-kit/entries/run-kit.js"
   ],
   "include": [
     "packages/ui-kit/**/*.js",
