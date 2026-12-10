@@ -16,10 +16,11 @@
 // holds one hash per module; the suite's `scope: module` (packages/engine/engine/affected-tests.js) runs
 // only the consumers' contract tests when a changed module's hash is the base's.
 // #247 (step 9 of #172): every `channel` entry of contract.json carries `hash` (channelHash: its method,
-// params and schema, never the hash itself); changedChannelScreens compares two contract.json contents
-// and names the screen modules of fronts/modules.json that call a changed or new channel, so only their
-// tests run (each screen's contract.test.js, packages/ui-kit/test/helpers/screen-contract.js). The
-// overall hash (contractHash) ignores the per-channel hashes.
+// params and schema, never the hash itself); changedChannelScreens (the suite's selection,
+// packages/engine/engine/affected-tests.js) compares two contract.json contents and names the screen
+// modules of fronts/modules.json that call a changed, new or gone channel: the suite's affected and module
+// scopes run only those screens' tests (their contract.test.js and page tests). The overall hash
+// (contractHash) ignores the per-channel hashes.
 //   npm run contract            rewrites contract.json, the pin and module-contracts.json
 //   node scripts/contract.js --check   exit 1 when contract.json, the pin or the module hashes are not current
 require('@craftorio/engine/domains/workspace/legacy-env'); // MULTIAGENT_* → CRAFTORIO_* for scripts and shells written before the rename (T2b)
@@ -43,19 +44,9 @@ function channelHash(entry) {
   return crypto.createHash('sha256').update(canonical({ method, params, schema })).digest('hex').slice(0, 16);
 }
 
-// #247: the screen modules (layer screen_layer of `modules`, a fronts/modules.json content) calling a
-// channel whose hash differs between the contract.json contents `before` and `after`, or that is new in
-// `after` → [{ screen, tests, methods (its changed methods, in its channels' order) }], by screen name
-function changedChannelScreens({ before, after, modules }) {
-  const hashes = (c) => new Map((c?.entries || []).filter((e) => e.channel && e.method).map((e) => [e.method, e.hash]));
-  const was = hashes(before);
-  const changed = new Set([...hashes(after)].filter(([m, h]) => !was.has(m) || was.get(m) !== h).map(([m]) => m));
-  return Object.entries(modules?.modules || {})
-    .filter(([, m]) => m.layer === modules.screen_layer)
-    .map(([screen, m]) => ({ screen, tests: m.tests, methods: (m.channels || []).filter((c) => changed.has(c)) }))
-    .filter((s) => s.methods.length)
-    .sort((a, b) => (a.screen < b.screen ? -1 : a.screen > b.screen ? 1 : 0));
-}
+// #247: the screens a channel's changed, new or gone hash selects: the suite's selection's own rule
+// (packages/engine/engine/affected-tests.js changedChannelScreens), exported here with channelHash
+const { changedChannelScreens } = require('@craftorio/engine/engine/affected-tests');
 
 // The contract of the engine's full composition: { hash, entries } in name order, each channel with its
 // schema hash (#247)

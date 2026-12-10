@@ -1,5 +1,6 @@
 // #247 the screen contract helper's details (packages/ui-kit/test/helpers/screen-contract.js): a file with
-// its own `api` (a UMD module) has only its `window.api.x(` calls checked; screenOfTest names the screen
+// its own `api` (a UMD module) has only its `<object>.api.x(` calls checked, an alias (`const api = g.api`)
+// all its `api.x(` calls; screenOfTest names the screen
 // whose test folder holds a page test; the known drifts (fake-answers-known.json) are sorted, per file.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,13 +27,20 @@ function fixtureRoot(t, source) {
   return root;
 }
 
-test('#247 a file with its own api object has only its window.api calls checked', (t) => {
+test('#247 a file with its own api object has only its <object>.api calls checked', (t) => {
   const root = fixtureRoot(t, 'const api = factory();\napi.install(root);\nwindow.api.getA();\n');
   assert.deepEqual(checkScreenChannels('x/inspector', { root }), []);
-  const bad = fixtureRoot(t, 'const api = factory();\napi.install(root);\nwindow.api.getB();\n');
+  const bad = fixtureRoot(t, 'const api = factory();\napi.install(root);\nwindow.api.getB();\nroot.api.getC();\ng.api.getD();\n');
   const problems = checkScreenChannels('x/inspector', { root: bad });
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /getB/);
+  assert.equal(problems.length, 3, problems.join('\n'));
+  assert.match(problems.join('\n'), /getB[\s\S]*getC[\s\S]*getD/);
+});
+
+test('#247 a file whose api is an alias of the page API has its bare api calls checked', (t) => {
+  const root = fixtureRoot(t, 'function run(g) {\n  const api = g.api || {};\n  return api.getA() && api.getGone();\n}\n');
+  const problems = checkScreenChannels('x/inspector', { root });
+  assert.equal(problems.length, 1, problems.join('\n'));
+  assert.match(problems[0], /getGone/);
 });
 
 test('#247 screenOfTest names the screen whose test folder holds a page test, null for another file', () => {

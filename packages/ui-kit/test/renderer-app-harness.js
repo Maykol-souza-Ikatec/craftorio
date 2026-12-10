@@ -47,8 +47,8 @@ let current = null;
 process.on('unhandledRejection', (e) => { current?.errors.push(e); });
 
 // #247 the answers the tests' own `api` overrides gave in this process, in call order: { test, method,
-// value } slots (`done` once a promise resolved; the harness's defaults are never recorded). At the end
-// of a page test file, fakeAnswersHook checks them against their channels' schema.result
+// value } slots (`done` once a promise resolved; the harness's defaults are never recorded). When a page
+// test file's process is done, fakeAnswersHook checks them against their channels' schema.result
 // (helpers/screen-contract.js), so a fake that drifted from its channel fails the file that holds it.
 const recorded = [];
 /** The fake answers recorded in this process so far: [{ test, method, value }], resolved ones only. */
@@ -72,8 +72,15 @@ function fakeAnswersHook() {
   });
   if (problems.length) throw new Error(`#247 fake answers outside their channels' result schemas (packages/contract/contract.json):\n${problems.join('\n')}`);
 }
-// a page test file's process (node --test, or node <file>.test.js): the check runs after its tests
-if (/\.test\.js$/.test(require.main?.filename || '') || process.env.NODE_TEST_CONTEXT) require('node:test').after(fakeAnswersHook);
+// a page test file's process (node --test, or node <file>.test.js): the check runs once its tests are
+// done, when the process has nothing left to do. A process hook, not node:test's `after`: a file that
+// loads the harness inside a test would tie `after` to that test, and the later tests' fakes would go
+// unchecked. A drift prints its problems and fails the file (exit code 1).
+if (/\.test\.js$/.test(require.main?.filename || '') || process.env.NODE_TEST_CONTEXT) {
+  process.once('beforeExit', () => {
+    try { fakeAnswersHook(); } catch (e) { console.error(e.message); process.exitCode = 1; }
+  });
+}
 
 // The page's `<script src>` entries: `src` as index.html has it (relative to the page, e.g.
 // `../../../packages/ui-kit/app.js`, phase 3 of the reorganisation study), `name` the script's

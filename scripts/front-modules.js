@@ -45,6 +45,7 @@ const {
 } = require('./source-scan');
 const {
   appPages,
+  contractMethods,
   FRONT_MODULES_FILE,
   frontModules,
   frontModulesOf,
@@ -56,7 +57,6 @@ const {
 const ROOT = path.join(__dirname, '..');
 const TOP_LAYER = 5;
 const SCRIPT = /\.jsx?$/;
-const CONTRACT = 'packages/contract/contract.json';
 
 // The .js files the apps' pages load as classic scripts, in load order (the first page's order, then
 // what another page adds), paths from root.
@@ -71,12 +71,6 @@ function pageScripts(root) {
     }
   }
   return out;
-}
-
-function contractMethods(root) {
-  const file = path.join(root, CONTRACT);
-  if (!fs.existsSync(file)) return new Set();
-  return new Set((JSON.parse(fs.readFileSync(file, 'utf8')).entries || []).map((e) => e.method).filter(Boolean));
 }
 
 // The front files and the page's globals, as analyse and scripts/dep-map.js globalUseEdges (the layers

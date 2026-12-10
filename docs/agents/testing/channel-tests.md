@@ -87,7 +87,8 @@ for the shell screens): one line, `screenContractTests('<screen>')` from the hel
   (then `npm run contract`), never the check.
 - **Fakes match**: the page harness (`packages/ui-kit/test/renderer-app-harness.js`) records what a
   test's own `api` overrides answer, per method and in call order (`app.answersTo(name)`; the
-  harness's defaults are not recorded). At the end of each page test file a hook checks them with
+  harness's defaults are not recorded). When a page test file's process is done (`beforeExit`, so a
+  file loading the harness inside a test is checked whole) a hook checks them with
   `checkFakeAnswers` against the channel's `schema.result`; a mismatch fails the file, naming the
   test (`loadApp({ test })`, else the test file) and the field (`result.title: required`). A
   channel without a result schema accepts anything.
@@ -96,6 +97,18 @@ for the shell screens): one line, `screenContractTests('<screen>')` from the hel
   its line; the screen's contract test fails on a listed file that no longer exists.
 - **Hash per channel and selection**: `npm run contract` writes a `hash` on every channel entry
   (`channelHash` in `scripts/contract.js`: its method, params and schema). The contract's overall
-  hash and the version handshake ignore it. `changedChannelScreens({ before, after, modules })`
-  names the screens that call a channel whose hash changed (or that is new), and only those: their
-  tests are the ones a schema change selects.
+  hash and the version handshake ignore it. `changedChannelScreens({ before, after, modules, beforeModules })`
+  (`packages/engine/engine/affected-tests.js`, re-exported by `scripts/contract.js`) names the
+  screens that call a channel whose hash changed, that is new, or that is gone (the base's
+  `fronts/modules.json` names who still called it).
+- **When it runs**: the suite's `affected` and `module` scopes (`affectedTests`): a changed
+  `contract.json` selects every test in the folder of each screen `changedChannelScreens` names
+  (its `contract.test.js` and its page tests, which run the fakes' check), and only those screens;
+  a changed file of a screen module selects that screen's `contract.test.js`
+  (`screenTestSelection`). The whole suite runs them all.
+- **In or outside the change**: `classifyFailures` (#396) counts a failing test of that selection as
+  in the change, like one that imports a changed file. The suite step has no base there, so a changed
+  `contract.json` puts every screen's tests in the change.
+- **Channel scan**: a file that declares its own `api` object (a UMD module's `const api = factory()`)
+  has its `<object>.api.X(` calls checked (`window.api`, `root.api`, `g.api`), not its bare `api.X(`;
+  `const api = g.api` is an alias of the page's API, whose `api.X(` calls count.

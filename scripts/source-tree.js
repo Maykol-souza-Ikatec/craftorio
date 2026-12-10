@@ -248,6 +248,15 @@ function frontModules(root) {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 }
 
+// #247: the page's channels, and their `method`s under root (scripts/front-modules.js analyse and the
+// screens' contract tests, packages/ui-kit/test/helpers/screen-contract.js)
+const CONTRACT_FILE = 'packages/contract/contract.json';
+function contractMethods(root) {
+  const file = path.join(root, CONTRACT_FILE);
+  if (!fs.existsSync(file)) return new Set();
+  return new Set((JSON.parse(fs.readFileSync(file, 'utf8')).entries || []).map((e) => e.method).filter(Boolean));
+}
+
 // a module's `files` (globs, a `!glob` takes files out) as one matcher, per list (packages/shared/globs.js)
 const matcherCache = new Map();
 const filesMatcher = (globs = []) => {
@@ -264,6 +273,8 @@ function frontModulesOf(map, file) {
 module.exports = {
   appPages,
   composition,
+  CONTRACT_FILE,
+  contractMethods,
   featureDirs,
   FRONT_MODULES_FILE,
   frontEngineDirs,

@@ -39,6 +39,10 @@
 // `npm run contract`: its entry's exported names and types) is the same on the base and on the branch
 // selects only test/<n>/contract.test.js of its consumers and of the modules it consumes; a changed hash,
 // or a module with no hash, selects its consumers' whole tests as above.
+// #247 (step 9 of #172), both scopes: a changed packages/contract/contract.json selects every test of the
+// screens (fronts/modules.json) calling a channel whose schema hash changed, is new or is gone
+// (changedChannelScreens), and only those; a changed screen file selects its <tests>/contract.test.js
+// (screenTestSelection; classifyFailures counts those tests in the change).
 // → { mode: affected | module | all, files, reasons: { <test file>: 'imports src/x.js' }, changed, slow, why,
 //     total: the project's test files that are not slow (#521; absent when the files could not be listed) }
 // Used by the suite step's `scope: affected` / `module` and by agents' test requests (packages/engine/engine/suite-step.js,
@@ -89,6 +93,8 @@ const CONTRACT_TEST = 'contract.test.js';
 // layers) and the page loaders' functions (renderer-app-harness.js loadApp, agent-chat-page-harness.js loadPage)
 const FRONT_MODULES = 'fronts/modules.json';
 const PAGE_LOADERS = ['loadApp', 'loadPage'];
+// #247: the page's channels with their schema hashes (scripts/contract.js)
+const CHANNEL_CONTRACT = 'packages/contract/contract.json';
 const EXTENSIONS = ['', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx', '.json', '/index.js', '/index.ts'];
 const MAX_BYTES = 2e6;
 
@@ -130,6 +136,71 @@ function contractHashes(root, base, remote) {
   let before = {};
   try { before = parse(git(root, ['show', `${mergeBase(root, base, remote)}:${MODULE_HASHES}`])); } catch { /* not on the base */ }
   return { before, after: parse(read(root, MODULE_HASHES)) };
+}
+
+// #247: the screen modules (layer screen_layer of a fronts/modules.json content) calling a channel whose
+// schema hash (scripts/contract.js channelHash) differs between the contract.json contents `before` and
+// `after`, is new in `after`, or is gone from `after` (the screens of `beforeModules`, the base's map, that
+// still called it) → [{ screen, tests, methods (in its channels' order) }], by screen name
+function changedChannelScreens({ before, after, modules, beforeModules = modules }) {
+  const hashes = (c) => new Map((c?.entries || []).filter((e) => e.channel && e.method).map((e) => [e.method, e.hash]));
+  const was = hashes(before);
+  const now = hashes(after);
+  const changed = new Set([...now].filter(([m, h]) => !was.has(m) || was.get(m) !== h).map(([m]) => m));
+  const gone = new Set([...was.keys()].filter((m) => !now.has(m)));
+  const out = new Map();
+  const collect = (map, set) => {
+    for (const [screen, m] of Object.entries(map?.modules || {})) {
+      if (m.layer !== map.screen_layer) continue;
+      const methods = (m.channels || []).filter((c) => set.has(c));
+      if (!methods.length) continue;
+      const s = out.get(screen) || out.set(screen, { screen, tests: m.tests, methods: [] }).get(screen);
+      for (const c of methods) if (!s.methods.includes(c)) s.methods.push(c);
+    }
+  };
+  collect(modules, changed);
+  if (gone.size) collect(beforeModules, gone);
+  return [...out.values()].sort((a, b) => (a.screen < b.screen ? -1 : a.screen > b.screen ? 1 : 0));
+}
+
+// #247: the screen tests a change selects beyond the import graph → Map(<test file> → reason):
+// - a changed packages/contract/contract.json (base known): every test in the folder of each screen whose
+//   channels' hashes changed (changedChannelScreens, base and branch read like contractHashes); base
+//   unknown and `anyChannel` (classifyFailures): every test in the folder of every screen;
+// - a changed file of a screen module: that screen's <tests>/contract.test.js (it loads no page).
+// `slow`: the slow test files too (classifyFailures classes them, the selection never lists them).
+function screenTestSelection(root, graph, changed, base, remote, { anyChannel = false, slow = false } = {}) {
+  const out = new Map();
+  const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
+  const modules = parse(read(root, FRONT_MODULES));
+  if (!modules?.modules) return out;
+  const tests = graph.files.filter(isTest);
+  const add = (f, reason) => { if (!out.has(f) && (slow || !isSlow(f)) && fs.existsSync(path.join(root, f))) out.set(f, reason); };
+  if (!base && anyChannel && changed.includes(CHANNEL_CONTRACT)) {
+    for (const [screen, m] of Object.entries(modules.modules)) {
+      if (m.layer !== modules.screen_layer || !m.tests) continue;
+      for (const f of tests) if (f.startsWith(`${m.tests}/`)) add(f, `a screen test of ${screen}: ${CHANNEL_CONTRACT} changed`);
+    }
+  }
+  if (base && changed.includes(CHANNEL_CONTRACT)) {
+    const from = mergeBase(root, base, remote);
+    const show = (f) => { try { return parse(git(root, ['show', `${from}:${f}`])); } catch { return null; } };
+    const after = parse(read(root, CHANNEL_CONTRACT));
+    const selected = changedChannelScreens({ before: show(CHANNEL_CONTRACT), after, modules, beforeModules: show(FRONT_MODULES) || modules });
+    for (const s of selected) {
+      if (!s.tests) continue;
+      for (const f of tests) if (f.startsWith(`${s.tests}/`)) add(f, `channel ${s.methods.join(', ')} of ${s.screen}: its schema hash changed`);
+    }
+  }
+  const front = frontModuleOf(root);
+  if (front) {
+    for (const f of changed) {
+      const m = front.moduleOf(f);
+      const tests = m && m.layer >= front.screenLayer ? modules.modules[m.name]?.tests : null;
+      if (tests) add(`${tests}/${CONTRACT_TEST}`, `contract of screen ${m.name}: ${f} changed`);
+    }
+  }
+  return out;
 }
 
 // The files changed since `base` (a ref or commit): committed since the merge-base, uncommitted, untracked.
@@ -540,8 +611,17 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
   if (shared.length) { out.why = `a shared root changed (${shared.join(', ')}): the whole suite`; return out; }
 
   const graph = importGraph(root, files, out.changed);
+  const screens = screenTestSelection(root, graph, out.changed, base, remote);
+  const withScreens = (sel) => {
+    const extra = [...screens].filter(([f]) => !sel.files.includes(f));
+    if (!extra.length) return sel;
+    for (const [f, reason] of extra) sel.reasons[f] = reason;
+    sel.files = [...sel.files, ...extra.map(([f]) => f)].sort();
+    sel.why += `; ${extra.length} screen contract test file(s)`;
+    return sel;
+  };
   const byModule = scope === 'module' ? moduleSelection(root, graph, out.changed, base ? contractHashes(root, base, remote) : null) : null;
-  if (byModule && !byModule.fallback) return { ...out, ...byModule };
+  if (byModule && !byModule.fallback) return withScreens({ ...out, ...byModule });
   const from = reach(graph, out.changed);
   const reached = [...from.keys()].filter((f) => isTest(f) && fs.existsSync(path.join(root, f))).sort();
   out.slow = reached.filter(isSlow);
@@ -552,6 +632,7 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
     ? `${out.files.length} test file(s) reach the ${out.changed.length} changed file(s)${out.slow.length ? `; ${out.slow.length} slow file(s) reach it too` : ''}`
     : `no test file reaches the ${out.changed.length} changed file(s)`;
   if (byModule) out.why += ` (by import graph: ${byModule.fallback})`;
+  withScreens(out);
   return out;
 }
 
@@ -561,10 +642,13 @@ function affectedTests({ root, base, changed, remote = true, scope = 'affected' 
 // cannot be told (no file named, a file the project does not have, the changed files unknown, a
 // shared root changed, no JS/TS graph; an absolute file path is made relative to `root` first)
 // the failure counts as in the change: only failures known to be elsewhere are outside. A failure
-// that already has a class keeps it. → copies of `failures` with { class, class_reason }; never throws.
+// that already has a class keeps it. #247: a test the screen selection adds (screenTestSelection, the
+// same edges affectedTests adds to the graph's) is in the change too; without `base`, a changed
+// packages/contract/contract.json puts every screen's tests in the change.
+// → copies of `failures` with { class, class_reason }; never throws.
 const IN_CHANGE = 'in the change';
 const OUTSIDE_CHANGE = 'outside the change';
-function classifyFailures({ root, changed, failures = [] } = {}) {
+function classifyFailures({ root, changed, failures = [], base = null, remote = true } = {}) {
   const inChange = (f, reason) => ({ ...f, class: IN_CHANGE, class_reason: reason });
   const all = (reason) => failures.map((f) => (f.class ? f : inChange(f, reason)));
   if (!failures.some((f) => !f.class)) return failures;
@@ -576,12 +660,15 @@ function classifyFailures({ root, changed, failures = [] } = {}) {
   try { graph = importGraph(root, projectFiles(root), list); } catch (e) { return all(`cannot tell: the project's files could not be listed (${e.message.split('\n')[0]})`); }
   if (!graph.code.some(isTest)) return all('cannot tell: no JS/TS import graph for this project');
   const from = reach(graph, list);
+  let screens = new Map();
+  try { screens = screenTestSelection(root, graph, list, base, remote, { anyChannel: true, slow: true }); } catch { /* no screen edges */ }
   return failures.map((f) => {
     if (f.class) return f;
     if (!f.file) return inChange(f, 'cannot tell: the failure names no test file');
     const file = slash(path.isAbsolute(f.file) ? path.relative(root, f.file) : f.file);
     const r = from.get(file);
     if (r) return inChange(f, r.seed === file ? 'the test file is changed' : reasonOf(r, file));
+    if (screens.has(file)) return inChange(f, screens.get(file));
     if (!graph.known.has(file)) return inChange(f, `cannot tell: ${slash(f.file)} is not a file of the project`);
     return { ...f, class: OUTSIDE_CHANGE, class_reason: `reaches none of the ${list.length} changed file(s)` };
   });
@@ -674,6 +761,7 @@ function relatedTests({ root, tests = [] } = {}) {
 
 module.exports = {
   affectedTests,
+  changedChannelScreens,
   changedFiles,
   classifyFailures,
   guardFiles,
