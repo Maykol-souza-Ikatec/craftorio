@@ -26,7 +26,7 @@
   const icon = (/** @type {string} */ name) => window.Icons.icon(name);
 
   // a bottom bar button: its icon, then its label
-  const barButton = (/** @type {string} */ label, /** @type {string} */ iconName, /** @type {string} */ attrs) => `<button type="button" class="btn sm ghost mockups-bar-btn" ${attrs}>${icon(iconName)}<span>${esc(label)}</span></button>`;
+  const barButton = (/** @type {string} */ label, /** @type {string} */ iconName, /** @type {string} */ attrs) => `<button type="button" class="btn sm ghost mockups-bar-btn btn-icon" ${attrs}>${icon(iconName)}<span>${esc(label)}</span></button>`;
 
   // the name and attach dialogs (modals: drawn first, apart from the bars)
   function dialogsMarkup() {
@@ -81,7 +81,7 @@
             <h2 class="mockups-panel-title">${icon('chat')}<span>${t('mockups.ask_designer')}</span></h2>
             <p id="mockups-designer-context" class="small muted mockups-designer-context" data-testid="mockups-designer-context"></p>
             <span class="spacer"></span>
-            <button type="button" class="btn sm ghost" data-mockups-designer-close>${icon('close')}<span>${t('common.close')}</span></button>
+            <button type="button" class="btn sm ghost btn-icon" data-mockups-designer-close>${icon('close')}<span>${t('common.close')}</span></button>
           </div>
           <p id="mockups-designer-moment" class="small mockups-designer-moment hidden" data-testid="mockups-designer-moment" role="status"></p>
           <div id="mockups-designer-queue" class="mockups-designer-queue hidden" data-testid="mockups-designer-queue"></div>
@@ -91,7 +91,7 @@
           <div class="row mockups-drawer-head">
             <h2 id="mockups-strip-title" class="mockups-panel-title">${t('mockups.versions')}</h2>
             <span class="spacer"></span>
-            <button type="button" class="btn sm" id="mockup-compare-open" data-testid="mockup-compare-open" data-mockup-compare aria-pressed="false" disabled>${icon('compare')}<span>${t('mockups.compare')}</span></button>
+            <button type="button" class="btn sm btn-icon" id="mockup-compare-open" data-testid="mockup-compare-open" data-mockup-compare aria-pressed="false" disabled>${icon('compare')}<span>${t('mockups.compare')}</span></button>
             <button type="button" class="btn sm ghost" data-mockups-versions aria-label="${esc(t('common.close'))}" title="${esc(t('common.close'))}">${icon('close')}</button>
           </div>
           <ol id="mockup-versions" class="mockups-version-row" data-testid="mockup-versions"></ol>
@@ -118,8 +118,8 @@
         <div id="mockups-variants-pop" class="mockups-popover mockups-variants-pop hidden" role="group" aria-label="${esc(t('mockups.variants'))}">
           <div id="mockup-variants" class="seg sm" role="group" aria-label="${esc(t('mockups.variants'))}" data-testid="mockup-variants"></div>
           <div class="row">
-            <button type="button" class="btn sm" data-testid="mockup-variant-new" data-mockup-variant-new>${icon('branch')}<span>${t('mockups.variant_new')}</span></button>
-            <button type="button" class="btn sm ghost hidden" id="mockup-variant-keep" data-testid="mockup-variant-keep" data-mockup-variant-keep>${icon('check')}<span>${t('mockups.keep_variant')}</span></button>
+            <button type="button" class="btn sm btn-icon" data-testid="mockup-variant-new" data-mockup-variant-new>${icon('branch')}<span>${t('mockups.variant_new')}</span></button>
+            <button type="button" class="btn sm ghost hidden btn-icon" id="mockup-variant-keep" data-testid="mockup-variant-keep" data-mockup-variant-keep>${icon('check')}<span>${t('mockups.keep_variant')}</span></button>
           </div>
         </div>
         <div id="mockups-health-details" class="mockups-popover mockups-health-details hidden" role="group" aria-label="${esc(t('mockups.health'))}" data-testid="mockups-health-details">
@@ -156,10 +156,10 @@
           ${barButton(t('mockups.more'), 'more', 'id="mockups-more-btn" data-mockups-more aria-haspopup="menu" aria-expanded="false"')}
           <span class="spacer"></span>
           <span id="mockups-next-hint" class="small muted mockups-next-hint"></span>
-          <button type="button" id="mockups-next-step" class="btn primary mockups-next-step" data-testid="mockups-next-step" data-mockups-next-step>${icon('check')}<span>${t('mockups.review_screen')}</span></button>
+          <button type="button" id="mockups-next-step" class="btn primary mockups-next-step btn-icon" data-testid="mockups-next-step" data-mockups-next-step>${icon('check')}<span>${t('mockups.review_screen')}</span></button>
         </footer>
         <div id="mockups-more-host" class="mockups-more-host"></div>
-        <button type="button" id="mockups-focus-exit" class="btn sm mockups-focus-exit hidden" data-testid="mockups-focus-exit" data-mockups-focus-exit title="${esc(t('mockups.focus_exit_hint'))}">${icon('close')}<span>${t('mockups.focus_exit')}</span></button>
+        <button type="button" id="mockups-focus-exit" class="btn sm mockups-focus-exit hidden btn-icon" data-testid="mockups-focus-exit" data-mockups-focus-exit title="${esc(t('mockups.focus_exit_hint'))}">${icon('close')}<span>${t('mockups.focus_exit')}</span></button>
       </div>`;
   }
 

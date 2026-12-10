@@ -1288,6 +1288,10 @@ body.resizing-dock .term-body { pointer-events: none; }
 /* #215 a lab screen's badge (Developer mode: nav `lab`, the Findings button; also Arena and Write &
    Review): blue, its "LAB" text in the markup, aria-hidden so the entry's accessible name stays its label */
 .nav-badge.nav-lab { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info); font-weight: 600; }
+/* #518 in the sidebar it is a corner tag over the entry's top right, out of the row: the label keeps its whole width
+   ("Caixa de entrada" was cut to "Caixa de en…") */
+.nav-item:has(> .nav-lab) { position: relative; }
+.nav-item > .nav-badge.nav-lab { position: absolute; top: 1px; right: 4px; margin: 0; padding: 0 3px; font-size: 8px; line-height: 11px; }
 .bl-grouping { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 8px; margin: 8px 0; display: grid; gap: 4px; }
 .bl-grouping legend { padding: 0 4px; color: var(--muted); }
 

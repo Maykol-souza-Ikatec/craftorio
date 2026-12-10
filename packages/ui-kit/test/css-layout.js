@@ -8,7 +8,8 @@
 // no break opportunity) wider than its block, a grid or flex item that cannot shrink below its
 // content (min-width: auto and overflow visible), an element that clips its text without "…". An
 // element that truncates with text-overflow: ellipsis on one nowrap line is the intended cut, not an
-// overflow. truncates / canShrink answer "does this element end in … inside its parent".
+// overflow. truncates / canShrink answer "does this element end in … inside its parent". An element
+// with position: absolute or fixed is out of the flow: it takes no room in its parent (#518).
 const fs = require('fs');
 const path = require('path');
 const { pageDirs, pageFile, pageFiles } = require('../../../scripts/source-tree');
@@ -225,6 +226,7 @@ function styleSheet(files, opts = {}) {
       case 'min-width': st.minWidth = v; break;
       case 'max-width': st.maxWidth = v; break;
       case 'width': st.width = v; break;
+      case 'position': st.position = v; break;
       case 'flex-wrap': st.flexWrap = v; break;
       // #214: may a flex item shrink below its content? (flex: none / 0 0 auto / flex-shrink: 0 → 0)
       case 'flex': {
@@ -257,7 +259,7 @@ function styleSheet(files, opts = {}) {
     if (!isEl(el)) return { display: 'block', wrap: 'wrap', overflowX: 'visible', overflowWrap: 'normal', wordBreak: 'normal', fontFamily: '' };
     if (cache.has(el)) return cache.get(el);
     const parent = computed(el.parent);
-    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexShrink: 1, flexGrow: 0, flexBasis: 'auto', order: 0, flexDirection: 'row', gridTemplateColumns: 'none', columnGap: '0', padL: '0', padR: '0', lineClamp: 'none' };
+    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexShrink: 1, flexGrow: 0, flexBasis: 'auto', order: 0, flexDirection: 'row', gridTemplateColumns: 'none', columnGap: '0', padL: '0', padR: '0', lineClamp: 'none', position: 'static' };
     for (const k of INHERITED) st[k] = parent[k];
     if (el.tag === 'button') st.padL = st.padR = '6px';
     if (el.tag === 'ul' || el.tag === 'ol') st.padL = '40px';
@@ -303,7 +305,9 @@ function layoutOf(sheet) {
     return px(cs(el).minWidth) !== null || clips(el);
   };
   const breakAnywhere = (el) => /anywhere|break-word/.test(cs(el).overflowWrap) || /break-all|break-word/.test(cs(el).wordBreak);
-  const inFlowChildren = (el) => el.children.filter((c) => (isEl(c) ? cs(c).display !== 'none' : true));
+  // #518 an absolutely positioned child (a corner tag) takes no room in its parent's row
+  const outOfFlow = (el) => /^(absolute|fixed)$/.test(cs(el).position);
+  const inFlowChildren = (el) => el.children.filter((c) => (isEl(c) ? cs(c).display !== 'none' && !outOfFlow(c) : true));
 
   // the width of an atomic inline in a line, its max-width (a % of `avail`) applied
   function atomWidth(el, avail) {
@@ -330,7 +334,7 @@ function layoutOf(sheet) {
         return;
       }
       const d = cs(node).display;
-      if (d === 'none') return;
+      if (d === 'none' || outOfFlow(node)) return;
       if (isBlockLevel(d)) { brk(); return; }
       if (isAtomic(d) || node.tag === 'svg' || node.tag === 'img') {
         brk();

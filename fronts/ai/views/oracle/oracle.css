@@ -53,7 +53,9 @@
 
 /* long values: one line, the full text on hover */
 .oracle-cut { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.oracle-meta { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; }
+/* #518 its parts (time, status, cost, the run and Open links) wrap to a new line instead of being cut unseen;
+   only a long screen name (.oracle-cut) ends in "…" */
+.oracle-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; white-space: nowrap; }
 .oracle-meta .oracle-cut { display: inline-block; min-width: 0; flex: 0 1 auto; }
 .oracle-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .oracle-msg { min-width: 0; }
