@@ -606,6 +606,27 @@ Then('no screen of the menu shows a {string} button in the header', async ({ e2e
   }
 });
 
+// ---- one icon set (#503) --------------------------------------------------------------------------------
+// The UI kit's icons (packages/ui-kit/icons.js, Icons.icon(name)) draw <svg class="ui-icon">: every icon of
+// a button, a menu item, a tab or a link on the screen shown is one of them, never a screen's own inline SVG.
+// Only the icons drawn on screen are checked (a hidden template is not what the user sees); the screen must
+// show at least one icon, so the check never passes on an empty window.
+Then('every icon on the screen comes from the kit', async ({ e2e }) => {
+  const { count, offenders } = await e2e.window.evaluate(() => {
+    const shown = (el) => el.getClientRects().length > 0;
+    const svgs = [...document.querySelectorAll('button svg, [role="menuitem"] svg, [role="tab"] svg, a svg')]
+      .filter((svg) => !svg.parentElement.closest('svg') && shown(svg));
+    const bad = svgs.filter((svg) => !svg.classList.contains('ui-icon')).map((svg) => {
+      const control = svg.closest('button, [role="menuitem"], [role="tab"], a');
+      const name = control && (control.getAttribute('aria-label') || control.textContent.trim().slice(0, 40));
+      return `${name ? `"${name}": ` : ''}${svg.outerHTML.slice(0, 80)}`;
+    });
+    return { count: svgs.length, offenders: bad.slice(0, 10).join('\n') + (bad.length > 10 ? `\n… and ${bad.length - 10} more` : '') };
+  });
+  expect(count, 'the screen shows icons in its buttons, menus, tabs or links').toBeGreaterThan(0);
+  expect(offenders, `icons not drawn by the UI kit (no class "ui-icon"), out of ${count}`).toBe('');
+});
+
 // #143 made tokens the default cost unit; the scenarios that read dollar amounts (#72, #117, #369, #421, #555,
 // #615, #833) open with Settings › General › "Show costs in" already on Dollars, as the owner can choose
 Given('the app is open with costs shown in dollars', async ({ e2e }) => {
