@@ -19,11 +19,14 @@ const runFailure = (runId, run) => (run.prClosed ? `PR #${run.pr.number} was clo
 const waitsForMerge = (run) => run.status === 'success' && !!run.pr && !run.prClosed;
 // #797: what a merged run adds to its item (stored with it: the done item no longer reads its PR)
 const mergedOf = (run) => (run.mergedCommit ? { mergedCommit: run.mergedCommit } : {});
+// #548: a partial run's result and the tasks it left undone, kept as the item's data
+const partialOf = (run) => ({ status: 'partial', error: run.error || null, missingTasks: run.missingTasks || [] });
 
 // An item's status from its run: running (a live run, in this process or another one, `waiting` at
 // a gate), paused (#368: its run paused after its current turn, never a failure), done (it merged),
-// waiting_merge (#797: its PR is open, `pr` says which), failed (it ended otherwise, or it could not
-// start), else as stored.
+// waiting_merge (#797: its PR is open, `pr` says which), partial (#548: the run ended with tasks of the
+// issue not done: its message and `missingTasks`), failed (it ended otherwise, or it could not start),
+// else as stored.
 // #395: a parked item stays parked while its run waits (or was interrupted, or paused, or #797: its PR
 // is open); once its gate is answered it takes the run's outcome: done when it merged, else failed,
 // still marked `parked` so it never holds its stage or pauses the roadmap (packages/shared/roadmap-model.js isFinished).
@@ -35,6 +38,7 @@ function itemStatus(item, runOf) {
     if (['interrupted', 'paused', 'pending', 'running'].includes(run.status)) return { status: 'parked', error: null, parked };
     if (run.status === 'success' && run.merged) return { status: 'done', error: null, parked, ...mergedOf(run) };
     if (waitsForMerge(run)) return { status: 'parked', error: null, parked, pr: run.pr };
+    if (run.status === 'partial') return { ...partialOf(run), parked };
     return { status: 'failed', error: runFailure(item.runId, run), parked };
   }
   if (isFinished(item)) return { status: item.status, error: item.error || null };
@@ -47,14 +51,23 @@ function itemStatus(item, runOf) {
   if (run.status === 'paused') return { status: 'paused', error: null };
   if (run.status === 'success' && run.merged) return { status: 'done', error: null, ...mergedOf(run) };
   if (waitsForMerge(run)) return { status: 'waiting_merge', error: null, pr: run.pr };
+  if (run.status === 'partial') return partialOf(run);
   return { status: 'failed', error: runFailure(item.runId, run) };
 }
+
+// #548: a derived item's `missingTasks` come from its current run only (a retry's run that merged has none);
+// a finished item (a parked partial one) keeps its own
+const derivedFields = (x) => {
+  if (isFinished(x)) return x;
+  const { missingTasks: _m, ...rest } = x;
+  return rest;
+};
 
 /** The roadmap with each item's status derived from its run (`runOf` as in `advance`). */
 function withStatus(roadmap, runOf) {
   return {
     ...roadmap,
-    stages: (roadmap.stages || []).map((s) => ({ ...s, items: (s.items || []).map(({ waiting: _w, pr: _p, ...x }) => ({ ...x, ...itemStatus(x, runOf) })) })),
+    stages: (roadmap.stages || []).map((s) => ({ ...s, items: (s.items || []).map(({ waiting: _w, pr: _p, ...x }) => ({ ...derivedFields(x), ...itemStatus(x, runOf) })) })),
   };
 }
 

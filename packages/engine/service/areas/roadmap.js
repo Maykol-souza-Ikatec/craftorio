@@ -305,6 +305,8 @@ module.exports = (ctx) => {
     if (!r) return null;
     if (['pending', 'running'].includes(r.status)) return { status: r.status, error: r.error, merged: false, ...mergeGateOf(runId, find, null, r) };
     const merged = r.status === 'success' && (r.mock || !!r.localMerge || roadmaps.mergedPullRequest(r.runDir) || neverMerges(r.file, r.projectId));
+    // #548: a partial run's missing tasks reach its item (roadmap-status.js)
+    if (r.status === 'partial') return { status: r.status, error: r.error, merged, missingTasks: r.missingTasks || [] };
     if (merged || r.status !== 'success' || !r.pr) return { status: r.status, error: r.error, merged };
     const pr = endedRunPr(r);
     return { status: r.status, error: r.error, merged: pr.state === 'merged', mergedCommit: pr.mergedCommit, prClosed: pr.state === 'closed', pr };

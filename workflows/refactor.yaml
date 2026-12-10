@@ -1,9 +1,10 @@
 # =============================================================================
 # Workflow: Refactor (#355): one refactor, done safely, in any language
 # -----------------------------------------------------------------------------
-#   pin_behaviour ─► green_check ─► refactor ─► rule_check ─► suite ─► build ─► review ─┬─ Local:       merge: local ─► end
-#        ▲               │             ▲             │          │        │        │      └─ Remote|Fork: clean_history ─► ci (PR + CI) ─► pr_monitor ─► end
-#        └──(red: fails on the unchanged code)       └──────────┴────────┴────────┘ (behaviour changed, or not simpler)
+#   pin_behaviour ─► green_check ─► refactor ─► rule_check ─► suite ─► build ─► task_check ─► review ─┬─ Local:       merge: local ─► end
+#        ▲               │             ▲             │          │        │           │           │      └─ Remote|Fork: clean_history ─► ci (PR + CI) ─► pr_monitor ─► end
+#        │               │             │             │          │        │           └─(a task not done)─► end (partial)
+#        └──(red: fails on the unchanged code)       └──────────┴────────┴───────────────────────┘ (behaviour changed, or not simpler)
 #
 # Structure only gets worse when every run adds behaviour: this workflow improves it, one target at a
 # time, behind deterministic gates, with the behaviour pinned before the change (Kent Beck: never mix
@@ -41,10 +42,18 @@
 #      pushes it, opens the pull request and waits for its CI (fragments/pr-pipeline.yaml), the team
 #      merges it. Fork + PR: the same, the branch pushed to the fork and the PR opened against upstream.
 #      The characterization, the contract kind's test rule and the review are the same in every mode.
+#   #548 task_check (the reviewer, read-only), before the review: the issue's task list (its open `- [ ]`
+#      items) against the commits and the developer's summary; each task done, not done or out of scope for
+#      a refactor, with its evidence (commit, file, test). A task not done ends the run as partial: nothing is
+#      merged, the branch keeps the work, the issue stays open and the roadmap item keeps the missing tasks.
+#      When a missing task contradicts what pin_behaviour pinned, the message says so and suggests a retry
+#      with `contract: change` or as feature.yaml, with the task's text. A report that leaves tasks out is
+#      asked once more, then stops at task_check_incomplete (continue to the review, or end as partial).
+#      All tasks done: the run goes on as before. An issue without a task list skips the check (and says so).
 # Measured: the figures are the run's outputs (`before`, `after`), recorded in summary.json with the
 # run's cost, so a month of refactor runs can be compared through run_analysis (#184).
 # Commits end with "Closes #<n>" for the run's issues: GitHub closes them when <base> is pushed (Local)
-# or the pull request merges (Remote, Fork + PR).
+# or the pull request merges (Remote, Fork + PR). A partial run merges nothing, so it closes no issue.
 # =============================================================================
 
 apiVersion: craftorio/v1
@@ -343,7 +352,7 @@ groups:
   - name: Gates
     steps: [dependency_check, dependency_found, dependency_gate, suite, build, check_failed, check_environment, tests_failed, build_failed]
   - name: Review
-    steps: [review, review_blocked, migration_notes, breaking_gate]
+    steps: [task_check, task_check_incomplete, review, review_blocked, migration_notes, breaking_gate]
   - name: Merge
     steps: [clean_history, merge_blocked, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
@@ -757,7 +766,7 @@ steps:
         report:              { type: string }
     transitions:
       - when: "output.build_status == 'success' and output.vulnerabilities.critical == 0 and output.vulnerabilities.high == 0"
-        goto: review
+        goto: task_check
       - when: "output.build_status == 'failed' and output.failure_class == 'infra'"
         goto: build_failed
       # a refactor upgrades no dependency: a vulnerable one is reported to you, never fixed here
@@ -789,12 +798,110 @@ steps:
       - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work.", help_key: engine.refactor_stop_help }
     transitions:
       - when: "choice == 'continue'"
-        goto: review
+        goto: task_check
       - when: "choice == 'retry'"
         goto: build
       - when: "choice == 'stop'"
         goto: end
         status: failed
+
+  # #548: the issue's task list against what the run did, before the review. A task not done ends the run
+  # as partial (nothing merged, the branch kept, the issue left open); no task list: the check is skipped.
+  - id: task_check
+    display: Task check
+    agent: reviewer
+    skip:
+      when: "not (inputs.task | open_tasks | length)"
+      goto: review
+      message: "No task list in the issue: the task check is skipped."
+    prompt: |
+      {% set pin = steps.pin_behaviour.output %}
+      Before the review, check what this refactor run did against the issue's task list. You only read:
+      never change code, never commit, never run the suite.
+      The tasks (the issue's open `- [ ]` items):
+      {% for t in inputs.task | open_tasks %}- [ ] {{ t }}
+      {% endfor %}
+      What the run did:
+      - the commits: `git log {{ pin.commit }}..{{ steps.refactor.output.branch }}` and their diff;
+      - the developer's summary: {{ steps.refactor.output.summary }}
+      - what pin_behaviour pinned at `{{ pin.commit }}` (tests: {{ pin.tests_added | join(', ') }}): {{ pin.summary }}
+      This run's contract kind: `{{ contract }}` (#495).
+      For each task, one entry of `tasks` with the task's text exactly as listed above and its `status`:
+      - done: the commits do it; `evidence` names the commit, the file and the test that show it;
+      - not_done: the commits do not do it (the developer's summary saying it was left out counts);
+        `evidence` says what is missing;
+      - out_of_scope: not a refactor's job by nature (a measurement, a follow-up, the docs of another
+        workflow); `evidence` says why.
+      A task that asks for a behaviour the pinned tests forbid is `not_done` with `contradicts_pin: true`,
+      never `out_of_scope`: a refactor that could not do it left the issue unfinished.
+      `contradicts_pin`: true when a task not done asks for a behaviour the pinned tests forbid (the refactor
+      could not do it without changing what pin_behaviour pinned); false otherwise.
+      Report every task listed above, one entry each.
+    output_schema:
+      type: object
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items:
+            type: object
+            required: [task, status, evidence, contradicts_pin]
+            properties:
+              task:            { type: string }
+              status:          { type: string, enum: [done, not_done, out_of_scope] }
+              evidence:        { type: string }
+              contradicts_pin: { type: boolean }
+    transitions:
+      # a task not done; one the pinned behaviour forbids gets another workflow, with the task's text
+      - when: "output.tasks | tasks_not_done | length"
+        goto: end
+        status: partial
+        set: { issue_stays_open: "true" }
+        missing_tasks: |
+          {% for t in output.tasks | tasks_not_done %}{{ t.task }}
+          {% endfor %}
+        message: |
+          {% set missing = output.tasks | tasks_not_done %}{% set against = missing | selectattr('contradicts_pin') | list %}Tasks not done: {% for t in missing %}{{ t.task }}{{ '; ' if not loop.last }}{% endfor %}.
+          {% if against | length %}{% for t in against %}"{{ t.task }}" contradicts what pin_behaviour pinned ({{ t.evidence }}).
+          {% endfor %}The refactor cannot do it without changing the pinned behaviour: retry with `contract: change` or as feature.yaml, with this task:
+          {% for t in against %}- [ ] {{ t.task }}
+          {% endfor %}{% endif %}The branch keeps the work; the issue stays open.
+      # the report left tasks out: asked once more, then the owner decides (an omitted task never passes as done)
+      - when: "(output.tasks or []) | length < (inputs.task | open_tasks | length)"
+        goto: task_check
+        max_visits: 1
+        on_exhausted: task_check_incomplete
+        message: "The task check reported {{ (output.tasks or []) | length }} of {{ inputs.task | open_tasks | length }} tasks: asked again."
+      - when: "true"
+        goto: review
+
+  # #548: the task check still left tasks out after a second turn: the owner reads its report and decides
+  - id: task_check_incomplete
+    type: human_approval
+    recommend: "stop: {% filter translated('engine.task_check_incomplete_recommend') %}the check did not settle every task; read its report.{% endfilter %}"
+    summary: "{% filter translated('engine.gate_task_check_incomplete_summary') %}The task check did not report every task of the issue.{% endfilter %}"
+    message: |
+      Tasks the check did not mark done or out of scope:
+      {% for t in steps.task_check.output.tasks | tasks_unreported(inputs.task) %}- {{ t }}
+      {% endfor %}The check's report:
+      {% for t in steps.task_check.output.tasks or [] %}- {{ t.status }}: {{ t.task }} ({{ t.evidence }})
+      {% endfor %}
+    choices:
+      - { id: continue, label: "Continue to the review (the tasks are done)", label_key: engine.task_check_incomplete_continue, help: "You checked the tasks yourself; the review runs and the run can end as success.", help_key: engine.task_check_incomplete_continue_help }
+      - { id: stop,     label: "End the run as partial (branch kept)", label_key: engine.task_check_incomplete_stop, help: "Nothing is merged, the branch keeps the work and the issue stays open.", help_key: engine.task_check_incomplete_stop_help }
+    transitions:
+      - when: "choice == 'continue'"
+        goto: review
+      - when: "choice == 'stop'"
+        goto: end
+        status: partial
+        set: { issue_stays_open: "true" }
+        missing_tasks: |
+          {% for t in steps.task_check.output.tasks | tasks_unreported(inputs.task) %}{{ t }}
+          {% endfor %}
+        message: |
+          Tasks not reported done: {% for t in steps.task_check.output.tasks | tasks_unreported(inputs.task) %}{{ t }}{{ '; ' if not loop.last }}{% endfor %}.
+          The branch keeps the work; the issue stays open.
 
   # One question: same behaviour, simpler structure? From the target's before/after figures.
   - id: review

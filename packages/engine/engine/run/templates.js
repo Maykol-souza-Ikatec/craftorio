@@ -29,6 +29,11 @@ const { projectVersion } = require('../project-version');
 const scenarios = require('../scenarios');
 const secretScan = require('../secret-scan');
 const suiteStep = require('../suite-step');
+const {
+  openTasks,
+  tasksNotDone,
+  tasksUnreported,
+} = require('../task-list');
 const testIds = require('../test-ids');
 const uiReviewChecks = require('../ui-review-checks');
 
@@ -277,6 +282,15 @@ tpl.addFilter('mockups', (text, folder) => uiReviewChecks.issueMockups(text, fol
 //   - when: "output.committed and inputs.task | expected_docs | length"
 tpl.addFilter('expected_docs', (text) => expectedFiles.docsEntries(expectedFiles.parseExpectedFiles(String(text ?? ''))));
 
+// The open `- [ ]` items of an issue's task list (#548, packages/engine/engine/task-list.js): [] without one,
+// so the Refactor workflow's task check is skipped.
+//   skip: { when: "not (inputs.task | open_tasks | length)", goto: review }
+tpl.addFilter('open_tasks', (text) => openTasks(text));
+// The task check's `not_done` entries, and the open tasks its report leaves unsettled (#548, task-list.js):
+//   when: "output.tasks | tasks_not_done | length"   {% for t in tasks | tasks_unreported(inputs.task) %}
+tpl.addFilter('tasks_not_done', (reported) => tasksNotDone(reported));
+tpl.addFilter('tasks_unreported', (reported, text) => tasksUnreported(reported, text));
+
 // The project's check command of a checkout (#404, packages/engine/engine/check-step.js): the given one (the
 // check_command input), else `npm run check` when its package.json has a `check` script, else the linter and type
 // checker found in it (#50, joined with ` && `); '' when none, off or without a folder, so a route to the check step is skipped.
@@ -346,13 +360,25 @@ const evalExpr = (expr, scope) => render(`{% if ${expr} %}1{% else %}0{% endif %
 
 // How a taken transition ends (finishStep): `endStatus` when it ends the run with a non-success
 // `status`; #208 `log`, its rendered `message:` (why the run goes on or ends; a failed end's message).
+// #548 `missing_tasks:` (a partial end): one task per line of the rendered template, kept on the run's end.
 function transitionEnd(t, stepId, target, scope) {
   const ends = target === 'end' && t.status && t.status !== 'success';
   const said = t.message ? render(t.message, scope).trim() : '';
+  const missing = ends && t.missing_tasks ? render(t.missing_tasks, scope).split(/\r?\n/).map((x) => x.trim()).filter(Boolean) : null;
+  /** @type {{ status: string, message: string, missing_tasks?: string[] } | null} */
+  const endStatus = ends ? { status: t.status, message: said || `Run ended as ${t.status} at step "${stepId}" (${t.when}).`, ...(missing ? { missing_tasks: missing } : {}) } : null;
   return {
     log: said ? { level: ends ? 'warn' : 'info', step_id: stepId, message: said } : null,
-    endStatus: ends ? { status: t.status, message: said || `Run ended as ${t.status} at step "${stepId}" (${t.when}).` } : null,
+    endStatus,
   };
+}
+
+// #548 `skip:` on a step: when its `when` holds, the step does not start; its rendered `message:` is
+// logged and the run goes to `goto` (Refactor's task_check without a task list). null otherwise.
+function stepSkip(step, scope) {
+  if (!step.skip || !evalExpr(step.skip.when, scope)) return null;
+  const said = step.skip.message ? render(step.skip.message, scope).trim() : '';
+  return { goto: step.skip.goto, message: said || `Step "${step.id}" skipped (${step.skip.when}).` };
 }
 
 // The names of the inputs a template reads ({{ inputs.<name> }})
@@ -372,6 +398,7 @@ module.exports = {
   readsRunBranch,
   render,
   SHELL_SAFE_FILTERS,
+  stepSkip,
   testsPlan,
   transitionEnd,
   UNSAFE_TEMPLATE_NAMES,

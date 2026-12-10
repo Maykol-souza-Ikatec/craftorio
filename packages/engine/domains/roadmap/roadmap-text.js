@@ -11,4 +11,21 @@
  */
 const said = (key, params) => ({ errorKey: `roadmap_text.${key}`, ...(params ? { errorParams: params } : {}) });
 
-module.exports = { said };
+/**
+ * The paused banner of a stage whose item failed or ended partial (#548): { error, errorKey, errorParams }.
+ * @param {string} stage the stage's name
+ * @param {string} items the item's issue refs
+ * @param {{ status?: string, error?: string }} item
+ */
+function pausedBanner(stage, items, item) {
+  const partial = item.status === 'partial';
+  const how = partial ? 'ended with tasks not done' : 'failed';
+  const error = `${stage}: ${items} ${how}. Resume its run, retry or skip the item, or stop the roadmap. ${item.error || ''}`.trim();
+  const params = { stage, items, ...(item.error ? { error: item.error } : {}) };
+  return { error, ...said(`paused_${partial ? 'partial' : 'failed'}${item.error ? '_error' : ''}`, params) };
+}
+
+module.exports = {
+  pausedBanner,
+  said,
+};

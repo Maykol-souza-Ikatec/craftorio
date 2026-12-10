@@ -2690,13 +2690,18 @@ transitions:
     on_exhausted: test_failed  # ...then here, WITHOUT the delegation (nothing would check that fix)
   - when: "rejected"
     goto: end
-    status: failed             # the run's outcome: success (default), failed or cancelled
+    status: failed             # the run's outcome: success (default), failed, cancelled or partial
 ```
 
 - `goto: end` ends the run as `success`. Add `status: failed` or `status: cancelled` when the run
   ends without delivering: a rejected failure gate is `failed`, a rejected merge or review is
   `cancelled`. `status` also applies when `on_exhausted: end` ends the run (e.g. the arena's redo
   limit), and is rejected on a transition that cannot end the run.
+- `status: partial` (#548) ends a run that delivered only part of its issue: the Refactor workflow's
+  task check ends that way when a task of the issue is not done. Its `missing_tasks:` template (one
+  task per line) names them: the run's summary and the roadmap item keep them, the issue stays open.
+- A step's `skip: { when, goto, message }` (#548) skips the step when `when` is true, goes to `goto`
+  and logs `message` (the task check of an issue without a task list).
 - The outcome is the `status` of the `workflow.finished` event and of `summary.json` (with an
   error such as `Run ended as failed at step "preview_failed" (choice == 'stop')`), and the
   `step.transition` event to `end` carries it. Like any failed or cancelled run, the worktree is

@@ -47,7 +47,12 @@ const { editsTestsOf, shownContract, workflowContract } = require('./refactor-co
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
 const { BUNDLED_SKILLS, methods: sessionsMethods } = require('./run/sessions');
-const { evalExpr, render, testsPlan } = require('./run/templates');
+const {
+  evalExpr,
+  render,
+  stepSkip,
+  testsPlan,
+} = require('./run/templates');
 const { GATE } = require('./run/field-rules');
 const {
   costLabel,
@@ -116,6 +121,8 @@ const testedFailures = (steps) => Object.entries(steps)
 // transition's `set: { tested: "not green" }`: the owner's policy or Continue at the gate; #71 "no tests":
 // the project has none), else {}
 const testedSummary = (ctx) => (ctx.vars?.tested ? { tested: ctx.vars.tested, tested_failures: testedFailures(ctx.steps) } : {});
+// #548: a partial end's tasks not done, for the summary and workflow.finished (the roadmap item keeps them), else {}
+const missingTasksOf = (status, endStatus) => (status === 'partial' && endStatus?.missing_tasks ? { missing_tasks: endStatus.missing_tasks } : {});
 
 /** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof checkoutMethods & typeof costsMethods & typeof gatesMethods & typeof outputsMethods & typeof resumeMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof transitionsMethods & typeof turnsMethods & import('./run/steps').StepParts} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
@@ -565,6 +572,13 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
 
   async runStep(step) {
     const st = this.ctx.steps[step.id];
+    // #548 `skip:` the step does not start (no visit): its message is logged and the run goes on
+    const skip = stepSkip(step, this.ctx);
+    if (skip) {
+      this.emitEvent('log', { level: 'info', step_id: step.id, message: skip.message });
+      this.emitEvent('step.transition', { from: step.id, to: skip.goto, when: 'skip' });
+      return skip.goto;
+    }
     // /loop iteration: resets whenever the step is (re)entered from another step
     const again = this.prevStepId === step.id;
     if (!again) { st.iteration = 0; st.loopStartedAt = Date.now(); st.blocked = null; st.probeBaseline = null; st.runnerRerun = null; }
@@ -877,11 +891,13 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     sessions.forEach((s) => addUsage(tokens, s.tokens));
     const outputs = this.computeOutputs();
     const cost = runCost(sessions, null); // #72: with the turns of unknown cost, marked
+    const missing = missingTasksOf(status, this.endStatus);
     const summary = {
       run_id: this.runId, workflow: this.wf.metadata?.name, project_id: this.projectId, issues: this.issues || undefined, status,
       started_at: new Date(this.startedAt).toISOString(), finished_at: new Date().toISOString(),
       duration_ms: Date.now() - this.startedAt, inputs: this.inputs, mock: this.mock, worktree: this.worktreeSummary(), breaking: this.ctx.breaking,
       contract: shownContract(this.ctx.contract), // #495
+      ...missing,
       ...paused,
       // `merge: local`: what landed on the local base, not pushed (Backlog: "Local" column, Push)
       local_merge: this.ctx.local_merge ? { branch: this.ctx.local_merge.branch, base: this.ctx.local_merge.base, commit: this.ctx.local_merge.commit } : null,
@@ -920,6 +936,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     writeResultSummary(this.runDir, { ...summary, error: err?.message || null });
     this.emitEvent('workflow.finished', {
       status, error: err?.message || null,
+      ...missing,
       ...paused,
       // the declared outputs (#134) and the chain, for what starts next
       ...(outputs ? { outputs } : {}),

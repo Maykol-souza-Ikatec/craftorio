@@ -74,6 +74,7 @@ const {
   allowedActions,
   atGate,
   currentStage,
+  endedShort,
   isFinished,
   isLocalRef,
   isLockedRelease,
@@ -103,7 +104,7 @@ const { workflowFallbackField } = require('./roadmap-fallback');
 const { findingsField } = require('./roadmap-findings');
 const { reorganized } = require('./roadmap-reorganize');
 const { withoutRelease } = require('./roadmap-release-remove');
-const { said } = require('./roadmap-text'); // #519: an English `error`'s catalog key
+const { pausedBanner, said } = require('./roadmap-text'); // #519: an English `error`'s catalog key
 const {
   stackBase,
   stackOn,
@@ -195,8 +196,8 @@ function persisted(roadmap) {
     // a stage's `pause` (#368: its pause line) is the screen's too
     stages: normalizeStages(roadmap.stages || [], true).map(({ pause: _p, ...s }) => ({
       ...s,
-      // `waiting`, `pr` (#797: the PR it waits for), `run` (#194: its progress for the card), `waitReason` (#381) are the screen's
-      items: (s.items || []).map(({ waiting: _w, pr: _p, run: _r, waitReason: _wr, ...x }) => (isFinished(x) ? x : { ...x, status: 'planned', error: x.runId ? null : x.error || null })),
+      // `waiting`, `pr` (#797), `run` (#194: its progress), `waitReason` (#381), an open item's `missingTasks` (#548: its run gives them) are the screen's
+      items: (s.items || []).map(({ waiting: _w, pr: _p, run: _r, waitReason: _wr, missingTasks: m, ...x }) => (isFinished(x) ? { ...x, ...(m && { missingTasks: m }) } : { ...x, status: 'planned', error: x.runId ? null : x.error || null })),
     })),
   };
 }
@@ -804,14 +805,9 @@ function stageStep(r, at, { closed, canStart, open, now }) {
       Object.assign(item, { status: 'skipped', error: 'Every issue is closed.', ...said('every_issue_is_closed') });
     }
   }
-  // a parked item that failed later (#395) never pauses the roadmap: it counts as finished
-  const failed = stage.items.find((x) => x.status === 'failed' && !isFinished(x));
-  if (failed) {
-    return {
-      roadmap: { ...r, state: 'paused', pausedBy: failed.id, error: `${stageName(r, at)}: ${refs(failed)} failed. Resume its run, retry or skip the item, or stop the roadmap. ${failed.error || ''}`.trim(), ...said(failed.error ? 'paused_failed_error' : 'paused_failed', { stage: stageName(r, at), items: refs(failed), ...(failed.error ? { error: failed.error } : {}) }) },
-      start: [],
-    };
-  }
+  // a parked item that failed later (#395) never pauses the roadmap; #548: a partial one pauses it like a failure
+  const failed = stage.items.find((x) => endedShort(x) && !isFinished(x));
+  if (failed) return { roadmap: { ...r, state: 'paused', pausedBy: failed.id, ...pausedBanner(stageName(r, at), refs(failed), failed) }, start: [] };
   if (stage.items.every((x) => isFinished(x))) return null;
   // #368: what is left of the stage is runs the owner paused: the roadmap waits at it, paused, for Resume
   if (!stage.items.some((x) => ['planned', 'running'].includes(x.status)) && stage.items.some((x) => x.status === 'paused')) {

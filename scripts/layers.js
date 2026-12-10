@@ -505,6 +505,7 @@ const MODULE_PATHS = {
     'engine/push-access.js',
     'engine/run/field-rules.js',
     'engine/simulation.js',
+    'engine/task-list.js',
   ],
   // #179: each front's engine side (fronts/<id>/: its areas, channels and domains) is its own module, `front-<id>`
   ...frontEnginePaths(),
@@ -512,7 +513,7 @@ const MODULE_PATHS = {
   po: ['domains/discovery/discovery-commit.js'],
   project: ['domains/discovery/', 'domains/local/', 'domains/seed/'],
   // #177: the agents' capabilities and the mock provider's plan are the providers' own
-  providers: ['engine/capabilities.js', 'engine/mock-interview.js', 'engine/mock-plan.js', 'engine/providers.js'],
+  providers: ['engine/capabilities.js', 'engine/mock-interview.js', 'engine/mock-plan.js', 'engine/mock-tasks.js', 'engine/providers.js'],
   // #177: the push of local work (the base pushed, the issues it closes and the platform left open) is what a
   // release ships (releases.js re-exports it), so project requires no backlog file for it
   releases: ['domains/local/local-push.js'],
