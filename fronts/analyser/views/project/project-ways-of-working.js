@@ -366,7 +366,7 @@
         state.projects = (state.projects || []).map((x) => (x.id === c.project.id ? { ...x, ...(saved || patch) } : x));
         if (state.pv?.id === c.project.id) {
           state.pv.project = { ...(state.pv.project || {}), ...(saved || patch) };
-          if (state.view === 'project') renderProjectView();
+          if (state.view === 'project') window.Actions.call('renderProject');
         }
       }
       if (cur === c) showToast(t('ways_of_working.run_defaults_saved'));

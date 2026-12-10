@@ -422,7 +422,7 @@
         <div id="an-body"></div>
       </div>`,
     show() {
-      paintHomeTabs();
+      window.Actions.call('paintHomeTabs'); // Home's tabs (dashboard.js, #245)
       wire(); // once: the panel is in place when Home is
       render();
       load();

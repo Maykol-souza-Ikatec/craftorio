@@ -16,7 +16,7 @@
 // ("Where a new module goes"). Checked by test/layers-345.test.js.
 //
 // The front modules (#240): the modules of fronts/modules.json follow their layers for requires and for
-// the page globals they read; the uses left are frozen in FRONT_FROZEN (see frontLayerProblems).
+// the page globals they read; FRONT_FROZEN is empty since #245 (see frontLayerProblems).
 //
 // The module entries and the deep-import ratchet (issue #176): see DEEP_IMPORTS_FILE below. The suite's
 // module map (#520, packages/engine/modules.json) is generated from this file: see MODULE_MAP_FILE.
@@ -295,46 +295,11 @@ function deepImportProblems(root, edges, counts) {
 // the same layer) never use each other. Layer 0 is the exception: the dual-load shared models
 // (packages/shared/) require each other whatever their module. The page globals a script reads come from
 // scripts/dep-map.js globalUseEdges (a name the script declares, a parameter, a destructured name, a
-// property or an object key is no use). The uses against the layers left are frozen in FRONT_FROZEN, file
-// by file with the reason; the list may only shrink: a frozen use no file has any more fails ('leave-list')
+// property or an object key is no use). A use against the layers left would be frozen in FRONT_FROZEN, file
+// by file with the reason (empty since #245: app.js split); the list may only shrink: a frozen use no file has any more fails ('leave-list')
 // until it leaves the list. How to fix a use: docs/agents/renderer/loading-and-composition.md.
 const FRONT_DOC = 'docs/agents/renderer/loading-and-composition.md';
-const APP_FROZEN = 'the frame (app.js) starts and refreshes the run kit\'s parts it hosts, until the kit registers them with the frame';
-const KIT_HELPERS = 'the design kit reads the frame\'s page helpers (esc, errMsg, showToast, confirmDialog), until they move down into the design kit';
-const SETTINGS_TAB = 'a screen opens a tab of Settings directly, until navigation goes through the frame';
-const PROJECT_VIEW = 'the project view\'s tabs (analyser/city-and-quality) open and redraw the project view, which fronts/modules.json keeps in build/projects, until both sit in one module';
-const WORKFLOWS_TAB = 'a screen opens the Workflows screen\'s tab directly, until navigation goes through the frame';
-const FRONT_FROZEN = [
-  { from: 'fronts/ai/views/nightwatch/nightwatch.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
-  { from: 'fronts/ai/views/oracle/oracle.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
-  { from: 'fronts/analyser/views/analytics/analytics-occupancy.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
-  { from: 'fronts/analyser/views/analytics/analytics.js', to: 'packages/ui-kit/views/dashboard/dashboard.js', globals: ['paintHomeTabs'], reason: 'the Analytics screen repaints the Home tabs it shares with the dashboard, until the tabs move into the frame' },
-  { from: 'fronts/analyser/views/project/project-architecture.js', to: 'fronts/analyser/views/project/project.js', globals: ['openProjectView'], reason: PROJECT_VIEW },
-  { from: 'fronts/analyser/views/project/project-city-modal.js', to: 'fronts/analyser/views/project/project.js', globals: ['openProjectView'], reason: PROJECT_VIEW },
-  { from: 'fronts/analyser/views/project/project-conflict-map.js', to: 'fronts/analyser/views/project/project.js', globals: ['openProjectView'], reason: PROJECT_VIEW },
-  { from: 'fronts/analyser/views/project/project-ways-of-working.js', to: 'fronts/analyser/views/project/project.js', globals: ['renderProjectView'], reason: PROJECT_VIEW },
-  { from: 'fronts/build/views/artifacts/artifacts.js', to: 'fronts/build/views/workflows/workflows.js', globals: ['showWorkflowsTab'], reason: WORKFLOWS_TAB },
-  { from: 'fronts/build/views/run/run-header.js', to: 'fronts/build/views/workflows/workflows.js', globals: ['showWorkflowsTab'], reason: WORKFLOWS_TAB },
-  { from: 'fronts/plan/views/mockups/mockups.js', to: 'packages/ui-kit/views/settings/settings.js', globals: ['showSettingsTab'], reason: SETTINGS_TAB },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/gate-panel.js', globals: ['paintGateApps'], reason: APP_FROZEN },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/run-list.js', globals: ['refreshRunRow', 'renderRunListsSoon'], reason: APP_FROZEN },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/run-meta.js', globals: ['editRunTitle', 'issuesOfRun', 'noteRunMeta', 'renderNavRuns', 'runLabel'], reason: APP_FROZEN },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/start-drawer.js', globals: ['closeDrawer', 'initStartDrawer', 'loadCliStatus', 'oneRunAtATime', 'setStartDisabled'], reason: APP_FROZEN },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/supervisor-drawer.js', globals: ['closeSupervisor', 'initSupervisorDrawer'], reason: APP_FROZEN },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/term-dock.js', globals: ['initTerminalDock'], reason: APP_FROZEN },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/usage-widget.js', globals: ['closeUsagePopover', 'deferSlowReads', 'initUsageWidget', 'loadUsage', 'loadUsageThrottled'], reason: APP_FROZEN },
-  { from: 'packages/ui-kit/app.js', to: 'packages/ui-kit/views/dashboard/dashboard.js', globals: ['renderDashboard'], reason: 'the frame draws the Home screen at start, until Home registers with the frame' },
-  { from: 'packages/ui-kit/code-banner.js', to: 'packages/ui-kit/app.js', globals: ['$', 'confirmDialog', 'errMsg', 'esc', 'missingChannel', 'showToast', 'state'], reason: 'the code banner reads the frame\'s state and page helpers, until it moves up into the frame or the helpers move down' },
-  { from: 'packages/ui-kit/code-banner.js', to: 'packages/ui-kit/resume-dialog.js', globals: ['openResumeDialog'], reason: 'the code banner offers to resume the runs a restart stopped, until it moves up into the run kit' },
-  { from: 'packages/ui-kit/command-hint.js', to: 'packages/ui-kit/app.js', globals: ['confirmDialog', 'errMsg', 'esc', 'showToast'], reason: KIT_HELPERS },
-  { from: 'packages/ui-kit/command-hint.js', to: 'packages/ui-kit/term-dock.js', globals: ['openTerminal', 'renderTermTabs'], reason: 'a command hint opens the terminal dock (run kit), until the dock registers an opener the design kit can call' },
-  { from: 'packages/ui-kit/file-view.js', to: 'packages/ui-kit/app.js', globals: ['errMsg', 'esc'], reason: KIT_HELPERS },
-  { from: 'packages/ui-kit/findings.js', to: 'packages/ui-kit/app.js', globals: ['errMsg', 'esc'], reason: KIT_HELPERS },
-  { from: 'packages/ui-kit/image-viewer.js', to: 'packages/ui-kit/app.js', globals: ['esc'], reason: KIT_HELPERS },
-  { from: 'packages/ui-kit/run-list.js', to: 'fronts/build/views/workflows/workflows.js', globals: ['renderWorkflowRuns', 'workflowRunsVisible'], reason: 'the run list refreshes the Workflows screen\'s runs when it shows them, until the screen registers a listener' },
-  { from: 'packages/ui-kit/toast.js', to: 'packages/ui-kit/app.js', globals: ['errMsg', 'esc'], reason: KIT_HELPERS },
-  { from: 'packages/ui-kit/usage-widget.js', to: 'packages/ui-kit/views/dashboard/dashboard.js', globals: ['paintHome'], reason: 'the usage widget repaints Home when the usage arrives, until Home registers a listener' },
-];
+const FRONT_FROZEN = [];
 
 // May a front module of layer `from` use one of layer `to`? Only a lower layer, or layer 0 from layer 0.
 const frontAllowed = (from, to) => to < from || (to === 0 && from === 0);

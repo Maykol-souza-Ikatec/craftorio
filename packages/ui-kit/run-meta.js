@@ -191,3 +191,9 @@ window.runTitleHtml = runTitleHtml;
 window.runPrBadge = prBadge;
 window.noteRunMeta = noteRunMeta;
 window.askPrStates = askPrStates;
+// #245: what the frame (app.js) asks of a run's title, issues and the sidebar's runs, through actions.js
+Actions.register('editRunTitle', editRunTitle);
+Actions.register('issuesOfRun', issuesOfRun);
+Actions.register('noteRunMeta', noteRunMeta);
+Actions.register('renderNavRuns', renderNavRuns);
+Actions.register('runLabel', runLabel);

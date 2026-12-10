@@ -368,7 +368,9 @@ function openProjectView(id, { tab = null, nextSteps: withNextSteps = false, set
   window.CurrentProject?.set(id, { redraw: false });
   showView('project');
 }
-window.Actions.register('openProject', openProjectView); // the Projects cards ask for it (actions.js)
+window.Actions.register('openProject', openProjectView); // the Projects cards and the page's tabs ask for it (actions.js)
+// #245: the page's tabs of another module (analyser/city-and-quality: ways of working) redraw it
+window.Actions.register('renderProject', () => renderProjectView());
 
 // mode: 'reset' | 'more' | 'refresh' (run-list.js loadRunListPage)
 let pvLoading = null;

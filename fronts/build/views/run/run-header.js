@@ -62,7 +62,7 @@ function renderRunTitle(r) {
   box.innerHTML = html;
   box.querySelectorAll('[data-testid="run-resumed-link"]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); showRun(a.dataset.run); }));
   const runs = box.querySelector('[data-crumb-runs]');
-  if (runs) runs.onclick = () => showWorkflowsTab('runs');
+  if (runs) runs.onclick = () => showView('workflows', { tab: 'runs' });
 }
 
 // The run's stations (redesign 2026-11-28), the Roadmap lane's (RunProgress.pipeline): one per group of its

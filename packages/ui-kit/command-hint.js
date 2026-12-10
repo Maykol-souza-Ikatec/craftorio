@@ -3,7 +3,8 @@
 // play button: commandHint(command) is the markup, used by the Usage screen and Settings. A click on
 // the button asks for confirmation (the command may download and install software), then runs that
 // exact command in a terminal of the dock (term:open kind 'command', packages/engine/service/areas/terminals.js,
-// which refuses any command it does not suggest itself). Uses app.js's helpers and term-dock.js.
+// which refuses any command it does not suggest itself). Uses dom.js's and toast.js's helpers; the terminal
+// dock (term-dock.js, the run kit) through actions.js: openTerminal, renderTermTabs (#245).
 
 const PLAY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg>';
 
@@ -22,7 +23,7 @@ async function runSuggestedCommand(command, { signIn = false, onRefused = null, 
   const ok = confirmed || await confirmDialog(t('command_hint.run_this_command'), t('command_hint.a_terminal_opens_and_runs', { what }), `▶ ${t('command_hint.run')}`, { tone: 'primary', command });
   if (!ok) return null;
   try {
-    return await openTerminal({ kind: 'command', sessionId: command, label: t('command_hint.command'), open: (cols, rows) => api.termOpen({ kind: 'command', command, cols, rows }) });
+    return await Actions.call('openTerminal', { kind: 'command', sessionId: command, label: t('command_hint.command'), open: (cols, rows) => api.termOpen({ kind: 'command', command, cols, rows }) });
   } catch (e) {
     if (onRefused) onRefused(e);
     else showToast(t('command_hint.could_not_run_the_command'), errMsg(e));
@@ -44,7 +45,7 @@ function followCommandExit(tab, command) {
     told = true;
     for (const fn of commandExitListeners) { try { fn({ command, exitCode: tab.exitCode }); } catch (e) { console.error(e); } }
   };
-  tab.onChange = () => { renderTermTabs(); if (tab.exited) notify(); };
+  tab.onChange = () => { Actions.call('renderTermTabs'); if (tab.exited) notify(); };
   tab.onClose = notify;
   if (tab.exited) notify();
 }

@@ -78,15 +78,21 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   file declares (`const`, `let`, `var`, `function`, `class`, a parameter, a destructured name, a
   `catch` binding) is its own, never the global; a property (`x.esc`) or an object key
   (`{ esc: … }`) is no use either. A finding names the reading file and line, the global, the
-  defining file and both modules with their layers. The uses left are frozen in `FRONT_FROZEN` of
-  `scripts/layers.js`, file by file with the reason; the list only shrinks: an entry no file needs
-  any more fails until it leaves the list (it started at 57 uses, the recount of the 56 the issue
-  measured at bdd07ff8; never add an entry for a new use: fix it). **The usual fixes**: *move it down* (a helper the design
-  kit reads from `app.js`, such as `esc` or `errMsg`, goes into a lower module the frame also
-  loads); *a registry* (the lower module offers a hook, e.g. `view-registry.js` or a listener list,
-  and the higher one registers itself, so the frame no longer calls the run kit's `init*` by name);
-  *navigation through the frame* (a screen asks the frame to show another screen or a Settings tab,
-  `showView`, instead of calling that screen's `showSettingsTab` or `showWorkflowsTab`).
+  defining file and both modules with their layers. `FRONT_FROZEN` of `scripts/layers.js` is empty
+  since #245 (it started at 57 uses, the recount of the 56 the issue measured at bdd07ff8): never
+  add an entry for a new use, fix it. **The usual fixes**: *move it down* (a helper the design kit
+  and the screens share goes into `packages/ui-kit/dom.js`, `load: early`, design kit: `$`, `esc`,
+  `errMsg`, `missingChannel`, `NEEDS_RESTART`, `uiLocale`, the `fmt*`/`timeOf`/`dateOf` formatters,
+  `openModal`/`closeModal`/`confirmDialog`; a run piece two screens share goes into the run kit, e.g.
+  `workflows-runs.js`); *the boot registry* (`PageBoot` in `view-registry.js`: a module registers
+  its init with `PageBoot.register(phase, fn, { layer, name })`, phases `start`, `runs`, `home`,
+  `opened`, `ready`; `app.js` calls `PageBoot.run(phase)` at each point of its boot, which runs the
+  inits in layer order, then registration order, and a failing init is logged without stopping the
+  others; the frame names no run-kit or screen init); *an action* (a one-off call up, such as the
+  frame refreshing the runs list or repainting Home, goes through `Actions.call`, see above);
+  *navigation through the frame* (a screen asks the frame to show another screen at a tab,
+  `showView('settings', { tab })`, `showView('workflows', { tab })`; `showView` passes the options
+  to the view's `show(opts)`), never by calling that screen's own functions.
 - Several runs can be in progress: `state.runs` (run id → view: run, sessions, steps, log, gates) and
   `state.runId` (the one the Run screen shows; #412: the top bar shows no run); `state.run`, `state.sessions`… read the
   selected one. Route anything run-specific by `ev.run_id` and pass the `runId` to `stopRun`,

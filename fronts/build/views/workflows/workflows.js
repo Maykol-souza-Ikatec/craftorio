@@ -51,10 +51,8 @@ function showWorkflowsTab(tab) {
   if (tab === 'builder') window.showBuilder?.();
 }
 
-const workflowRunsVisible = () => state.view === 'workflows' && state.workflowsTab === 'runs';
-
-// Workflows › Runs is the runs screen (views/workflows/workflows-runs.js): these names stay for the shell (app.js, run-list.js)
-function renderWorkflowRuns() { window.RunsBoard?.render(); }
+// Workflows › Runs is the runs screen (views/workflows/workflows-runs.js, which also defines
+// workflowRunsVisible and renderWorkflowRuns for the run lists, #245): these names stay for the shell
 function loadWorkflowRuns() { return window.RunsBoard?.load(); }
 // at most one read every 10 s from run events while the tab is visible
 function loadWorkflowRunsThrottled() { window.RunsBoard?.refreshSoon(); }
@@ -754,5 +752,6 @@ registerView({
     // #488: Import (file, drop, URL, ?import=<url>) and its dialog
     wireWorkflowImport();
   },
-  show: () => showWorkflowsTab(state.workflowsTab),
+  // #245: showView('workflows', { tab }) opens that tab
+  show: (opts) => showWorkflowsTab(opts?.tab || state.workflowsTab),
 });

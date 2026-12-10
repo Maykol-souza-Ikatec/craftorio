@@ -342,7 +342,7 @@ function renderRunSummary() {
   }
 
   function mountReplayMap(run) {
-    if ($('#btn-run-replay-map')) $('#btn-run-replay-map').onclick = () => ProjectCityAgents.replay(run.projectId, run.id);
+    if ($('#btn-run-replay-map')) $('#btn-run-replay-map').onclick = () => window.Actions.call('replayRunOnMap', run.projectId, run.id); // the city's panels (#245)
     if ($('#btn-run-release-map')) $('#btn-run-release-map').onclick = () => showReleaseOf(run);
   }
 
@@ -350,7 +350,7 @@ function renderRunSummary() {
   async function showReleaseOf(run) {
     const data = await api.listReleases(run.projectId).catch(() => null);
     const release = (data?.releases || []).find((r) => [].concat(r.runs || []).includes(run.id));
-    ProjectCityRelease.showRelease(run.projectId, { to: String(release?.tag || run.inputs.version) });
+    window.Actions.call('showReleaseOnMap', run.projectId, { to: String(release?.tag || run.inputs.version) });
   }
 }
 

@@ -461,7 +461,7 @@ registerView({
         </div>
       </section>`,
   mount() {
-    $('#art-tab-runs').onclick = () => showWorkflowsTab('runs');
+    $('#art-tab-runs').onclick = () => showView('workflows', { tab: 'runs' });
     $('#btn-art-refresh').onclick = () => loadArtifacts();
     $('#art-project').onchange = (e) => { state.art.projectId = e.target.value; loadArtifacts(); };
     // the service searches every run's files (#200): asked once the typing pauses

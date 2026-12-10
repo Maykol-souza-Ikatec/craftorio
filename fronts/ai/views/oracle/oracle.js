@@ -31,7 +31,7 @@
 // #416: the question box has a visible label and its keyboard hint below it; a finished run of an issue reads as
 // a sentence with the issue as the link (runs that finished together: one message); the suggestions start a conversation.
 // Uses app.js globals ($, esc, state, api, errMsg, simulationMode, fmtCost, markdownHtml, confirmDialog,
-// selectRun, showView, openArtifactsAt, showSettingsTab, registerView, viewRegistry, Robots).
+// selectRun, showView, openArtifactsAt, registerView, viewRegistry, Robots).
 (() => {
   const M = window.OracleChatModel;
   /** @type {Record<string, any>} */
@@ -292,8 +292,7 @@
   function openSettings() {
     if (toMain('oracle:settings', null)) return;
     closeDrawer();
-    showView('settings');
-    showSettingsTab('budget');
+    showView('settings', { tab: 'budget' });
     setTimeout(() => { $('#set-oracle-budget')?.focus({ preventScroll: true }); $('#set-oracle-budget')?.scrollIntoView({ block: 'center' }); }, 100);
   }
   window.AgentsWindow?.onNavigate?.('oracle:follow', follow);

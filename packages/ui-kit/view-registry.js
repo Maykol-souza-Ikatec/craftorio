@@ -14,7 +14,8 @@
 // of `markup`: that screen places it in its own section, or draws an empty `#view-<id>` placeholder
 // when the panel's screen registers later (a front's screen loads after the shell's, phase 3), which
 // the panel then takes the place of.
-// `mount()` runs once, right after the markup is in place; `show()` each time showView opens it.
+// `mount()` runs once, right after the markup is in place; `show(opts)` each time showView opens it, with
+// showView's options (#245: navigation by view id and tab, `showView('settings', { tab: 'budget' })`).
 // `fromMenu()`: runs before show() when the sidebar's entry is clicked (not when another screen opens
 // it): a screen with a detail of its own goes back to its top level there (Documents: the list).
 // #329 the interface language: `markup` may be a function (drawn again when the language changes,
@@ -262,3 +263,67 @@ window.ViewRegistry = {
   relabelNav,
   repaintNodes,
 };
+
+// #245 the boot registry: the frame (app.js init) never names a part of a layer above it. The run kit
+// and the screens register what they start at a phase of the boot, as their script loads; app.js's
+// init runs each phase's list in layer order (3 the run kit, 4 the screens; then the order they
+// registered in), and a step that throws is logged without stopping the ones after it. The phases, in
+// the order init runs them:
+//   'start'   the page's controls are wired: the drawers, widgets and timers (before the first read)
+//   'runs'    the workspace, settings and runs in progress are read (the code banner)
+//   'home'    Home is drawn (#389: the slow reads it deferred)
+//   'opened'  the start view the app asked for is open (the first-run Setup)
+//   'ready'   last (the Start drawer's CLI status)
+//   PageBoot.register(phase, fn, { layer, name })   PageBoot.run(phase)
+// What the frame calls later (a run event, the header, Esc) goes through actions.js instead: the run kit
+// registers its functions by name (Actions.register) and app.js calls them (Actions.call).
+const bootSteps = [];
+const PageBoot = {
+  register(phase, fn, { layer = 3, name = fn.name } = {}) {
+    bootSteps.push({ phase, fn, layer, name, at: bootSteps.length });
+  },
+  run(phase) {
+    const steps = bootSteps.filter((s) => s.phase === phase).sort((a, b) => a.layer - b.layer || a.at - b.at);
+    for (const s of steps) {
+      try { s.fn(); } catch (e) { console.error(`boot ${phase}: ${s.name || 'a step'} failed`, e); }
+    }
+  },
+};
+window.PageBoot = PageBoot;
+
+// #245 navigation by view id and tab, out of app.js: showView opens a screen (and passes `opts`, e.g.
+// `{ tab }`, to its show()), paintNav lights its menu entry, and a lab screen hidden while Developer mode
+// is off is not opened by a link either (labScreenBlocked, labHiddenReason). They read the page's state
+// (page-state.js) when called.
+// opts (#245): what the screen opens on, passed to its show(): `{ tab }` a tab of Settings or of Workflows
+function showView(view, opts) {
+  // #215: a lab screen hidden from the menu is not opened by a link elsewhere either (a Home card,
+  // a notification): Home instead, with a toast that says it is a lab screen and how to open it
+  if (labScreenBlocked(view)) view = 'dashboard';
+  state.view = view;
+  const def = viewRegistry.get(view);
+  // a screen drawn in another one's section (#254: the Roadmap, in the Backlog's)
+  const section = def?.section || view;
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.id !== `view-${section}`));
+  def?.show?.(opts);
+  paintNav();
+  window.reportNotifyContext?.(); // the frame tells the engine what the window shows (app.js)
+}
+// The open screen's menu entry (a screen without one names it in `menu`); a Workflows entry is its tab's.
+function paintNav() {
+  const lit = viewRegistry.get(state.view)?.menu || state.view;
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active',
+    b.dataset.view === lit && (!b.dataset.tab || b.dataset.tab === state.workflowsTab)));
+}
+/** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
+function labScreenBlocked(view) {
+  if (developerMode() || !window.ViewRegistry?.isLabView(view)) return false;
+  showToast(t('settings.execution.developer_lab_screen'), labHiddenReason(view));
+  return true;
+}
+/** Why a shortcut to the lab screen `view` is disabled: it names the screen and the switch (#215). */
+function labHiddenReason(view) {
+  const key = `nav.${view}`;
+  const name = t(key);
+  return t('settings.execution.developer_lab_hidden', { screen: name && name !== key ? name : view });
+}

@@ -627,15 +627,20 @@ function renderRunListsSoon() {
   if (runListsFrame) return;
   runListsFrame = requestAnimationFrame(() => {
     runListsFrame = 0;
-    // the screens' own painters, when their front is shipped (#579)
+    // the screens' own painters, when their front is shipped (#579); Workflows › Runs': the run kit's
+    // workflows-runs.js (#245)
     if (typeof workflowRunsVisible === 'function' && workflowRunsVisible() && state.wr.runs) renderWorkflowRuns();
     if (state.view === 'project' && state.pv?.runs) window.renderProjectView?.();
   });
 }
-// #320: the Next turn column's minutes left move on: the lists again (app.js, once a minute) while a run is expanded
+// #320: the Next turn column's minutes left move on: the lists again (once a minute, from boot) while a run is expanded
 function tickRunLists() {
   if ([state.wr, state.pv].some((rl) => rl?.expanded?.size)) renderRunListsSoon();
 }
+// #245: the frame reaches the lists through the registries (view-registry.js PageBoot, actions.js)
+PageBoot.register('start', () => setInterval(tickRunLists, 60e3), { name: 'tickRunLists' });
+Actions.register('renderRunListsSoon', renderRunListsSoon);
+Actions.register('refreshRunRow', refreshRunRow);
 
 // Robot SVGs are large: one per provider/model/colour/state, reused. A workflow agent with a look
 // saved in Agents (`workflow` + `agent`) gets its own entry, dropped when a look changes. Without a

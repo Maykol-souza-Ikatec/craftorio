@@ -571,8 +571,7 @@
       link.onclick = (ev) => {
         ev?.preventDefault?.();
         closeModal('#mockups-new-dialog');
-        showView('settings');
-        if (typeof showSettingsTab === 'function') showSettingsTab('execution');
+        showView('settings', { tab: 'execution' });
       };
     }
   }

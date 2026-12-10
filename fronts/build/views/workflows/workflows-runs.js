@@ -508,3 +508,8 @@
 
   window.RunsBoard = { load, query: () => ({ ...rb.query }), refreshSoon, render: () => { if (visible()) render(); }, setQuery, show, showRun };
 })();
+
+// #245: the run lists (run-list.js renderRunListsSoon) and the frame repaint Workflows › Runs while it
+// shows: these live here, in the run kit, so the kit never reads the Workflows screen (workflows.js)
+const workflowRunsVisible = () => state.view === 'workflows' && state.workflowsTab === 'runs';
+function renderWorkflowRuns() { window.RunsBoard?.render(); }

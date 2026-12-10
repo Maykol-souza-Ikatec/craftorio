@@ -218,7 +218,7 @@
         const cause = b.dataset.occHint;
         if (cause === 'noWork') showView('roadmap');
         else if (cause === 'gate') showView('nightwatch');
-        else { showView('settings'); if (typeof showSettingsTab === 'function') showSettingsTab('execution'); }
+        else showView('settings', { tab: 'execution' });
       };
     });
   }

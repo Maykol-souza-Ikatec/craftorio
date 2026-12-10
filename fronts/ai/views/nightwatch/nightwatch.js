@@ -43,7 +43,7 @@
   const neverText = (x) => I18n.translated(`nightwatch.never_${snake(x.id)}`, x.label);
   // #278: Self-healing (Settings › Oracle) keeps the watch on with no end time
   const healing = (w) => !!(w?.active && w.selfHealing);
-  const openExecutionSettings = () => { showView('settings'); if (typeof showSettingsTab === 'function') showSettingsTab('oracle'); };
+  const openExecutionSettings = () => showView('settings', { tab: 'oracle' });
 
   // ---- Limits tonight (#337): every run limit expanded while the Night watch is on -----------
   // nightwatch:state `limits` { day: { context, cost, duration, budget }, tonight: { multiplier } | { values } | null }

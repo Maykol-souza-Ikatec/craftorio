@@ -918,5 +918,6 @@ registerView({
     for (const sel of ['#set-budget-day', '#set-budget-night']) $(sel).onchange = saveBudgetSettings;
     $('#set-oracle-wake').onchange = saveOracleWake;
   },
-  show: () => { window.SettingsClis.onShow(); resetSettingsSearch(); renderSettings(); }, // #740: a visit not opened by the deep link drops it
+  // #740: a visit not opened by the deep link drops it. #245: showView('settings', { tab }) opens that section
+  show: (opts) => { window.SettingsClis.onShow(); resetSettingsSearch(); renderSettings(); if (opts?.tab) showSettingsTab(opts.tab); },
 });
