@@ -155,4 +155,10 @@
 .rnb-title-text { flex: 1 1 auto; min-width: 72px; }
 .rnb-title .badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rnb-card { overflow-x: auto; }
-@media (max-width: 1320px) { .rnb-split { grid-template-columns: minmax(0, 1fr); } }
+/* #512: with the side panel open on a laptop screen, a narrower panel and tighter columns leave a run's
+   title 240px or more; under 1360 px the panel goes under the list */
+@media (max-width: 1500px) {
+  .rnb-split { grid-template-columns: minmax(0, 1fr) 300px; }
+  .rnb-split .rnb-grid-done { grid-template-columns: 100px minmax(160px, 1fr) 92px 76px 72px 116px; column-gap: 8px; }
+}
+@media (max-width: 1360px) { .rnb-split { grid-template-columns: minmax(0, 1fr); } }

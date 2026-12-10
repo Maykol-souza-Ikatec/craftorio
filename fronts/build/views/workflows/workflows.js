@@ -277,9 +277,11 @@ function renderWorkflowDefinitions() {
     </section>`;
   };
   // #289: Planning & Design and Monitor & Improve side by side, under Code & Build and Ship & Maintain
+  // (#512: only when both are shown; one alone takes the whole width)
   const pair = ['planning-design', 'monitor-improve'];
-  const paired = shown.filter((k) => pair.includes(k));
-  box.innerHTML = pipesError + manifestErrors + awaiting + shown.filter((k) => !pair.includes(k)).map(groupHtml).join('')
+  const both = shown.filter((k) => pair.includes(k));
+  const paired = both.length > 1 ? both : [];
+  box.innerHTML = pipesError + manifestErrors + awaiting + shown.filter((k) => !paired.includes(k)).map(groupHtml).join('')
     + (paired.length ? `<div class="wf-group-pair">${paired.map(groupHtml).join('')}</div>` : '');
   wireWorkflowDefinitions(box);
 }
