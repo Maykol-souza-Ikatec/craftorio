@@ -73,19 +73,15 @@ test('an Oracle run notice leads with the readable status, the id kept in data-s
 });
 
 test('the pipeline strip shows each stage run status as its label, queued when it has none', () => {
-  const had = Object.prototype.hasOwnProperty.call(globalThis, 'StatusPill');
-  globalThis.StatusPill = require('../status-pill');
-  try {
-    const chain = require('@craftorio/shared/chain-model');
-    const html = chain.pipelineStagesHtml(
-      { stages: [{ workflow: 'a.yaml' }, { workflow: 'b.yaml' }, { workflow: 'c.yaml' }] },
-      { names: { 'a.yaml': 'Stage A', 'b.yaml': 'Stage B', 'c.yaml': 'Stage C' }, runs: [{ runId: 'r1', status: 'succeeded' }, { runId: 'r2', status: 'running' }, {}] },
-    );
-    assert.deepEqual(pills(html), [['succeeded', 'Succeeded'], ['running', 'Running'], ['queued', 'Queued']]);
-    assert.match(html, /class="status-dot"/, 'a running stage leads with the pulsing dot');
-  } finally {
-    if (!had) delete globalThis.StatusPill;
-  }
+  // #245: the page passes the pill (run.js gives StatusPill.statusPill); the shared model reads no page global
+  const { statusPill } = require('../status-pill');
+  const chain = require('@craftorio/shared/chain-model');
+  const html = chain.pipelineStagesHtml(
+    { stages: [{ workflow: 'a.yaml' }, { workflow: 'b.yaml' }, { workflow: 'c.yaml' }] },
+    { names: { 'a.yaml': 'Stage A', 'b.yaml': 'Stage B', 'c.yaml': 'Stage C' }, runs: [{ runId: 'r1', status: 'succeeded' }, { runId: 'r2', status: 'running' }, {}], pill: statusPill },
+  );
+  assert.deepEqual(pills(html), [['succeeded', 'Succeeded'], ['running', 'Running'], ['queued', 'Queued']]);
+  assert.match(html, /class="status-dot"/, 'a running stage leads with the pulsing dot');
 });
 
 // #437: a status pill stays on one line (style.css .pill: white-space: nowrap), its label too, in
