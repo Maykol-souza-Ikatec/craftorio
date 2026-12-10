@@ -1,8 +1,9 @@
 // Pins how the front's page globals are found today (#240), before scripts/layers.js reads them:
 // the scanners of scripts/source-scan.js (definedGlobals, globalUse, usedNames) and the uses between
 // front modules that scripts/front-modules.js derives from them on a fixture page (analyse,
-// modulesReport). Characterization: what the code does now, gaps included (a parameter or a
-// destructured name still counts as a use of the global).
+// modulesReport). Characterization: what the code does now; since #558 the uses are the layers rule's
+// edges (globalReads: a parameter or a destructured name is no use) and the uses against the layers are
+// the ones the rule refuses.
 
 'use strict';
 
@@ -138,12 +139,12 @@ test('analyse skips a name the reading file declares with const, let, var, funct
   assert.deepEqual(usesOf(analyse(root)), []);
 });
 
-test('analyse still counts a parameter or a destructured name as a use of the global', (t) => {
+test('#558: analyse counts no parameter or destructured name as a use of the global', (t) => {
   const root = page(t, {
     'fronts/main/views/settings/settings.js': 'function esc(s) { return s; }\nfunction open() {}\n',
     'fronts/main/views/dashboard/dashboard.js': 'function one(esc) { return esc("x"); }\nconst { open: other } = {};\nfunction two({ open }) { open(); }\n',
   }, ['../../../fronts/main/views/settings/settings.js', '../../../fronts/main/views/dashboard/dashboard.js']);
-  assert.deepEqual(usesOf(analyse(root)), ['dashboard->settings 0+1']);
+  assert.deepEqual(usesOf(analyse(root)), []);
 });
 
 test('analyse ignores a property access, an object key and a use inside the same module', (t) => {
@@ -216,11 +217,12 @@ test('modulesReport lists the uses against the layers: a lower layer using a hig
     'models -> kit 0 + 1',
     'settings -> dashboard 0 + 1',
   ]);
-  // a screen using a sibling screen of the same layer is not against the layers today
+  // #558: as for the layers rule, a screen using a sibling screen of the same layer is against the layers
   assert.deepEqual(section('## uses against the layers'), [
-    '## uses against the layers (a module using a module of a higher layer): 2 of 4',
+    '## uses against the layers (a module using a module of its own or a higher layer, scripts/layers.js): 3 of 4',
     'kit [2] -> settings [3] 0 + 1',
     'models [0] -> kit [2] 0 + 1',
+    'settings [3] -> dashboard [3] 0 + 1',
   ]);
   assert.deepEqual(section('## cycles between modules'), [
     '## cycles between modules: 1',
@@ -230,5 +232,5 @@ test('modulesReport lists the uses against the layers: a lower layer using a hig
 
 test('modulesReport on the repository prints the uses against the layers as "N of M"', () => {
   const line = modulesReport().split('\n').find((l) => l.startsWith('## uses against the layers'));
-  assert.match(line, /^## uses against the layers \(a module using a module of a higher layer\): \d+ of \d+$/);
+  assert.match(line, /^## uses against the layers \(a module using a module of its own or a higher layer, scripts\/layers\.js\): \d+ of \d+$/);
 });

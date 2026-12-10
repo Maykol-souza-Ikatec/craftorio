@@ -132,6 +132,7 @@ function loadOverlay({ lang = 'en', api = null, bridge = null } = {}) {
   vm.createContext(withIcons(sandbox));
   const files = api === 'http' ? [API_HTTP, path.join(RENDERER, '..', 'shared', 'findings-model.js'), path.join(RENDERER, 'findings.js')] : [path.join(RENDERER, '..', 'shared', 'findings-model.js'), path.join(RENDERER, 'findings.js')];
   for (const file of files) vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: path.basename(file) });
+  sandbox.Findings.usePageState(() => sandbox.state); // #558: as app.js registers it
   const q = (id) => dom.document.querySelector(`[data-testid="${id}"]`);
   return { sandbox, dom, document: dom.document, posts, q, status: () => text(dom.document.querySelector('[data-testid="findings-status"] .fd-status-text')) };
 }

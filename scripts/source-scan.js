@@ -111,18 +111,24 @@ function localNames(code) {
   return names;
 }
 
-// The page globals a script reads (#240): each name it uses the way usedNames matches it, outside
-// comments and strings, that it does not declare itself (localNames) or define (definedGlobals),
-// with the line of its first use. → Map name -> line
+// A read of a global: a name followed by `(`, `.` or `?` (as usedNames matches it), or the name a
+// `typeof` tests (#558: `typeof state !== 'undefined' ? state : {}` reads `state` when the page has it).
+const GLOBAL_READ = /(?<![\w$.])([A-Za-z_$][\w$]*)(?=\s*[(.?])|(?<![\w$.])typeof\s+([A-Za-z_$][\w$]*)/g;
+
+// The page globals a script reads (#240): each name it reads (GLOBAL_READ), outside comments and
+// strings, that it does not declare itself (localNames) or define (definedGlobals), with the line of
+// its first use. → Map name -> line
 function globalReads(text) {
   const code = codeOnly(text);
   const own = localNames(code);
   for (const n of definedGlobals(text)) own.add(n);
   for (const m of text.matchAll(/^window\.([A-Za-z_$][\w$]*)\s*=/gm)) own.add(m[1]);
   const reads = new Map();
-  for (const m of code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?=\s*[(.?])/g)) {
-    if (own.has(m[1]) || reads.has(m[1])) continue;
-    reads.set(m[1], code.slice(0, m.index).split('\n').length);
+  for (const m of code.matchAll(GLOBAL_READ)) {
+    const name = m[1] || m[2];
+    if (own.has(name) || reads.has(name)) continue;
+    const at = m.index + m[0].length - name.length;
+    reads.set(name, code.slice(0, at).split('\n').length);
   }
   return reads;
 }

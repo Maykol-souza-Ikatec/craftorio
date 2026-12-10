@@ -169,7 +169,13 @@ its tests build fixture run folders (`test/docs-usage.test.js`).
 
 - `node scripts/front-module-metrics.js [--json]`: the module graph of `fronts/modules.json`: modules (and
   the screen ones), uses between modules (requires + page globals, one per pair of files), uses against the
-  layers and the cycles.
+  layers and the cycles. Since #558 the page globals come from the layers rule's scanner
+  (`scripts/source-scan.js` `globalReads`, through `scripts/front-modules.js` `globalEdges`, the edges of
+  `scripts/dep-map.js` `globalUseEdges`): a call, a member read or a `typeof` guard of a global another
+  module defines is a use; a parameter, a declared or destructured name, a property, an object key, a
+  string or a comment is not. A use against the layers is one the rule refuses (`frontAllowed`: a higher
+  layer, or another module of the same layer but 0), so the script, `node scripts/dep-map.js --modules`
+  and `npm run check` count the same uses.
 - `node scripts/front-module-metrics.js --runs <dir> --since <date> [--until <date>] [--json]`: `<dir>` is the
   workspace (it holds `runs/<id>/events.jsonl`) or the runs folder. A **UI round** is one finished `suite`
   step whose `selection.changed` holds a front file (`fronts/`, `packages/ui-kit/`, `packages/shared/`,

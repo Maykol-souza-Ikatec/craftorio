@@ -66,6 +66,7 @@ function loadRoadmap({ listWorkflows, now = NOW, runTitle } = {}) {
   evalStatusPill(sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-progress-model.js'), sandbox);
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'default-workflow.js'), sandbox);
+  sandbox.DefaultWorkflow.usePageState(() => sandbox.state); // #558: as packages/ui-kit/page-state.js registers it
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'roadmap-model.js'), sandbox); // the real RoadmapModel (#349)
   vm.runInContext(read('..', '..', '..', 'packages', 'shared', 'run-inputs.js'), sandbox); // the real rule of a run's inputs (#792: the card's ending)
   vm.runInContext(read('workflow-inputs.js'), sandbox);

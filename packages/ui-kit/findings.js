@@ -19,7 +19,8 @@
 //   with the issue link, or "Sent" while the request waits for the owner's click in its drawer.
 // - Esc or Cancel closes it; nothing is saved unless Save or File as issue was clicked.
 // Findings.renderList(el): Settings › General's list of saved findings with their status.
-// Uses app.js's globals at call time (api, esc, errMsg, state) and window.CurrentProject; reads
+// Findings.usePageState(get) (#558): the getter of the page's state (view, tab, runId) app.js registers.
+// Uses app.js's globals at call time (api, esc, errMsg) and window.CurrentProject; reads
 // window.FindingsModel (packages/shared/findings-model.js, loaded before the renderer's files) as it loads.
 (() => {
   const M = window.FindingsModel;
@@ -35,7 +36,10 @@
   let button = null;
   let cur = null;
 
-  const g = () => (typeof state !== 'undefined' ? state : {});
+  // #558: the page's state (view, tab, runId) through the getter the frame registers (app.js calls
+  // Findings.usePageState as it boots): the design kit never reads the frame's `state` global
+  let pageState = () => ({});
+  const g = () => pageState() || {};
   const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
   // ---- where the owner is, and what they did ---------------------------------------------------
@@ -535,5 +539,6 @@
   });
   refresh();
 
-  window.Findings = { close, isOpen: () => !!cur, open, refresh, renderList };
+  const usePageState = (get) => { pageState = get; };
+  window.Findings = { close, isOpen: () => !!cur, open, refresh, renderList, usePageState };
 })();

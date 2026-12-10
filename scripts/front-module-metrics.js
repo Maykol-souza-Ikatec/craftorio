@@ -4,7 +4,12 @@
 //   node scripts/front-module-metrics.js [--root <dir>] [--json]
 //       the module graph of fronts/modules.json: modules (the screen ones: those with E2E suites, one per
 //       screen suite, #248), uses between modules (requires + page globals, one per pair of files), uses
-//       against the layers (a module using one of a higher layer) and the cycles between modules
+//       against the layers (the ones the layers rule refuses: a module using one of a higher layer, or
+//       another of its own layer but 0) and the cycles between modules. #558: the page globals come from
+//       the layers rule's scanner (scripts/source-scan.js globalReads, through scripts/front-modules.js
+//       globalEdges, as scripts/dep-map.js globalUseEdges): a call, a member read or a `typeof` guard of a
+//       global another module defines; a parameter, a declared or destructured name, a property, an
+//       object key, a string or a comment is no use
 //   node scripts/front-module-metrics.js --runs <dir> [--since <date>] [--until <date>] [--json]
 //       per UI round (a `suite` step whose selection's changed files include a front file) of the runs under
 //       <dir> (the workspace, holding runs/<id>/events.jsonl, or the runs folder itself): the test files
@@ -30,7 +35,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { analyse } = require('./front-modules');
+const { analyse, frontAllowed } = require('./front-modules');
 const { readEvents } = require('./module-metrics');
 const { cycles } = require('./require-graph');
 const { frontModules } = require('./source-tree');
@@ -67,7 +72,7 @@ function graphMetrics(root = ROOT) {
   const facts = analyse(root, map);
   const layer = (m) => map.modules[m].layer;
   const count = (u) => u.requires + u.globals;
-  const against = facts.uses.filter((u) => layer(u.to) > layer(u.from));
+  const against = facts.uses.filter((u) => !frontAllowed(layer(u.from), layer(u.to)));
   const found = cycles(facts.uses.map((u) => ({ from: u.from, to: u.to })));
   return {
     modules: Object.keys(map.modules).length,

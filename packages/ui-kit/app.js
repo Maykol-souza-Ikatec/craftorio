@@ -107,6 +107,8 @@ async function init() {
   refreshUnpushed();
   refreshWorkflowsAcceptance();
 
+  // #558: the Findings button (design kit, a lower layer) reads the page's state through this getter
+  window.Findings?.usePageState(() => state);
   // the run kit's drawers, widgets and timers (#245, PageBoot 'start': the Start drawer, the
   // supervisor drawer, the usage widget, the terminal dock, the run lists' minute tick)
   PageBoot.run('start');

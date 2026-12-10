@@ -20,10 +20,12 @@
 //   modulesReport(root)      the report of `node scripts/dep-map.js --modules`: the modules (files,
 //                            the unit tests requiring them, the suites), the uses per pair of modules
 //                            (requires + globals, one per pair of files), the uses against the layers
-//                            (a module using a module of a higher layer) and the cycles between modules
+//                            (the ones frontAllowed refuses, as the layers rule) and the cycles between modules
 //   analyse(root)            the facts the three above share
 //   pageDefiners(root, map)  the files' modules, the page scripts and the definer of each page global
-//                            (shared with scripts/dep-map.js globalUseEdges, the layers rule's edges)
+//   globalEdges(defs, text)  the page-global uses between modules (globalReads): the layers rule's edges
+//                            (scripts/dep-map.js globalUseEdges), the report's and the metrics' (#558)
+//   frontAllowed(from, to)   whether a module of layer `from` may use one of layer `to`
 //
 //   node scripts/front-modules.js            the check's findings
 //   node scripts/front-modules.js --write    refresh the globals and channels of fronts/modules.json
@@ -38,10 +40,9 @@ const { readSuites } = require('./e2e-inventory');
 const { cycles } = require('./require-graph');
 const {
   apiCalls,
-  declaredNames,
   definedGlobals,
+  globalReads,
   requireEdges,
-  usedNames,
 } = require('./source-scan');
 const {
   appPages,
@@ -86,6 +87,26 @@ function pageDefiners(root, map, text = (f) => fs.readFileSync(path.join(root, f
   for (const f of scripts) for (const name of definedGlobals(text(f))) definer.set(name, f);
   return { files, moduleOf, scripts, definer };
 }
+
+// The page-global uses between front modules (#240, #558: the one scanner of the layers rule, the module
+// report and the metrics): each global a page script reads (scripts/source-scan.js globalReads: a call,
+// a member read, a `typeof` guard; not a parameter, a destructured or declared name, a property, an object
+// key, a string or a comment) that a script of another module defines (definer). → [{ from, to, name, line }]
+function globalEdges({ moduleOf, scripts, definer }, text) {
+  const edges = [];
+  for (const f of scripts) {
+    for (const [name, line] of globalReads(text(f))) {
+      const d = definer.get(name);
+      if (d && moduleOf[d] !== moduleOf[f]) edges.push({ from: f, to: d, name, line });
+    }
+  }
+  return edges;
+}
+
+// May a front module of layer `from` use one of layer `to`? Only a lower layer, or layer 0 from layer 0
+// (the dual-load shared models). The layers rule (scripts/layers.js), the module report and the metrics
+// call a use it refuses a use against the layers.
+const frontAllowed = (from, to) => to < from || (to === 0 && from === 0);
 
 const ENTRY_OBJECT = /^const [A-Za-z_$][\w$]* = \{/;
 // an offered global's line: `  name,`, `  name: other,` or the last one without its comma (`  name`)
@@ -148,8 +169,8 @@ function analyse(root, map = frontModules(root)) {
 
 // The uses between files of two different modules, one per pair of files (a require wins over a
 // global): [{ from, to, kind: 'requires' | 'globals', name }], paths from root; `name` is the first
-// global the reading file uses from the defining file (null for a require). A global is read only from
-// the page's scripts, skipping a name the reading file declares (declaredNames).
+// global the reading file uses from the defining file (null for a require). The globals are the layers
+// rule's edges (globalEdges).
 function usesBetweenFiles(root, { files, moduleOf, scripts, definer, text }) {
   const pairs = new Map(); // `${from}\t${to}` (files) -> { from, to, kind, name }
   const front = new Set(files);
@@ -158,13 +179,8 @@ function usesBetweenFiles(root, { files, moduleOf, scripts, definer, text }) {
     const to = posix(path.relative(root, b));
     if (front.has(to) && moduleOf[from] && moduleOf[to] && moduleOf[from] !== moduleOf[to]) pairs.set(`${from}\t${to}`, { from, to, kind: 'requires', name: null });
   }
-  for (const f of scripts) {
-    const own = declaredNames(text(f));
-    for (const name of usedNames(text(f))) {
-      const d = definer.get(name);
-      if (!d || own.has(name) || moduleOf[d] === moduleOf[f] || pairs.has(`${f}\t${d}`)) continue;
-      pairs.set(`${f}\t${d}`, { from: f, to: d, kind: 'globals', name });
-    }
+  for (const { from, to, name } of globalEdges({ moduleOf, scripts, definer }, text)) {
+    if (!pairs.has(`${from}\t${to}`)) pairs.set(`${from}\t${to}`, { from, to, kind: 'globals', name });
   }
   return [...pairs.values()];
 }
@@ -268,11 +284,10 @@ function modulesReport(root = ROOT) {
   say(''); say(`## uses per pair of modules (user -> used: requires + globals, one per pair of files): ${facts.uses.length} pairs, ${all} uses`);
   for (const u of facts.uses) say(`${u.from} -> ${u.to}`.padEnd(52), `${u.requires} + ${u.globals}`);
 
-  // Only the uses of a higher layer, read with usedNames + declaredNames: the layers rule of `npm run
-  // check` (scripts/layers.js frontAllowed, from globalReads) also refuses the uses within one layer and
-  // skips parameters, strings and comments, so its count differs (unifying both: a follow-up of #240).
-  const against = facts.uses.filter((u) => layer(u.to) > layer(u.from));
-  say(''); say(`## uses against the layers (a module using a module of a higher layer): ${against.reduce((n, u) => n + total(u), 0)} of ${all}`);
+  // #558: the uses the layers rule of `npm run check` refuses (frontAllowed: a higher layer, or another
+  // module of the same layer but 0), from the rule's own edges (globalEdges)
+  const against = facts.uses.filter((u) => !frontAllowed(layer(u.from), layer(u.to)));
+  say(''); say(`## uses against the layers (a module using a module of its own or a higher layer, scripts/layers.js): ${against.reduce((n, u) => n + total(u), 0)} of ${all}`);
   for (const u of against) say(`${u.from} [${layer(u.from)}] -> ${u.to} [${layer(u.to)}]`.padEnd(56), `${u.requires} + ${u.globals}`);
 
   const found = cycles(facts.uses.map((u) => ({ from: u.from, to: u.to })));
@@ -294,6 +309,8 @@ if (require.main === module) {
 module.exports = {
   analyse,
   checkFrontModules,
+  frontAllowed,
+  globalEdges,
   moduleEntries,
   modulesReport,
   pageDefiners,

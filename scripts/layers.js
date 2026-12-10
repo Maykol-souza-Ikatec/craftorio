@@ -304,8 +304,9 @@ function deepImportProblems(root, edges, counts) {
 const FRONT_DOC = 'docs/agents/renderer/loading-and-composition.md';
 const FRONT_FROZEN = [];
 
-// May a front module of layer `from` use one of layer `to`? Only a lower layer, or layer 0 from layer 0.
-const frontAllowed = (from, to) => to < from || (to === 0 && from === 0);
+// May a front module of layer `from` use one of layer `to`? Only a lower layer, or layer 0 from layer 0
+// (scripts/front-modules.js: the module report and the metrics count the same uses against the layers).
+const frontAllowed = (from, to) => require('./front-modules').frontAllowed(from, to);
 
 // The front uses against the layers (requires among `edges`, page globals `found` by scripts/dep-map.js
 // globalUseEdges) that FRONT_FROZEN does not list: 'front-layer' problems naming both files, the global and

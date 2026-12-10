@@ -3,7 +3,8 @@
 // a view rebuilt from its events by app.js) and the selected one's getters (state.run, state.sessions…),
 // and the predicates every screen reads of it (selectedView, isRunLive, liveRuns, pendingGates,
 // simulationMode, wantsSimulation, developerMode). The frame (app.js) fills it and applies its events;
-// the screens read and write their own fields. Classic script: its top-level names are page globals.
+// the screens read and write their own fields; the lower layers that read it get it through a getter it
+// registers (#558: DefaultWorkflow and TimeZone.usePageState). Classic script: its top-level names are page globals.
 // load: early (state exists before app.js and the views)
 const USAGE_SCOPE_KEY = 'craftorio.usageScope';
 const RUN_VIEW_KEY = 'craftorio.runView';
@@ -42,6 +43,11 @@ const state = {
   // how runs open: 'details' (the Run screen) or 'chat' (the run chat), the last one the owner picked
   runView: (() => { try { return localStorage.getItem(RUN_VIEW_KEY) === 'chat' ? 'chat' : 'details'; } catch { return 'details'; } })(),
 };
+
+// #558: the shared models (layer 0, loaded before this file) read the page's state through this getter,
+// never the `state` global (the Findings button's is registered by app.js: it loads after this file)
+if (typeof DefaultWorkflow !== 'undefined') DefaultWorkflow.usePageState?.(() => state);
+if (typeof TimeZone !== 'undefined') TimeZone.usePageState?.(() => state);
 
 // What the window knows of one run, rebuilt from its events.
 //   run: { id, status, startedAt, finishedAt, mock, workflow, project, issue, inputs }

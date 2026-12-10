@@ -24,7 +24,6 @@ const { FOLDERS, PACKAGES } = require('./layers');
 const {
   apiCalls,
   definedGlobals,
-  globalReads,
   globalUse,
   requireEdges,
 } = require('./source-scan');
@@ -172,23 +171,18 @@ function pageGlobals() {
 
 // #240: the page-global uses between the front modules (fronts/modules.json), the edges the layers rule
 // of scripts/layers.js checks: each global a page script reads (scripts/source-scan.js globalReads:
-// comments, strings, its own declarations, parameters and destructured names left out) that a script of
-// another module defines (scripts/front-modules.js pageDefiners: the last page script defining it, as the
-// page sees it).
+// a `typeof` guard counts, #558; comments, strings, its own declarations, parameters and destructured
+// names left out) that a script of another module defines (scripts/front-modules.js pageDefiners: the
+// last page script defining it, as the page sees it). The same edges as the module report and the metrics
+// (scripts/front-modules.js globalEdges).
 // → { modules, moduleOf: { file: module }, edges: [{ from, to, name, line }] }, or null without a map
 function globalUseEdges(root = ROOT) {
   const map = frontModules(root);
   if (!map) return null;
-  const { pageDefiners } = require('./front-modules');
-  const { moduleOf, scripts, definer } = pageDefiners(root, map);
-  const edges = [];
-  for (const f of scripts) {
-    for (const [name, line] of globalReads(fs.readFileSync(path.join(root, f), 'utf8'))) {
-      const d = definer.get(name);
-      if (d && moduleOf[d] !== moduleOf[f]) edges.push({ from: f, to: d, name, line });
-    }
-  }
-  return { modules: map.modules, moduleOf, edges };
+  const { globalEdges, pageDefiners } = require('./front-modules');
+  const defs = pageDefiners(root, map);
+  const edges = globalEdges(defs, (f) => fs.readFileSync(path.join(root, f), 'utf8'));
+  return { modules: map.modules, moduleOf: defs.moduleOf, edges };
 }
 
 function report() {

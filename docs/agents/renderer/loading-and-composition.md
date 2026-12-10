@@ -73,8 +73,11 @@ How each page's file lists are generated (#152) and how the UI kit, the fronts a
   modules of one layer never use each other (the screens, layer 4, above all). Layer 0 is the one
   exception: the dual-load shared models (`packages/shared`) require each other. A page global is
   what a page script defines (`window.X =`, a top-level `function X(` or `const X =`), the last
-  script loading it winning; a script uses it when it calls or reads it by name (`X(`, `X.`, `X?`),
-  outside comments, strings and regexes (`scripts/dep-map.js` `globalUseEdges`). A name the reading
+  script loading it winning; a script uses it when it calls or reads it by name (`X(`, `X.`, `X?`)
+  or tests it with `typeof X` (#558: `typeof state !== 'undefined' ? state : {}` is a read; a lower
+  layer gets the page's state from a getter the frame registers, e.g. `DefaultWorkflow.usePageState`),
+  outside comments, strings and regexes (`scripts/dep-map.js` `globalUseEdges`; the module report and
+  `scripts/front-module-metrics.js` count the same edges). A name the reading
   file declares (`const`, `let`, `var`, `function`, `class`, a parameter, a destructured name, a
   `catch` binding) is its own, never the global; a property (`x.esc`) or an object key
   (`{ esc: … }`) is no use either. A finding names the reading file and line, the global, the
