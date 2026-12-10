@@ -485,6 +485,7 @@ function renderBudgetSettings() {
   budgetLabel('#set-budget-night', tokens ? { label: 'settings.budget.night_tokens', other: otherCap(b.nightlyTokens, b.nightlyUsd) } : { label: 'settings.budget.night', aria: 'settings.budget.night_label', other: otherCap(b.nightlyTokens, b.nightlyUsd) });
 }
 
+
 async function saveBudgetSettings() {
   const max = inTokens() ? 1e10 : 100000;
   const cap = (sel) => {

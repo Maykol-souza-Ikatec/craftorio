@@ -17,6 +17,7 @@
     "phone_page",
     "po",
     "refactor_cadence",
+    "releases",
     "run",
     "setup",
     "status_pill",
@@ -306,6 +307,7 @@
         "robots",
         "run",
         "run3d",
+        "run_badges",
         "run_controls",
         "run_meta",
         "run_queue",
@@ -1069,6 +1071,7 @@
       ],
       "tests": "fronts/build/test/releases",
       "namespaces": [
+        "release_analysis",
         "release_version",
         "releases",
         "releases_screen"
@@ -1141,6 +1144,7 @@
       ],
       "tests": "fronts/build/test/run",
       "namespaces": [
+        "arena",
         "phone_page",
         "pr_card",
         "run",

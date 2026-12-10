@@ -52,6 +52,7 @@ function loadPage(data, { confirm = true } = {}) {
     ChainModel: { chainBadgesHtml: () => '' },
     scheduleRender: () => {},
     markdownHtml: (s) => H.esc(s),
+    uiLocale: () => 'en-US', // app.js's (#387: the roadmap's dates follow the interface language)
     placePopover: () => {},
     requestAnimationFrame: (f) => setTimeout(f, 0),
     getComputedStyle: () => ({ getPropertyValue: () => '' }),

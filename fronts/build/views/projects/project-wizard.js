@@ -96,7 +96,7 @@
 
   const platformOfRepo = (url) => window.Platforms?.platformOfRepoUrl?.(url) || null;
   const platformById = (id) => window.Platforms?.findPlatform?.(id) || null;
-  const usd = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${Number(n).toFixed(2)}`);
+  const usd = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : Number(n).toFixed(2));
   const money = (n) => (n > 0 && n < 0.01 ? `< ${usd(0.01)}` : usd(n));
   const statusText = (s) => t(`onboarding.status_${s}`);
   // #725: Continue on the analysis step never waits for the analysis (running, done or failed); #100: it waits for

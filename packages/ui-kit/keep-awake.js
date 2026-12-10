@@ -14,7 +14,8 @@ function renderKeepAwake() {
   const available = keepAwakeAvailable();
   const on = !!state.settings?.keepAwake;
   const s = keepAwake.state;
-  const status = !available ? 'Not available in the browser client' : s ? s.label : on ? 'On' : 'Off';
+  // #387: the renderer's own words in the interface language (s.label comes from main)
+  const status = !available ? t('keep_awake.not_available_browser') : s ? s.label : on ? t('keep_awake.on') : t('keep_awake.off');
   const tone = !available || !on ? '' : s?.error ? 'warn' : s?.holding ? 'cat-monitor' : '';
   document.querySelectorAll('[data-keep-awake-toggle]').forEach((el) => { el.checked = on && available; el.disabled = !available; });
   document.querySelectorAll('[data-keep-awake-status]').forEach((el) => {

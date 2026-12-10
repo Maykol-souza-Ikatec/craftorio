@@ -15,7 +15,7 @@ test('#121 pt-BR: a simulated answer\'s meta says it in Portuguese', () => {
   const parts = pt(() => M.metaParts({ simulated: true, costUsd: 0, tokens: { input: 1200, output: 34 } }));
   assert.equal(parts.includes('simulated'), false, parts.join(' · '));
   assert.equal(parts.includes('simulado'), true, parts.join(' · '));
-  assert.equal(parts.some((p) => p.includes('1,234')), true, `the token count is kept: ${parts.join(' · ')}`);
+  assert.equal(parts.some((p) => p.includes('1.234') /* #387: I18n.formatNumber in pt-BR */), true, `the token count is kept: ${parts.join(' · ')}`);
 });
 
 test('#121 pt-BR: who asked for an action is in Portuguese (owner, Oracle, content with and without its source)', () => {

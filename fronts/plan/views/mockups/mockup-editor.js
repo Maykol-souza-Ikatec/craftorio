@@ -113,7 +113,7 @@
   const MD = () => window.MockupsDesigner;
   const icon = (name) => window.Icons.icon(name);
   const frames = () => window.MockupModel.FRAMES;
-  const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
+  const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : (Number(n) || 0).toFixed(2));
   const q = (sel) => ed.root?.querySelector(sel) || null;
   // #195 the engine's /mockup/ route in a browser or a remote desktop window, else mockup://
   const screenUrl = (query) => window.MockupModel.mockupUrl(ed.projectId, `screens/${encodeURIComponent(ed.slug)}/index.html`, query, api.platform === 'browser');

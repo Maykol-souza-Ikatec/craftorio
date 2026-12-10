@@ -28,14 +28,16 @@
 // Uses app.js's globals at call time (esc, markdownHtml, fmtCost, errMsg) when present.
 // Browser: window.AgentChat; Node: module.exports.
 (function (root) {
-  const t = (...a) => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n)?.t(...a) ?? a[0];
+  const i18n = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n);
+  const t = (...a) => i18n()?.t(...a) ?? a[0];
   const NEAR_END = 40;
   const SLOTS = ['head', 'top', 'pills', 'compose', 'actions', 'foot'];
   /* global esc, markdownHtml, fmtCost, errMsg */
   const escape = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const e = (s) => (typeof esc === 'function' ? esc(s) : escape(s));
   const md = (s) => (typeof markdownHtml === 'function' ? markdownHtml(String(s ?? '')) : `<p>${e(s)}</p>`);
-  const money = (n) => (typeof fmtCost === 'function' ? fmtCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
+  // #387: money and numbers in the interface language (I18n.formatCost / formatNumber)
+  const money = (n) => (typeof fmtCost === 'function' ? fmtCost(n) : i18n().formatCost(n));
   const errText = (x) => (typeof errMsg === 'function' ? errMsg(x) : String(x?.message || x));
   const elapsed = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const attr = (name, value) => (value ? ` ${name}="${e(value)}"` : '');
@@ -43,9 +45,9 @@
   /** The default markup of a message: the owner's as text, the agent's as Markdown with its cost. */
   function messageHtml(m, agent) {
     // #273: in the owner's zone (time-zone.js; in node, the computer's)
-    const time = m.ts ? new Date(m.ts).toLocaleString(undefined, { timeZone: typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined }) : '';
+    const time = m.ts ? new Date(m.ts).toLocaleString(i18n()?.getLanguage() || undefined, { timeZone: typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined }) : '';
     if (m.role === 'user') return `<div class="sup-wmsg user"><div class="sup-wmsg-meta">${t('agent_chat.you')}${time ? ` · ${e(time)}` : ''}</div><div>${e(m.text)}</div></div>`;
-    const meta = [e(agent), time && e(time), m.costUsd != null && e(money(m.costUsd)), m.tokens != null && `${e(Number(m.tokens).toLocaleString('en-US'))} tokens`].filter(Boolean).join(' · ');
+    const meta = [e(agent), time && e(time), m.costUsd != null && e(money(m.costUsd)), m.tokens != null && e(t('usage_widget.tokens_figure', { figure: i18n().formatNumber(m.tokens) }))].filter(Boolean).join(' · ');
     return `<div class="sup-wmsg"><div class="sup-wmsg-meta">${meta}</div><div class="md md-compact">${md(m.text)}</div></div>`;
   }
 

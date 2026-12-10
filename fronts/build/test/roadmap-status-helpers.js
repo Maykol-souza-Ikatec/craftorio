@@ -40,6 +40,7 @@ function loadRoadmap({ listWorkflows, now = NOW, runTitle } = {}) {
     ChainModel: { chainBadgesHtml: () => '' },
     scheduleRender: () => {},
     markdownHtml: (s) => esc(s),
+    uiLocale: () => 'en-US', // app.js's (#387: the roadmap's dates follow the interface language)
     localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
     document: { querySelector: () => null, querySelectorAll: () => [] },
     api: {

@@ -77,23 +77,24 @@
     const ms = Date.now() - new Date(iso).getTime();
     if (!Number.isFinite(ms)) return '';
     const m = Math.round(ms / 60000);
-    if (m < 1) return 'now';
+    if (m < 1) return t('sessions.ago_now');
     if (m < 60) return `${m}m`;
     const h = Math.round(m / 60);
     if (h < 24) return `${h}h`;
     const d = Math.round(h / 24);
-    return d < 7 ? `${d}d` : new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: TimeZone.current() });
+    // #387: the date in the interface language
+    return d < 7 ? `${d}d` : TimeZone.formatLocale(iso, { month: 'short', day: 'numeric' }, TimeZone.current());
   }
 
-  // #273: the owner's local days
+  // #273: the owner's local days; #387: the group names and the month in the interface language
   function dayGroup(iso) {
     const d = new Date(iso);
     const start = TimeZone.startOfDay(Date.now(), TimeZone.current());
     const diff = Math.floor((start - d) / 86400000) + 1;
-    if (d >= start) return 'Today';
-    if (diff <= 1) return 'Yesterday';
-    if (diff < 7) return 'This week';
-    return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: TimeZone.current() });
+    if (d >= start) return t('sessions.group_today');
+    if (diff <= 1) return t('sessions.group_yesterday');
+    if (diff < 7) return t('sessions.group_this_week');
+    return TimeZone.formatLocale(iso, { month: 'long', year: 'numeric' }, TimeZone.current());
   }
 
   const folderName = (p) => (p ? String(p).split(/[\\/]/).filter(Boolean).pop() || p : '');
@@ -112,7 +113,7 @@
     const counts = {};
     for (const s of sx.sessions || []) if (prefs.showAgents || !s.workflowAgent) counts[s.provider] = (counts[s.provider] || 0) + 1;
     const all = Object.values(counts).reduce((a, b) => a + b, 0);
-    const chips = [['all', 'All', all], ...Object.entries(PROVIDER_STYLE).map(([id, p]) => [id, p.label, counts[id] || 0])];
+    const chips = [['all', t('sessions.filter_all'), all], ...Object.entries(PROVIDER_STYLE).map(([id, p]) => [id, p.label, counts[id] || 0])];
     $s('#sx-filters').innerHTML = chips.map(([id, label, n]) =>
       `<button type="button" class="chip ${prefs.filter === id ? 'active' : ''}" data-filter="${id}">${esc(label)} <span class="muted">${n}</span></button>`).join('');
     $s('#sx-filters').querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => { prefs.filter = b.dataset.filter; persist(); renderList(); }));
@@ -162,7 +163,7 @@
         const g = dayGroup(s.updatedAt);
         if (g !== group) { parts.push(`<div class="sx-group">${esc(g)}</div>`); group = g; }
         const tab = sx.tabs.find((t) => t.key === resumeKey(s.provider, s.id));
-        const where = s.project ? `<b>${esc(s.project.name)}</b>` : esc(folderName(s.cwd) || 'unknown folder');
+        const where = s.project ? `<b>${esc(s.project.name)}</b>` : esc(folderName(s.cwd) || t('sessions.unknown_folder'));
         const tags = [s.model && esc(s.model), s.workflowAgent && `<span class="sx-tag">${t('sessions.agent')}</span>`].filter(Boolean).join(' · ');
         parts.push(itemHtml({
           provider: s.provider, title: s.title, sub: `${where}${tags ? ` · ${tags}` : ''}`, time: ago(s.updatedAt),
@@ -265,7 +266,7 @@
   }
 
   function createTab({ key, kind, provider, title, meta, model, opts }) {
-    if (typeof Terminal === 'undefined') throw new Error('The terminal component failed to load.');
+    if (typeof Terminal === 'undefined') throw new Error(t('sessions.terminal_failed_to_load'));
     const pane = document.createElement('div');
     pane.className = 'term-pane';
     $s('#sx-term-body').appendChild(pane);
@@ -468,7 +469,7 @@
     const efforts = model?.efforts?.length ? model.efforts : p.efforts;
     if (f.effort && !efforts.includes(f.effort)) f.effort = '';
     $s('#sx-model-hint').textContent = f.custom ? t('sessions.any_model_id_the_cli_accepts') : !f.model ? t('sessions.the_model_the_cli_picks_by') : model?.defaultEffort ? t('sessions.default_effort_defaulteffort', { defaultEffort: model.defaultEffort }) : '';
-    $s('#sx-efforts').innerHTML = ['', ...efforts].map((e) => `<button type="button" data-effort="${esc(e)}" class="${e === f.effort ? 'active' : ''}">${esc(e || 'default')}</button>`).join('');
+    $s('#sx-efforts').innerHTML = ['', ...efforts].map((e) => `<button type="button" data-effort="${esc(e)}" class="${e === f.effort ? 'active' : ''}">${esc(e || t('sessions.effort_default'))}</button>`).join('');
     $s('#sx-efforts').querySelectorAll('[data-effort]').forEach((b) => (b.onclick = () => { f.effort = b.dataset.effort; renderForm(); }));
     const project = (state.projects || []).find((x) => x.id === $s('#sx-project').value);
     $s('#sx-folder').placeholder = project?.folder || t('sessions.your_home_folder');
@@ -485,11 +486,11 @@
     const project = (state.projects || []).find((x) => x.id === f.projectId);
     prefs.last = { provider: f.provider, model: f.model, effort: f.effort, projectId: f.projectId };
     persist();
-    const where = project?.name || folderName(folder) || 'home';
+    const where = project?.name || folderName(folder) || t('sessions.home_folder');
     const tab = createTab({
       key: `new:${++sx.seq}`, kind: 'cli-new', provider: f.provider, model: f.model,
       title: t('sessions.new_value_session_where', { value: provider?.name || f.provider, where }),
-      meta: [f.model || 'default model', f.effort && `effort ${f.effort}`].filter(Boolean).join(' · '),
+      meta: [f.model || t('sessions.default_model'), f.effort && t('sessions.effort_value', { effort: f.effort })].filter(Boolean).join(' · '),
       opts: { provider: f.provider, model: f.model || null, effort: f.effort || null, projectId: f.projectId || null, folder: folder || null },
     });
     try {

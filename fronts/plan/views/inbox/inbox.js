@@ -616,7 +616,7 @@
       <div class="inbox-entry">
         <div class="muted small"><b>${esc(threadAuthor(m.author))}</b> <span title="${esc(m.ts ? dateOf(m.ts) : '')}">${esc(m.ts ? ncAgo(m.ts) : '')}</span>${m.kind && m.kind !== 'note' ? ` <span class="badge">${esc(threadKindLabel(m.kind))}</span>` : ''}</div>
         <div class="inbox-entry-text">${esc(m.text || '')}</div>
-        ${m.runId ? `<div class="muted small inbox-entry-run"><button type="button" class="link-btn small" data-open-run="${esc(m.runId)}" data-testid="thread-run" title="${t('inbox.open_the_run')}">${t('inbox.run')} ${esc(m.runId)}</button>${typeof m.costUsd === 'number' ? ` · <span data-testid="thread-run-cost">$${esc(m.costUsd.toFixed(2))}</span>` : ''}</div>` : ''}
+        ${m.runId ? `<div class="muted small inbox-entry-run"><button type="button" class="link-btn small" data-open-run="${esc(m.runId)}" data-testid="thread-run" title="${t('inbox.open_the_run')}">${t('inbox.run')} ${esc(m.runId)}</button>${typeof m.costUsd === 'number' ? ` · <span data-testid="thread-run-cost">${esc(I18n.formatCost(m.costUsd))}</span>` : ''}</div>` : ''}
       </div>`).join('') : `<p class="muted small">${t('inbox.no_note_yet')}</p>`);
 
   function renderThread() {

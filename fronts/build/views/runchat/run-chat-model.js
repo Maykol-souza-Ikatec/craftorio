@@ -475,7 +475,10 @@
     },
 
     'action.executed'(ev) {
-      this.system(ev, ev.exit_code && !ev.skipped ? 'warn' : 'plain', `$ ${ev.command} ${ev.skipped ? '(not executed: simulation)' : `→ exit ${ev.exit_code}`}`);
+      // #387: the simulated note in the interface language; the engine's message_key (#110) when it sends one
+      const skipped = ev.message_key ? i18n()?.translated(ev.message_key, ev.output) || ev.output
+        : `(${i18n()?.translated('run_chat_model.not_executed_simulation', 'not executed: simulation') || 'not executed: simulation'})`;
+      this.system(ev, ev.exit_code && !ev.skipped ? 'warn' : 'plain', `$ ${ev.command} ${ev.skipped ? skipped : `→ exit ${ev.exit_code}`}`);
     },
 
     log(ev) {
@@ -589,7 +592,10 @@
     'process.killed'(ev) { this.system(ev, 'warn', ev.message || `The memory guard stopped ${ev.command_line}`); },
 
     'budget.exceeded'(ev) {
-      this.system(ev, ev.blocked ? 'error' : 'warn', `${ev.provider} reached its monthly budget${ev.blocked ? ': turn blocked' : ' (not blocking)'}`);
+      // #387: in the interface language (the English line when no catalog is loaded)
+      const english = `${ev.provider} reached its monthly budget${ev.blocked ? ': turn blocked' : ' (not blocking)'}`;
+      const key = ev.blocked ? 'run_chat_model.budget_exceeded_blocked' : 'run_chat_model.budget_exceeded_not_blocking';
+      this.system(ev, ev.blocked ? 'error' : 'warn', i18n()?.translated(key, english, { provider: ev.provider }) || english);
     },
 
     'workflow.finished'(ev) {

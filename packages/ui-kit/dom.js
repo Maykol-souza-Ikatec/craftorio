@@ -13,7 +13,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // numbers, costs and dates in the interface language (#329, shared/i18n.js); English stays en-US
 const uiLocale = () => { const l = window.I18n?.getLanguage(); return !l || l === 'en' ? 'en-US' : l; };
 const fmtNum = (n) => (n || 0).toLocaleString(uiLocale());
-const fmtCost = (n, approx = false) => (n == null ? '—' : `${approx ? '≈ ' : ''}${uiLocale() === 'en-US' ? `$${Number(n).toFixed(4)}` : window.I18n.formatCost(n, uiLocale(), 4)}`);
+// #387: every amount through I18n.formatCost (US$, in the interface language)
+const fmtCost = (n, approx = false) => (n == null ? '—' : `${approx ? '≈ ' : ''}${window.I18n.formatCost(n, uiLocale(), 4)}`);
 function fmtDur(ms) {
   if (ms == null) return '—';
   const s = Math.floor(ms / 1000);
