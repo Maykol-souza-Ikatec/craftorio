@@ -20,7 +20,7 @@ const path = require('path');
 const { parseHtml, styleSheet, layoutOf, elements, textOf, px, CH } = require('@craftorio/ui-kit/test/css-layout.js');
 
 const SHEETS = ['style.css', 'views/backlog/backlog.css'];
-const CSS = fs.readFileSync(path.join(__dirname, '..', 'views', 'backlog', 'backlog.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const CSS = fs.readFileSync(path.join(__dirname, '..', '..', 'views', 'backlog', 'backlog.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const CHROME = 200 + 64 + 26 + 2; // sidebar, .view paddings, .rm-stage border + paddings, .rm-group border
 const card = (win) => win - CHROME;
 const RUN_PAD = 32; // .rm-cell-run's 16px side paddings

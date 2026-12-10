@@ -10,9 +10,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { createDom } = require('./mini-dom');
+const { createDom } = require('../mini-dom');
 
-const MENU = path.join(__dirname, '..', 'menu.js');
+const MENU = path.join(__dirname, '..', '..', 'menu.js');
 const WIN = { width: 1366, height: 768 };
 const CONTENT = 300; // the menu's entries on one line
 const MIN = 220; // .ui-menu min-width
