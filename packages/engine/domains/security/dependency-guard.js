@@ -8,6 +8,8 @@
 //   the installed name) and a source outside the registry (git, file:, a tarball) is a `not_from_registry` warning;
 // - lockEntries(packages): re-exported from domains/project/lock-entries.js (the one lock reader, shared with
 //   engine/deps-cache.js);
+// - DEP_FIELDS, manifestEntries(manifest): a manifest's dependency fields and its { name, version } per
+//   dependency (the range's version), read for a project without a lock (the dependency check's subprojects too, #510);
 // - closeToPopular(name): the popular package a name imitates (typosquatting: `lodahs` for `lodash`), or null;
 // - checkDependencies({ base, head, lookups, now, allowedScript, approved, signal }): the step's output
 //   { kind: 'dependency_check', status, packages, message }. lookups: osv(packages) → [{ name, version, ids }],
@@ -170,6 +172,8 @@ function closeToPopular(name) {
 // ---- the diff --------------------------------------------------------------------------------
 
 const cleanVersion = (spec) => String(spec || '').trim().replace(/^[\^~=v]+/, '');
+// a manifest's dependencies as { name, version } (the range's version: a project without a lock), field by field
+const manifestEntries = (m) => DEP_FIELDS.flatMap((f) => Object.entries((m && m[f]) || {}).map(([name, spec]) => ({ name, version: cleanVersion(spec) })));
 const depNames = (m) => DEP_FIELDS.flatMap((f) => Object.keys((m && m[f]) || {}));
 // the direct dependencies: the root manifest's and, with npm workspaces, each workspace package's (the lock's
 // entries that are not under node_modules/: the root "" and e.g. "packages/engine")
@@ -213,12 +217,7 @@ function installed(snap, registries = []) {
     }
     return out;
   }
-  for (const f of DEP_FIELDS) {
-    for (const [name, spec] of Object.entries(snap?.manifest?.[f] || {})) {
-      const version = cleanVersion(spec);
-      out.set(`${name}@${version}`, { name, version, hasInstallScript: false, folder: name });
-    }
-  }
+  for (const { name, version } of manifestEntries(snap?.manifest)) out.set(`${name}@${version}`, { name, version, hasInstallScript: false, folder: name });
   return out;
 }
 
@@ -548,12 +547,14 @@ module.exports = {
   allowInstallScript,
   checkDependencies,
   closeToPopular,
+  DEP_FIELDS,
   diffDependencies,
   findingsPrompt,
   gateAdvice,
   gateLines,
   installScriptAllowed,
   lockEntries,
+  manifestEntries,
   oneLine,
   packageLine,
   POPULAR,
