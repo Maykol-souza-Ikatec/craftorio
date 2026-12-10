@@ -265,7 +265,7 @@ function markWaits(roadmap, { closed = () => false, open } = {}) {
  */
 function stuckWaits(roadmap, at) {
   const planned = roadmap.stages[at].items.filter((x) => x.status === 'planned');
-  const busy = roadmap.stages.some((s) => (s.items || []).some((x) => !isFinished(x) && !['planned', 'failed'].includes(x.status)));
+  const busy = roadmap.stages.some((s) => (s.items || []).some((x) => !isFinished(x) && !['planned', 'failed', 'partial'].includes(x.status)));
   if (!planned.length || busy || !planned.every((x) => x.waitReason)) return '';
   const later = new Set(roadmap.stages.slice(at + 1).flatMap((s) => (s.items || []).flatMap((x) => linked(x).map((i) => `waits for #${i.number}`))));
   const label = (x) => itemIssues(x).map(issueLabel).join(', ');

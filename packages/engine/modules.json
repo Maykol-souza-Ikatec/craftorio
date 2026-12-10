@@ -127,7 +127,8 @@
         "engine/machine-slot.js",
         "engine/push-access.js",
         "engine/run/field-rules.js",
-        "engine/simulation.js"
+        "engine/simulation.js",
+        "engine/task-list.js"
       ]
     },
     "po": {
@@ -153,6 +154,7 @@
         "engine/capabilities.js",
         "engine/mock-interview.js",
         "engine/mock-plan.js",
+        "engine/mock-tasks.js",
         "engine/providers.js"
       ]
     },

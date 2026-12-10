@@ -633,7 +633,7 @@
     "name": "transition: status unknown",
     "kind": "type",
     "yaml": "agents:\n  dev:\n    provider: mock\n  rev:\n    provider: mock\nsteps:\n  - id: build\n    agent: dev\n    prompt: Build it.\n    transitions:\n      - goto: gate\n  - id: gate\n    type: human_approval\n    transitions:\n      - goto: end\n        status: ok\n",
-    "error": "Step \"gate\": transition status must be one of success, failed, cancelled."
+    "error": "Step \"gate\": transition status must be one of success, failed, cancelled, partial."
   },
   {
     "name": "transition: status without end",

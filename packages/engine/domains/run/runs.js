@@ -160,6 +160,12 @@ const issuesOf = (rec) => (rec?.issues?.length ? rec.issues : null);
 // #396: { tested: 'not green' when the run went on without a green suite ('no tests', #71: the project has none), testedFailures: [{ step,
 // test, file, class, class_reason }] of the red suite steps } (null: tested green, or no suite)
 const testedOf = (summary) => ({ tested: summary?.tested || null, testedFailures: summary?.tested_failures || null });
+// How the run stopped: #368 a paused run's { step, next, at } (where Resume continues; null: not paused),
+// #548 a partial run's tasks not done (its roadmap item keeps them; null: none)
+const endOf = (summary) => ({
+  paused: summary?.status === 'paused' ? summary.paused || null : null,
+  missingTasks: summary?.status === 'partial' ? summary.missing_tasks || null : null,
+});
 
 // A run without summary.json (#112): "running" while its owner (runs/<id>/owner.json, packages/engine/domains/run/run-owner.js)
 // is alive, in this process or another one; "interrupted" only once the owner is gone.
@@ -260,8 +266,7 @@ function readRun(runsDir, runId) {
     // this one, and [{ run_id, step_id, index?, workflow, status, cost_usd }] of the runs this one started (null: none)
     parentRun: summary?.parent_run || started?.parent_run || null,
     childRuns: childRuns?.length ? childRuns : null,
-    // #368: a paused run's { step, next, at }: where Resume continues (null: not paused)
-    paused: summary?.status === 'paused' ? summary.paused || null : null,
+    ...endOf(summary),
     // what those child runs cost (#175, their own children included; not in costUsd), 0 without any
     childrenCostUsd: summary?.children_cost_usd ?? (childRuns || []).reduce((a, c) => a + (+c.cost_usd || 0), 0),
     childrenCostApprox: (childRuns || []).some((c) => c.cost_approx),

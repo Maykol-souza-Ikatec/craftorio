@@ -165,11 +165,17 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   (memory `st.prWatch`, kept across turns); a new head waits for its checks. An infrastructure failure (`classifyFailure`)
   is re-run once (`machine.rerunJobs`: `gh run rerun --failed` / the GitLab job retry), then `infra_output`. Every
   `step.probe` carries `reason` (+ `reason_key`, `wake`); the Merge station shows it while the step polls.
-- How a run ends: a transition with `goto: end` may carry `status: success | failed | cancelled`
+- How a run ends: a transition with `goto: end` may carry `status: success | failed | cancelled | partial`
   (default success; also valid with `on_exhausted: end`; `loadWorkflow` rejects other values).
   Rejecting a failure gate → `failed`; rejecting `human_review`/`approve_merge` → `cancelled`.
+  #548 `partial`: the run ended with tasks of its issue not done (refactor.yaml's `task_check`); the
+  transition's `missing_tasks:` template (one task per line) goes to `missing_tasks` of `workflow.finished`
+  and `summary.json`, and the roadmap item keeps them (`missingTasks`, roadmap-status.js). A partial end
+  merges nothing and sets `issue_stays_open`.
   Non-success keeps the worktree. When `max_visits`/`loop.max_iterations` runs out, the transition
   goes to `on_exhausted` WITHOUT its `delegate` (no unchecked "one more fix").
+- A step's `skip: { when, goto, message }` (#548): when its template is true the step never starts, the run
+  goes to `goto` and `message` is logged (refactor.yaml's `task_check` without a task list in the issue).
 - **Paused** (#368, the owner's "Pause after current turn"; never a `goto: end` status): `WorkflowRun#pause()`
   (`run:pause`, a stage's `roadmap:pause-stage`) sets `pausing` and emits `run.pausing { step_id, agents?,
   command? }`. Nothing is aborted: the turns in progress (every agent of a parallel step) and a step

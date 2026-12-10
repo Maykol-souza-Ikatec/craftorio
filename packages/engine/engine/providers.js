@@ -30,6 +30,7 @@ const { AGENT_ENV } = require('./capabilities');
 const { childEnv } = require('./child-env');
 const { applyMockInterview } = require('./mock-interview');
 const { applyMockPlan } = require('./mock-plan');
+const { applyMockTasks } = require('./mock-tasks');
 const { runShim } = require('../domains/machine/shell');
 const { setBrewLookup } = require('../domains/machine/install-commands');
 const { toolsBinDir } = require('../domains/machine/tool-download');
@@ -733,8 +734,7 @@ function mockValue(s, key, h) {
       const files = key === 'files_changed' && h.sequences?.files_changed;
       if (Array.isArray(files) && files.length) return [...files[Math.min(h.visit - 1, files.length - 1)]];
       if (key === 'screenshots' && s.items?.properties?.args) return mockScreens(h);
-      if (key === 'scenarios' && s.items?.properties?.status) return mockScenarios(h, s.items.properties.status.enum || []);
-      if (key === 'left_out') {
+      if (key === 'scenarios' && s.items?.properties?.status) return mockScenarios(h, s.items.properties.status.enum || []);      if (key === 'left_out') {
         const seq = h.sequences?.left_out;
         const count = Array.isArray(seq) && seq.length ? +seq[Math.min(h.visit - 1, seq.length - 1)] || 0 : 0;
         const gaps = Array.from({ length: count }, () => mockValue(s.items || { type: 'string' }, key, h));
@@ -780,6 +780,7 @@ function mockAnswer(h) {
   const out = mockValue(h.schema, '', h);
   applyMockPlan(out, h.prompt);
   applyMockInterview(out, h.prompt, h.visit); // #333
+  applyMockTasks(out, h.prompt); // #548
   if (!out || typeof out !== 'object' || !('city_plan' in out)) return out;
   const plans = Array.isArray(h.sequences?.city_plan) && h.sequences.city_plan.length ? h.sequences.city_plan : [MOCK_CITY_PLAN];
   return { ...out, city_plan: structuredClone(plans[Math.min(h.visit - 1, plans.length - 1)]) };

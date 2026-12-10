@@ -6,7 +6,8 @@
 // Acceptance tests written before the code: the workflow is loaded inside each run.
 // Assumed: the task list is read from the run's task (inputs.task, the issue's body); the check is the agent
 // step `task_check`, its output `tasks: [{ task, status: done | not_done | out_of_scope, evidence, contradicts_pin }]`
-// (the mock fills one task, its fields from mockSequences); the finished event carries `missing_tasks` (the text of
+// (the mock reports one entry per open task its prompt lists, packages/engine/engine/mock-tasks.js, their `status`
+// and `contradicts_pin` from mockSequences); the finished event carries `missing_tasks` (the text of
 // each task not done) and the end message names them. The issue left open is checked on the workflow
 // (test/run-kernel/refactor-task-check-548.test.js): the mock commits nothing, so no closing line shows here.
 require('../../../domains/run').useRunComposition();
@@ -103,8 +104,15 @@ test('#548 a task left undone that the pin does not forbid ends partial without 
 });
 
 test('#548 a run whose tasks are all done ends success, as today', { timeout: 180000 }, async (t) => {
-  const { finished, check, transitions } = await runRefactor(t, { task: WITH_TASKS, sequences: { status: ['done'], contradicts_pin: [false] } });
+  const { finished, check, transitions, started } = await runRefactor(t, { task: WITH_TASKS, sequences: { status: ['done'], contradicts_pin: [false] } });
   assert.ok(check, `task_check ran: ${transitions.slice(-12).join(', ')}`);
+  // the harness answers any gate with its first choice: a complete check never asks again nor stops at a gate
+  assert.deepEqual(
+    { checks: started.filter((id) => id === 'task_check').length, gate: started.includes('task_check_incomplete') },
+    { checks: 1, gate: false },
+    transitions.join(', '),
+  );
+  assert.deepEqual(check.tasks.map((x) => x.task), ['**Rule**: layers.js reads the globals', 'Split the scan']);
   assert.equal(finished.status, 'success', finished.error);
   assert.deepEqual(finished.missing_tasks || [], []);
 });

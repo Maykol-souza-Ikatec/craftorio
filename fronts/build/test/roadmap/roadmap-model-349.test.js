@@ -51,7 +51,8 @@ test('the model lists the roadmap states and the item states', () => {
   // #368: `paused`, an item whose run ended paused after its current turn
   // #395: `parked`, an item moved past while its run waits at a human gate
   // #797: `waiting_merge`, an item whose run ended well and whose PR a person merges
-  assert.deepEqual([...m.ITEM_STATES].sort(), ['done', 'failed', 'parked', 'paused', 'planned', 'running', 'skipped', 'waiting_merge']);
+  // #548: `partial`, an item whose refactor run left tasks of its issue undone
+  assert.deepEqual([...m.ITEM_STATES].sort(), ['done', 'failed', 'parked', 'partial', 'paused', 'planned', 'running', 'skipped', 'waiting_merge']);
 });
 
 test('isFinished: done and skipped items are finished, the others are not', () => {
