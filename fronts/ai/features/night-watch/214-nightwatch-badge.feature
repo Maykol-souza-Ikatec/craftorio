@@ -22,7 +22,7 @@ Feature: The Night watch item's moon badge reads on one line
     Then the Night watch item's badge reads the moon and the number of active runs
     And the Night watch item's badge reads on one line
     And the Night watch item's label reads "Night watch" on one line
-    And the Night watch item is as tall as the "Errors" item
+    And the Night watch item is as tall as the "Skills" item
 
   @issue-214
   Scenario: In Português (Brasil), "Vigília noturna" and its moon badge each read on one line, as tall as the other items
@@ -36,5 +36,5 @@ Feature: The Night watch item's moon badge reads on one line
     And the Night watch item's tooltip names "Vigília noturna"
     And the Night watch item's badge reads the moon and the number of active runs
     And the Night watch item's badge reads on one line
-    And the Night watch item is as tall as the "Erros" item
+    And the Night watch item is as tall as the "Skills" item
     And every badge in the sidebar reads on one line

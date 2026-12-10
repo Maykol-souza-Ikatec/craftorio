@@ -111,6 +111,8 @@ Then('no screen of the menu mentions a trial or a plan', async ({ e2e }) => {
   }
   expect(items.length, 'the menu has screens').toBeGreaterThan(5);
   for (const item of items) {
+    // #386: a screen of the More group may open an overlay (Findings): close it before the next entry
+    await page.keyboard.press('Escape');
     await navItem(page, item).click();
     await expect(navItem(page, 'Home')).toBeVisible();
     const text = await page.evaluate(() => document.body.innerText);
