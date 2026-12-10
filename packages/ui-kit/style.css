@@ -335,6 +335,13 @@ svg.ui-icon { fill: none; stroke: currentColor; flex: none; }
 .chain-picker .cp-estimate { font-style: italic; }
 .empty-state { grid-column: 1 / -1; text-align: center; padding: 60px 20px; border: 1px dashed var(--border); border-radius: 12px; }
 .empty-state b { font-size: 15px; }
+/* #388 a lab screen opened while Developer mode is off (view-registry.js showView): its title, the notice, the switch */
+.lab-locked { max-width: 520px; margin: 60px auto; padding: 24px 20px; text-align: center; border: 1px dashed var(--border); border-radius: 12px; }
+.lab-locked-title { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 16px; }
+.lab-locked-note { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.lab-locked-help { margin: 0 0 16px; font-size: 12px; color: var(--muted); }
+.lab-locked-actions { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.lab-locked-actions .link-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 .badge.cat-plan { color: var(--purple); }
 .badge.cat-build { color: var(--accent); }

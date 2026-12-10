@@ -300,6 +300,7 @@ const CHECKED = [
   'packages/ui-kit/file-view.js',
   'packages/ui-kit/fork-sync.js',
   'packages/ui-kit/icons.js',
+  'packages/ui-kit/lab-panel.js',
   'packages/ui-kit/page-boot.js',
   'packages/ui-kit/page-state.js',
   'packages/ui-kit/release-banner.js',

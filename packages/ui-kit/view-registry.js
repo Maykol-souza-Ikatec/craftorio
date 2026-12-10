@@ -184,8 +184,8 @@ window.registerView = registerView;
 
 // #215 lab screens: a view whose nav entry says `lab: true` is not finished yet; its entry shows only
 // in Developer mode (app.js developerMode, read when the entry is drawn and on paintLabNav), with
-// the LAB badge, and showView leads a link to it elsewhere while Developer mode is off (isLabView) to
-// Home with a toast that says it is a lab screen. A shortcut drawn by another screen (a Home stage or
+// the LAB badge, and a link to it elsewhere while Developer mode is off (isLabView) shows its lab
+// panel in its place (#388, app.js showView): the notice and the switch. A shortcut drawn by another screen (a Home stage or
 // row, "Capture an idea", "Enrich in Documents") asks viewAvailable(id) and is left out, or disabled
 // with its reason, while its screen is hidden.
 // LAB is the same tag in every interface language (the badge is aria-hidden).
@@ -279,19 +279,22 @@ window.ViewRegistry = {
 
 // #245 navigation by view id and tab, out of app.js: showView opens a screen (and passes `opts`, e.g.
 // `{ tab }`, to its show()), paintNav lights its menu entry, and a lab screen hidden while Developer mode
-// is off is not opened by a link either (labScreenBlocked, labHiddenReason). They read the page's state
+// is off shows its lab panel instead (#388, lab-panel.js; labScreenBlocked, labHiddenReason). They read the page's state
 // (page-state.js) when called.
 // opts (#245): what the screen opens on, passed to its show(): `{ tab }` a tab of Settings or of Workflows
 function showView(view, opts) {
-  // #215: a lab screen hidden from the menu is not opened by a link elsewhere either (a Home card,
-  // a notification): Home instead, with a toast that says it is a lab screen and how to open it
-  if (labScreenBlocked(view)) view = 'dashboard';
+  // #388: a toast never follows the person to another screen
+  if (view !== state.view) hideToast($('#toast'));
+  // #215, #388: a lab screen hidden from the menu, reached by a link elsewhere (a Home card, a
+  // notification, a deep link), shows its lab panel in its place: what it is and the switch
+  const locked = labScreenBlocked(view);
   state.view = view;
   const def = viewRegistry.get(view);
   // a screen drawn in another one's section (#254: the Roadmap, in the Backlog's)
-  const section = def?.section || view;
+  const section = locked ? 'lab-locked' : def?.section || view;
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.id !== `view-${section}`));
-  def?.show?.(opts);
+  window.LabPanel?.toggle(locked ? view : null);
+  if (!locked) def?.show?.(opts);
   paintNav();
   window.reportNotifyContext?.(); // the frame tells the engine what the window shows (app.js)
 }
@@ -301,11 +304,9 @@ function paintNav() {
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active',
     b.dataset.view === lit && (!b.dataset.tab || b.dataset.tab === state.workflowsTab)));
 }
-/** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
+/** True when `view` is a lab screen hidden while Developer mode is off (#215); showView then draws its lab panel (#388). */
 function labScreenBlocked(view) {
-  if (developerMode() || !window.ViewRegistry?.isLabView(view)) return false;
-  showToast(t('settings.execution.developer_lab_screen'), labHiddenReason(view));
-  return true;
+  return !developerMode() && !!window.ViewRegistry?.isLabView(view);
 }
 /** Why a shortcut to the lab screen `view` is disabled: it names the screen and the switch (#215). */
 function labHiddenReason(view) {

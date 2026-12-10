@@ -180,13 +180,17 @@ for (const [id, where, expected, want] of [
   });
 }
 
-// #215: with Developer mode off (the default) the Inbox is a hidden lab screen: the "idea" entry never lands on it
-// (the entry is left out, disabled, or its click stays off the Inbox with a note naming Developer mode)
+// #215: with Developer mode off (the default) the Inbox is a hidden lab screen: the "idea" entry never draws it
+// (the entry is left out, disabled, or, since #388, its click shows the Inbox's lab panel in its place)
 test('#215 Developer mode off: the "idea" entry of Next steps does not open the hidden Inbox', { timeout: 20000 }, async () => {
   const app = await finished({ developerMode: false });
   const entry = byTestId(card(app)?.outer || '', 'next-step-idea');
   if (entry) await clickIn(app, entry);
-  assert.notEqual(String(app.state().view), 'inbox');
+  if (String(app.state().view) !== 'inbox') return;
+  // #388: the Inbox's lab panel, not the Inbox
+  const panel = app.el('#view-lab-locked');
+  assert.equal(panel.classList.contains('hidden'), false, 'the lab panel shows');
+  assert.match(String(panel.innerHTML), /data-lab-view="inbox"/);
 });
 
 test('#642 Dismiss hides the Next steps card, and it stays hidden when the project page is opened again', { timeout: 20000 }, async () => {

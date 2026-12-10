@@ -123,8 +123,10 @@ test('#215 turning Developer mode on from Settings shows the lab entries at once
 });
 
 test('#215 a deep link (start view) to a lab screen does not land on it while Developer mode is off', async () => {
+  // #388: its lab panel shows in its place (state.view names the screen asked for)
   const off = await page({ settings: { developerMode: false }, appInfo: { startView: 'inbox' } });
-  assert.notEqual(off.state().view, 'inbox');
+  assert.match(String(off.el('#view-lab-locked').innerHTML), /data-testid="lab-locked"/);
+  assert.equal(off.el('#view-lab-locked').classList.contains('hidden'), false);
   const on = await page({ settings: { developerMode: true }, appInfo: { startView: 'inbox' } });
   assert.equal(on.state().view, 'inbox');
 });

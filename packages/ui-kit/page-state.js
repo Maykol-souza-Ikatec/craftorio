@@ -85,5 +85,6 @@ function wantsSimulation(box) {
 }
 // Developer mode (#215, Settings › Execution, independent of Simulation mode): the lab screens (a nav
 // entry with `lab: true`, view-registry.js, and the Findings button) show in the menu with a LAB
-// badge; off, they are hidden and an open one goes back to Home (app.js applyDeveloperMode).
+// badge; off, they are hidden and an open one goes back to Home (app.js applyDeveloperMode). A link to
+// one while it is off shows its lab panel (#388, view-registry.js showView, lab-panel.js).
 function developerMode() { return !!state.settings?.developerMode; }

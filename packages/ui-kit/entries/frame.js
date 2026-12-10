@@ -19,7 +19,7 @@ const FrameEntry = {
   isRunLive,
   /** Why a shortcut to the lab screen `view` is disabled: it names the screen and the switch (#215). */
   labHiddenReason,
-  /** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
+  /** True when `view` is a lab screen hidden while Developer mode is off (#215); showView then draws its lab panel (#388). */
   labScreenBlocked,
   /** The runs this window follows that are running. */
   liveRuns,

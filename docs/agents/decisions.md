@@ -38,7 +38,7 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   the latest build was whatever merged last; the owner does not want to spend Actions minutes (macOS
   counts about ten times) on every merge; the factory's run suites only cover the factory's own
   changes, and a PR must not wait for the full E2E suite.
-- **2026-12-06** (#215, #351): what Settings › Execution › Developer mode did (Simulation checkboxes,
+- **2026-12-06** (#215, #351; link to a lab screen 2026-12-07, #388): what Settings › Execution › Developer mode did (Simulation checkboxes,
   simulated runs, Product Owner, Oracle, Discovery filing, Releases) is now **Simulation mode**
   (`settings.simulationMode`, same behaviour); a workspace saved with `developerMode: true` opens once
   with Simulation mode on and the new Developer mode off. The new **Developer mode**
@@ -46,8 +46,11 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   Discovery, Findings and Errors (a view's `nav.lab: true`), each with a blue LAB badge;
   off, they are not in the sidebar, the shortcuts to them are hidden or disabled with the reason
   (Home's stages and rows, "Capture an idea", "Enrich in Documents": `ViewRegistry.available`), and a
-  link that remains (a notification, the Project's "idea" step, a deep link) stays on Home with a toast
-  that names it a lab screen. The two switches are independent. Why: the sidebar showed unfinished screens to every user,
+  link that remains (a notification, a Home card, a deep link) shows that screen's **lab panel** in its
+  place (#388, replaced "stays on Home with a toast"): its title with the LAB badge, "Lab screen: not
+  finished yet", a "Turn on Developer mode" button that opens the screen at once and a link to
+  Settings › Advanced; no toast, and a toast still shown when the screen changes closes. Turning the
+  mode off on a lab screen still goes back to Home. The two switches are independent. Why: the sidebar showed unfinished screens to every user,
   and "Developer mode" meant simulation. Documents, a lab screen from #215, is a regular screen since
   #351 (2026-12-06): always under Plan & Design, no LAB badge. Why: it is where the SDLC flow starts,
   and a new user or a demo audience did not find it, or found it labelled "not ready".

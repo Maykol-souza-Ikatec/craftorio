@@ -812,7 +812,7 @@
 
   // Home's "What needs you" (#255): the Inbox with one card open, to answer its question in the thread
   window.InboxActions = {
-    openCard: (id) => (labScreenBlocked('inbox') ? null : (showView('inbox'), openCard(id))), // #215: not while a hidden lab screen
+    openCard: (id) => (showView('inbox'), labScreenBlocked('inbox') ? null : openCard(id)), // #215, #388: a hidden lab screen shows its panel
   };
 
   // Where a card came from (links.from): a committed card's id (a new learning), or a finding of a run

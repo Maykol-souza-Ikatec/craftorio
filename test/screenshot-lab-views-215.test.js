@@ -25,3 +25,12 @@ test('LAB_VIEWS is the views with nav.lab plus findings', () => {
   const { LAB_VIEWS } = require('../scripts/screenshot');
   assert.deepEqual([...LAB_VIEWS].sort(), [...labViewsInSource(), 'findings'].sort());
 });
+
+// #388: `--developer-mode off` captures a lab screen's lab panel
+test('#388 --developer-mode takes the value off, and the usage names it', () => {
+  const { parseArgs, usage } = require('../scripts/screenshot');
+  const a = parseArgs(['--view', 'inbox', '--developer-mode', 'off']);
+  assert.equal(a.view, 'inbox');
+  assert.equal(a.developerMode, 'off');
+  assert.match(String(typeof usage === 'function' ? usage() : usage), /--developer-mode off/);
+});

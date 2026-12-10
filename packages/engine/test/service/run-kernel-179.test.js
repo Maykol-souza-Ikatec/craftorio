@@ -83,7 +83,9 @@ test('#179 a simulated run goes agent → gate → end, renders the prompt and l
   const run = await runThroughService(t, AGENT_THEN_GATE, [true]);
   assert.deepEqual(run.path, ['write#1:agent', 'gate#1:human_approval']);
   assert.deepEqual(run.transitions, ['write->gate (true)', 'gate->end (approved)']);
-  assert.deepEqual(run.prompts, ['[Language] English: prose, issues, PRs and commits.\n\nDo pin']);
+  // on Windows the agent's prompt also starts with the note on reading UTF-8 files (#353)
+  const prompts = run.prompts.map((p) => p.replace(/^<system>\n- Files are UTF-8[^\n]*\n<\/system>\n\n/, ''));
+  assert.deepEqual(prompts, ['[Language] English: prose, issues, PRs and commits.\n\nDo pin']);
   assert.deepEqual(run.outputs('write'), [{ text: SIMULATED('write') }]);
   assert.deepEqual(run.outputs('gate'), [{ approved: true, feedback: '' }]);
   assert.equal(run.status, 'success');
