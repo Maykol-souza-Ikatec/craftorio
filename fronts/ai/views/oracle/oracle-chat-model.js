@@ -14,6 +14,8 @@
   // a run id (20261002-003425-77147dbf), an issue (#171, not an HTML entity), a run's file
   const RUN_ID = /\b\d{8}-\d{6}-[0-9a-f]{8}\b/g;
   const ISSUE = /(^|[^\w&/#])#(\d{1,6})\b/g;
+  // #552: a local issue's key (L-3, RoadmapModel.issueLabel), not part of a longer word (URL-3, HTML-5)
+  const LOCAL_ISSUE = /(^|[^\w-])(L-\d{1,6})\b/g;
   const RUN_FILE = /[\\/]runs[\\/](\d{8}-\d{6}-[0-9a-f]{8})[\\/]/;
   const ABS_PATH = /^(?:[A-Za-z]:[\\/]|\/)[^\s]*$/;
 
@@ -163,6 +165,9 @@
     if (m) return { kind: 'run', runId: m[1] };
     m = /^#(\d+)$/.exec(h);
     if (m) return { kind: 'issue', number: Number(m[1]) };
+    // #552: a local issue keeps its key as its number ("L-3"): BacklogActions.focusIssue searches it
+    m = /^(L-\d+)$/.exec(h);
+    if (m) return { kind: 'issue', number: m[1] };
     // https://github.com/o/n/issues/5, https://gitlab.com/g/n/-/merge_requests/5: the repository too
     m = /^(?:https?:\/\/[^/]+\/(.+?)|.*?)(?:\/-)?\/(?:issues|pull|merge_requests)\/(\d+)\/?$/.exec(h);
     if (m) return m[1] ? { kind: 'issue', number: Number(m[2]), repo: repoSlug(m[1]) } : { kind: 'issue', number: Number(m[2]) };
@@ -174,13 +179,17 @@
     return { kind: 'none' };
   }
 
-  /** Splits plain text into text and link pieces (run ids, #issues): [{ text } | { text, href }]. */
+  /** Splits plain text into text and link pieces (run ids, #issues, L-n local issues): [{ text } | { text, href }]. */
   function linkPieces(text = '') {
     const found = [];
     for (const m of text.matchAll(RUN_ID)) found.push({ at: m.index, end: m.index + m[0].length, href: m[0] });
     for (const m of text.matchAll(ISSUE)) {
       const at = m.index + m[1].length;
       found.push({ at, end: at + m[2].length + 1, href: `#${m[2]}` });
+    }
+    for (const m of text.matchAll(LOCAL_ISSUE)) {
+      const at = m.index + m[1].length;
+      found.push({ at, end: at + m[2].length, href: m[2] });
     }
     found.sort((a, b) => a.at - b.at);
     const out = [];

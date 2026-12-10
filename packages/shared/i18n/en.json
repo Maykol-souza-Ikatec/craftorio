@@ -5444,7 +5444,7 @@
   "oracle.one_decision_per_line_headings_and": "One decision per line; headings and links to memory files are dropped. They are added to the memory above, and kept when you Save.",
   "oracle.open": "Open",
   "oracle.open_in_a_window_ctrl_shift": "Open in a window (Ctrl+Shift+A)",
-  "oracle.open_number_in_the_backlog": "Open #{number} in the Backlog",
+  "oracle.open_number_in_the_backlog": "Open {number} in the Backlog",
   "oracle.open_path_in_artifacts": "Open {path} in Artifacts",
   "oracle.open_run_runid": "Open run {runId}",
   "oracle.open_the_oracle_in_a_window": "Open the Oracle in a window",

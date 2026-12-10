@@ -299,7 +299,7 @@
   window.AgentsWindow?.onNavigate?.('oracle:request', openRequest);
   window.AgentsWindow?.onNavigate?.('oracle:run', openRun);
   window.AgentsWindow?.onNavigate?.('oracle:settings', openSettings);
-  // run ids and #issues in the text become links; links and absolute paths get their target
+  // run ids, #issues and local L-n issues (#552) in the text become links; links and absolute paths get their target
   function decorate(box) {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (/** @type {HTMLElement} */ (n.parentElement).closest('a, pre') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     /** @type {any[]} */
@@ -327,7 +327,7 @@
       if (t.kind === 'none' || t.kind === 'path') return;
       a.classList.add('oracle-link');
       a.dataset.oracleLink = JSON.stringify(t);
-      a.title = t.kind === 'run' ? I18n.t('oracle.open_run_runid', { runId: t.runId }) : t.kind === 'issue' ? I18n.t('oracle.open_number_in_the_backlog', { number: t.number }) : I18n.t('oracle.open_path_in_artifacts', { path: t.path });
+      a.title = t.kind === 'run' ? I18n.t('oracle.open_run_runid', { runId: t.runId }) : t.kind === 'issue' ? I18n.t('oracle.open_number_in_the_backlog', { number: typeof t.number === 'string' ? t.number : `#${t.number}` }) : I18n.t('oracle.open_path_in_artifacts', { path: t.path });
     });
     box.querySelectorAll('code').forEach((c) => {
       if (c.closest('a')) return;

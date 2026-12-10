@@ -5444,7 +5444,7 @@
   "oracle.one_decision_per_line_headings_and": "Uma decisão por linha; títulos e links para arquivos de memória são descartados. Elas são adicionadas à memória acima e mantidas quando você Salva.",
   "oracle.open": "Abrir",
   "oracle.open_in_a_window_ctrl_shift": "Abrir em uma janela (Ctrl+Shift+A)",
-  "oracle.open_number_in_the_backlog": "Abrir #{number} no Backlog",
+  "oracle.open_number_in_the_backlog": "Abrir {number} no Backlog",
   "oracle.open_path_in_artifacts": "Abrir {path} em Artefatos",
   "oracle.open_run_runid": "Abrir execução {runId}",
   "oracle.open_the_oracle_in_a_window": "Abrir o Oracle em uma janela",
