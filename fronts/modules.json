@@ -106,6 +106,7 @@
         "packages/ui-kit/actions.js",
         "packages/ui-kit/command-hint.js",
         "packages/ui-kit/date-range.js",
+        "packages/ui-kit/dialog.js",
         "packages/ui-kit/dom.js",
         "packages/ui-kit/entries/design-kit.js",
         "packages/ui-kit/file-view.*",

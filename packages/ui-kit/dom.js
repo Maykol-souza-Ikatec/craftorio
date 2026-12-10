@@ -43,8 +43,9 @@ const errMsg = (e) => {
   return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 };
 
-function openModal(sel) { $(sel).classList.remove('hidden'); }
-function closeModal(sel) { $(sel).classList.add('hidden'); }
+// #389: the shared dialog (dialog.js): one overlay at a time, the focus moved in, held and given back, Esc closes
+function openModal(sel, opts) { window.Dialog ? window.Dialog.open($(sel), opts) : $(sel).classList.remove('hidden'); }
+function closeModal(sel) { window.Dialog ? window.Dialog.close($(sel)) : $(sel).classList.add('hidden'); }
 
 // `tone: 'primary'`: an accent yes button for an action that destroys nothing (red stays for deletes and stops); `command`: shown
 // as code under the message. The default look is restored on close: other dialogs fill this modal themselves (project-remove.js)

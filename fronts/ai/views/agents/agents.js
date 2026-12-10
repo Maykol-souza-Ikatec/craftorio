@@ -153,12 +153,12 @@
     if (actions && a.workflow) return workflowRow(a, skillIds);
     const paint = cardPaint(a);
     return `
-      <div class="card clickable agent-card${selected ? ' selected' : ''}" data-id="${esc(a.id)}" data-testid="agent-card"${actions ? '' : ' tabindex="0" role="button"'}>
+      <div class="card clickable agent-card${selected ? ' selected' : ''}" data-id="${esc(a.id)}" data-testid="agent-card">
         <div class="agent-card-body">
           <span class="agent-avatar" ${robotAttrs(paint)}>${robotOf(a, paint)}</span>
           <div class="agent-card-text">
             <div class="card-head">
-              <b class="card-title" data-testid="agent-name">${esc(a.name)}</b>
+              <button type="button" class="link-btn card-title" data-testid="agent-name">${esc(a.name)}</button>
               ${a.system ? `<span class="badge">${t('agents.system')}</span>` : ''}${a.workflow ? `<span class="badge" title="${t('agents.defined_in_the_name_workflow_read', { name: esc(a.workflow.name) })}">${t('agents.workflow')}</span>` : ''}${selected ? `<span class="badge">${t('agents.selected')}</span>` : ''}
             </div>
             ${a.workflow ? `<p class="muted agent-facts mono">${esc(factsLine(a))}</p>
@@ -638,7 +638,7 @@
         <div id="agents-menu-host"></div>
       </section>`,
     modals: () => `
-  <div id="agent-modal" class="modal hidden">
+  <div id="agent-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="agent-modal-title">
     <form id="agent-form" class="modal-card agent-editor">
       <aside class="ag-preview">
         <div id="ag-robot" class="ag-robot" data-testid="agent-editor-robot"></div>

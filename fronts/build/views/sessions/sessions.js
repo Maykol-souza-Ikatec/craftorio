@@ -5,7 +5,8 @@
 // the engine (node-pty); terminals keep running while you switch screens.
 // Registers itself with registerView (view-registry.js), with the New session dialog; window.SessionsView
 // serves app.js (notifications, terminal events).
-// Uses app.js globals: api, createXterm, wireTerminal, replayPending, markExited, errMsg, state, showView.
+// Uses app.js globals: api, createXterm, wireTerminal, replayPending, markExited, errMsg, state, showView, openModal, closeModal
+// (#389: the New session dialog, Esc and the focus held by dialog.js).
 (() => {
   const $s = (sel) => document.querySelector(sel);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -436,8 +437,7 @@
     $s('#sx-error').textContent = '';
     $s('#sx-model').value = '';
     renderForm();
-    $s('#sx-modal').classList.remove('hidden');
-    $s('#sx-model-select').focus({ preventScroll: true });
+    openModal('#sx-modal', { initialFocus: '#sx-model-select' }); // #389: one layer, the focus held and given back
   }
 
   // Models come from the CLI's own list ({ id, name, efforts, defaultEffort }); "Other…" takes any
@@ -495,7 +495,7 @@
     });
     try {
       await start(tab);
-      $s('#sx-modal').classList.add('hidden');
+      closeModal('#sx-modal');
       if (!visible()) showView('sessions');
     } catch (err) {
       // keep the form open with the reason; the failed tab goes away
@@ -517,7 +517,7 @@
     $s('#sx-search').oninput = (e) => { sx.q = e.target.value; renderList(); };
     $s('#sx-show-agents').onchange = (e) => { prefs.showAgents = e.target.checked; persist(); renderList(); };
     $s('#sx-form').onsubmit = submitNew;
-    $s('#btn-sx-cancel').onclick = () => $s('#sx-modal').classList.add('hidden');
+    $s('#btn-sx-cancel').onclick = () => closeModal('#sx-modal');
     $s('#sx-project').onchange = () => renderForm();
     $s('#sx-model-select').onchange = (e) => {
       const other = e.target.value === OTHER;
@@ -527,9 +527,6 @@
     };
     $s('#sx-model').oninput = (e) => { sx.form.model = e.target.value; };
     $s('#btn-sx-pick').onclick = async () => { const d = await api.pickFolder(); if (d) $s('#sx-folder').value = d; };
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !$s('#sx-modal').classList.contains('hidden')) { e.stopImmediatePropagation(); $s('#sx-modal').classList.add('hidden'); }
-    }, true);
     window.addEventListener('resize', fitActive);
     if (window.ResizeObserver) new ResizeObserver(() => fitActive()).observe($s('#sx-term-body'));
     renderHead();
@@ -593,9 +590,9 @@
         </section>
       </section>`,
     modals: () => `
-  <div id="sx-modal" class="modal hidden">
+  <div id="sx-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sx-modal-title">
     <form id="sx-form" class="modal-card wide">
-      <h3>${t('sessions.new_session')}</h3>
+      <h3 id="sx-modal-title">${t('sessions.new_session')}</h3>
       <div class="field">
         <label>${t('sessions.provider')}</label>
         <div id="sx-providers" class="sx-providers" role="radiogroup" aria-label="${t('sessions.provider')}"></div>

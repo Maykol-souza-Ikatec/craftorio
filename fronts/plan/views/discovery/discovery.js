@@ -1418,7 +1418,7 @@
       <p id="dsc-override-error" class="error small"></p>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button type="button" id="btn-dsc-override-cancel" class="btn ghost">${t('common.cancel')}</button>
+        <button type="button" id="btn-dsc-override-cancel" class="btn ghost" data-dialog-cancel>${t('common.cancel')}</button>
         <button type="submit" id="btn-dsc-override-confirm" class="btn primary" data-testid="clarity-override-confirm" disabled>${t('discovery.move_to_ready')}</button>
       </div>
     </form>

@@ -895,7 +895,7 @@
           <span class="bl-state-cell"><span class="bl-state ${st}"></span><span class="bl-state-text small" data-testid="backlog-issue-state">${t(`backlog.state_${st}`)}</span></span>
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
-            <div class="bl-title">${esc(i.title)}</div>
+            <button type="button" class="bl-title" data-act="toggle" aria-expanded="${open}">${esc(i.title)}</button>
             <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>${issueLinks(i)}
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
@@ -1566,11 +1566,11 @@
       if (arch) { if (arch.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); await archive([keyAt(arch, 'archive')]); return; }
       if (back) { await restore(keyAt(back, 'restore')); return; }
       if (e.target.closest('.bl-menu, a, [data-approve-outside]')) return;
-      const row = e.target.closest('[data-act="toggle"]');
+      const row = e.target.closest('[data-act="toggle"]'), n = RoadmapModel.issueKeyOf(row?.closest('.bl-issue').dataset.key);
       if (!row) return;
-      const n = RoadmapModel.issueKeyOf(row.closest('.bl-issue').dataset.key);
       if (bl.expanded.has(n)) bl.expanded.delete(n); else bl.expanded.add(n);
-      render();
+      render(); // #389: the row's title is a button; the keyboard stays on it after the redraw
+      [...document.querySelectorAll('#bl-list .bl-issue')].find((x) => RoadmapModel.issueKeyOf(x.dataset.key) === n)?.querySelector('button.bl-title')?.focus({ preventScroll: true });
     };
     $b('#assign-workflow').onchange = renderAssignInputs;
     $b('#assign-mock').onchange = updateAssignNote;
@@ -1633,7 +1633,7 @@
         <button id="btn-bl-po" class="po-fab" type="button" title="${t('backlog.ask_the_product_owner_which_issues')}" aria-label="${t('backlog.product_owner')}"></button>
       </section>`,
     modals: () => `
-  <div id="push-modal" class="modal hidden">
+  <div id="push-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="push-title">
     <div class="modal-card">
       <h3 id="push-title">${t('backlog.push_the_local_merges')}</h3>
       <p id="push-message" class="muted small"></p>
@@ -1675,7 +1675,7 @@
       </div>
     </div>
   </div>
-  <div id="assign-modal" class="modal hidden" data-testid="assign-modal">
+  <div id="assign-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="assign-title" data-testid="assign-modal">
     <form id="assign-form" class="modal-card">
       <h3 id="assign-title">${t('backlog.assign_a_workflow')}</h3>
       <div class="assign-body">

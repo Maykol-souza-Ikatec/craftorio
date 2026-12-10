@@ -875,7 +875,9 @@
     // the list only: the caret stays; #122: the blur's change repeats the last input, and a redraw then would drop
     // the click on the repository whose press blurred the filter
     if (id === 'wizard-repo-filter') { const value = String(e.target.value || ''); if (value !== (cur.repoFilter || '')) { cur.repoFilter = value; repoSlot(); } return; }
-    if (id !== 'wizard-repo' && id !== 'wizard-name') return;
+    if (id === 'wizard-repo' || id === 'wizard-name') onRepoNameInput(e, id);
+  }
+  function onRepoNameInput(e, id) { // the URL or the name typed: the model, the name that follows it (#739), the list
     const value = String(e.target.value || '');
     cur.model = { ...cur.model, [id === 'wizard-repo' ? 'repository' : 'name']: value };
     // #739: the name follows the URL until the owner types one; cleared, it follows again
@@ -906,19 +908,9 @@
     if (nextBtn) nextBtn.disabled = !canNext();
   }
 
-  // Tab stays inside the dialog (diff-viewer.js's trapFocus)
-  function trapFocus(e) {
-    const list = [...(root.querySelectorAll?.('button:not([disabled]), input, select, textarea, [tabindex="0"]') || [])].filter((x) => x.offsetParent !== null);
-    if (!list.length) return;
-    const i = list.indexOf(document.activeElement);
-    const to = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : (i + 1) % list.length;
-    e.preventDefault();
-    list[to].focus({ preventScroll: true });
-  }
-
   function onKey(e) {
     if (e.key === 'Escape') close();
-    else if (e.key === 'Tab') trapFocus(e);
+    else if (e.key === 'Tab') window.Dialog?.trap?.(e, root); // #389: Tab stays inside the dialog (dialog.js)
     else if (e.key === 'Enter' && e.target?.tagName === 'INPUT') next();
   }
 
@@ -939,6 +931,9 @@
       root.addEventListener('focusout', (e) => { if (cur?.stale && /** @type {HTMLElement | null} */ (e.target)?.id === 'wizard-review-idea') { cur.stale = false; render(); } });
       document.body.appendChild(root);
     }
+    // #389: one overlay at a time (the Setup stays); an opener inside a drawer: the focus the drawer gave back
+    window.Dialog?.closeOthers?.(null, { keep: '#setup-modal' });
+    if (opener?.closest?.('#drawer, #sup-drawer, #notification-center')) opener = document.activeElement || null;
     // Import is selected when the wizard opens (mock-1); #632: the create step's choices start at mock-3's
     cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, docs: {}, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
     root.hidden = false;

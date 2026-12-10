@@ -98,7 +98,7 @@
       <p id="dsc-commit-error" class="error small" role="alert"></p>
       <div class="modal-actions">
         <span class="spacer"></span>
-        <button type="button" id="btn-dsc-commit-cancel" class="btn ghost">${t('common.cancel')}</button>
+        <button type="button" id="btn-dsc-commit-cancel" class="btn ghost" data-dialog-cancel>${t('common.cancel')}</button>
         <button type="submit" id="btn-dsc-commit-file" class="btn primary" data-testid="discovery-commit-file" disabled>${t('discovery_commit.file_the_issues')}</button>
       </div>
     </form>

@@ -21,7 +21,9 @@
 // renderNavRuns, runLabel (run-meta.js), closeDrawer, oneRunAtATime, setStartDisabled
 // (start-drawer.js), closeSupervisor (supervisor-drawer.js), openTerminal, renderTermTabs
 // (term-dock.js), closeUsagePopover, loadUsage, loadUsageThrottled (usage-widget.js), paintGateApps
-// (gate-panel.js), cancelChoiceDialog (kept-work-dialog.js, for confirmDialog in dom.js, #511); the frame offers openToastTarget({ runId, gate }) (toast.js). Inits at boot go
+// (gate-panel.js), cancelChoiceDialog (kept-work-dialog.js, for confirmDialog in dom.js, #511); the frame
+// offers openToastTarget({ runId, gate }) (toast.js) and toggleNotificationCenter(open)
+// (notification-center.js, for dialog.js, #389). Inits at boot go
 // through PageBoot (page-boot.js), not here.
 // Browser: window.Actions; Node: module.exports (tested without a DOM).
 (function (root) {

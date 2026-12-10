@@ -292,6 +292,7 @@ const CHECKED = [
   'packages/shared/types.js',
   'packages/shared/ui-files.js',
   'packages/shared/unified-patch.js',
+  'packages/ui-kit/dialog.js',
   'packages/ui-kit/dom.js',
   'packages/ui-kit/entries/design-kit.js',
   'packages/ui-kit/entries/frame.js',

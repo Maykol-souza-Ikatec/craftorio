@@ -180,7 +180,12 @@ span.po-applied { cursor: default; }
 .bl-state.closed { background: var(--purple); }
 .bl-num { color: var(--muted); font-size: 12px; }
 .bl-main { min-width: 0; }
-.bl-title { font-weight: 600; overflow-wrap: anywhere; }
+/* #389: the title is the row's button (Enter/Space open it), drawn as text; it wraps like main's title */
+.bl-title {
+  display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  font-weight: 600; overflow-wrap: anywhere;
+}
+.bl-title:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .bl-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .bl-labels:empty { display: none; }
 /* Labels (#207): a pastel background in the label's colour, no border. The text is the colour mixed
