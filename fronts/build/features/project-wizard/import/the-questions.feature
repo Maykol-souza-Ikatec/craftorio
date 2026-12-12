@@ -120,7 +120,8 @@ Feature: New project import › the questions: alone or in a team, the test envi
     And the import gives a reason mentioning ".craftorio/project.yaml"
     When I go on with every answer already marked in the import
     And I activate the project in the import
-    Then the project "manifest-site" is saved as "remote", working on "main" with "main" in production, and the AI waits for my yes
+    # #723: its team pushes straight to main, so it works as a team directly on the branch (Local mode)
+    Then the project "manifest-site" is saved as "local", working on "main" with "main" in production, and the AI waits for my yes
 
   @screen-project-wizard-import @issue-718
   Scenario: A platform integration publishes main and provides a preview per pull request

@@ -82,10 +82,14 @@
         if (q?.options?.includes(option)) out[id] = { option, reason: t(`${K}why_manifest`) };
       };
       const m = manifest();
-      const inputs = m?.importInputs || { ...m?.kinds?.fix?.inputs, ...m?.kinds?.feature?.inputs };
-      const existingFork = factsOf(cur().onboarding).some((/** @type {any} */ f) => f.key === 'landing' && f.value === 'fork');
+      const inputs = { ...(m?.mode ? { mode: m.mode } : {}), ...(m?.importInputs || { ...m?.kinds?.fix?.inputs, ...m?.kinds?.feature?.inputs }) };
+      const seen = factsOf(cur().onboarding);
+      const existingFork = seen.some((/** @type {any} */ f) => f.key === 'landing' && f.value === 'fork');
       if (fork === 'declined') out.changes = { option: 'local', reason: t(`${K}changes_why_work_locally`) };
-      else if ((!existingFork || inputs.mode === 'fork') && !['created', 'reused'].includes(fork)) declare('changes', inputs.mode);
+      else if ((!existingFork || inputs.mode === 'fork') && !['created', 'reused'].includes(fork)) {
+        const people = seen.find((/** @type {any} */ f) => f.key === 'people')?.value;
+        declare('changes', inputs.mode === 'remote' && people === 'one' ? 'solo-pr' : inputs.mode === 'local' && people === 'many' ? 'team-direct' : inputs.mode);
+      }
       declare('test_order', TEST_ORDER.toAnswer[String(inputs.test_order)]);
       if (typeof m?.auto_merge?.enabled === 'boolean') declare('ai_merge', R.fromSettings({ auto_merge: m.auto_merge }).ai_merge);
       return out;
@@ -110,12 +114,14 @@
       return names;
     }
 
-    function facts(/** @type {string} */ declaredMode) {
+    function facts(/** @type {string} */ declaredOption) {
+      const declaredMode = R.modeOfChanges(declaredOption);
       const c = cur();
       const list = factsOf(c.onboarding);
       /** @type {Record<string, any>} */
       const f = { ...shownNames(list) };
       for (const x of list) f[x.key] = x.value;
+      f.n = list.find((x) => x.key === 'people')?.count;
       if (declaredMode === 'fork') f.manifestMode = 'fork';
       const branches = manifest()?.branches;
       const said = { baseBranch: branches?.work, releaseBranch: branches?.production };
@@ -152,7 +158,7 @@
         Object.assign(recs[id], d);
         view[id].recommended = { id: d.option, reason: d.reason };
       }
-      return { facts: f, given, names: R.namesOf(f), recs, team: valueIn(recs, given, 'changes') === 'remote', view };
+      return { facts: f, given, names: R.namesOf(f), recs, team: R.teamOfChanges(valueIn(recs, given, 'changes')), view };
     }
     /** @typedef {ReturnType<typeof read>} Read */
 
@@ -197,7 +203,7 @@
     }
 
     function testsWhere(r = read()) {
-      if (value('changes', r) === 'local' || r.facts.ci !== 'pr+release') return null;
+      if (R.modeOfChanges(value('changes', r)) === 'local' || r.facts.ci !== 'pr+release' || r.facts.tests === 'none') return null;
       return cur().answers.tests_where === 'ci' ? 'ci' : 'local';
     }
 
@@ -225,6 +231,7 @@
       const release = (p?.workflows || []).find((/** @type {any} */ w) => w.name === 'release')?.variant;
       const order = TEST_ORDER.toAnswer[inputs.test_order || hints?.runDefaults?.test_order];
       const answers = R.fromSettings({
+        ask_first: Array.isArray(p?.sensitivePaths) ? (p.sensitivePaths.length ? 'marked' : 'none') : undefined,
         auto_merge: typeof p?.autoMerge?.enabled === 'boolean' ? p.autoMerge : undefined,
         baseBranch: run.base_branch,
         mode: run.mode || hints?.runDefaults?.mode,
@@ -245,6 +252,9 @@
       };
     }
 
-    return { answer, asked, fromClassic, fromProject, own, pickBranch, read, testOrder: TEST_ORDER, testsWhere, text, value, warning };
+    const sensitivePaths = () => [...new Set((cur().onboarding?.readings?.sensitive?.facts || [])
+      .filter((/** @type {any} */ f) => f.key === 'sensitive' && f.value === 'found').map((/** @type {any} */ f) => f.path || f.where))];
+
+    return { answer, asked, fromClassic, fromProject, own, pickBranch, read, sensitivePaths, testOrder: TEST_ORDER, testsWhere, text, value, warning };
   };
 })();

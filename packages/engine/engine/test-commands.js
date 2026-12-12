@@ -25,10 +25,13 @@
 const fs = require('fs');
 const path = require('path');
 const { globListMatcher, TESTS_PATHS } = require('@craftorio/shared/globs');
+const { lockfileOf } = require('@craftorio/shared/project-toolchains.cjs');
 const { programOnPath } = require('./command-missing');
 const { isDependencyFolder, projectSubfolders } = require('./project-folders');
 const {
+  cdPrefix,
   joinTestCommands,
+  shellSegments,
   splitTestCommands,
 } = require('./suite-command-parts');
 
@@ -65,6 +68,11 @@ function hasPythonTests(dir, rel = '', depth = 0) {
   });
 }
 
+/** The manager named by the lockfile, then by package.json, or null. */
+function packageManagerOf(dir, pkg = readJson(path.join(dir, 'package.json'))) {
+  return lockfileOf((file) => exists(dir, file))?.manager || /^(npm|pnpm|yarn|bun)@/.exec(pkg?.packageManager)?.[1] || null;
+}
+
 /** Return the npm test command for a parsed package.json with a real test script. */
 function npmTestCommand(pkg) {
   const test = pkg?.scripts?.test;
@@ -72,8 +80,12 @@ function npmTestCommand(pkg) {
   return typeof test === 'string' && test.trim() && !/no test specified/.test(test) ? 'npm test' : null;
 }
 
-function npmCommand(dir) {
-  return npmTestCommand(readJson(path.join(dir, 'package.json')));
+// #719: the test script run by the folder's package manager (its lockfile's, else the parent folder's, else npm)
+function npmCommand(dir, inheritedManager) {
+  const pkg = readJson(path.join(dir, 'package.json'));
+  if (!npmTestCommand(pkg)) return null;
+  const manager = packageManagerOf(dir, pkg) || inheritedManager || 'npm';
+  return manager === 'bun' ? 'bun run test' : `${manager} test`;
 }
 
 function mavenCommand(dir) {
@@ -110,12 +122,14 @@ function makeCommand(dir) {
   return MAKEFILES.some((f) => /^test\s*:(?!=)/m.test(readText(path.join(dir, f)))) ? 'make test' : null;
 }
 
-/** Every kind of test command the folder's own files give (see the header), in order; [] for none. */
-function folderCommands(dir) {
+/** Every kind of test command the folder's own files give (see the header), in order; [] for none.
+ * @param {string} dir @param {string | null} [inheritedManager]
+ */
+function folderCommands(dir, inheritedManager = null) {
   if (!dir || !fs.existsSync(dir)) return [];
   const python = PYTHON_PROJECT_FILES.some((f) => exists(dir, f)) ? `${pythonProgram()} -m pytest` : null;
   const found = [
-    npmCommand(dir),
+    npmCommand(dir, inheritedManager),
     exists(dir, 'go.mod') ? 'go test ./...' : null,
     exists(dir, 'Cargo.toml') ? 'cargo test' : null, // #735: a Rust crate
     mavenCommand(dir),
@@ -142,13 +156,15 @@ function detectTestCommands(dir) {
   if (!dir || !fs.existsSync(dir)) return [];
   const root = folderCommands(dir);
   if (root.length) return root.map((command) => ({ folder: '.', command }));
-  return projectSubfolders(dir).flatMap((folder) => folderCommands(path.join(dir, folder)).map((command) => ({ folder, command })));
+  const manager = packageManagerOf(dir);
+  return projectSubfolders(dir).flatMap((folder) => folderCommands(path.join(dir, folder), manager).map((command) => ({ folder, command })));
 }
 
 /** #581: whether a command is only a pytest guessed from a Python project file */
 const isGuessedPytest = (command) => PYTEST.test(String(command || '').trim());
 
 module.exports = {
+  cdPrefix,
   detectTestCommand,
   detectTestCommands,
   exists,
@@ -158,8 +174,10 @@ module.exports = {
   joinTestCommands,
   MAKEFILES,
   npmTestCommand,
+  packageManagerOf,
   PYTHON_PROJECT_FILES,
   pythonProgram,
+  shellSegments,
   someFile,
   splitTestCommands,
 };

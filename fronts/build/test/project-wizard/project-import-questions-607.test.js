@@ -48,7 +48,7 @@ const EXAMPLES = [
   },
   {
     name: 'a team whose stage branch updates a test environment', facts: STAGE,
-    asked: ['changes', 'test_environment', 'when_release', 'ai_merge'],
+    asked: ['changes', 'test_environment', 'when_release', 'ask_first', 'ai_merge'],
     saved: { mode: 'remote', base: 'stage', production: 'main', aiMerges: true, push: null },
   },
   {
@@ -395,8 +395,8 @@ test('#607 a manifest that declares the way of working wins over what the histor
   const kind = (name) => ({ name, inputs: { mode: 'remote' } });
   const manifest = { version: 1, workflows: [{ name: 'feature' }, { name: 'fix' }], default: null, kinds: { feature: kind('feature'), fix: kind('fix') }, docs: null, errors: [] };
   const page = await P.toQuestions({ facts: ALONE, manifest });
-  assert.equal(P.marked(page), 'remote');
-  assert.equal(P.within(P.card(page, 'remote'), 'question-recommended').length, 1, 'recommended because the repository declares it');
+  assert.equal(P.marked(page), 'solo-pr');
+  assert.equal(P.within(P.card(page, 'solo-pr'), 'question-recommended').length, 1, 'recommended because the repository declares it');
   assert.match(balloon(page, 'reason'), /\.craftorio\/project\.yaml/);
 });
 
@@ -424,6 +424,65 @@ test('#607 what the paid analyses may cost is said before anything is activated'
   const page = await P.toSummary();
   assert.match(P.plain(P.part(page, 'import-summary-cost')), /\d/);
   assert.equal(page.callsTo('finishOnboarding').length + page.callsTo('analyzeOnboarding').length, 0, 'nothing started');
+});
+
+test('#719 the optional build can be added to the checks, and the summary says when no tests run', SLOW, async () => {
+  const page = await P.toSummary({ facts: { ...ALONE, build_command: 'pnpm run build', tests_pass_empty: ['vitest run --passWithNoTests'] },
+    hints: { runDefaults: { test_command: 'pnpm test', check_command: 'pnpm run lint' } } });
+  assert.match(P.plain(P.line(page, 'tests')), /I found no tests.*pass without running tests/);
+  await P.click(page, P.part(page, 'import-add-build'), 'Include in checks');
+  assert.match(P.plain(P.line(page, 'check_command')), /pnpm run lint && pnpm run build/);
+  await P.activate(page);
+  assert.equal(P.savedPatch(page).runDefaults.check_command, 'pnpm run lint && pnpm run build');
+});
+
+test('#723 the invalid default workflow is explained and can be chosen during import', SLOW, async () => {
+  const page = await P.toSummary({
+    manifest: { errors: [], preferenceErrors: ['.craftorio/project.yaml: default "banana" must be one of: feature, custom.'] },
+    repoWorkflows: ['feature', 'custom'].map((name) => ({ name, file: `${name}.yaml`, origin: 'repository', category: 'build', accepted: true })),
+  });
+  assert.match(P.plain(P.part(page, 'import-manifest-errors')), /banana.*feature, custom/);
+  const select = P.part(page, 'import-default-workflow');
+  assert.ok(select);
+  select.value = 'custom';
+  select.dispatchEvent(new page.dom.classes.Event('change', { bubbles: true }));
+  await P.activate(page);
+  assert.equal(P.savedPatch(page).defaultWorkflow, 'custom');
+  assert.ok(P.savedPatch(page).workflows.some(({ name, origin }) => name === 'custom' && origin === 'repository'));
+});
+
+test('#723 an invalid default keeps every valid manifest workflow, one without a file too, as a choice', SLOW, async () => {
+  const page = await P.toSummary({
+    manifest: { errors: [], preferenceErrors: ['.craftorio/project.yaml: default "banana" must be one of: feature, custom.'], workflows: [{ name: 'feature' }, { name: 'custom' }] },
+    repoWorkflows: [{ name: 'custom', category: 'build', origin: 'manifest' }],
+  });
+  const select = P.part(page, 'import-default-workflow');
+  assert.deepEqual([...select.querySelectorAll('option')].map((option) => option.value), ['feature', 'custom']);
+  select.value = 'custom';
+  select.dispatchEvent(new page.dom.classes.Event('change', { bubbles: true }));
+  await P.activate(page);
+  assert.equal(P.savedPatch(page).defaultWorkflow, 'custom');
+});
+
+test('#723 activation saves the sensitive paths when marked and clears them when unmarked', SLOW, async () => {
+  const paths = ['includes/config.php', 'pagamento'];
+  for (const option of ['marked', 'none']) {
+    const page = await P.toQuestions({ facts: { ...ALONE, sensitive: paths }, project: { sensitivePaths: ['old.sql'] } });
+    while (P.screen(page) !== 'ask_first') await P.answer(page);
+    await P.answer(page, option);
+    await P.agree(page);
+    await P.activate(page);
+    assert.deepEqual(P.savedPatch(page).sensitivePaths, option === 'marked' ? paths : []);
+  }
+});
+
+test('#723 the summary of a near-empty import neither estimates nor starts paid analysis', SLOW, async () => {
+  const page = await P.toSummary({ facts: { ...ALONE, history: 'empty', near_empty: 'yes' }, hints: { language: null, runDefaults: {} } });
+  assert.match(P.plain(P.part(page, 'import-summary-cost')), /no source code, test files or commands/);
+  assert.equal(page.callsTo('architectureEstimate').length, 0);
+  assert.equal(page.callsTo('seedEstimate').length, 0);
+  await P.activate(page);
+  assert.equal(page.callsTo('analyzeOnboarding').length, 0);
 });
 
 // ---- Activate --------------------------------------------------------------------------------------------------------------------------

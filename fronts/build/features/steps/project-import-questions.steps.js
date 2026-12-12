@@ -90,6 +90,21 @@ Given('a local git repository of {string} is ready to import', async ({ e2e }, k
   e2e.localRepo = importRepository(e2e.scratch, kind).url;
 });
 
+Given('the app is open with {string} missing from the import machine', async ({ e2e }, tool) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_ONBOARDING_MISSING_TOOLS: tool } });
+});
+
+Then('the import says how to install the missing tool {string} from {string}', async ({ e2e }, tool, site) => {
+  const warning = visible(e2e.window.getByTestId('import-missing-tools'));
+  await expect(warning).toContainText(`${tool} is missing.`);
+  await expect(warning).toContainText(site);
+});
+
+Then('the import keeps {string} inactive because {string} is missing', async ({ e2e }, project, tool) => {
+  await expect(visible(e2e.window.getByTestId('import-activate-error'))).toContainText(tool);
+  expect((await savedProject(e2e.window, project))?.onboarding?.finished).toBe(false);
+});
+
 Given('the app is open with simulated platform deployments', async ({ e2e }) => {
   await e2e.open({ env: { CRAFTORIO_E2E_IMPORT_DEPLOYMENTS: '1' } });
 });
@@ -260,7 +275,8 @@ When("I change the import's line for {string} to {string}", async ({ e2e }, word
   await expect(screen(page)).toHaveAttribute('data-screen', 'summary', { timeout: LOAD_TIMEOUT });
 });
 
-When(/^I activate the project in the import( with the keyboard only)?$/, async ({ e2e }, keyboard) => {
+// "I try to activate": the import may refuse (#719: a missing tool), so it is not waited to close
+When(/^I (try to )?activate the project in the import( with the keyboard only)?$/, async ({ e2e }, tryOnly, keyboard) => {
   const page = e2e.window;
   const activate = screen(page).getByTestId('import-activate');
   await expect(activate).toBeEnabled({ timeout: LOAD_TIMEOUT });
@@ -270,7 +286,7 @@ When(/^I activate the project in the import( with the keyboard only)?$/, async (
   } else {
     await activate.click();
   }
-  await expect(screen(page)).toBeHidden({ timeout: LOAD_TIMEOUT });
+  if (!tryOnly) await expect(screen(page)).toBeHidden({ timeout: LOAD_TIMEOUT });
 });
 
 // ---- what was saved --------------------------------------------------------------------------------------------------------

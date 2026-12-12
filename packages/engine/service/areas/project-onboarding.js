@@ -91,6 +91,7 @@ const {
   e2eNoPush,
 } = require('../project-onboarding-simulated-repos');
 const { logTail } = require('../../domains/session/session-tail');
+const { missingTools, missingToolsError, skipPaid } = onboardingReadings;
 const seedRuns = require('../seed-runs');
 const simulation = require('../../engine/simulation');
 const slots = require('../../engine/machine-slot');
@@ -294,7 +295,10 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   // #741: a state with the wizard saved on the project's record (`wizard`), when it has one; #599: with `questions`
   function withWizard(snap, p) {
     const o = p?.onboarding;
-    return { ...onboardingReadings.withQuestions(snap), ...(o ? { wizard: { step: o.step, picks: o.picks || {}, finished: o.finished === true } } : {}) };
+    const checking = o && !o.finished && snap.status === 'ready' && snap.jobs.clone?.status === 'done';
+    const tools = checking ? missingTools(p, snap.readings) : [];
+    const readiness = tools.length ? { status: 'blocked', missingTools: tools } : {};
+    return { ...onboardingReadings.withQuestions(snap), ...readiness, ...(o ? { wizard: { step: o.step, picks: o.picks || {}, finished: o.finished === true } } : {}) };
   }
 
   const projectOf = (id) => { try { return projects.readProject(projectsDir, id); } catch { return null; } }; // null once removed
@@ -390,6 +394,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   function startPaid(id) {
     const w = workOf(id);
     w.wanted = false;
+    if (skipPaid(projectOf(id))) { change(id, { wanted: undefined }); return; }
     w.asked = true;
     const s0 = states.get(id);
     const done = (job) => s0?.jobs?.[job]?.status === 'done';
@@ -543,7 +548,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   function withRemoteMode(profile, project) {
     if (project?.importUpstream) return { ...profile, mode: 'fork' };
     if (!project?.source) return profile;
-    return { ...profile, mode: project.repo ? 'remote' : 'local' };
+    return { ...profile, mode: project.repo ? profile.mode || 'remote' : 'local' };
   }
 
   // #738: the fork's state, and the profile job's mode with it when the profile is there
@@ -692,6 +697,8 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   function finish(projectId) {
     const p = projectOf(projectId);
     if (!p) throw clientError(`No onboarding runs for the project ${projectId}.`);
+    const missing = p.onboarding && !p.onboarding.finished && status(projectId).jobs.clone?.status === 'done' && missingToolsError(p, states.get(projectId)?.readings);
+    if (missing) throw clientError(missing);
     if (p.repo && !p.fork && p.runDefaults?.mode === 'fork') {
       if (!onboardingPush.canAdoptFork(p)) throw clientError('Create or reuse your own fork before activating this project in Fork + PR mode.');
       const projectWork = workOf(projectId);
@@ -702,18 +709,14 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
 
   // A folder import keeps its local origin until the person confirms Fork + PR.
   async function adoptedFork(p) {
-    const configured = await git(['remote', 'get-url', 'upstream'], p.folder).then((out) => String(out).trim(), () => '');
-    const upstream = configured || p.importUpstream;
-    if (!upstream) return;
-    if (!configured) await git(['remote', 'add', 'upstream', upstream], p.folder);
-    if (p.source) await git(['remote', 'set-url', 'origin', p.repo], p.folder);
-    projects.updateProject(projectsDir, p.id, { fork: { url: p.repo, upstream } });
+    const fork = await onboardingPush.adoptForkRemotes(p, git);
+    if (fork) projects.updateProject(projectsDir, p.id, { fork });
   }
 
   function markFinished(p) {
     const projectId = p.id;
     projects.updateProject(projectsDir, projectId, { importUpstream: null, onboarding: { ...p.onboarding, step: p.onboarding?.step || 'review', picks: p.onboarding?.picks || {}, finished: true } });
-    if (deep && !p.onboarding?.finished && !status(projectId).deep) deep.startDeep(projectId); // #600: in the background, once
+    if (deep && !p.onboarding?.finished && !skipPaid(p) && !status(projectId).deep) deep.startDeep(projectId); // #600: in the background, once
     return status(projectId);
   }
 
@@ -733,6 +736,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     e2eAnalyzeRefuse();
     const s = states.get(projectId);
     if (!s) throw clientError(`No onboarding runs for the project ${projectId}.`);
+    if (s.status !== 'cloning' && skipPaid(projectOf(projectId))) return status(projectId);
     const w = workOf(projectId);
     if (w.paid) return status(projectId);
     if (s.status === 'ready' || s.status === 'analyzed') startPaid(projectId);

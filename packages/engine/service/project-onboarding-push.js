@@ -9,7 +9,8 @@
 //   is the simulated "Switch to SSH" (the next check passes); transportOf(project): the transport the clone used
 //   and why ({ kind: 'ssh' | 'https', reason, reasonKey }, projects.js cloneTransport, simulated under CRAFTORIO_E2E_GIT_SSH);
 //   forkRemoteOf(forkUrl, repo, { run }): the fork's origin, by the clone's rule (SSH first), and why.
-// - #717 repositoryImportInfo(repo, platformCli, options): push permission and a hosted fork's parent from one lookup.
+// - #717 repositoryImportInfo(repo, platformCli, options): push permission and a hosted fork's parent from one lookup;
+//   adoptForkRemotes(project, git): the remotes of a confirmed Fork + PR import (upstream the original, origin the fork).
 // No ssh, no git push, no network in a simulated run.
 
 const Platforms = require('@craftorio/shared/platforms');
@@ -34,6 +35,17 @@ const ownerRepoOf = (repo) => /** @type {{ repo: string }} */ (forkSuggestion({ 
 // A hosted fork needs affirmative write access. Keep the offline flow for a locally configured upstream.
 function canAdoptFork(project) {
   return project.pushAccess !== false && (!project.importUpstream || project.pushAccess === true);
+}
+
+// A folder import keeps its local origin until the person confirms Fork + PR: then upstream is the original and
+// origin the fork → the project's `fork`, or null with no original known. `git(args, cwd)` rejects on failure.
+async function adoptForkRemotes(project, git) {
+  const configured = await git(['remote', 'get-url', 'upstream'], project.folder).then((out) => String(out).trim(), () => '');
+  const upstream = configured || project.importUpstream;
+  if (!upstream) return null;
+  if (!configured) await git(['remote', 'add', 'upstream', upstream], project.folder);
+  if (project.source) await git(['remote', 'set-url', 'origin', project.repo], project.folder);
+  return { url: project.repo, upstream };
 }
 
 function importForkOffer(project, fallback = '') {
@@ -139,6 +151,7 @@ function machinePushCheck(folder) {
 }
 
 module.exports = {
+  adoptForkRemotes,
   canAdoptFork,
   E2E_LOGIN,
   e2ePlatformCli,
