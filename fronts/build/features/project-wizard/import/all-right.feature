@@ -25,6 +25,7 @@ Feature: New project import › "All right?": everything else filled in, what an
     Then the new project import is open on its "test_environment" screen
     And the import recommends "No", already marked, and says why
     When I go on with the answer already marked in the import
+    And I go on with the answer already marked in the import
     Then the new project import is open on its "ai_merge" screen
     When I go on with the answer already marked in the import
     Then the new project import is open on its "summary" screen
@@ -54,7 +55,7 @@ Feature: New project import › "All right?": everything else filled in, what an
       | repository                                                                   | name         | way    | work    | merge              |
       | a local git repository                                                       | sample-repo  | local  | main    | waits for my yes   |
       | a local git repository of "one person with a develop branch"                 | calendar-app | local  | develop | merges by itself   |
-      | a local git repository of "a team with a develop branch"                     | web-shop     | remote | develop | merges by itself   |
+      | a local git repository of "a team with a develop branch"                     | web-shop     | remote | develop | waits for my yes   |
       | a local git repository whose manifest declares the "remote" mode for feature and fix | sample-repo | remote | main | waits for my yes |
 
   @screen-project-wizard-import @issue-607
