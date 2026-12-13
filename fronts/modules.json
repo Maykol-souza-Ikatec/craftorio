@@ -498,6 +498,7 @@
         "listWorkflows",
         "localPreviewInfo",
         "onEvent",
+        "onOnboardingChanged",
         "openPath",
         "openSessionTerminal",
         "pipelineEstimate",
