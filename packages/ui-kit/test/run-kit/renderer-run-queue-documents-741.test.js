@@ -43,7 +43,7 @@ test('#741 pt-BR: Em espera lists documents with their reasons before external w
         html.includes('Em espera · 5'),
         DOCS.every((d) => html.includes(d.title)),
         html.includes('3 perguntas da entrevista'),
-        html.includes('revisão para ler'),
+        html.includes('documento pronto'),
         html.includes('pronto para assinar'),
         html.includes('Criar issues'),
         html.includes('write-doc'),
