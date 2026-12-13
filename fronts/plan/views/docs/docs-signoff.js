@@ -3,8 +3,7 @@
 // approval gate: the issues the accept will create (one per numbered step of `## Order of work`, titled
 // "<item's title>: <step>" as the filer does, the PT translation's steps giving the Portuguese titles; a step that
 // already names an issue or that the plan's Progress marks done files none; a plan without numbered steps files one
-// issue named after the item), their labels (the ones write-doc's filer applies), the issues' language chosen right
-// there, the epic they go under (the intent's existing epic first, else "new epic: <title>") and the roadmap stage (a
+// issue named after the item), their labels (the ones write-doc's filer applies), the project's issue language, the epic they go under (the intent's existing epic first, else "new epic: <title>") and the roadmap stage (a
 // new stage, the next open stage, or not on the roadmap now), with the accept's label naming the count and following
 // the stage. After the accept: the issues created with their numbers, the epic's link, "In stage K of the Roadmap" and
 // Open the Roadmap, or Put on the roadmap when they were left out; a failed placement shows its error and Try again
@@ -17,10 +16,9 @@
 // done({ created, epic, stage }), steps({ source, translation, title }), stepName(step): a step's short name, as the
 // issue's title carries it (fronts/plan/test/documents/docs-signoff-331.test.js).
 // #376 frame C5b: the preview replaces the document's area (docs.js) under the heading "When you accept, these issues
-// will be created", the review's score band over it ("score 9.7 · Ready to accept", scoreBand(score)), Português first
-// in the language toggle and chosen by default for a pt-BR interface (defaultLanguage(uiLang, settings, repoLang):
-// #420 the repository's .craftorio/project.yaml `language` first, the toggle then locked with its reason), each row
-// saying "will be created" / "will not be created: <why>" with the repository (preview's heading, languages, repo
+// will be created", the review's score band over it ("score 9.7 · Ready to accept", scoreBand(score)),
+// using the repository language first, then the issues setting and finally the interface language. Each row
+// saying "will be created" / "will not be created: <why>" with the repository (preview's heading, repo
 // and rows' status; repoName(url) → "owner/name"); between the accept and the done state, "Creating the issues…" with
 // its progress and each row's state (creating({ issues, language, created })); the accept sends the execution mode
 // the plan recommends (executionMode({ source, translation }) → 'together' by default, 'each' when it asks for separate PRs).
@@ -52,7 +50,6 @@
   const g = root;
   const ORDER = ['## Order of work', '## Ordem do trabalho'];
   const DEFAULT_LABELS = ['enhancement']; // the label write-doc's file_issues applies (workflows/write-doc.yaml)
-  const LANGS = [['pt-BR', 'docs.signoff_lang_pt'], ['en', 'docs.signoff_lang_en']]; // #376 Português first (C5b)
   // #376 a plan's sentence about PRs (its English source or its pt-BR translation): one PR for all of it (ONE_PR and
   // FOR_ALL), a split into separate PRs (SPLIT: the PRs follow the parts of the work, "PR per/por <part>", "one PR
   // each", "each/cada <part> … PR", "separate PRs", "PRs separados"; "reviewed por two people" splits nothing), or the
@@ -69,13 +66,15 @@
 
   // the numbered steps (`1. …`, top level) of `## Order of work` (the rule of record-docs-step.js orderSteps)
   function orderSteps(text) {
-    const lines = String(text ?? '').split('\n');
+    const lines = String(text ?? '').split(/\r?\n/);
     const at = lines.findIndex((l) => ORDER.includes(l.trim()));
     if (at < 0) return [];
     const out = [];
     for (let i = at + 1; i < lines.length && !/^#{1,2}\s/.test(lines[i]); i += 1) {
       const m = /^(\d+)[.)]\s+(.+?)\s*$/.exec(lines[i]);
-      if (m) out.push(m[2].replace(/\.$/, ''));
+      // Keep the first line for identity and skip rules. Continuations belong only to the issue body.
+      if (m) out.push({ lead: m[2].replace(/\.$/, ''), body: m[2] });
+      else if (out.length) out[out.length - 1].body += '\n' + lines[i];
     }
     return out;
   }
@@ -109,13 +108,13 @@
     if (!en.length) return [{ titles: { en: title, 'pt-BR': title }, texts: { en: '', 'pt-BR': '' }, labels: DEFAULT_LABELS }];
     const done = doneSteps(source);
     const named = (s) => (title ? `${title}: ${stepName(s)}` : stepName(s)); // i18n-ignore
-    return en.map((s, k) => {
+    return en.map(({ lead: s, body }, k) => {
       const ref = /#\d+\b/.exec(s);
       const finished = done.some((d) => d.n === k + 1 || (d.name && [s.toLowerCase(), stepName(s).toLowerCase()].includes(d.name)));
       let skip = null;
       if (ref) skip = t('docs.signoff_already', { ref: ref[0] });
       else if (finished) skip = t('docs.signoff_step_done');
-      return { titles: { en: named(s), 'pt-BR': named(pt[k] || s) }, texts: { en: s, 'pt-BR': pt[k] || s }, labels: DEFAULT_LABELS, ...(skip ? { skip } : {}) };
+      return { titles: { en: named(s), 'pt-BR': named(pt[k]?.lead || s) }, texts: { en: body.trim(), 'pt-BR': (pt[k]?.body || body).trim() }, labels: DEFAULT_LABELS, ...(skip ? { skip } : {}) };
     });
   }
 
@@ -182,19 +181,15 @@
     status: s.skip ? t('docs.signoff_row_wont', { why: s.skip }) : t('docs.signoff_row_will'),
   }));
 
-  // #420 repoLang: the repository's language (manifest.language): the toggle is locked on it, with the reason
   function preview({ issues, language, epic, stage, roadmap, repo, repoLang }) {
-    const rows = rowsOf(issues, language);
+    const rows = rowsOf(issues, repositoryLanguage(repoLang) || language);
     const count = rows.filter((r) => !r.skipped).length;
     const running = roadmap?.state === 'running';
     let stageNote = t('docs.signoff_note_none');
     if (stage !== 'none') stageNote = running ? t('docs.signoff_note_running') : t('docs.signoff_note_stage');
-    const locked = !!repositoryLanguage(repoLang);
     return {
       count,
       heading: t('docs.signoff_heading'),
-      languages: LANGS.map(([id, key]) => ({ id, label: t(key), on: id === language, disabled: locked })),
-      languageNote: locked ? t('docs.signoff_write_in_repository', { file: '.craftorio/project.yaml' }) : '', // i18n-ignore
       repo: repoName(repo),
       rows,
       epicLabel: epic?.isNew === false ? epicRef(epic) : t('docs.signoff_epic_new', { title: epic?.title || '' }),
@@ -271,7 +266,7 @@
   const repositoryLanguage = (tag) => (tag ? (/^pt(-|$)/i.test(String(tag)) ? 'pt-BR' : 'en') : null);
 
   // #376 the issues' language selected when the sign-off opens: an explicit setting, else the interface's;
-  // #420 the repository's language first, whatever the person's choices (the toggle is then locked)
+  // #420 the repository's language first, whatever the person's choices
   function defaultLanguage(uiLang, settings, repoLang) {
     const repository = repositoryLanguage(repoLang);
     if (repository) return repository;
@@ -295,34 +290,86 @@
 
   // ---- page part ---------------------------------------------------------------------------------
 
-  const labelsHtml = (labels) => labels.map((l) => `<span class="badge" data-testid="signoff-issue-label">${esc(l)}</span>`).join(''); // i18n-ignore
-  const group = (testid, aria, opts, attr) => `<div class="seg" role="group" data-testid="${testid}" aria-label="${esc(aria)}">${opts.map((o) => `
-    <button type="button" class="${o.on ? 'active' : ''}" aria-pressed="${o.on ? 'true' : 'false'}" ${attr}="${esc(o.id)}"${o.disabled ? ' disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>`; // i18n-ignore
-
-  // #376 C5b: the review's score band over the heading (none without a score)
-  const scoreHtml = (score) => {
-    const b = scoreBand(score);
-    return b ? `<p class="docs-plan-signoff-score" data-testid="signoff-score" data-quality="${esc(quality(score))}">${esc(b.label)}</p>` : ''; // i18n-ignore
-  };
   const repoHtml = (repo) => (repo ? `<span class="mono muted small docs-plan-signoff-repo" data-testid="signoff-row-repo" title="${esc(repo)}">${esc(repo)}</span>` : ''); // i18n-ignore
   const stateHtml = (r, extra = '') => `<span class="small docs-plan-signoff-state${r.skipped ? ' muted' : ''}${extra}" data-testid="signoff-row-state">${esc(r.status)}</span>`; // i18n-ignore
 
-  function previewHtml(v, s, score) {
-    return `
-      <section class="docs-plan-signoff" data-testid="signoff-preview" aria-label="${esc(t('docs.signoff_title'))}">
-        ${scoreHtml(score)}
-        <div class="docs-plan-signoff-head"><h2 class="docs-plan-signoff-heading">${esc(v.heading)}</h2><span class="muted small">${t('docs.signoff_help')}</span></div>
-        <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_write_in')}</span>${group('signoff-language', t('docs.signoff_language'), v.languages, 'data-docs-signoff-lang')}${v.languageNote ? `<span class="muted small" data-testid="signoff-language-note">${esc(v.languageNote)}</span>` : ''}</div>
-        <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_epic')}</span><b data-testid="signoff-epic" title="${esc(v.epicLabel)}">${esc(v.epicLabel)}</b></div>
-        <ol class="docs-plan-signoff-rows">${v.rows.map((r, k) => `
-          <li class="docs-plan-signoff-row${r.skipped ? ' skipped' : ''}"${r.skipped ? '' : ' data-testid="signoff-issue"'}>
-            <span class="mono muted small">${k + 1}</span><span class="docs-plan-signoff-title" data-testid="signoff-issue-title" title="${esc(r.title)}">${esc(r.title)}</span>
-            ${r.skipped ? '' : labelsHtml(r.labels)}${repoHtml(v.repo)}${stateHtml(r)}
-          </li>`).join('')}</ol>
-      </section>`; // i18n-ignore
+
+  function requirementTexts(spec) {
+    const texts = new Map();
+    const sources = [spec?.source, spec?.translation];
+    if (g.I18n?.getLanguage?.() !== 'pt-BR') sources.reverse();
+    for (const doc of sources) {
+      const section = doc?.markdown?.split(/(?=^## )/m).find((part) => /^## (Requirements|Requisitos)\s*$/m.test(part));
+      for (const line of section?.split('\n') || []) {
+        const match = /^\s*(?:[-*] )?(R\d+)\.\s+(.+)/.exec(line.replace(/\*\*|`/g, ''));
+        if (match) texts.set(match[1], match[2].trim());
+      }
+    }
+    return texts;
   }
 
-  // #376 between the accept and the done state: "Creating the issues…", its progress bar and each row's state
+  function issueFacts(data) {
+    const parts = (data.source?.markdown || data.translation?.markdown || '').split(/(?=^## )/m);
+    const order = parts.find((part) => ORDER.includes(part.split('\n')[0].trim()));
+    const files = parts.find((part) => /^## (Files that change|Arquivos que mudam)\s*$/m.test(part));
+    const paths = new Set();
+    for (const line of files?.split('\n') || []) {
+      if (!/^\s*[-*] /.test(line)) continue;
+      for (const match of line.matchAll(/`([^`\s]+)`/g)) {
+        if (/\.[\w-]+$/.test(match[1])) paths.add(match[1]);
+      }
+    }
+    const tasks = order?.split(/^\d+[.)]\s+/m).slice(1) || [];
+    return { total: paths.size, tasks: tasks.map((task) => ({
+      refs: [...new Set(task.match(/\bR\d+\b/g))],
+      count: [...paths].filter((path) => task.includes('`' + path + '`')).length,
+    })) };
+  }
+
+  function sizeHtml(count, refs) {
+    const scope = Math.max(count, refs.length);
+    if (!scope) return '';
+    const size = scope >= 4 ? t('docs.plan_large') : scope >= 2 ? t('docs.plan_medium') : t('docs.plan_small');
+    return `<span title="${esc(t('docs.plan_size_hint'))}">${esc(size)}</span>`;
+  }
+
+  function requirementHtml(ref, texts) {
+    if (!texts.has(ref)) return esc(ref);
+    const tip = esc(ref + ' · ' + texts.get(ref));
+    return `<span tabindex="0" title="${tip}" aria-label="${tip}">${esc(ref)}</span>`;
+  }
+
+  // Shorten only the display title. Creation still uses the complete title, body and labels.
+  function issueList(v, title, epic, data, spec) {
+    const texts = requirementTexts(spec);
+    const { total, tasks } = issueFacts(data);
+    const split = tasks.some((task) => task.count);
+    const files = total ? t(total === 1 ? 'docs.plan_file' : 'docs.plan_files', { count: total }) : '';
+    const prefix = title + ': ';
+    const rows = v.rows.map((r, i) => {
+      const name = r.title.startsWith(prefix) ? r.title.slice(prefix.length) : r.title;
+      const refs = /\s+\((R\d+(?:\s*,\s*R\d+)*)\)$/.exec(name);
+      const text = refs ? name.slice(0, refs.index) : name;
+      const task = tasks[i];
+      const codes = [...new Set([...(refs?.[1].match(/R\d+/g) || []), ...(task?.refs || [])])];
+      const count = task?.count || 0;
+      const detail = [sizeHtml(count, codes), count ? esc(t(count === 1 ? 'docs.plan_step_file' : 'docs.plan_step_files', { count })) : ''].filter(Boolean).join(' · ');
+      const number = r.created ? r.status : String(i + 1).padStart(2, '0');
+      return `<li class="docs-issue-line"${r.skipped ? '' : ' data-testid="signoff-issue"'}>
+        <span class="docs-issue-number${r.created ? ' saved' : ''}">${esc(number)}</span>
+        <span><span class="docs-issue-name" data-testid="signoff-issue-title" title="${esc(r.title)}">${esc(text)}</span>
+          ${detail && !r.skipped ? `<small class="docs-issue-detail">${detail}</small>` : ''}</span>
+        ${r.skipped ? stateHtml(r) : codes.length ? `<span class="docs-issue-refs">${codes.map((code) => requirementHtml(code, texts)).join(', ')}</span>` : ''}
+      </li>`;
+    });
+    const destination = epic?.isNew ? epic.title : v.epicLabel;
+    return `<section class="docs-issue-list" data-testid="signoff-preview" aria-label="${esc(t('docs.signoff_title'))}">
+      <div class="docs-issue-group"><span class="muted small">${esc(t('docs.plan_epic'))}</span><b data-testid="signoff-epic" title="${esc(v.epicLabel)}">${esc(destination)}</b>${repoHtml(v.repo)}
+        ${files ? `<small class="docs-issue-detail">${esc(files)}${split ? '' : ' · ' + esc(t('docs.plan_no_split'))}</small>` : ''}</div>
+      <ol>${rows.join('')}</ol>
+    </section>`;
+  }
+
   function creatingHtml(v, repo) {
     return `
       <section class="docs-plan-signoff" data-testid="signoff-creating" aria-label="${esc(t('docs.signoff_title'))}" aria-busy="true">
@@ -405,7 +452,7 @@
     function load(o) {
       s = { item: o.item, openRun: o.runId || null, runId: null, language: issuesLanguage(), stage: 'none' /* #566 the Roadmap is its own step, after the issues */, epic: null, epics: [], roadmap: null, record: null, ready: false, preview: true };
       const mine = s;
-      const it = { item: o.item, title: titleOf(o) };
+      const it = { ...docs.items.find((i) => i.item === o.item), item: o.item, title: titleOf(o) };
       if (!o.runId) readRecord(mine); // #369 no run on it: a sign-off already done still shows its done state
       Promise.all([api.getBacklog(docs.projectId).catch(() => null), api.getRoadmap(docs.projectId).catch(() => null)]).then(([b, r]) => {
         if (s !== mine) return;
@@ -431,7 +478,8 @@
       if (!o || o.doc !== 'plan') return null;
       const run = o.runId || null;
       // #369 the plan's data read since (its status): the preview of a plan to create replaces the record-only state
-      const kept = s?.item === o.item && (s.openRun === run || (!run && s.record)) && (s.preview === shown(o) || !!s.record?.result);      if (!kept && !creatingNow(o)) {
+      const kept = s?.item === o.item && (s.openRun === run || (!run && s.record)) && (s.preview === shown(o) || !!s.record?.result);
+      if (!kept && !creatingNow(o)) {
         if (shown(o)) load(o);
         else if (!run) loadRecord(o);
         else return null;
@@ -454,10 +502,23 @@
         const v = creating({ issues: issuesOf(o), language: st.language, created: made || 0 });
         return creatingHtml(v, repoName(ctx.repo?.()));
       }
+      if (o.showPlanIssues && st && !st.specRequested && api.readDoc) {
+        st.specRequested = true;
+        api.readDoc(docs.projectId, o.item, 'spec', null).then((spec) => {
+          if (st !== s || !spec) return;
+          st.spec = spec;
+          ctx.render();
+        }).catch(() => {}); // A missing Spec leaves plain references.
+      }
       const v = current(o);
-      // #746 "Create issues" failed: why and what to do in plain words above the preview (gh signed out said so, #568)
-      const failed = st?.failed != null ? failedHtml(st.failed) : '';
-      return v ? `${failed}${previewHtml(v, st, o.score)}` : '';
+      if (!v) return '';
+      const failed = st.failed != null ? failedHtml(st.failed) : '';
+      const local = !ctx.repo?.() && !v.repo;
+      const destination = local ? '<p data-testid="signoff-local">' + esc(t('docs.plan_local_intro')) + '</p>' : ''; // i18n-ignore
+      const preview = issueList(v, titleOf(o), st.epic, o.data, st.spec);
+      // The standard editor already has its own primary action in the next step bar.
+      if (!o.showPlanIssues) return failed + destination + preview;
+      return failed + destination + preview + (v.count ? '<button type="button" class="btn primary" id="docs-next-step" data-testid="docs-next-step" data-docs-primary="issues">' + esc(t('docs.signoff_create')) + '</button>' : ''); // i18n-ignore
     }
 
     // the record read again until file_issues filed the issues (or failed placing them); stops when the run
@@ -547,7 +608,7 @@
       } catch (e) { st.failed = errMsg(e) || ''; } // shown by html (failedHtml); "Create issues" stays to try again
       st.making = null;
       ctx.render();
-      ctx.refresh?.(); // the list reads the issues created, the card stops offering to create them
+      if (st.record?.result) ctx.refresh?.(); // Keep the retry action available after a partial failure.
     }
 
     // #569 "Try again" at issues_blocked: the issues are on their way again, the record read again
@@ -583,8 +644,8 @@
     }
 
     // #376 frame C5b: the sign-off (preview, creating, done) into its box, the document's body hidden while it replaces it
-    function render(o, textLeft, kept) {
-      const out = html(o);
+    function render(o, textLeft, kept, inline = false) {
+      const out = inline ? '' : html(o);
       const box = $('#docs-signoff-box');
       if (box) { box.innerHTML = out; box.hidden = !out; }
       const body = $('#docs-editor-body');
@@ -610,18 +671,11 @@
       return ctx.render();
     }
 
-    // a click of the sign-off; true when it was one
     function click(el) {
       if (!s) return false;
-      const lang = el('[data-docs-signoff-lang]');
       const action = el('[data-docs-signoff-action]');
-      if (!lang) {
-        if (!action) return false;
-        act(action.dataset.docsSignoffAction);
-        return true;
-      }
-      if (!lang.disabled) s.language = lang.dataset.docsSignoffLang; // #420 locked on the repository's; #566 no stage choice
-      ctx.render();
+      if (!action) return false;
+      act(action.dataset.docsSignoffAction);
       return true;
     }
 

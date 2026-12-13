@@ -35,8 +35,8 @@
 //   `#docs-editor-body` shown; #369's preview with the drawer open is never an empty area (the body shown or the drawer
 //   closed).
 // #746 (signing the plan only saves it): at the plan's gates (approval, edit) no preview of issues is drawn and the
-// document stays in view; approving draws neither the preview nor `signoff-creating`. The preview (heading "Estas
-// issues serão criadas" / "These issues will be created", the repository owner/name) shows for an accepted plan with
+// document stays in view; approving draws neither the preview nor `signoff-creating`. The preview (accessible name
+// "Issues do plano" / "Issues of the plan", the repository owner/name) shows for an accepted plan with
 // no issue yet, where "Create issues" creates them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -146,19 +146,25 @@ test('#746 at the plan\'s gate no preview of issues: approving only saves, the d
   assert.equal(isHidden(app.el('#docs-editor-body')), false, 'the document (#docs-editor-body) is hidden at the plan\'s gate');
 });
 
-test('#376 #746 the preview\'s heading "Estas issues serão criadas" and the repository owner/name', async () => {
+test('#376 #746 the preview\'s accessible name "Issues do plano" and the repository owner/name', async () => {
   const app = await documents();
   await open(app, TO_CREATE, 'plan');
-  const words = text(fragment(pageHtml(app), 'data-testid="signoff-preview"'));
-  assert.equal(words.includes('Estas issues serão criadas'), true, `preview text: ${words}`);
+  const preview = fragment(pageHtml(app), 'data-testid="signoff-preview"');
+  assert.ok(preview.includes('aria-label="Issues do plano"'));
+  assert.match(app.el('#docs-read-finish').innerHTML, /<h2>Issues do plano<\/h2>/);
+  const words = text(preview);
+  assert.ok(words.includes('Épico Modo offline'), words);
   assert.equal(words.includes('eduardogalbiati/craftorio-demo'), true, `preview text: ${words}`);
 });
 
-test('#376 #746 (en) the preview\'s heading "These issues will be created"', async () => {
+test('#376 #746 (en) the preview\'s accessible name "Issues of the plan"', async () => {
   const app = await documents('en');
   await open(app, TO_CREATE, 'plan');
-  const words = text(fragment(pageHtml(app), 'data-testid="signoff-preview"'));
-  assert.equal(words.includes('These issues will be created'), true, `preview text: ${words}`);
+  const preview = fragment(pageHtml(app), 'data-testid="signoff-preview"');
+  assert.ok(preview.includes('aria-label="Issues of the plan"'));
+  assert.match(app.el('#docs-read-finish').innerHTML, /<h2>Issues of the plan<\/h2>/);
+  const words = text(preview);
+  assert.ok(words.includes('Epic Modo offline'), words);
 });
 
 test('#376 a document without a sign-off keeps its body shown', async () => {
@@ -213,8 +219,11 @@ test('#746 approving the plan at its gate saves it: neither the preview nor "cre
 test('#376 an accepted plan with no run (#369, opened to create its issues): its preview replaces the document too', async () => {
   const app = await documents();
   await open(app, TO_CREATE, 'plan');
-  assert.notEqual(fragment(pageHtml(app), 'data-testid="signoff-preview"'), '', 'no preview of the issues to create');
-  assert.equal(isHidden(app.el('#docs-editor-body')), true, 'the document is still shown beside the preview');
+  const finish = app.el('#docs-read-finish');
+  assert.equal(isHidden(finish), false);
+  assert.notEqual(fragment(finish.innerHTML, 'data-testid="signoff-preview"'), '', 'no preview of the issues to create');
+  assert.equal(app.el('#docs-editor').classList.contains('docs-read-complete'), true, 'the section pane is still shown beside the preview');
+  assert.equal(isHidden(app.el('#docs-signoff-box')), true, 'a second preview is shown outside the guided flow');
 });
 
 test('#376 an accepted plan whose issues were filed: the done state read from the record keeps the plan readable', async () => {
