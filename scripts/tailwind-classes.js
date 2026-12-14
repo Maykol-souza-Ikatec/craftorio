@@ -17,7 +17,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const { build: buildTailwind, classNames, compileCss, FIX, markupClassNames, OUT, sourceFiles } = require('./build-tailwind');
+const {
+  classNames,
+  compileCss,
+  FIX,
+  markupClassNames,
+  OUT,
+  sourceFiles,
+} = require('./build-tailwind');
 const { frontSourceFiles, listFiles } = require('./source-tree');
 
 const ROOT = path.join(__dirname, '..');
@@ -153,7 +160,6 @@ if (require.main === module) {
 
 module.exports = {
   appClassNames,
-  buildTailwind,
   checkDynamicClasses,
   checkTailwind,
   checkViewCss,

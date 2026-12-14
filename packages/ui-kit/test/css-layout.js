@@ -233,14 +233,15 @@ function dropUnmatchedMedia(css, viewport, atRule = 'media') {
   return out + css.slice(i);
 }
 
-// files: page-relative names ('style.css', 'views/run/run.css'), in the page's order, whichever layer holds them;
+// files: page-relative names ('style.css', 'views/run/run.css'), in the page's order, whichever layer holds them
+// (an absolute path is read as is: a stylesheet a test compiled, #872);
 // opts.viewport: the window's width in px, for the @media rules (#512); opts.container: the measured
 // box's width in px, for the @container rules (#591)
 function styleSheet(files, opts = {}) {
   const rules = [];
   let order = 0;
   for (const f of files) {
-    let css = fs.readFileSync(page(f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    let css = fs.readFileSync(path.isAbsolute(f) ? f : page(f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     if (opts.viewport) css = dropUnmatchedMedia(css, opts.viewport);
     if (opts.container) css = dropUnmatchedMedia(css, opts.container, 'container');
     for (const chunk of layerChunks(css)) {
