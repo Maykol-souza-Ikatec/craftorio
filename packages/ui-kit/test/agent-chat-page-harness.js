@@ -51,7 +51,8 @@ const API_DEFAULTS = {
 // location (#488): fields over the default file:///index.html one, e.g. { search: '?import=<url>' }
 // modules (#242): the modules of fronts/modules.json to run besides the base layers (renderer-app-harness.js
 // moduleScripts); default: the whole page
-async function loadPage({ api: overrides = {}, location = {}, modules } = {}) {
+// window (#868): globals over the sandbox's defaults, e.g. { innerWidth: 1100, matchMedia }
+async function loadPage({ api: overrides = {}, location = {}, modules, window: globals = {} } = {}) {
   const scripts = moduleScripts(modules);
   const calls = [];
   const handlers = {};
@@ -112,6 +113,7 @@ async function loadPage({ api: overrides = {}, location = {}, modules } = {}) {
     innerWidth: 1600,
     innerHeight: 1000,
     XMLHttpRequest: FileXHR, // i18n.js reads its catalogs (#329)
+    ...globals,
   };
   const dom = createDom({ window: sandbox });
   sandbox.window = sandbox;

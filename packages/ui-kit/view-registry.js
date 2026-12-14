@@ -56,7 +56,9 @@ const markupOf = (markup) => (typeof markup === 'function' ? markup() : markup);
 // (`nav.sidebar .nav-item[data-view="pulls"]`) is there whatever the area. Kept here, not looked up in the page.
 const nav = {
   drawn: false,
-  collapsed: false,
+  collapsed: false, // the menu folded now
+  saved: false, // the user's choice in a wide window (MENU_COLLAPSED)
+  narrow: false, // the window is below NARROW_MENU's width (#868)
   pending: 0,
   rail: new Map(), // an area's id → its button in the bar
   lists: new Map(), // an area's id → its list in the menu
@@ -92,12 +94,33 @@ function paintMenuControls() {
   queue.setAttribute('aria-label', queue.title);
 }
 
-function setMenuCollapsed(value) {
+// #868 below 1200 px (the window's minimum is 1100) the bar and the open menu left the screens ~820 px:
+// there the menu folds on its own and opens again when the window widens. The saved preference
+// (nav.saved) is the user's choice in a wide window only; opening the menu in a narrow one lasts
+// until the width crosses the breakpoint.
+const NARROW_MENU = '(max-width: 1199.98px)';
+function showMenuCollapsed(value) {
   if (!nav.toggle || nav.collapsed === value) return;
   nav.collapsed = value;
   nav.shell.classList.toggle('menu-collapsed', value);
   paintMenuControls();
+}
+
+function setMenuCollapsed(value) {
+  if (!nav.toggle || nav.collapsed === value) return;
+  showMenuCollapsed(value);
+  if (nav.narrow) return;
+  nav.saved = value;
   try { localStorage.setItem(MENU_COLLAPSED, value ? '1' : '0'); } catch { /* in memory only */ }
+}
+
+function followNarrowWindow() {
+  const media = window.matchMedia?.(NARROW_MENU);
+  nav.narrow = Boolean(media?.matches);
+  media?.addEventListener?.('change', (e) => {
+    nav.narrow = e.matches;
+    showMenuCollapsed(e.matches || nav.saved);
+  });
 }
 
 function drawMenuControls() {
@@ -132,7 +155,10 @@ function drawMenuControls() {
   queue.onclick = () => window.RunQueue?.toggleRail?.(queue);
   foot.prepend(queue);
   Object.assign(nav, { shell, toggle, queue });
-  try { nav.collapsed = localStorage.getItem(MENU_COLLAPSED) === '1'; } catch { /* open by default */ }
+  nav.saved = false;
+  try { nav.saved = localStorage.getItem(MENU_COLLAPSED) === '1'; } catch { /* open by default */ }
+  followNarrowWindow();
+  nav.collapsed = nav.narrow || nav.saved;
   shell.classList.toggle('menu-collapsed', nav.collapsed);
   paintMenuControls();
 }
