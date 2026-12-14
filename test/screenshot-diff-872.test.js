@@ -29,3 +29,18 @@ test('#872 every view at 1100x700, 1366x700 and 1920x1080', () => {
   assert.equal(parseArgs(['--out', 'x']).ref, 'main');
   assert.throws(() => parseArgs(['--out', 'x', '--sizes', 'big']), /WIDTHxHEIGHT/);
 });
+
+test('#872 one pair compares without --out, and a stricter threshold counts smaller moves', () => {
+  assert.deepEqual(parseArgs(['--compare', 'before.png', 'after.png']).compare, ['before.png', 'after.png']);
+  assert.deepEqual(parseArgs(['--out', 'x', '--views', 'run,backlog']).views, ['run', 'backlog']);
+  const a = decodePng(solidPng(2, 2, [100, 100, 100]));
+  const b = decodePng(solidPng(2, 2, [108, 100, 100]));
+  assert.equal(diffBitmaps(a, b).changed, 0);
+  assert.equal(diffBitmaps(a, b, 4).changed, 4);
+});
+
+test('#872 a number option that is not a number, or an option without its value, is a clear error', () => {
+  assert.throws(() => parseArgs(['--out', 'x', '--threshold', 'abc']), /--threshold/);
+  assert.throws(() => parseArgs(['--out', 'x', '--max', 'abc']), /--max/);
+  assert.throws(() => parseArgs(['--out', 'x', '--views']), /--views/);
+});

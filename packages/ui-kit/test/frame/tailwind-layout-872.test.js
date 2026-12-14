@@ -36,3 +36,17 @@ test('#872 the tokens cascade, and the app\'s unlayered .hidden beats the layere
   assert.equal(S.declared(byTestId(doc, 'box'), 'color'), 'var(--muted)');
   assert.equal(L.computed(byTestId(doc, 'gone')).display, 'none');
 });
+
+test('#872 a utility beats an @apply component on the same element, whatever the source order and specificity', () => {
+  // the order tailwind.src.css declares; the components block comes later in the file and is more specific
+  const css = '@layer theme, components, utilities;\n'
+    + '@layer utilities { .flex { display: flex; } }\n'
+    + '@layer components { div.card-x { display: block; } }\n';
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tw-layers-872-')), 'layers.css');
+  fs.writeFileSync(file, css);
+  const html = '<div class="card-x flex" data-testid="both"></div><div class="card-x" data-testid="component"></div>';
+  const L = layoutOf(styleSheet([file], { viewport: 1366 }));
+  const doc = parseHtml(html);
+  assert.equal(L.computed(byTestId(doc, 'both')).display, 'flex');
+  assert.equal(L.computed(byTestId(doc, 'component')).display, 'block');
+});
