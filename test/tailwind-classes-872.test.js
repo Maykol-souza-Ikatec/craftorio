@@ -64,6 +64,12 @@ test('#872 a utility named like an app class is a collision', () => {
   assert.match(found[0].message, /\.row has the name of an app class/);
 });
 
+test('#872 a project without the app\'s screens or Tailwind entry has no tailwind findings', async () => {
+  const { checkTailwind } = load();
+  const root = tree({ 'package.json': '{"name":"other"}', 'README.md': '# other\n' });
+  assert.deepEqual((await checkTailwind(root)).map((p) => p.message), []);
+});
+
 test('#872 the rule passes on this checkout', async () => {
   const { checkTailwind } = load();
   assert.deepEqual((await checkTailwind()).map((p) => p.message), []);

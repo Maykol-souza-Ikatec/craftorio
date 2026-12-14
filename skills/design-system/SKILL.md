@@ -25,11 +25,8 @@ tokens (CSS custom properties, a theme file), the same checks.
 Read the `:root` block first; take every colour, gap, size and radius from a token or its scale,
 never a raw value (`var(--muted)`, not `#8a91a3`): gaps 2-14 px in steps of 2 (16/20/24 for
 blocks), type 11/12/13 px (14-16 headlines), `--mono` for ids, `--focus-ring` on every control. A
-value the tokens lack: the closest token, in the decision log. Where the project styles with
-Tailwind (this orchestrator since #872, `docs/agents/renderer/tailwind.md`), the tokens are the
-utilities' names: `bg-panel`, `text-muted`, `border-border`, `gap-2` (8 px), `text-sm` (12 px),
-breakpoints `md`/`nav`/`lg`/`xl`; utilities in the markup, a repeated pattern as one `@apply` class,
-no new per-screen `.css`.
+value the tokens lack: the closest token, in the decision log. Tailwind: token utilities
+(`bg-panel`, `gap-2`), one `@apply` class per repeated pattern, no new `.css` per screen.
 
 ## UI reviewer: the tokens to check against
 

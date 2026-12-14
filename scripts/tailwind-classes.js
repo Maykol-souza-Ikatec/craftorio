@@ -11,6 +11,7 @@
 //   says so with the comment `tailwind: inline`;
 // - no new .css file under fronts/*/views/: the screens' stylesheets are frozen in VIEW_CSS, a list that
 //   only shrinks (each screen's migration deletes its own .css and its line).
+// A tree without tailwind.src.css (another project checked with this script) has no findings.
 // Checked by test/tailwind-classes-872.test.js.
 //
 //   node scripts/tailwind-classes.js   report, exit 1 on a finding
@@ -18,8 +19,11 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  CLASS_LIST,
+  CLASS_VALUE,
   classNames,
   compileCss,
+  ENTRY,
   FIX,
   markupClassNames,
   OUT,
@@ -79,8 +83,6 @@ const VIEW_CSS = [
 const ALLOW = /tailwind:\s*inline/;
 // a class value or classList argument that glues an interpolation to a name: `pill-${tone}`, `${size}-4`
 const GLUED = /[\w:/-]\$\{|\}[\w/-]/;
-const CLASS_VALUE = /\bclass(?:Name)?\s*(?:=|:)\s*(["'`])((?:(?!\1)[^\\]|\\.)*?)\1/g;
-const CLASS_LIST = /classList\.(?:add|remove|toggle|replace)\(([^)]*)\)/g;
 // a string that ends in a name's prefix, then `+`: 'pill-' + tone
 const CONCAT = /(["'`])[\w:/-]*[-:]\1\s*\+/;
 
@@ -139,8 +141,9 @@ function collisions(css, appClasses) {
   return classNames(css).filter((c) => appClasses.has(c)).map((c) => ({ file: OUT, message: `the utility .${c} has the name of an app class: add @source not inline("${c}") to packages/ui-kit/tailwind/tailwind.src.css (the collision list), or rename the app's class [fix: ${FIX}].` }));
 }
 
-/** Every finding of the rule: [{ file, message }]. */
+/** Every finding of the rule: [{ file, message }]; none in a tree without the Tailwind entry (another project). */
 async function checkTailwind(root = ROOT) {
+  if (!fs.existsSync(path.join(root, ENTRY))) return [];
   const problems = [...checkViewCss(root), ...checkDynamicClasses(root)];
   const built = await compileCss({ root });
   if (!built) return problems;

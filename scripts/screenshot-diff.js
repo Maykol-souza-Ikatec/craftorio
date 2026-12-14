@@ -99,20 +99,30 @@ function plan(views, sizes = SIZES) {
   return views.flatMap((view) => sizes.map((size) => ({ view, size, name: `${view}-${size}` })));
 }
 
-// the views of scripts/screenshot/views (scripts/screenshot.js loadViews' folder), sorted
-const allViews = () => fs.readdirSync(path.join(__dirname, 'screenshot', 'views')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
+// the views of scripts/screenshot/views (scripts/screenshot.js VIEWS, loaded only when capturing), sorted
+const allViews = () => Object.keys(require('./screenshot').VIEWS).sort();
 
 function parseArgs(argv) {
   const a = { out: null, ref: 'main', views: null, sizes: SIZES, threshold: THRESHOLD, max: MAX_PERCENT, compare: null };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    const next = () => argv[++i];
+    const next = () => {
+      const v = argv[++i];
+      if (v === undefined || v.startsWith('--')) throw new Error(`${k} takes a value`);
+      return v;
+    };
+    // like scripts/screenshot.js ms(): a finite number, not negative
+    const num = () => {
+      const n = Number(next());
+      if (!Number.isFinite(n) || n < 0) throw new Error(`${k} takes a number`);
+      return n;
+    };
     if (k === '--out') a.out = next();
     else if (k === '--ref') a.ref = next();
     else if (k === '--views') a.views = next().split(',').filter(Boolean);
     else if (k === '--sizes') a.sizes = next().split(',').filter(Boolean);
-    else if (k === '--threshold') a.threshold = Number(next());
-    else if (k === '--max') a.max = Number(next());
+    else if (k === '--threshold') a.threshold = num();
+    else if (k === '--max') a.max = num();
     else if (k === '--compare') a.compare = [next(), next()];
     else throw new Error(`unknown option ${k}`);
   }

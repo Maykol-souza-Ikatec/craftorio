@@ -10,7 +10,8 @@ The owner's decision: [decisions.md](../decisions.md) (2026-12-14).
 
 - **A generator only**: `scripts/build-tailwind.js` compiles `packages/ui-kit/tailwind/tailwind.src.css`
   against the class names of the renderer's `.js` and `.html` files (every layer's page files, the
-  connection window, `packages/shared`) into `packages/ui-kit/tailwind/tailwind.css`. No bundler, no
+  connection window, `packages/shared`, and the `.jsx` sources of the 3D views in
+  `packages/ui-kit/run3d` and `fronts/analyser/city3d`) into `packages/ui-kit/tailwind/tailwind.css`. No bundler, no
   CDN, no runtime JIT (the CSP is `script-src 'self'`). The `tailwindcss` package (dev dependency,
   pinned: another version writes another file) is called from Node; the scanner is the script's own,
   so no native binary is needed.
@@ -51,9 +52,15 @@ The owner's decision: [decisions.md](../decisions.md) (2026-12-14).
   A file in `MIGRATED` never builds one (`'pill-' + tone`, `` `gap-${n}` ``): write a map of whole
   names, or list the variants with `@source inline("pill-{ok,warn}")` in `tailwind.src.css` and mark
   the line `tailwind: inline`. Each migration adds its files to `MIGRATED`.
-- Layout tests see the utilities: `packages/ui-kit/test/css-layout.js` reads the cascade layers,
-  escaped names (`.md\:grid`) and the range media queries (`(width >= 1100px)`); pass
-  `'tailwind/tailwind.css'` (or a compiled file) to `styleSheet([...])`.
+- Arbitrary values and variants are found whole up to their `]`
+  (`grid-cols-[repeat(auto-fill,minmax(180px,1fr))]`, `data-[state=open]:flex`, `[&>li]:p-2`), but the
+  brackets hold no space and no nested `[…]`: write `_` for a space, as Tailwind asks.
+- Layout tests see the utilities: `packages/ui-kit/test/css-layout.js` reads the cascade layers in
+  their declared order (an unlayered rule beats a utility; `utilities` beats `components`), escaped
+  names (`.md\:grid`) and the range media queries (`(width >= 1100px)`); pass
+  `'tailwind/tailwind.css'` (or a compiled file) to `styleSheet([...])`. Its limit: the variants
+  Tailwind writes as nested rules (`first:`, `last:`, `space-x-*`, `divide-*`, `[&>li]:`) are not
+  seen, so a layout test cannot rely on them.
 
 ## Collisions
 

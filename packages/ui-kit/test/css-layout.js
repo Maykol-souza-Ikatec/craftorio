@@ -12,7 +12,8 @@
 // with position: absolute or fixed is out of the flow: it takes no room in its parent (#518).
 // #872: it cascades the generated Tailwind stylesheet too ('tailwind/tailwind.css'): escaped class names
 // (`.md\:grid`), the range media syntax (`(width >= 1100px)`) and cascade layers, where an unlayered
-// rule of the app's stylesheets beats any utility.
+// rule of the app's stylesheets beats any utility and a later layer (theme, components, utilities) an
+// earlier one. Variants Tailwind writes as nested rules (`first:`, `space-x-*`, `[&>li]:`) are not seen.
 const fs = require('fs');
 const path = require('path');
 const { pageDirs, pageFile, pageFiles } = require('../../../scripts/source-tree');
@@ -184,26 +185,35 @@ function mediaMatches(cond, viewport) {
 }
 
 // #872: the stylesheet's cascade layers. Every `@layer <name> { … }` block comes out as its own chunk
-// (layered: true; the `@layer a, b;` statements are dropped), the rest as unlayered chunks, in order.
-// Inside a layer the @media / @container blocks left (they matched, or count as on) are unwrapped,
-// nested in a rule too (`.container { @media (…) { max-width: … } }`), so their declarations apply.
-function layerChunks(css) {
+// (layer: its name), the rest as unlayered chunks (layer: null), in order. `layers` collects the layer
+// names in the order they first appear, the `@layer a, b, c;` statement included: the cascade's layer
+// order. Inside a layer the @media / @container blocks left (they matched, or count as on) are
+// unwrapped, nested in a rule too (`.container { @media (…) { max-width: … } }`), so their declarations
+// apply. Other nested rules (`.first\:mt-0 { &:first-child { … } }`, `space-x-2`'s `:where(& > …)`) are
+// not resolved: their `&` selector never matches, so those variants are invisible to the layout tests.
+function layerChunks(css, layers = []) {
   const out = [];
   let i = 0;
   const re = /@layer\b([^;{]*)([;{])/g;
+  const known = (name) => { if (!layers.includes(name)) layers.push(name); return name; };
   for (let m; (m = re.exec(css));) {
     let depth = 0;
     for (let k = i; k < m.index; k++) depth += css[k] === '{' ? 1 : css[k] === '}' ? -1 : 0;
     if (depth !== 0) continue; // a nested @layer: part of the enclosing block
-    out.push({ text: css.slice(i, m.index), layered: false });
-    if (m[2] === ';') { i = re.lastIndex; continue; }
+    out.push({ text: css.slice(i, m.index), layer: null });
+    if (m[2] === ';') {
+      for (const name of m[1].split(',')) if (name.trim()) known(name.trim());
+      i = re.lastIndex;
+      continue;
+    }
     let end = re.lastIndex;
     for (let d = 1; end < css.length && d > 0; end++) d += css[end] === '{' ? 1 : css[end] === '}' ? -1 : 0;
-    out.push({ text: unwrapAtRules(css.slice(re.lastIndex, end - 1)), layered: true });
+    const name = known(m[1].trim() || `#anonymous-${layers.length}`);
+    out.push({ text: unwrapAtRules(css.slice(re.lastIndex, end - 1)), layer: name });
     i = end;
     re.lastIndex = end;
   }
-  out.push({ text: css.slice(i), layered: false });
+  out.push({ text: css.slice(i), layer: null });
   return out.filter((c) => c.text.trim());
 }
 function unwrapAtRules(css) {
@@ -239,26 +249,28 @@ function dropUnmatchedMedia(css, viewport, atRule = 'media') {
 // box's width in px, for the @container rules (#591)
 function styleSheet(files, opts = {}) {
   const rules = [];
+  const layers = [];
   let order = 0;
   for (const f of files) {
     let css = fs.readFileSync(path.isAbsolute(f) ? f : page(f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     if (opts.viewport) css = dropUnmatchedMedia(css, opts.viewport);
     if (opts.container) css = dropUnmatchedMedia(css, opts.container, 'container');
-    for (const chunk of layerChunks(css)) {
+    for (const chunk of layerChunks(css, layers)) {
       for (const m of chunk.text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const decls = parseDecls(m[2]);
         for (const sel of m[1].split(/,(?![^(]*\))/)) {
           const s = sel.trim();
           if (!s || s.startsWith('@')) continue;
           const parts = parseSelector(s);
-          if (parts) rules.push({ selector: s, parts, spec: specificity(parts), order: order++, decls, file: f, layered: chunk.layered });
+          if (parts) rules.push({ selector: s, parts, spec: specificity(parts), order: order++, decls, file: f, layer: chunk.layer });
         }
       }
     }
   }
-  // #872: an unlayered rule beats a layered one whatever its specificity or order (the reverse for !important)
-  const rank = (important, layered) => (important ? (layered ? 1 : 0) : (layered ? 0 : 1));
-  const before = (a, b) => (a.important - b.important) || (rank(a.important, a.layered) - rank(b.important, b.layered)) || cmp(a.spec, b.spec) || a.order - b.order;
+  // #872: an unlayered rule beats a layered one, and a later layer (in the declared order) an earlier one,
+  // whatever their specificity or source order; the reverse for !important
+  for (const r of rules) r.layerRank = r.layer === null ? layers.length : layers.indexOf(r.layer);
+  const before = (a, b) => (a.important - b.important) || (a.important ? b.layerRank - a.layerRank : a.layerRank - b.layerRank) || cmp(a.spec, b.spec) || a.order - b.order;
   const cache = new WeakMap();
 
   function apply(st, { prop, value }) {
@@ -314,8 +326,8 @@ function styleSheet(files, opts = {}) {
     if (el.tag === 'button') st.padL = st.padR = '6px';
     if (el.tag === 'ul' || el.tag === 'ol') st.padL = '40px';
     const found = [];
-    for (const r of rules) if (matches(el, r.parts)) for (const d of r.decls) found.push({ ...d, spec: r.spec, order: r.order, layered: r.layered });
-    if (el.attrs.style) for (const d of parseDecls(el.attrs.style)) found.push({ ...d, spec: [1000, 0, 0], order: Infinity, layered: false });
+    for (const r of rules) if (matches(el, r.parts)) for (const d of r.decls) found.push({ ...d, spec: r.spec, order: r.order, layerRank: r.layerRank });
+    if (el.attrs.style) for (const d of parseDecls(el.attrs.style)) found.push({ ...d, spec: [1000, 0, 0], order: Infinity, layerRank: layers.length });
     found.sort(before);
     for (const d of found) apply(st, d);
     if ('hidden' in el.attrs) st.display = 'none';
@@ -331,7 +343,7 @@ function styleSheet(files, opts = {}) {
         if (!matches(p, r.parts)) continue;
         for (const d of r.decls) {
           if (d.prop !== prop) continue;
-          const k = { value: d.value, important: d.important, spec: r.spec, order: r.order, layered: r.layered };
+          const k = { value: d.value, important: d.important, spec: r.spec, order: r.order, layerRank: r.layerRank };
           if (!best || before(k, best) > 0) best = k;
         }
       }

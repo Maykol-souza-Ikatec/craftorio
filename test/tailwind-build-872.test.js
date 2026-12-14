@@ -37,6 +37,17 @@ test('#872 the scanner finds whole names only, also among punctuation', () => {
   assert.deepEqual(markupClassNames('<a class="pill ${tone} x-1">'), ['pill', 'x-1']);
 });
 
+test('#872 a bracket group with a space is not one candidate; _ stands for the space', () => {
+  const found = candidates('el.className = "grid-cols-[1fr 2fr] grid-cols-[1fr_2fr]";');
+  assert.ok(!found.has('grid-cols-[1fr 2fr]'));
+  assert.ok(found.has('grid-cols-[1fr_2fr]'));
+});
+
+test('#872 the 3D views\' .jsx sources are scanned', () => {
+  const files = sourceFiles();
+  for (const f of ['packages/ui-kit/run3d/hud.jsx', 'fronts/analyser/city3d/main.jsx']) assert.ok(files.includes(f), `${f} is not scanned`);
+});
+
 test('#872 the scanned files are the renderer\'s pages, and the committed tailwind.css is current', async () => {
   const files = sourceFiles();
   assert.ok(files.includes('apps/desktop/renderer/index.html'));
