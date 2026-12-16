@@ -101,6 +101,15 @@ Turn timeouts, per-run agent overrides, fallback chains, limits per model, retri
   account. `accounts-out.json` is neither read nor written. `workflow.started` has `accounts_v2: true` (absent: off), so
   a change in Settings never reaches a run in progress, and a child run follows its parent. A provider that is no CLI of
   the app has no account.
+  **Before each call (#909)**: every attempt of every turn (the handoff follow-up and the supervisor's included) goes through
+  `guardTurn` (`packages/engine/domains/accounts/guarded-turn.js`): check, call, record. The general budget is checked
+  before each attempt, not once per turn (never in a simulation). An `api` account also needs a ledger that can be written
+  and room in its limits (`checkLimits`); a subscription is not stopped by dollar limits. A call in progress may end above
+  a limit; the next one is refused with the code `CALL_REFUSED`, and the step fails with the account's name and the limit:
+  no retry, fallback or wait. Go by the code, never by the message: the account's name is free text. The call is recorded
+  when it ends, also after a timeout, a cancel or a crash. A record that fails never costs the answer: the run logs a
+  warning, the next guarded call writes it, and API calls are refused until then. A simulated run is checked against
+  the real account and recorded under `simulation:`.
 - **Alternating (#911)**: with that strategy saved and the flag `accountsAlternating` on, each new run takes the next
   eligible account of the provider after the last one used (`packages/engine/domains/accounts/alternating.js`): with A, B
   paused and C, runs go to A, C, A, C. The turn only orders the accounts inside each pass of the choice: one above its
