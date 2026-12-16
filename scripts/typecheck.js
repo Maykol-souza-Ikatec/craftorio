@@ -108,6 +108,7 @@ const CHECKED = [
   'packages/engine/domains/accounts/import.js',
   'packages/engine/domains/accounts/ledger.js',
   'packages/engine/domains/accounts/limits.js',
+  'packages/engine/domains/accounts/readings.js',
   'packages/engine/domains/accounts/store.js',
   'packages/engine/domains/agents/learnings-inbox.js',
   'packages/engine/domains/backlog/issue-author.js',

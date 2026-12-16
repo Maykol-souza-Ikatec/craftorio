@@ -48,9 +48,10 @@ What each run, roadmap, gate and notification file holds, and how old runs upgra
   null: to confirm, not available for distribution; `dir`, null for the CLI's own default folder),
   `order`, `strategy` (the saved one; with its flag off `readConfig` gives `strategyInForce: 'priority'`),
   `threshold`, `reserve`, `policy`, `limits` per account id, `exclusiveUse`, `importedAt` and `revision`. `state.json`: per
-  account id, `blockedUntil` (when a blocked account returns) and `balance` (#905: `usd` and `updatedAt`, UTC ISO, what the
-  owner gave with Update balance; absent: unknown), and its own `revision`. The balance is not in `config.json` so that
-  it can change during exclusive use, when the minimum is locked. A write of these two names the
+  account id, `blockedUntil` (when a blocked account returns), `windows`, `signIn` (the next item) and `balance` (#905:
+  `usd` and `updatedAt`, UTC ISO, what the owner gave with Update balance; absent: unknown), all optional, and its own
+  `revision`. The balance is not in `config.json` so that it can change during exclusive use, when the minimum is
+  locked. A write of these two names the
   revision it was based on and an outdated one is refused (`STALE_REVISION`); `write.slot` and `*.wait` are the
   lock between processes, gone after the write. A field the store's schemas do not list is refused, so no
   credential is ever saved: a new field is added to the schema. A damaged file is reported and never replaced;
@@ -61,6 +62,13 @@ What each run, roadmap, gate and notification file holds, and how old runs upgra
   default folder as `System default` with `dir: null`, all with `type: null`. An import that found nothing is recorded
   too: later accounts are added by the owner. The settings' own list and the CLIs' folders are never changed, and runs
   keep using that list. An error (a damaged `config.json`) is logged and the next opening tries again.
+- An account's readings in `accounts/state.json` (#904, `packages/engine/domains/accounts/readings.js`; nothing in the
+  app calls it yet): `windows["five-hour"]` and `windows.weekly`, each with `reading` (`usedPercent`, 0 to 100 or
+  null; `readAt`; `end`, the renewal or null; `noLimit`, true when the provider confirmed there is no such limit) and
+  `reference` (`end`, `tokens`, `unreported`: the last window that reached its limit, which the estimate compares
+  with). `signIn`: `state` (`signed-in | sign-in-again | unavailable`) and `at`. Only what was read is saved:
+  `readAccount` works out `source` (`official | estimate | unknown`), the window's start, its tokens and whether the
+  reading is outdated from `now` and the ledger. No message text or e-mail is saved.
 - `accounts/ledger.jsonl` (#903, `packages/engine/domains/accounts/ledger.js`): what each call used, one JSON line
   per call; nothing in the app writes it yet. Fields: `id`, `time` (UTC ISO), `accountId` (`simulation:<id>` for a
   simulated call, apart from the real totals), `model`, `tokens` (`input`, `output`, `cache_read`, `cache_write`;
@@ -70,7 +78,8 @@ What each run, roadmap, gate and notification file holds, and how old runs upgra
   `.bak`: the first record of an `id` stays, and the lock is a slot of its own (`ledger.slot`). Another field is
   refused, as in the store. A damaged line is left as it is and counted in the totals' `unreadable`. `readTotals`
   cuts the day, the week (from Monday) and the month in the workspace time zone and gives the period's `end`; `readSince`
-  adds up from an instant on, across months. Neither creates the folder.
+  adds up from an instant on, across months; `readWindow` (#904) adds up the tokens between two instants. None of them
+  creates the folder.
 - The limits of an API account (#905, `packages/engine/domains/accounts/limits.js`) have no file of their own: `checkLimits`
   reads `limits` of `config.json`, `balance` of `state.json` and the ledger on every check, and writes nothing.
 - `discovery/<project id>/` (#256, `packages/engine/domains/discovery/discovery.js`): the discovery cards, private to the

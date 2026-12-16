@@ -1,8 +1,8 @@
 // @ts-check
 // The new accounts' data (#899, behind the accountsV2 flag of settings.json), apart from today's
 // `providers.<provider>.accounts`: <workspace>/accounts/config.json (what the owner set) and state.json (what
-// the app learned about each account, and its balance: limits.js). The folder is created by the first
-// write, never by a read.
+// the app learned about each account: its readings, written by readings.js; and its balance: limits.js). The folder
+// is created by the first write, never by a read.
 // - A write names the revision it was based on; an outdated one is refused (code STALE_REVISION). The check and
 //   the write hold a slot inside the folder (engine/machine-slot.js), so two processes cannot both pass it.
 // - Only the fields of the schemas below are saved or read, so a credential cannot be kept by mistake. A refusal
@@ -27,7 +27,13 @@ const { writeJsonSafe } = require('../workspace-files/atomic-state');
  *   limits: Record<string, AccountLimits>, exclusiveUse: ExclusiveUse | null, importedAt?: string, revision: number }} SavedConfig
  *   importedAt: when the accounts the owner already had were imported (import.js), absent before that
  * @typedef {SavedConfig & { strategyInForce: Strategy }} Config strategyInForce: the one today's flags allow, never saved
- * @typedef {{ accounts: Record<string, { blockedUntil?: string | null, balance?: Balance }>, revision: number }} State
+ * @typedef {'five-hour' | 'weekly'} WindowName
+ * @typedef {{ usedPercent: number | null, readAt: string, end: string | null, noLimit: boolean }} Reading end: the renewal
+ * @typedef {{ end: string, tokens: number, unreported: number }} Reference a window that reached its limit (readings.js)
+ * @typedef {{ reading?: Reading, reference?: Reference }} SavedWindow
+ * @typedef {{ state: 'signed-in' | 'sign-in-again' | 'unavailable', at: string }} SignIn
+ * @typedef {{ blockedUntil?: string | null, windows?: Partial<Record<WindowName, SavedWindow>>, signIn?: SignIn, balance?: Balance }} AccountState
+ * @typedef {{ accounts: Record<string, AccountState>, revision: number }} State
  * @typedef {{ usd: number, updatedAt: string }} Balance what the owner read at the provider, and when (UTC ISO)
  * @typedef {{ name: string, defaults: Record<string, any>, properties: Record<string, any> }} StoredFile
  */
@@ -86,6 +92,17 @@ const CONFIG = {
   },
 };
 
+const COUNT = { type: 'integer', minimum: 0 };
+const WINDOW = only({
+  reading: only({
+    usedPercent: { type: ['number', 'null'], minimum: 0, maximum: 100 },
+    readAt: UTC_TIME,
+    end: { ...UTC_TIME, type: ['string', 'null'] },
+    noLimit: { type: 'boolean' },
+  }, ['usedPercent', 'readAt', 'end', 'noLimit']),
+  reference: only({ end: UTC_TIME, tokens: COUNT, unreported: COUNT }, ['end', 'tokens', 'unreported']),
+});
+
 /** @type {StoredFile} */
 const STATE = {
   name: 'state.json',
@@ -93,8 +110,11 @@ const STATE = {
   properties: {
     accounts: {
       type: 'object',
+      // every field is optional: a file saved before the readings (#904) has only blockedUntil
       additionalProperties: only({
         blockedUntil: { type: ['string', 'null'] },
+        windows: only({ 'five-hour': WINDOW, weekly: WINDOW }),
+        signIn: only({ state: oneOf('sign-in state', ['signed-in', 'sign-in-again', 'unavailable']), at: UTC_TIME }, ['state', 'at']),
         // here and not in config.json: it changes during exclusive use, when the minimum is locked (#905)
         balance: only({ usd: USD, updatedAt: UTC_TIME }, ['usd', 'updatedAt']),
       }),
@@ -172,7 +192,8 @@ async function writeConfig(ws, patch, { revision }) {
 }
 
 /**
- * What the app learned about each account (when a blocked one returns) and its balance. Throws when state.json is damaged.
+ * What the app learned about each account (when a blocked one returns, its readings, its sign-in) and its balance.
+ * Throws when state.json is damaged.
  * @param {Workspace} ws
  * @returns {State}
  */

@@ -15,6 +15,8 @@
 // readTotals(ws, { accountId, period }) adds up the day, week or month in the workspace's time zone, and says when it
 // ends; readSince(ws, { accountId, since }) adds up from an instant on (#905). They never create the folder.
 // A damaged line is left as it is and counted in `unreadable`; the next call starts on a new line.
+// readWindow(ws, { accountId, start, end }) adds up the tokens between two instants, for a provider's window, which
+// starts at any minute; callTimes(ws, { accountId, since }) says when the calls were, to find where one starts (#904).
 
 const fs = require('fs');
 const path = require('path');
@@ -177,6 +179,10 @@ async function recordCall(ws, call, { waitMs = 15e3 } = {}) {
   }
 }
 
+// An account's lines from `start` to `end` (epoch ms, the end excluded)
+const linesBetween = (/** @type {Line[]} */ lines, /** @type {string} */ accountId, /** @type {number} */ start, /** @type {number} */ end) => (
+  lines.filter((l) => l.accountId === accountId && Date.parse(l.time) >= start && Date.parse(l.time) < end));
+
 /** @returns {Spending} */
 function spendingOf(/** @type {Line[]} */ lines) {
   return {
@@ -199,7 +205,7 @@ function readTotals(ws, { accountId, period, now = Date.now() }) {
   if (!Object.hasOwn(PERIODS, period)) throw new Error(`The accounts ledger has no period "${period}": use day, week or month`);
   const [start, end] = PERIODS[period](now, readSettings(ws).timeZone);
   const { lines, unreadable } = readLedger(ws);
-  const calls = lines.filter((l) => l.accountId === accountId && Date.parse(l.time) >= start && Date.parse(l.time) < end);
+  const calls = linesBetween(lines, accountId, start, end);
   const all = spendingOf(calls);
   const byModel = [...new Set(calls.map((l) => l.model))].map((model) => {
     const own = spendingOf(calls.filter((l) => l.model === model));
@@ -222,8 +228,31 @@ function readSince(ws, { accountId, since }) {
   return { ...spendingOf(lines.filter((l) => l.accountId === accountId && Date.parse(l.time) >= start)), unreadable };
 }
 
+/**
+ * The tokens of an account between two instants (epoch ms, the end excluded). Throws when the file cannot be read.
+ * @param {Workspace} ws
+ * @param {{ accountId: string, start: number, end: number }} query
+ * @returns {{ tokens: TokenFigure, unreported: number }} unreported: how many of the calls reported no tokens
+ */
+function readWindow(ws, { accountId, start, end }) {
+  const calls = linesBetween(readLedger(ws).lines, accountId, start, end);
+  return { tokens: spendingOf(calls).tokens, unreported: calls.filter((l) => l.tokens === null).length };
+}
+
+/**
+ * When an account's calls from `since` (epoch ms, included) on were, in order.
+ * @param {Workspace} ws
+ * @param {{ accountId: string, since: number }} query
+ * @returns {number[]}
+ */
+function callTimes(ws, { accountId, since }) {
+  return linesBetween(readLedger(ws).lines, accountId, since, Infinity).map((l) => Date.parse(l.time)).sort((a, b) => a - b);
+}
+
 module.exports = {
+  callTimes,
   readSince,
   readTotals,
+  readWindow,
   recordCall,
 };
