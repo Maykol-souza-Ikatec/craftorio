@@ -1,16 +1,23 @@
 @screen-projects
 Feature: Projects, a screen of the menu with a page per project
   Projects is an area of the bar (#622), its first screen "All projects", and is no longer a page of Settings.
-  The Projects screen lists the project cards; a card opens the project's page, whose tabs are, since the
-  project screen's tabs (the owner's redesign of 2026-11-28), Summary (a card per tab, the folder, repository
-  and unpushed commits among them), Runs, Code (the City and the Conflict map, the files most runs edit, one
-  at a time), Quality, Security (#154), Reports and Settings. The Roadmap and Analytics › Performance no longer draw a conflict
+  The Projects screen lists the project cards; a card opens the project's page, which has no tabs of
+  its own (#985): the sidebar leads to its screens, Summary (a card per screen, the folder, repository and unpushed
+  commits among them), Security (#154), Quality (Tests too), Activity (its runs), Code map (the City), Conflict map
+  (the files most runs edit) and Reports under Understand, and its settings (How it works, General, Advanced) under
+  Projects. While the sidebar is collapsed, a compact select on the page offers the same items. The Roadmap and Analytics › Performance no longer draw a conflict
   map of their own: a one-line link leads to the project's Conflict map.
   The demo project "demo-app" (features/support/app.js) points to github.com/example/demo-app, has 2
   commits not pushed on its local main, and its folder is a plain folder, not a git repository.
 
-  # journey (#220): #354's tabs, then #730's tab order (no Refactor and no Architecture tab, the City is the Code
-  # tab's first view); #730's Portuguese tab names are checked by apps/desktop/test/i18n-ptbr-220.test.js
+  # journey (#220): #354's page, then #985: the seven tabs of #730 are gone, the sidebar is the page's only top-level
+  # navigation. Every item opens its screen and is the only current one, by keyboard, the Code map the City even
+  # right after the Conflict map; a section of the settings without an item (Workflows) lights How it works, even
+  # after Advanced. The sidebar collapsed: the screen stays, the compact select offers the sidebar's items and opens
+  # each screen, and goes with the sidebar's return. The counts are security.feature's (the demo project has none
+  # here) and the unit tests'. The Portuguese names are checked by apps/desktop/test/i18n-ptbr-220.test.js
+  # Budget (build/projects), within it: -3 definitions (the tab list's two checks, "no Refactor and no Architecture
+  # tab"), +4 (no tabs, each screen from the sidebar or the select, collapse / expand, the select's items).
   # #420: a repository's .craftorio/project.yaml may fix the language of its content (`language: en`): the project
   # page then says "Repository content: English" and why (the repository's project file sets it). The demo project
   # has no such file at first, so the line is not shown (the assumption: no `language`, no line); once the file sets
@@ -19,8 +26,9 @@ Feature: Projects, a screen of the menu with a page per project
   # stepDefinitions raised 81 -> 84 for #420: +3 phrases no existing one says (the repository sets its content
   # language, the page says it with the reason, the page does not say it); the reload and the Projects steps reuse
   # the suite's definitions. Scenarios stay 8: this scenario was extended, none added.
-  @issue-354 @issue-730 @issue-420
-  Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Security, Reports and Settings tabs in this order
+  # #627: Probe, an item of Understand, opens its own screen from both
+  @issue-354 @issue-730 @issue-420 @issue-985 @issue-627
+  Scenario: Projects opens from the menu, and the sidebar, or a compact select while it is collapsed, opens every screen of a project's page
     Given the app is open
     When I open "Settings" in the sidebar
     Then Settings has no "Projects" tab
@@ -29,20 +37,51 @@ Feature: Projects, a screen of the menu with a page per project
     And the Projects screen offers "Open folder" and "New project"
     And the Projects screen lists the project "demo-app"
     When I open the project "demo-app" from the Projects screen
-    Then the project page of "demo-app" has the tabs "Summary", "Runs", "Code", "Quality", "Security", "Reports" and "Settings"
-    And the project page's tabs are "project-tab-summary", "project-tab-runs", "project-tab-code", "project-tab-quality", "project-tab-security", "project-tab-reports" and "project-tab-settings", in this order
-    And the project page has no "Refactor" tab and no "Architecture" tab
+    Then the project page of "demo-app" is open
+    And the project page has no tabs of its own, its open screen right under its header
     And the project tab "Summary" is selected
     And the Overview shows the repository "https://github.com/example/demo-app" and 2 commits not pushed
     And the project page does not say which language its repository's content is written in
-    When I open the "City" project tab
-    Then the project tab "Code" is selected
+    And each project screen opens from the sidebar, its entry the only current one:
+      | entry        | shows        |
+      | Security     | Security     |
+      | Quality      | Quality      |
+      | Tests        | Quality      |
+      | Probe        | Probe        |
+      | Activity     | Runs         |
+      | Reports      | Reports      |
+      | Summary      | Summary      |
+      | How it works | How it works |
+      | General      | General      |
+      | Advanced     | Advanced     |
+    When I open the "Workflows" section of the project settings
+    Then the project tab "How it works" is selected
+    When I open the "Conflict map" project tab
+    Then the project tab "Conflict map" is selected
+    And the Conflict map tab says the project folder is not a git repository
+    When I open the "Code map" project tab
+    Then the project tab "Code map" is selected
     And the Code tab shows its "City"
     And the City tab has no Facts and City switch
-    When I open the "Conflict map" project tab
-    Then the project tab "Code" is selected
-    And the Code tab shows its "Conflict map"
-    And the Conflict map tab says the project folder is not a git repository
+    When I collapse the sidebar
+    Then the compact select is on "Code map" and offers every sidebar item of "Understand" and "Projects"
+    And each project screen opens from the compact select, its entry the only current one:
+      | entry        | shows        |
+      | Summary      | Summary      |
+      | Security     | Security     |
+      | Quality      | Quality      |
+      | Probe        | Probe        |
+      | Activity     | Runs         |
+      | Conflict map | Conflict map |
+      | Code map     | City         |
+      | Reports      | Reports      |
+      | How it works | How it works |
+      | General      | General      |
+      | Advanced     | Advanced     |
+      | Tests        | Quality      |
+    When I expand the sidebar
+    Then the project page has no tabs of its own, its open screen right under its header
+    And the project tab "Tests" is selected
     When the repository of the project "demo-app" sets its content language to "en"
     And I reload the app
     And I open "Projects" in the sidebar
@@ -69,7 +108,7 @@ Feature: Projects, a screen of the menu with a page per project
   # project's Overview cards are project-workflows-729.feature's.
 
   # #741: a card's Edit opens the project's settings, no longer the old New / Edit project dialog.
-  # #267: the settings are no longer one long collapsible form but five sections listed on the left, each with a
+  # #267: the settings are no longer one long collapsible form but sections listed on the left, each with a
   # summary of what it has chosen. The Workflows section has a row per kind with the new-project wizard's tiles;
   # a pick fills the workflow parameters shown under the row and is only an unsaved change (the save bar lists
   # it) until Save: Discard puts the earlier pick back. The other settings keep working in their sections
@@ -115,7 +154,14 @@ Feature: Projects, a screen of the menu with a page per project
   # 1400 wide window with the sidebar open: no tile over another, no word out of its tile or over "What proves it".
   # The narrow window (1100) is checked in the next scenario. Budget (build/projects): stepDefinitions raised
   # 80 -> 81 for #433: +1 phrase no existing one says (the tiles laid out: a geometry check), scenarios stay 8.
-  @issue-741 @issue-267 @issue-290 @issue-278 @issue-291 @issue-422 @issue-433
+  # #608: the sections are six, "How it works" first and open by default: a row per choice the import asked (named here
+  # by its question's id in packages/shared/import-rules-data.js), a click opens the import's own question card in the
+  # section. Publishing on each change moves the release style too, listed before Save; Discard puts both back. The push
+  # turned on there is the same draft Workflow parameters shows ("yes", read "Push the local base"), discarded at the
+  # end. The demo project has no readings: its GitHub address alone is what makes the push question exist.
+  # Budget (build/projects): within it, none raised: +2 phrases no existing one says (answering a choice there, what a
+  # choice shows with what it moves). Scenarios stay 6: this scenario was extended, none added.
+  @issue-741 @issue-267 @issue-290 @issue-278 @issue-291 @issue-422 @issue-433 @issue-608
   Scenario: Edit on a project card opens the project's settings in sections, a workflow per issue type picked there stays unsaved until Discard puts it back and is kept once saved until the defaults are restored, documents kept in another project's repository can be pushed automatically, and auto-merge, off by default, shows its merge method and minimum review score once on and keeps them saved
     Given the app is open
     And the workspace has a second project "team-docs" whose repository is public
@@ -123,8 +169,21 @@ Feature: Projects, a screen of the menu with a page per project
     And I open the settings of the project "demo-app" from the Projects screen
     Then the settings of the project "demo-app" are open
     And the project dialog is not shown
-    And the project settings list the sections "Workflows", "Workflow parameters", "Documents", "General" and "Advanced" on the left, each with a summary
+    And the project settings list the sections "How it works", "Workflows", "Workflow parameters", "Documents", "General" and "Advanced" on the left, each with a summary
     And the project settings have no unsaved changes
+    When I open the "How it works" section of the project settings
+    And I answer "when_release" with "On each change" in How it works of the project settings
+    Then How it works of the project settings shows "when_release" answered "On each change", also changing "release"
+    When I discard the project settings' changes
+    Then the project settings have no unsaved changes
+    And How it works of the project settings shows "when_release" answered "When I decide", also changing "nothing"
+    When I answer "push" with "It goes to GitHub by itself" in How it works of the project settings
+    And I open the "Workflow parameters" section of the project settings
+    And I open the "Feature" tab of the project's workflow parameters
+    Then the project's workflow parameter "push_after_merge" is "Push the local base", from "this project"
+    And the project settings' save bar lists the unsaved change "Push after the merge"
+    When I discard the project settings' changes
+    Then the project settings have no unsaved changes
     When I open the "Workflows" section of the project settings
     Then the project settings list a workflow for the issue types "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert"
     And the issue type "feat" shows the workflow "feature" badged "default", with its mode and what it proves

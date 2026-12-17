@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
+const { declaredKeys } = require('../../engine/expected-files');
 const { WorkflowRun } = require('../../engine/workflow');
 const { readLocalIssues } = require('../../domains/backlog/local-backlog');
 const issueFiling = require('../../domains/backlog/issue-filing');
@@ -354,6 +355,49 @@ test('#839 overlapping work in the same stage is rejected before any issue is wr
   assert.equal(state.state, 'fallback');
   assert.match(state.error, /src\/app\.js/i);
   assert.deepEqual(service.local(), []);
+});
+
+test('#1047 the translation keys of the answer reach the filed issue, for existing and new catalogs', async (t) => {
+  const keys = ['reports.title', 'reports.empty'];
+  const answer = stagedDraft();
+  const [contract] = answer.stages[0].issues;
+  contract.expected_files = [
+    { path: 'src/app.js', certainty: 'existing' },
+    { path: 'locales/en.json', certainty: 'existing', keys },
+    { path: 'locales/pt-BR.json', certainty: 'certain', keys },
+  ];
+  // the same keys as the writer puts them in the body, whose section the service rebuilds
+  contract.body = contract.body.replace('## Expected files', '## Expected files\n\n- `src/app.js`\n- `locales/en.json`, `locales/pt-BR.json` (new): keys `reports.title`, `reports.empty`');
+  assert.deepEqual(declaredKeys(contract.body).get('locales/en.json'), keys);
+  const service = setup(t, { answer });
+  service.start();
+  const done = await afterFiling(service);
+  assert.equal(done.state, 'done', done.error);
+  const filed = service.local().find((issue) => issue.title === 'Define the reports API');
+  assert.deepEqual([...declaredKeys(filed.body)], [['src/app.js', null], ['locales/en.json', keys], ['locales/pt-BR.json', keys]]);
+});
+
+test('#1047 missing, empty or malformed keys, and keys of a file that is no catalog, leave only the path', async (t) => {
+  const answer = stagedDraft();
+  const [contract] = answer.stages[0].issues;
+  const files = {
+    'src/app.js': ['reports.title'],
+    'locales/en.json': undefined,
+    'locales/de.json': [],
+    'locales/fr.json': ['reports.*'],
+    'locales/es.json': ['reports.title', 'reports..empty'],
+    'locales/it.json': ['the new text'],
+    'locales/generated/en.json': ['reports.title'],
+  };
+  contract.expected_files = Object.entries(files).map(([file, keys]) => ({ path: file, certainty: 'existing', ...(keys ? { keys } : {}) }));
+  contract.body = contract.body.replace('## Expected files', '## Expected files\n\n- `locales/en.json`: keys `reports.title`');
+  const service = setup(t, { answer });
+  service.start();
+  const done = await afterFiling(service);
+  assert.equal(done.state, 'done', done.error);
+  const { body } = service.local().find((issue) => issue.title === 'Define the reports API');
+  assert.ok(body.includes(`## Expected files\n\n${Object.keys(files).map((file) => `- \`${file}\``).join('\n')}\n\n`), body);
+  assert.deepEqual([...new Set(declaredKeys(body).values())], [null]);
 });
 
 test('#839 a failed agent offers the mechanical fallback without creating an epic', async (t) => {

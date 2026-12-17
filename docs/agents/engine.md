@@ -7,12 +7,14 @@ documents the same features for users; these topics are the implementer's summar
 Which field is valid where, its type and the loader's message: [the field reference](engine/field-reference.md)
 (generated from the loader's rule table, #352; gitignored like the code map).
 
+- [Accounts v2: the distributed accounts (#908)](engine/accounts-v2.md): Which registered account a run's turns and the calls outside a run use with `accountsV2` on, how each call is checked against the limits and recorded, the turns of Alternating, the scores of Smart and exclusive use.
 - [Agents and steps](engine/agents-and-steps.md): What agents and steps declare: skills, fan-out, transitions, gates, inputs and agent options (the machine steps and the guards around a turn are their own topics).
 - [Rust build cache](engine/build-cache.md): The shared Cargo target per project and toolchain, sccache, the affected crates first and the cache's cap (#200).
 - [Chaining: declared outputs and `then` (#134)](engine/chaining.md): Declared run outputs and `then`: what a finished run hands to the next one, and how the service starts it.
 - [How a run waits for the CI (#646)](engine/ci-wait.md): The `ci` step's wait for a pull request's checks: no end by the clock while they work, a platform that stopped answering told apart from a red, and what the person's answer at `ci_failed` does.
 - [The commit check step (#279)](engine/commit-check.md): How a run guards its commit messages: Conventional Commits, `type(scope)!: subject (#n)`, unless the project keeps its own convention.
 - [The dependency check step (#166)](engine/dependency-check.md): How a run guards the npm packages its diff adds or changes: install scripts, malicious packages, heuristics and the gate for a new direct dependency.
+- [Nothing long on the engine's thread (#657)](engine/engine-thread.md): The engine serves every screen and every run from one thread: what may run on it, what goes to a worker thread, and how a program is called.
 - [Evidence: screenshots per step and round (#146)](engine/evidence.md): Where a run's screenshots go (`evidence/<step>/round-<n>/`), the evidence index and who reads it.
 - [The format check step (#282)](engine/format-check.md): How the style workflow proves that the formatter's diff is formatting only, and stops a style run whose diff changes logic.
 - [Fronts: the engine side of a front (#590)](engine/fronts.md): Phase 4 of the reorganisation study: a front package carries the channels, areas and domain modules only it uses; the engine discovers them from the installed fronts and serves the ones the app's composition names.
@@ -31,6 +33,7 @@ Which field is valid where, its type and the loader's message: [the field refere
 - [The engine's modules by area (#250)](engine/run-modules.md): Which file owns which part of a run: `packages/engine/engine/workflow.js` keeps the run loop, one module per area in `packages/engine/engine/run/` holds the rest, so an engine change touches one module.
 - [Saved pipelines (#135)](engine/saved-pipelines.md): Saved pipelines (`<workspace>/pipelines/*.yaml`): their shape, how they are checked, and how they run as a chain.
 - [The secret scan step (#49)](engine/secret-scan.md): How a run looks for secrets in its own commits, and why a scan that did not happen is never taken for one that passed.
+- [The served engine: its health and its stop (#975)](engine/served-engine.md): How to ask `npm run serve` whether it answers, what SIGTERM or Ctrl+C does to it, and its identity.
 - [Sessions and handoff notes](engine/sessions-and-handoff-notes.md): Session modes (persistent, ephemeral, handoff), handoff notes, context and request limits, the prompt cache, turn metrics and costs, idle agents.
 - [Step fragments: `fragment: <name>` (#434)](engine/step-fragments.md): Step bodies several workflows share, kept once in `fragments/<name>.yaml` and included by a step's `fragment:` key; a project's workflow set composed from them by the ways-of-working interview (#487).
 - [The run's step registry (#177)](engine/step-registry.md): How the steps, machine operations and template filters that security, releases and refactor own join the run without the run requiring those modules, and the layers `scripts/layers.js` enforces.

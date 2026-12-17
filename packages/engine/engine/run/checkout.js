@@ -17,7 +17,8 @@
 // output carries the worktree's real branch. #396 `branchDeveloperCommits`: a detached worktree whose HEAD holds
 // the developer's commits is put on the run's branch first, so that step passes on its first visit.
 // #188 `ensureRunBranch`: before a step or a delegation whose text reads `run_branch` (the PR steps), the worktree is
-// put on a named branch (run/<run id> when detached) and ctx.run_branch names it.
+// put on a named branch (run/<run id> when detached) and ctx.run_branch names it. #706: a workflow with no step that
+// makes the run's branch (`makesBranch`) gets it from `setupWorktree`.
 // The git operations themselves are packages/engine/engine/worktree.js.
 
 'use strict';
@@ -25,8 +26,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
-const { engineGitEnv, withSafeGit } = require('../engine-git');
+const { headOf } = require('../git-head');
 const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
 const {
@@ -41,6 +41,7 @@ const {
   retireWorktree,
   runBranch,
   syncWithBase,
+  tryGit,
 } = require('../worktree');
 const capabilities = require('../capabilities');
 
@@ -57,6 +58,7 @@ const buildCache = require('../build-cache');
 const { pathCrates } = require('../cargo-affected');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
+const { isAgentStep } = require('./load');
 const { dependencyGuard } = require('./step-registry');
 const {
   DEVELOPER_STEPS,
@@ -100,27 +102,22 @@ const passthroughOf = (run) => (typeof run.envPassthrough === 'function' ? run.e
 // (the worktree's workDir, a subfolder when the project is not at the repository's root). A remote run starts from
 // origin/<base> (worktree.js baseRef), so that ref is read when it exists, the local branch only when it does not;
 // never the run's branch.
-function baseApprovedScripts(wt) {
+async function baseApprovedScripts(wt) {
   if (!wt?.repo || !wt.base) return [];
   const remote = `origin/${wt.base}`;
-  const exists = (ref) => {
-    try {
-      execFileSync('git', withSafeGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]), { env: engineGitEnv(), cwd: wt.repo, stdio: 'ignore', windowsHide: true, timeout: 10000 });
-      return true;
-    } catch { return false; }
-  };
-  const base = wt.remote !== false && exists(remote) ? remote : wt.base;
+  const onOrigin = wt.remote !== false && await tryGit(['rev-parse', '--verify', '--quiet', `${remote}^{commit}`], wt.repo, { timeout: 10000 });
+  const base = onOrigin ? remote : wt.base;
   const dir = wt.dir && wt.workDir ? path.relative(wt.dir, wt.workDir).split(path.sep).join('/') : '';
   return dependencyGuard().projectApprovedScripts({ repo: wt.repo, base, dir });
 }
 
 // #166: the install scripts the owner allowed at a dependency gate (the workspace's list) run after the install;
 // #232: so do the ones the project's base branch approves (package.json allowScripts), never the run's own.
-// The base's list is read once, on the first script package.
-function scriptAllowance(run) {
-  let approved;
+// The base's list is read once, before the install (#657: the install asks in the middle of its own work, where git would hold the engine).
+async function scriptAllowance(run) {
+  const approved = new Set(await baseApprovedScripts(run.worktree));
   const workspace = path.dirname(path.dirname(run.runDir));
-  return (name, version) => (approved ??= new Set(baseApprovedScripts(run.worktree))).has(`${name}@${version}`)
+  return (name, version) => approved.has(`${name}@${version}`)
     || dependencyGuard().installScriptAllowed(workspace, name, version);
 }
 
@@ -207,6 +204,17 @@ function worktreeTarget(cfg, ctx) {
   };
 }
 
+// #706: a step that puts the detached worktree on the run's branch: an agent (its prompt names the branch), or a
+// machine step with its own `branch:` (record_docs, release_notes…)
+const makesBranch = (step) => isAgentStep(step) || !!step.branch;
+
+// #706: no step makes the run's branch (style.yaml): the engine does, or its local merge has nothing to merge
+async function branchWithoutAgent(run, dir) {
+  if ((run.wf.steps || []).some(makesBranch)) return;
+  const branch = await runBranch({ dir, runId: run.runId });
+  run.emitEvent('log', { level: 'info', message: `worktree: no step of this workflow creates the run's branch; the engine put it on ${branch}` });
+}
+
 const methods = {
   // ---- git worktree per run (orchestrator.worktree: { repo, base }) ------------------------
   // The run works in its own checkout, <worktreesDir>/<run_id>, detached at the freshly fetched
@@ -250,6 +258,7 @@ const methods = {
       this.restoredWorkNote = 'The worktree holds uncommitted work from the previous attempt of this run (saved as a WIP commit when it ended, restored as staged changes): check it with `git status` and `git diff --cached`, keep what is right and commit it with your own work.';
       log('info', `worktree: restored the previous attempt's uncommitted work on ${prev.branch}`);
     }
+    await branchWithoutAgent(this, info.dir);
     const how = info.reused ? 'reusing' : info.recreated ? 'recreated' : 'created';
     this.emitEvent('worktree.ready', {
       dir: info.dir, work_dir: info.workDir, repo: info.repo, base: info.base, ref: info.ref, commit: info.commit, reused: info.reused, recreated: info.recreated, ...(info.fork ? { fork: true } : {}),
@@ -384,7 +393,7 @@ const methods = {
         previous,
         log: (level, message) => this.emitEvent('log', { level, message }),
         ignoreScripts: this.ignoreInstallScripts !== false,
-        allowScript: scriptAllowance(this),
+        allowScript: await scriptAllowance(this),
       });
     } catch (e) {
       if (this.abort.signal.aborted) throw e;
@@ -628,19 +637,12 @@ const methods = {
 
   // The commit checked out in the run's worktree, or null (no worktree: a simulation, not a git repo).
   worktreeHead() {
-    if (!this.worktree) return null;
-    try {
-      return execFileSync('git', withSafeGit(['rev-parse', 'HEAD']), { env: engineGitEnv(), cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim() || null;
-    } catch { return null; }
+    return this.worktree ? headOf(this.worktree.workDir || this.worktree.dir)?.commit || null : null;
   },
 
   // The branch checked out in the run's worktree, or null (none, or a detached HEAD).
   worktreeBranch() {
-    if (!this.worktree) return null;
-    try {
-      const b = execFileSync('git', withSafeGit(['rev-parse', '--abbrev-ref', 'HEAD']), { env: engineGitEnv(), cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
-      return b && b !== 'HEAD' ? b : null;
-    } catch { return null; }
+    return this.worktree ? headOf(this.worktree.workDir || this.worktree.dir)?.branch || null : null;
   },
 
   // #188: the run's branch for its PR steps (`run_branch` in the templates, fragments/pr-pipeline.yaml), in ctx.run_branch:

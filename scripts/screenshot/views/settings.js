@@ -6,6 +6,15 @@
 // machine-unknown (the threads cannot be read: today's defaults), machine-suggestion (auto, on, and
 // the memory guard held or stopped runs on 3 days of the last 7: the suggestion and its Apply),
 // workspace-refused (#106: Change… picked a folder with another project's files, the refusal shown).
+// accounts-v2 (#919, with --tab agents): Agents and accounts, Accounts v2 on, an account in each state, the use of the
+// day and every kind of figure (official, estimate, unknown); a row expands (#922) with --click
+// "[data-testid=accounts-v2-usage-toggle][data-account-id=personal]": personal has several models in both windows, grok
+// unknown ones, old-import an outdated reading with an estimate; accounts-v2-waiting: the same with a run in progress and
+// the next queued one waiting (scripts/screenshot/channels.js demoAccountsWaiting); accounts-v2-empty: no account;
+// accounts-v2-error: a damaged accounts file; accounts-v2-add (#920): accounts-v2 with API offered too (channels.js
+// demoAccountsAdd) and simulation-only on, so Sign in opens a simulated terminal and never a real CLI.
+// #984, with the command's own options: the sidebar collapsed (the compact select) is
+// --click "[data-testid=area-menu-toggle]"; the search is --fill "#set-search=language" (a name no setting has: no match).
 // --stable <state> (#171): the stable release check, answered by its simulation hook (no git):
 // update (a newer release out: the banner with its changelog, About's last check "new version"),
 // current (up to date: no banner, About's last check "up to date") or main (a checkout of main: off).
@@ -41,15 +50,21 @@ function demoBuildCache(ws, projectId) {
   });
 }
 
-// the memory guard's events (#276) of three runs on three days of the last week
+// the memory guard's events (#276) of three runs on three days of the last week, in the index the suggestion reads (#1033)
 function demoMemoryGuard(ws) {
+  const { openStore } = require('@craftorio/engine/domains/workspace/store');
   const at = (days, hour) => new Date(Date.now() - days * 864e5 - hour * 36e5).toISOString();
   const runs = [
     ['20261007-221402-a1b2c3d4', [{ type: 'memory.hold', ts: at(5, 2), step_id: 'suite', free_bytes: 2.1 * 1024 ** 3 }]],
     ['20261009-031155-e5f6a7b8', [{ type: 'process.killed', ts: at(3, 4), step_id: 'develop', pid: 4242, bytes: 9.4 * 1024 ** 3 }]],
     ['20261011-235930-c9d0e1f2', [{ type: 'memory.hold', ts: at(1, 1), step_id: 'suite' }, { type: 'process.killed', ts: at(1, 0), step_id: 'suite', pid: 5151 }]],
   ];
-  for (const [id, events] of runs) writeEvents(path.join(ws.runs, id), id, events);
+  const store = openStore(ws);
+  for (const [id, events] of runs) {
+    writeEvents(path.join(ws.runs, id), id, events);
+    for (const e of events) store.putGuardEvent(id, e);
+  }
+  store.close();
 }
 
 // --stable (#171): the release check's simulation hook (engine/simulation.js e2eReleaseCheck), set
@@ -73,7 +88,67 @@ function demoStableRelease(ws, workspace, state) {
   workspace.writeSettings(ws, { releaseCheck: { lastCheck } });
 }
 
-function seed({ args, ws, workspace, project }) {
+const HOUR = 36e5;
+// The accounts of --mode accounts-v2 (#919), in the order of registration: the account, its limits, what the app
+// learned of it and its calls { tokens, usd, hours (from now; just now when left out), model (the provider's name when left out) }
+function demoAccounts(now) {
+  const at = (hours) => new Date(now + hours * HOUR).toISOString();
+  const reading = (usedPercent, hours) => ({ reading: { usedPercent, readAt: at(-0.2), end: at(hours), noLimit: false } });
+  const noLimit = { reading: { usedPercent: null, readAt: at(-0.2), end: null, noLimit: true } };
+  const windows = (fiveHour, weekly) => ({ windows: { 'five-hour': fiveHour, weekly } });
+  const balance = (usd) => ({ balance: { usd, updatedAt: at(-2) } });
+  const signedIn = { state: 'signed-in', at: at(-1) };
+  // #922: the 5 hours of Personal began 2.7 hours ago, its week 88
+  const severalModels = [
+    { hours: -60, model: 'claude-opus-5-5', tokens: 1640000 },
+    { hours: -30, model: 'claude-sonnet-5-5', tokens: 910000 },
+    { hours: -26, model: 'claude-haiku-5-5-20261001-batch-preview', tokens: 130000 },
+    { hours: -2, model: 'claude-sonnet-5-5', tokens: 298000 },
+    { hours: -1, model: 'claude-opus-5-5', tokens: 122000 },
+  ];
+  // a week that renewed 20 hours ago, after a limit that was reached: the next one is an estimate
+  const outdatedWeek = { reading: { usedPercent: 82, readAt: at(-50), end: at(-20), noLimit: false }, reference: { end: at(-20), tokens: 900000, unreported: 0 } };
+  return [
+    { name: 'Personal', provider: 'claude', learned: windows(reading(38, 2.3), reading(61, 80)), calls: severalModels },
+    { name: 'Codex team', provider: 'codex', paused: true, learned: windows(reading(72, 1.1), noLimit) },
+    { name: 'Work', provider: 'claude', learned: { ...windows(reading(100, 1.6), reading(84, 30)), blockedUntil: at(1.6) } },
+    { name: 'Projects of the whole consulting team, second subscription', provider: 'codex', learned: { ...windows(reading(12, 3), reading(20, 120)), signIn: { state: 'sign-in-again', at: at(-1) } } },
+    { name: 'Codex API', provider: 'codex', type: 'api', limits: { minBalanceUsd: 5 }, learned: balance(47.8), calls: [{ tokens: 90000, usd: 1.35 }] },
+    { name: 'Claude API', provider: 'claude', type: 'api', limits: { minBalanceUsd: 10 }, learned: balance(9.4) },
+    { name: 'Claude company', provider: 'claude', type: 'api', limits: { dailyUsd: 30, monthlyUsd: 500 }, calls: [{ tokens: 2100000, usd: 31.2 }] },
+    { name: 'Grok', provider: 'grok', calls: [{ tokens: 8300 }] },
+    { name: 'Grok reserve', provider: 'grok', learned: { signIn: { state: 'unavailable', at: at(-0.1) } } },
+    { name: 'Claude night', provider: 'claude', learned: windows(reading(4, 4.2), reading(33, 100)), exclusive: true },
+    { name: 'Old import', provider: 'codex', type: null, learned: { windows: { weekly: outdatedWeek } }, calls: [{ hours: -18, model: 'gpt-5.5', tokens: 300000 }] },
+  ].map((a) => ({ type: 'subscription', ...a, id: a.name.toLowerCase().replace(/\W+/g, '-'), learned: { signIn: signedIn, ...a.learned } }));
+}
+
+async function seedAccounts(ws, workspace, mode) {
+  const { writeConfig, writeState } = require('@craftorio/engine/domains/accounts/store');
+  const { recordCall } = require('@craftorio/engine/domains/accounts/ledger');
+  const now = Date.now();
+  const list = mode === 'accounts-v2-empty' ? [] : demoAccounts(now);
+  const exclusive = list.find((a) => a.exclusive);
+  const config = {
+    accounts: list.map(({ id, name, provider, type, paused = false }) => ({ id, name, provider, type, dir: null, paused })),
+    order: list.map((a) => a.id),
+    limits: Object.fromEntries(list.filter((a) => a.limits).map((a) => [a.id, a.limits])),
+    exclusiveUse: exclusive ? { accountId: exclusive.id, since: new Date(now - HOUR).toISOString(), until: null } : null,
+    importedAt: new Date(now - 72 * HOUR).toISOString(), // before every call, and after the week of Personal began (#922)
+  };
+  await writeConfig(ws, config, { revision: 0 });
+  await writeState(ws, { accounts: Object.fromEntries(list.map((a) => [a.id, a.learned])) }, { revision: 0 });
+  for (const { id, provider, calls = [] } of list) {
+    for (const [n, { tokens, usd = null, hours = -1 / 3600, model = provider }] of calls.entries()) {
+      const call = { id: `demo-${id}-${n}`, time: new Date(now + hours * HOUR).toISOString(), accountId: id, model };
+      await recordCall(ws, { ...call, tokens: { input: tokens, output: 0, cache_read: 0, cache_write: 0 }, usd });
+    }
+  }
+  workspace.writeSettings(ws, { accountsV2: true });
+  if (mode === 'accounts-v2-error') fs.writeFileSync(path.join(ws.root, 'accounts', 'config.json'), '{ "accounts": [');
+}
+
+async function seed({ args, ws, workspace, project }) {
   demoDepsCache(ws, project.id);
   demoBuildCache(ws, project.id);
   if (args.stable) demoStableRelease(ws, workspace, args.stable);
@@ -87,6 +162,8 @@ function seed({ args, ws, workspace, project }) {
   // this process is the app's main process: a machine whose threads cannot be read
   if (args.mode === 'machine-unknown') { os.availableParallelism = () => 0; os.cpus = () => []; }
   if (args.mode === 'workspace-refused') pickProjectFolder();
+  if (args.mode === 'accounts-v2-add') process.env.CRAFTORIO_SIMULATION_ONLY = '1';
+  if (args.mode?.startsWith('accounts-v2')) await seedAccounts(ws, workspace, args.mode);
 }
 
 // --mode workspace-refused (#106): General › Workspace folder › Change… picks a folder that holds
@@ -103,10 +180,13 @@ function pickProjectFolder() {
   electron.dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
 }
 
+// #984: a section opens from the app's submenu, its only menu
+const sectionItem = (tab) => `.nav-item[data-view="settings"][data-tab="${tab}"]`;
+
 async function afterOpen({ args, click }) {
-  if (args.tab) await click(`.settings-tab[data-stab="${args.tab}"]`);
+  if (args.tab) await click(sectionItem(args.tab));
   if (args.mode === 'workspace-refused') {
-    if (!args.tab) await click('.settings-tab[data-stab="general"]');
+    if (!args.tab) await click(sectionItem('general'));
     await click('#btn-ws-change');
   }
 }
@@ -116,6 +196,11 @@ module.exports = {
   demoBuildCache,
   demoDepsCache,
   modes: [
+    'accounts-v2',
+    'accounts-v2-add',
+    'accounts-v2-empty',
+    'accounts-v2-error',
+    'accounts-v2-waiting',
     'machine-auto',
     'machine-manual',
     'machine-suggestion',

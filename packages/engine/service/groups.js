@@ -27,6 +27,8 @@ const GROUPS = {
   workspace: {
     areas: [
       'cli-setup',
+      'engine-load',
+      'engine-stalls',
       'findings',
       'index-db',
       'interface-language',
@@ -48,6 +50,7 @@ const GROUPS = {
   },
   runs: {
     areas: [
+      'accounts',
       'app-update',
       'artifacts',
       'base-health',
@@ -71,6 +74,7 @@ const GROUPS = {
       'usage',
     ],
     channels: [
+      'accounts',
       'analytics',
       'app',
       'app-update',

@@ -94,6 +94,7 @@ const { methods: checkoutMethods } = require('./run/checkout');
 const rebaseGuard = require('./run/rebase-guard');
 const { methods: resumeMethods, pausedError, runIdFor } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
+const { firstAgent, namedFirstAgent } = require('./run/first-agent');
 // the run's machine steps (#179): their methods and the type → method table come with the run's composition
 const stepRegistry = require('./run/step-registry');
 const { schemaText } = require('./run/schema-text');
@@ -127,12 +128,16 @@ const missingTasksOf = (status, endStatus) => (status === 'partial' && endStatus
 
 /** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof checkoutMethods & typeof costsMethods & typeof gatesMethods & typeof outputsMethods & typeof resumeMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof transitionsMethods & typeof turnsMethods & import('./run/steps').StepParts} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
+  static firstAgent = firstAgent; // #916: the agent a run of these options would begin with; no run is built
+  static namedFirstAgent = namedFirstAgent; // #918: the same, with its name
+
   // budget: { [provider id]: { name, limitUsd, limitTokens, blockOnLimit, usedUsd, usedTokens } }
   // (this month's usage before this run, see packages/engine/domains/usage/usage.js); prices: USD per 1M tokens by model.
   // issues: [{ number, url, title }] the run implements (Backlog screen; several when a group of issues
   //   goes as one run), recorded the same way. `issue` (one issue, the option before groups) is still accepted.
   // resume: { runId, fromStep, steps: { id: { output, visits } }, sessions: { agent: providerSessionId }, handoffs: { agent: note },
-  //   instruction, worktree: { dir, branch }, lightPath: 'full' | null (#148), issueContract: { passed, missing } (#609) }
+  //   instruction, worktree: { dir, branch }, lightPath: 'full' | null (#148), issueContract: { passed, missing } (#609),
+  //   paused, vars (#1078: a paused run's, which goes on with them) }
   //   starts at fromStep with the previous run's step outputs, agent conversations and handoff notes
   //   (packages/engine/domains/supervisor/supervisor.js resumeSpec), in the previous run's worktree.
   // worktreesDir: where orchestrator.worktree creates the run's git worktree (<workspace>/worktrees);
@@ -179,10 +184,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   recorded as workflow.started `agents.<agent>.from`.
   // fallbacks (#262): { <provider>: ["<provider>:<model>", ...] } Settings' chains per provider, for an agent whose
   //   workflow declares no `fallbacks` (see fallbackChain).
-  // accounts (#312): { <provider>: [{ name, dir, enabled }] } Settings' accounts per provider, in order (an
-  //   account is a CLI config folder); accountCooldownMs: how long an account at its usage limit stays out
-  //   when the message gives no reset time (default 1 h); accountsOutFile (#651): the workspace's file of the
-  //   accounts out and until when (null: kept in this run only). See packages/engine/engine/run/accounts.js.
+  // accounts (#312): { <provider>: [{ name, dir, enabled }] } Settings' accounts (CLI config folders), in order; accountCooldownMs: how
+  //   long one at its limit stays out when no reset time is given (default 1 h); accountsOutFile (#651): the accounts out (null: this run only).
+  //   accountsV2, accountsWorkspace (#908): the owner's distribution picks instead, in that workspace. See packages/engine/engine/run/accounts.js.
   // models (#262): { <model id>: { timeout_factor?, max_total_cost_usd? } } Settings' limits per model; the
   //   workflow's own `models` win per model (see modelLimits).
   // nightLimits (#337): () => tonight's limits ({ multiplier } | { values }) or null, called at each check
@@ -201,7 +205,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   its own id at its last finished turn (packages/engine/engine/run/resume.js seedRecovery); not a resume
   // orchestrator, bundledWorkflow (#97): settings.orchestratorProvider and whether the file is a bundled
   //   default (undefined = by the workflow's name); a resumed/recovered run keeps its recorded one (run/orchestrator-choice.js).
-  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, sensitivePaths, issues, issue, issueTasks, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, waitForSlot, fixRequest, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, accountsOutFile, models, nightLimits, contextGuardRail, testWorkers, suiteWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs, retrospectiveTrigger, admitRetrospective, retrospectiveEvidence }) {
+  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, sensitivePaths, issues, issue, issueTasks, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, waitForSlot, fixRequest, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, accountsOutFile, accountsV2, accountsWorkspace, models, nightLimits, contextGuardRail, testWorkers, suiteWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs, retrospectiveTrigger, admitRetrospective, retrospectiveEvidence }) {
     super();
     refreshWindowsPath(); // actions (e.g. gh pr merge) need the refreshed PATH
     this.file = file;
@@ -275,24 +279,18 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.attachments = {}; // input -> [{ name, path }] the copies in the run folder (storeInputAttachments)
     this.gateImages = []; // images attached to the last gate's feedback, for the next agent step
     this.imagesWarned = new Set();
-    orchestratorChoice.resolveAgentTemplates(this.wf, this.inputs, chosen.onOrchestrator); // agents' provider/model/effort templates
-    this.applyOwnerCopy(ownerCopy);
-    this.applyAgentOverrides(agentOverrides);
+    this.settleAgents({ onOrchestrator: chosen.onOrchestrator, ownerCopy, agentOverrides }); // run/setup.js
     // #262: Settings' fallback chains per provider and limits per model
     validateModels(models || undefined, 'Settings models');
     this.models = { ...(models || {}), ...(this.wf.models || {}) };
     this.providerFallbacks = fallbacks || {};
     this.fallbackAt = new Map(); // agent -> { chain, index } of its fallback chain (fallbackChain)
-    this.setupAccounts(accounts, accountCooldownMs, accountsOutFile); // #312, #651 (packages/engine/engine/run/accounts.js)
+    this.setupAccounts(accounts, accountCooldownMs, accountsOutFile, { accountsV2, accountsWorkspace, recover }); // #312, #651, #908 (packages/engine/engine/run/accounts.js)
     // #337: tonight's limits, read at each check (effectiveLimits); the highest granted so far stays
     this.nightLimits = typeof nightLimits === 'function' ? nightLimits : null;
     this.grantedLimits = null;
     // #309: Settings › Execution's context guard rail (tokens), the allowance of a workflow without context keys
     this.contextGuardRail = contextGuardRail; // guardRailOf reads a missing or invalid value as 200M
-    this.dropDisabledAgents();
-    // #111: a Codex model the account does not offer runs on its fallback, noted in the log (any orchestrator);
-    // after dropDisabledAgents, so an agent left out of the run gets no note
-    for (const message of orchestratorChoice.applyCodexFallback(this.wf)) this.notices.push({ level: 'warn', message });
     // #286: an effort the CLI never gets goes to the run's log at start, never silent
     for (const message of silentEfforts(this.wf)) this.notices.push({ level: 'warn', message });
     this.pickPersonas(personas || [], (resume || recover)?.personas);
@@ -430,8 +428,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       attachments: Object.keys(this.attachments).length ? this.attachments : undefined,
       resumed_from: this.resume ? { run_id: this.resume.runId, step: this.resume.fromStep } : undefined,
       carried_steps: this.carriedStepsField(), // #446 (run/resume.js)
+      carried_vars: this.carriedVarsField(), // #1078
       then: this.then || undefined,
-      from: this.from || undefined, ...orchestratorChoice.startedFields(this),
+      from: this.from || undefined, ...orchestratorChoice.startedFields(this), ...this.accountsStartedFields(),
       parent_run: this.parent || undefined,
       personas: Object.keys(this.personas).length ? this.personas : undefined,
       agent_names: this.agentNames(),
@@ -501,6 +500,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // #651: stopped for the engine's restart (stop, run/resume.js): no end, the next start recovers it as it was
     if (this.stoppedFor === 'restart') return this.leaveForRestart();
     const uiFiles = await this.closeWorktree(status);
+    await this.releaseAccounts(); // #908
     this.finish(status, error, uiFiles);
   }
 
@@ -769,7 +769,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // evidence_dir: where this visit's screenshots go (#146), <run_dir>/evidence/<step>/round-<visit>
     /** @type {Record<string, any>} */ const scope = { ...this.ctx, iteration: st.iteration, delegate_result: st.delegate_result, agent: agentName, evidence_dir: evidence.roundDir(this.runDir, step.id, visit) };
     // `test_map: true` (#219): the code → tests map of the agent's checkout, as {{ test_map }}
-    if (step.test_map) scope.test_map = this.writeTestMap(agentName);
+    if (step.test_map) scope.test_map = await this.writeTestMap(agentName);
+    if (this.abort.signal.aborted) throw new Error('Cancelled'); // #657: Stop while the map was built: no turn starts
     // #567: the answer to the question of its previous turn (agentQuestion), as {{ human_answer }}
     if (step.ask_human) scope.human_answer = st.humanAnswer || null;
     let prompt = render(step.prompt, scope, `steps.${step.id}.prompt`).trim();
@@ -868,7 +869,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     const child = new WorkflowRun({
       file: found, inputs, mock: this.mock, runsDir: this.ctx.runs_dir, skillsDirs: this.skillsDirs.filter((d) => d !== BUNDLED_SKILLS),
       budget: this.budget, prices: this.prices, projectId: this.projectId, worktreesDir: this.worktreesDir, parent, sensitivePaths: this.sensitivePaths,
-      accounts: this.providerAccounts, accountCooldownMs: this.accountCooldownMs, accountsOutFile: this.accountsOutFile, orchestrator: this.orchestratorAI, // #97
+      accounts: this.providerAccounts, accountCooldownMs: this.accountCooldownMs, accountsOutFile: this.accountsOutFile, ...this.childAccountOptions(), orchestrator: this.orchestratorAI, // #908, #97
       contextGuardRail: this.contextGuardRail, // #309: the child pauses at the parent's guard rail
       ...(this.stopProcesses === null ? { stopProcesses: null } : {}), idleWarnMs: this.idleWarnMs, serverForegroundMs: this.serverForegroundMs, testWorkers: this.workers?.testWorkers, suiteWorkers: this.workers?.suite,
       notices: [{ level: 'info', message: `Child run of ${this.runId} (step ${parent.step_id}${label ? `, ${label}` : ''}).` }],

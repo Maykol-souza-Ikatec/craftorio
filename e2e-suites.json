@@ -110,13 +110,15 @@
       "folder": "fronts/analyser/features/reports-and-analyses",
       "sources": [
         "fronts/analyser/views/analytics/**",
+        "fronts/analyser/views/project/project-probe*",
         "fronts/analyser/views/project/project-seeds*",
+        "packages/engine/domains/probe/**",
         "packages/engine/domains/seed/**",
         "packages/shared/architecture-report*"
       ],
       "budget": {
-        "scenarios": 13,
-        "stepDefinitions": 53
+        "scenarios": 14,
+        "stepDefinitions": 71
       }
     },
     {
@@ -196,7 +198,7 @@
       ],
       "budget": {
         "scenarios": 22,
-        "stepDefinitions": 124
+        "stepDefinitions": 125
       }
     },
     {
@@ -211,7 +213,7 @@
       ],
       "budget": {
         "scenarios": 25,
-        "stepDefinitions": 94
+        "stepDefinitions": 97
       }
     },
     {
@@ -227,7 +229,7 @@
       ],
       "budget": {
         "scenarios": 8,
-        "stepDefinitions": 63
+        "stepDefinitions": 64
       }
     },
     {
@@ -591,8 +593,8 @@
         "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 13,
-        "stepDefinitions": 93
+        "scenarios": 14,
+        "stepDefinitions": 103
       }
     },
     {
@@ -641,7 +643,7 @@
       ],
       "budget": {
         "scenarios": 10,
-        "stepDefinitions": 54
+        "stepDefinitions": 58
       }
     },
     {

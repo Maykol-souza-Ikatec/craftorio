@@ -11,7 +11,8 @@
 // at its last finished turn. `recoveryStateFromEvents` adds what that needs to the resume state (each
 // step's last output, each session's last snapshot, the turn the crash cut); `seedRecovery`
 // (constructor) puts it back in the engine, the gate clock included (`gateClockFromEvents`, #10), and the wait clock
-// (`waitClockFromEvents`, `seedWaitClock`, #644: the pull request, a `wait:`'s polls, the engine off),
+// (`waitClockFromEvents`, `seedWaitClock`, #644: the pull request, a `wait:`'s polls, the engine off;
+// #912: the waits for an account), the wait for an account it was in and the accounts out (`accountsFromEvents`, #912),
 // `startRecovered` (start) records the recovery and the lost turn, after reopening the gate the run waited at
 // as it was (#451, gates.js restoreGate). The service's start-up picks the runs (packages/engine/service/areas/recover.js). The worktree
 // reuse is in packages/engine/engine/run/checkout.js (setupWorktree); the dialog and its channels in packages/engine/domains/supervisor/supervisor.js.
@@ -25,6 +26,7 @@ const { checkAttachments, emptyUsage, seedClaudeTotal } = require('../providers'
 const { attemptSummary, noteToolCall } = require('./turns');
 const { unknownUsd } = require('@craftorio/shared/session-cost');
 const { slotAsksFromEvents } = require('../suite-slot');
+const { outUntil } = require('../turn-account');
 const { GATE } = require('./field-rules');
 const { prMonitorSeed } = require('./transitions');
 const { tryGit } = require('../git-exec');
@@ -51,7 +53,7 @@ function runIdFor(recover) {
 //   is not counted (WorkflowRun#endOfError); steps never visited are left out
 // - nextStep: null once the run finished (or for an empty log); a paused run's summary.paused.step;
 //   else the gate left open; else the step started or routed to last (`end`: null)
-// - vars: the `set:` of each step.transition; sessions: each agent's latest persistent session
+// - vars: those a resumed paused run carried in, then the `set:` of each step.transition; sessions: each agent's latest persistent session
 //   (never the orchestrator's), from its latest snapshot (a session event or a turn's answer); handoffs: each agent's latest note
 // - openGate: { step, approval_id } of an approval.requested no approval.resolved answered (or withdrew)
 const visitKey = (ev) => `${ev.step_id}\n${ev.visit || 1}`;
@@ -67,6 +69,8 @@ function reduceSession(acc, ev) {
 
 // one reducer per event type the resume state reads (#606); the others leave it as it is
 const RUN_STATE_REDUCERS = {
+  // #1078: the vars a resumed paused run carried in
+  'workflow.started': (acc, ev) => { Object.assign(acc.vars, structuredClone(ev.carried_vars || {})); },
   'step.started': (acc, ev) => {
     acc.visits[ev.step_id] = Math.max(acc.visits[ev.step_id] || 0, ev.visit || 1);
     acc.lastStarted = ev;
@@ -138,6 +142,18 @@ function stopOf(events) {
   return by;
 }
 
+// #609: how a run got past the check of what its issue names as its design or contract (issue-preconditions.js), for the
+// run that resumes it (supervisor.js resumeSpec) or, #938, recovers it: passed once a step started or the person went on
+// without something; missing, what that was (its `contract_missing` log)
+/**
+ * @param {Array<Record<string, any>>} events
+ * @returns {{ passed: boolean, missing: any[] | null }}
+ */
+function contractStateOf(events) {
+  const missing = events.findLast((e) => e.type === 'log' && e.kind === 'contract_missing' && Array.isArray(e.missing))?.missing || null;
+  return { passed: !!missing || events.some((e) => e.type === 'step.started'), missing };
+}
+
 // #651: a run stopped before its first step (no step started or routed to, not recovered at one, not finished):
 // a recovery starts it from the beginning. Never a resumed run (workflow.started's `resumed_from`): it starts at
 // the step it resumes from, with the owner's instruction, images, confirmed gate and conversations, which its log
@@ -202,12 +218,14 @@ function gateClockFromEvents(events) {
 // written before #644 too): between two events the run waited when a gate was open, when it was in a pr_monitor step
 // (`monitors`, the workflow's ids) with no agent turn running (a message_sent its message_received has not answered), when
 // a `wait:` step (`waitSteps`) slept between its polls (a step.waiting, until its interval ends or the next event), and
-// before a run.recovered (the engine off). Overlaps count once. → { total (ms, up to the log's last event), since (the
+// before a run.recovered (the engine off), or while an agent waited for an account with Accounts v2 on (#912, noteAccountWait)
+// with no agent turn running. Overlaps count once. → { total (ms, up to the log's last event), since (the
 // last event, ms: the engine is off from then on, until the recovery's own clock stops it), null for an empty log }
 /** @param {any[]} events @param {{ monitors?: string[], waitSteps?: string[] }} [steps] @returns {{ total: number, since: number | null }} */
 function waitClockFromEvents(events, { monitors = [], waitSteps = [] } = {}) {
   const gates = { gates: new Map(), cursor: null };
   const turns = new Map(); // `${session}\n${turn}` -> the open turn (noteTurnEvent)
+  const accountWaits = new Map(); // #912: agent -> its open wait (noteAccountWait)
   let monitor = null;
   let sleepUntil = null;
   let total = 0;
@@ -216,12 +234,13 @@ function waitClockFromEvents(events, { monitors = [], waitSteps = [] } = {}) {
   for (const ev of events || []) {
     const at = Date.parse(ev.ts);
     if (!Number.isFinite(at)) continue;
-    if (prev != null && at > prev) total += idleBetween(prev, at, { gated: gates.gates.size > 0, off: ev.type === 'run.recovered', monitor: !!monitor && !turns.size, sleepUntil });
+    if (prev != null && at > prev) total += idleBetween(prev, at, { gated: gates.gates.size > 0, off: ev.type === 'run.recovered', monitor: !!monitor && !turns.size, sleepUntil: Math.max(sleepUntil ?? 0, turns.size ? 0 : lastWaitEnd(accountWaits)) });
     if (GATE_CLOCK_EVENTS.includes(ev.type)) RUN_STATE_REDUCERS[ev.type](gates, ev);
     monitor = monitorAfter(monitor, ev, monitors);
     // the agent turns running: noteTurnEvent's rule, and a recovery (the crash cut them) or the run's end closes them all
     if (ev.type === 'run.recovered' || ev.type === 'workflow.finished') turns.clear();
     else noteTurnEvent(turns, ev);
+    noteAccountWait(accountWaits, ev);
     sleepUntil = ev.type === 'step.waiting' && waitSteps.includes(ev.step_id) ? at + (+ev.interval_ms || 0) : null;
     prev = prev == null ? at : Math.max(prev, at);
   }
@@ -231,7 +250,74 @@ function waitClockFromEvents(events, { monitors = [], waitSteps = [] } = {}) {
 // #644: the part of [from, to] the run waited (waitClockFromEvents)
 function idleBetween(from, to, { gated, off, monitor, sleepUntil }) {
   if (gated || off || monitor) return to - from;
-  return sleepUntil == null ? 0 : Math.max(0, Math.min(to, sleepUntil) - from);
+  return Math.max(0, Math.min(to, sleepUntil) - from);
+}
+
+// #912: the waits for an account still open after one event (agent -> { provider, reason, stepId, until } ms, and
+// `exclusiveUse` when it comes from exclusive use, #917), of a run
+// with Accounts v2 on (the only one that records `next_attempt`): a wait ends with the agent's next session, its step or
+// the run. A recovery keeps it, as the recovered run goes on with it
+function noteAccountWait(waits, ev) {
+  if (ev.type === 'run.waiting_credits' && ev.next_attempt) {
+    waits.set(ev.agent, {
+      provider: ev.provider, reason: ev.reason, stepId: ev.step_id, until: Date.parse(ev.next_attempt),
+      ...(ev.exclusive_use ? { exclusiveUse: ev.exclusive_use } : {}),
+    });
+  } else if (ev.type === 'session.opened') waits.delete(ev.session?.agent);
+  else if (ev.type === 'step.finished') { for (const [agent, w] of waits) if (w.stepId === ev.step_id) waits.delete(agent); }
+  else if (ev.type === 'workflow.finished') waits.clear();
+}
+
+const lastWaitEnd = (waits) => Math.max(0, ...[...waits.values()].map((w) => w.until));
+
+// #912: what a run with Accounts v2 on knew of its accounts, from its log (a simulation's limits are nowhere else):
+// - waits: the waits for an account still open, by agent (noteAccountWait)
+// - out: account id -> until when (ms) its provider's limit lasts. The log's `usage_limit` line tells such a limit from one
+//   of the account's own, which is read again at each choice. A wait says only the earliest return of every account: the
+//   limited one may be tried that early. Under exclusive use (#917) that time can be the end of exclusive
+//   use, so the account's own return is in `limited_until`; a wait that goes on after a restart does not repeat it
+// - left: the accounts the run left and opened no session on since: it must not go back to one without a new choice
+// typeOf: the type of a provider of the workflow, to read the reset time in its message
+function accountsFromEvents(events, { cooldownMs, typeOf }) {
+  const waits = new Map();
+  const out = new Map();
+  const left = new Set();
+  const on = new Map(); // agent -> the account of its last session
+  const limited = new Map(); // agent -> the account its provider stopped, until its next session, its fallback or a `limited_until`
+  const leave = (id) => { if (id) left.add(id); };
+  const steps = {
+    'session.opened': ({ session }) => {
+      on.set(session.agent, session.account_id);
+      left.delete(session.account_id);
+      limited.delete(session.agent);
+    },
+    log: (ev, at) => {
+      if (ev.kind !== 'usage_limit' || !on.get(ev.agent)) return;
+      limited.set(ev.agent, on.get(ev.agent));
+      out.set(on.get(ev.agent), at + cooldownMs);
+    },
+    'agent.account_switch': (ev) => {
+      leave(ev.from_id);
+      if (ev.until && limited.get(ev.agent) === ev.from_id) out.set(ev.from_id, Date.parse(ev.until));
+    },
+    'agent.fallback': (ev, at) => {
+      leave(on.get(ev.agent));
+      if (limited.has(ev.agent)) out.set(limited.get(ev.agent), outUntil(typeOf(ev.from.split(':')[0]), ev.reason, cooldownMs, at));
+      limited.delete(ev.agent); // the next fallback or wait is about the provider it moved to
+    },
+    'run.waiting_credits': (ev) => {
+      leave(on.get(ev.agent));
+      const back = ev.exclusive_use ? ev.limited_until : ev.next_attempt;
+      if (back && limited.has(ev.agent) && ['usage-limit', 'out-of-credits'].includes(ev.reason)) out.set(limited.get(ev.agent), Date.parse(back));
+      // #917: its own return is known: a fallback taken once exclusive use ends has no reset time in its message
+      if (ev.limited_until) limited.delete(ev.agent);
+    },
+  };
+  for (const ev of events || []) {
+    steps[ev.type]?.(ev, Date.parse(ev.ts));
+    noteAccountWait(waits, ev);
+  }
+  return { left, out, waits };
 }
 
 // #644: the pr_monitor step the run is in after one event (its step.started), null once another step starts or it ends
@@ -349,12 +435,16 @@ function noteStreamItem(t, item) {
   if (typeof item.costUsd === 'number') t.costUsd = (t.costUsd || 0) + item.costUsd;
 }
 
+// Whether two conversations are on one account ({ id, name } each): by id (#908) when both have one, else by name (#312)
+const sameAccount = (a, b) => (a.id && b.id ? a.id === b.id : (a.name || null) === (b.name || null));
+
 // #651: whether a new session may continue the conversation a cut turn ran in (resume: { providerSessionId,
-// provider, account }): the same provider, which resumes a conversation by its id (`resume_args`), the same
+// provider, account, accountId }): the same provider, which resumes a conversation by its id (`resume_args`), the same
 // account (#312: a conversation never moves to another one), and a real run
 function cutConversation({ resume, session, providers, simulated }) {
   if (!resume?.providerSessionId || simulated || session.providerSessionId) return false;
-  if (resume.provider !== session.provider || (resume.account || null) !== (session.account || null)) return false;
+  if (resume.provider !== session.provider) return false;
+  if (!sameAccount({ id: resume.accountId, name: resume.account }, { id: session.accountId, name: session.account })) return false;
   return (providers?.[session.provider]?.resume_args || []).length > 0;
 }
 
@@ -381,13 +471,16 @@ function instructionsFromSnapshot(files, sessionId, runDir) {
   return !file || fs.existsSync(file) ? { files, file } : undefined;
 }
 
+// its provider account (#312), with its id and why it was picked (#908); the folder is never recorded
+const accountFromSnapshot = (snap) => ({ account: snap.account || null, accountDir: null, accountId: snap.account_id || null, choiceReason: snap.choice_reason || null });
+
 // #607: a session as the engine holds it, back from its last recorded snapshot (sessions.js openSession)
 function sessionFromSnapshot(snap, runDir, loggedFiles) {
   const at = (v) => (v ? Date.parse(v) : null);
   return {
     id: snap.id, agent: snap.agent, provider: snap.provider, model: snap.model, effort: snap.effort || null,
     parentId: snap.parent_id ?? null, stepId: snap.step_id ?? null, mode: snap.mode || null,
-    simulates: snap.simulates || null, fallbackFrom: snap.fallback_from || null, account: snap.account || null, accountDir: null,
+    simulates: snap.simulates || null, fallbackFrom: snap.fallback_from || null, ...accountFromSnapshot(snap),
     openedAt: at(snap.opened_at) ?? Date.now(), closedAt: at(snap.closed_at),
     turns: snap.turns || 0, activeMs: snap.active_ms || 0, tokens: { ...emptyUsage(), ...(snap.tokens || {}) }, costUsd: snap.cost_usd || 0,
     status: snap.status || 'idle', providerSessionId: snap.provider_session_id ?? null, cwd: snap.cwd || null,
@@ -470,6 +563,9 @@ const methods = {
       Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
       this.carriedSteps[id] = { output: v.output ?? null, visits: v.visits || 1 };
     }
+    // #1078: a paused run goes on with its vars (the gates approved, the returns used, the UI review due), recorded
+    // on its workflow.started (carried_vars) for its own resume or recovery. A resume from a step starts with none
+    if (resume.paused) this.restoreVars(this.carriedVars = structuredClone(resume.vars || {}));
     // #148: the light path the previous run gave up stays given up (resumeSpec's `lightPath`)
     if (resume.lightPath === 'full') this.ctx.vars.light_path = 'full';
     this.restoreLightPath();
@@ -482,6 +578,19 @@ const methods = {
   // ({ id: { output, visits } }), which resumeSpec gives back; undefined for a run that carried none
   carriedStepsField() {
     return this.carriedSteps && Object.keys(this.carriedSteps).length ? this.carriedSteps : undefined;
+  },
+
+  // #1078: workflow.started's carried_vars; undefined for a run that carried none
+  carriedVarsField() {
+    return this.carriedVars && Object.keys(this.carriedVars).length ? this.carriedVars : undefined;
+  },
+
+  // the vars of the run this one goes on from (seedResume, seedRecovery)
+  restoreVars(vars) {
+    Object.assign(this.ctx.vars, vars);
+    // #613: a version waiting for its pull request (ship-transition.js shipRelease): the monitor's link and the
+    // guard's "after the merge" come back with it
+    if (vars.release_wait) this.ctx.release = structuredClone(vars.release_wait);
   },
 
   // #607: a recovered run's engine state from its log (recover: { events, worktree }), as the process
@@ -503,39 +612,38 @@ const methods = {
       const output = state.outputs[id] ?? null;
       if (this.ctx.steps[id]) Object.assign(this.ctx.steps[id], { output, outputs: output ? [output] : [], visits });
     }
-    Object.assign(this.ctx.vars, state.vars);
-    // #613: a version waiting for its pull request (ship-transition.js shipRelease): the monitor's link and the
-    // guard's "after the merge" come back with it
-    if (state.vars.release_wait) this.ctx.release = structuredClone(state.vars.release_wait);
+    this.restoreVars(state.vars);
     this.restoreLightPath();
     for (const [agent, note] of Object.entries(state.handoffs)) this.handoffNotes.set(agent, note);
+    this.seedAccounts(Object.values(state.snapshots), accountsFromEvents(events, { cooldownMs: this.accountCooldownMs, typeOf: (name) => this.wf.providers?.[name]?.type })); // #908, #912
     for (const snap of Object.values(state.snapshots)) {
       const s = sessionFromSnapshot(snap, this.runDir, state.instructionFiles.get(snap.id));
       // #312: the folder of the account that opened it; an account gone since keeps the conversation
       // behind (it never moves to another account): the agent opens a new session from its handoff note
-      s.accountDir = (s.account && this.enabledAccounts(s.provider).find((a) => a.name === s.account)?.dir) || null;
+      const goesOn = this.restoreSessionAccount(s);
       this.sessions.set(s.id, s);
-      if (s.closedAt || (s.mode && s.mode !== 'persistent') || (s.account && !s.accountDir)) continue;
+      if (s.closedAt || (s.mode && s.mode !== 'persistent') || !goesOn) continue;
       this.agentSessions.set(s.agent, s.id);
       // #233: the CLI's running total of that conversation, so its next turn costs only its own part
       if (!this.machine.simulated && s.providerSessionId && s.cliTotalUsd != null) seedClaudeTotal(s.providerSessionId, s.cliTotalUsd);
     }
     this.seedChecksWait(events);
+    this.seedOwnComments(events); // #819
     for (const ev of events) if (ev.type !== 'session.stream') this.trail.apply(ev);
     this.slotAsks = slotAsksFromEvents(events); // #645: its place in the line of the machine's suite slot
     Object.assign(this, { seq: state.seq, nSession: state.nSession, nApproval: state.nApproval, prevStepId: state.lastFinished });
     this.attachments = events.find((e) => e.type === 'workflow.started')?.attachments || {};
     const nextStep = this.recoveredStep(state, events);
-    this.recovered = { nextStep, lostTurns: state.lostTurns, startedAt: state.startedAt, worktree: recover.worktree || null, from: state.seq, openGate: clock.openGate, keptGate: keptGateOf(this.wf, state) };
+    this.recovered = { nextStep, lostTurns: state.lostTurns, startedAt: state.startedAt, worktree: recover.worktree || null, from: state.seq, openGate: clock.openGate, issueContract: contractStateOf(events), keptGate: keptGateOf(this.wf, state) };
     // #809: recovered in its PR monitor: it holds no run slot from the start (another recovered run may
     // start before its first read), with its last card and when it last changed
     if (this.wf.steps.find((s) => s.id === nextStep)?.type === 'pr_monitor') Object.assign(this, prMonitorSeed(events, nextStep));
   },
 
   // the step a recovered run continues at (null: nothing left to run); #651: a run stopped before its first step
-  // starts from the beginning
+  // starts from the beginning; #938 so does one stopped at a gate before it (`issue_contract`, which is no step)
   recoveredStep(state, events) {
-    if (state.nextStep) return state.nextStep;
+    if (state.nextStep && (this.wf.steps.some((s) => s.id === state.nextStep) || !notStartedYet(events))) return state.nextStep;
     return notStartedYet(events) ? this.startStepId() : null;
   },
 
@@ -609,7 +717,7 @@ const methods = {
     const st = lost.step_id && this.ctx.steps[lost.step_id];
     const note = () => ({
       text: attemptSummary(new Map(lost.calls.map((c) => [c.id, c])), err, lost.attempt), since: lost.since || null,
-      resume: lost.providerSessionId ? { providerSessionId: lost.providerSessionId, provider: session.provider, account: session.account || null } : null,
+      resume: lost.providerSessionId ? { providerSessionId: lost.providerSessionId, provider: session.provider, account: session.account || null, accountId: session.accountId || null } : null,
     });
     // a persistent session cut in its first turn has no conversation recorded yet: the stream named it
     if (lost.providerSessionId && !session.closedAt && !session.providerSessionId) session.providerSessionId = lost.providerSessionId;
@@ -680,8 +788,9 @@ const methods = {
   // conversation never moves to another account; the agent starts from its handoff note instead)
   resumeSession(agentName, session, persistent) {
     this.resumeSessions ??= { ...(this.resume?.sessions || {}) };
-    const sameAccount = (this.resume?.sessionAccounts?.[agentName] || null) === (session.account || null);
-    const previous = persistent && !this.machine.simulated && sameAccount && this.resumeSessions[agentName];
+    const opened = { id: this.resume?.sessionAccountIds?.[agentName], name: this.resume?.sessionAccounts?.[agentName] };
+    const same = sameAccount(opened, { id: session.accountId, name: session.account });
+    const previous = persistent && !this.machine.simulated && same && this.resumeSessions[agentName];
     delete this.resumeSessions[agentName];
     if (previous) {
       session.providerSessionId = previous; session.turns = 1;
@@ -709,6 +818,8 @@ const methods = {
 };
 
 module.exports = {
+  accountsFromEvents,
+  contractStateOf,
   cutConversation,
   folderWork,
   gateClockFromEvents,

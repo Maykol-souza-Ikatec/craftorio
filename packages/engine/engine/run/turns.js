@@ -5,6 +5,7 @@
 // refused tool calls, the idle watch (`warnIdle`) and the memory guard (`watchMemory`, #276), the
 // templated `timeout` (`turnTimeout`), the turn's tokens and cost, and the cost of a stopped attempt
 // (`countStoppedAttempt`, #233). `workingDir`: where the agent runs.
+// With Accounts v2 on each attempt is checked against the budget and the account's limits and recorded (`attemptCall`, #909).
 
 'use strict';
 
@@ -16,6 +17,10 @@ const {
   isToolTimeout,
   sleep,
 } = require('../providers');
+const {
+  CALL_REFUSED,
+  isOutputLimitError,
+} = require('../provider-limits');
 const { sessionCost } = require('../../domains/usage/usage');
 const capabilities = require('../capabilities');
 const suiteStep = require('../suite-step');
@@ -27,12 +32,19 @@ const I18n = require('@craftorio/shared/i18n');
 const { render } = require('./templates');
 const { FALLBACK_ENTRY, parseDuration } = require('./load');
 const { takeHandoff } = require('./outputs');
+const { guardedTurn } = require('./step-registry');
 // the module too, for `providers.runTurn`: read when a turn starts, not bound when this file loads, so
 // tests that fake the CLI on the module's exports (test/subagent-tokens-engine-308.test.js) reach it
 const providers = require('../providers');
 
 // Consecutive refused tool calls in one turn that are worth a warning (agent fighting its allowlist).
 const DENIAL_WARN = 5;
+
+// #785: the note before the prompt of the attempt after an answer cut by the output limit
+const SHORTER_ANSWER = 'Your previous answer was cut: it exceeded the model\'s output limit. Answer again, shorter: '
+  + 'the analysis in a few lines, each proposal only its diff, no file contents repeated.';
+// the text of a stream item ('' for any other kind)
+const textOf = (item) => (item.kind === 'text' && typeof item.text === 'string' ? item.text : '');
 
 // Silence with a command waiting that is worth a warning (an agent polling for text that never shows up).
 const IDLE_WARN_MS = 5 * 60e3;
@@ -181,19 +193,26 @@ const methods = {
     // a retry after a failed attempt that did work (a timeout, a crash) starts with what it did
     let prompt = fullPrompt;
     if (!provider) throw new Error(`Provider "${agent.provider}" is not defined.`);
-    if (!this.machine.simulated) this.checkBudget(agent.provider);
+    this.checkTurnBudget(agent.provider);
     await this.contextGate(stepId);
 
     const retry = agent.retry || {};
-    const maxAttempts = attempts || retry.max_attempts || 1;
+    let maxAttempts = attempts || retry.max_attempts || 1;
     let delay = this.machine.simulated ? 1000 : parseDuration(retry.initial_delay, 5000);
     let lastErr;
     // #233: what this turn's attempts stopped before their result cost (the step's record counts it)
     let stoppedUsd = 0;
+    // #785: after an answer cut by the output limit, the next attempt (asked to be shorter) is not counted:
+    // not an attempt, nor an automatic retrospective's second turn; once per turn
+    let shorterNext = false;
+    let shorterAsked = false;
 
     for (let a = 1; a <= maxAttempts; a++) {
-      await this.reserveRetrospectiveTurn(stepId, prompt, agent.model);
+      await this.reserveRetrospectiveTurn(stepId, prompt, agent.model, shorterNext);
+      shorterNext = false;
       const t0 = Date.now();
+      // #785: what the agent wrote in this attempt, kept when its answer is cut by the output limit
+      let written = '';
       this.setStatus(session, 'active');
       // tool calls of this turn: refused ones (allowlist) vs the ones that ran
       // subagents: the sub-agent calls of this turn (capabilities.subagents, Claude's Agent/Task tool)
@@ -227,12 +246,14 @@ const methods = {
         servers.set(item.id, timer);
       };
       const track = (item) => {
+        written += textOf(item);
         if (item.kind === 'context') {
           context.start ??= item.tokens; context.peak = Math.max(context.peak || 0, item.tokens); cache.last = item.tokens;
           if (item.tier) cache.tier = item.tier;
           return;
         }
         noteToolCall(calls, item);
+        this.noteOwnComments(calls, item); // #819
         guardServer(item);
         if (suiteWarn !== null && item.kind === 'tool_call' && suiteStep.isFullSuiteCommand(item.input?.command, suiteWarn)) {
           this.suiteRuns.agents++;
@@ -281,6 +302,7 @@ const methods = {
       const idleTimer = this.idleWarnMs > 0 ? setInterval(() => this.warnIdle(idle, { session, agentName, stepId, turn, interrupt }), Math.min(30e3, Math.max(50, this.idleWarnMs / 4))) : undefined;
       idleTimer?.unref?.();
       let timed = null;
+      let endedAt = 0; // when the call ended: its record (#909) is not part of its time
       // #276: the memory guard watches the CLI's process tree while the turn runs (a mock turn has none)
       let memWatch = this.machine.simulated ? this.watchMemory({ stepId, session: session.id, agentName }) : null;
       const onSpawn = ({ pid, shim }) => {
@@ -291,6 +313,7 @@ const methods = {
       };
       const timing = () => {
         if (timed) return timed;
+        endedAt = Date.now();
         memWatch?.stop();
         for (const timer of servers.values()) clearTimeout(timer);
         servers.clear();
@@ -301,13 +324,13 @@ const methods = {
         return timed;
       };
       try {
-        const res = await providers.runTurn({
+        const res = await this.attemptCall({ session, agent, agentName, stepId, cli }, () => providers.runTurn({
           provider, model: agent.model, effort: agent.effort, providerSessionId: session.providerSessionId,
           prompt, cwd: (session.cwd = this.workingDir(agent)), extraArgs, agentEnv, accountEnv, envPlatforms, envPassthrough, attachments,
           timeoutMs, attempt: a,
           signal: turnAbort.signal, hint, render, onSpawn,
           onItem: (item) => { track(item); idle.item(item); this.emitEvent('session.stream', { session_id: session.id, turn, item }); },
-        });
+        }).finally(timing));
         const { active_ms, waiting_ms, stalled_ms } = timing();
         res.tools = tools;
         res.context = context;
@@ -320,7 +343,7 @@ const methods = {
             message: `[${agentName}] ${tools.denials} tool calls refused by its allowlist in one turn of ${stepId} (${tools.maxStreak} in a row), e.g. ${tools.denied.slice(-2).join(' · ')}`,
           });
         }
-        const dur = Date.now() - t0;
+        const dur = endedAt - t0;
         session.activeMs += dur;
         if (res.providerSessionId) session.providerSessionId = res.providerSessionId;
         if (res.cliTotalCostUsd != null) session.cliTotalUsd = res.cliTotalCostUsd;
@@ -346,7 +369,7 @@ const methods = {
         return res;
       } catch (e) {
         timing();
-        session.activeMs += Date.now() - t0;
+        session.activeMs += endedAt - t0;
         lastErr = e;
         const spent = this.countStoppedAttempt({ session, agent, stepId, turn, attempt: a }, e);
         stoppedUsd += spent.costUsd;
@@ -365,15 +388,16 @@ const methods = {
           break;
         }
         this.emitEvent('log', { level: 'error', message: `[${agentName}] attempt ${a}/${maxAttempts} failed: ${e.message}${spent.note}` });
-        // #262: out of credits or past the usage limit: another attempt on the same provider would fail too
-        if (isQuotaError(this.wf.providers?.[agent.provider]?.type, e.message)) {
-          this.emitEvent('log', { level: 'error', kind: 'usage_limit', step_id: stepId, agent: agentName, message: `[${agentName}] ${agent.provider} is out of credits or past its usage limit: not retried on it.` });
-          break;
+        // #785: an answer cut by the output limit: once more, asked to be shorter, not counted as an attempt;
+        // cut again: the turn ends with that error (another attempt would lose the shorter request)
+        const cut = this.cutByOutputLimit(e, written, { agent, agentName, stepId, session, again: shorterAsked });
+        if (cut === 'shorter') {
+          shorterNext = shorterAsked = true;
+          maxAttempts++;
+          prompt = `${SHORTER_ANSWER}\n\n${fullPrompt}`;
+          continue;
         }
-        if (!isRetryable(e)) {
-          this.emitEvent('log', { level: 'error', message: `[${agentName}] non-retryable error, giving up.` });
-          break;
-        }
+        if (this.retryRefused(e, agent, agentName, stepId, cut)) break;
         if (a < maxAttempts) {
           // a killed process writes no handoff note: the next attempt gets the summary of its tool
           // calls instead of re-orienting from `git status` (issue #101)
@@ -391,6 +415,30 @@ const methods = {
       }
     }
     throw lastErr;
+  },
+
+  // The general budget of a turn, once before its attempts; with Accounts v2 on attemptCall checks it before each (#909)
+  checkTurnBudget(provider) {
+    if (!this.accountsV2 && !this.machine.simulated) this.checkBudget(provider);
+  },
+
+  // #909: one attempt's model call. With Accounts v2 on it is checked first (the general budget, the session's account)
+  // and recorded after; a refusal has the code CALL_REFUSED. cli.pid: set once the CLI's process started (a simulated
+  // call has none)
+  attemptCall({ session, agent, agentName, stepId, cli }, call) {
+    if (!this.accountsV2) return call();
+    const simulated = !!this.machine.simulated;
+    return guardedTurn().guardTurn(this.accountsWorkspace, {
+      accountId: session.accountId ?? null,
+      model: agent.model || session.model,
+      providerType: this.wf.providers?.[agent.provider]?.type,
+      runId: this.runId,
+      simulated,
+      checkBudget: () => { if (!simulated) this.checkBudget(agent.provider); },
+      call,
+      started: () => simulated || cli.pid !== null,
+      warn: (message) => this.emitEvent('log', { level: 'warn', kind: 'accounts_ledger', step_id: stepId, agent: agentName, message: `[${agentName}] ${message}` }),
+    });
   },
 
   // #233: an attempt that ended without its result (timeout, cancel, crash, usage limit) still paid
@@ -418,12 +466,47 @@ const methods = {
     return { costUsd: costUsd || 0, note };
   },
 
-  async reserveRetrospectiveTurn(stepId, prompt, model) {
+  // True when a failed attempt is not worth another one, said in the run's log: #262 out of credits or past the
+  // usage limit (another attempt on the same provider would fail too), a request error (isRetryable), or #785 an
+  // answer cut by the output limit again (`cut`, cutByOutputLimit's: said there), or #909 a call refused before it
+  // started (told by its code: its message has the account's name)
+  /** @param {'shorter' | 'again' | null} [cut] */
+  retryRefused(e, agent, agentName, stepId, cut = null) {
+    if (cut === 'again' || e.code === CALL_REFUSED) return true;
+    if (isQuotaError(this.wf.providers?.[agent.provider]?.type, e.message)) {
+      this.emitEvent('log', { level: 'error', kind: 'usage_limit', step_id: stepId, agent: agentName, message: `[${agentName}] ${agent.provider} is out of credits or past its usage limit: not retried on it.` });
+      return true;
+    }
+    if (isRetryable(e)) return false;
+    this.emitEvent('log', { level: 'error', message: `[${agentName}] non-retryable error, giving up.` });
+    return true;
+  },
+
+  // #785: whether attempt's error `e` is an answer cut by the model's output limit: 'shorter' when the turn may ask
+  // once more for a shorter one, 'again' when it did already (the turn ends with this error), null otherwise.
+  // Cut twice, what an automatic retrospective wrote stays for the learnings inbox (finishRetrospective files it as
+  // partial when the run fails)
+  cutByOutputLimit(e, written, { agent, agentName, stepId, session, again }) {
+    if (e.code === CALL_REFUSED || !isOutputLimitError(this.wf.providers?.[agent.provider]?.type, e)) return null;
+    if (again) {
+      if (this.retrospectiveTrigger && written.trim()) this.retrospectivePartial = written.trim();
+      this.emitEvent('log', { level: 'error', kind: 'output_limit', step_id: stepId, agent: agentName, message: `[${agentName}] the shorter answer of ${stepId} exceeded the model's output limit too: not retried.` });
+      return 'again';
+    }
+    this.emitEvent('log', { level: 'warn', kind: 'output_limit', step_id: stepId, agent: agentName, message: `[${agentName}] the answer of ${stepId} exceeded the model's output limit: asked once more for a shorter answer (not counted as an attempt).` });
+    this.setStatus(session, 'retrying');
+    return 'shorter';
+  },
+
+  // #785: `shorter`, the attempt after an answer cut by the output limit: the same turn asked again,
+  // still within the budget (admitted again), not a second turn
+  async reserveRetrospectiveTurn(stepId, prompt, model, shorter = false) {
     if (!this.retrospectiveTrigger) return;
-    if (this.retrospectiveDispatched) throw new Error('Automatic retrospectives allow one model turn.');
+    if (this.retrospectiveDispatched && !shorter) throw new Error('Automatic retrospectives allow one model turn.');
     if (!this.admitRetrospective || !(await this.admitRetrospective(Buffer.byteLength(prompt), model))) {
       throw new Error('Automatic retrospective deferred by its budget.');
     }
+    if (shorter) return;
     if (this.retrospectiveDispatched) throw new Error('Automatic retrospectives allow one model turn.');
     this.retrospectiveDispatched = true;
     this.emitEvent('retrospective.dispatched', { step_id: stepId });

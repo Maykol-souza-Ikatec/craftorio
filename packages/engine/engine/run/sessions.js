@@ -30,6 +30,7 @@ const { parseExpectedFiles } = require('../expected-files');
 const testPaths = require('../test-paths');
 const { bundledDir } = require('../../domains/workspace/app-root');
 const chain = require('@craftorio/shared/chain-model');
+const { isWriteDocRun } = require('@craftorio/shared/doc-model');
 const Language = require('@craftorio/shared/language');
 const registry = require('@craftorio/shared/providers');
 const { changedFiles } = require('../affected-tests');
@@ -123,13 +124,14 @@ const methods = {
   // ---- sessions -------------------------------------------------------------
   // simulates: a simulated session's workflow provider (provider is `mock`), shown instead of it (#262);
   // fallbackFrom: { from: '<provider>:<model>', reason } the session an agent fell back from (#262);
-  // account: { name, dir } the provider account it runs on (#312; its folder is never recorded)
+  // account: { name, dir } the provider account it runs on (#312; its folder is never recorded), with its id and
+  // the reason it was picked when Accounts v2 is on (#908)
   openSession({ agent, provider, model, effort = null, parentId, stepId, mode = null, simulates = null, fallbackFrom = null, account = null }) {
-    const acct = /** @type {{ name?: string, dir?: string } | null} */ (account);
+    const acct = /** @type {{ name?: string, dir?: string | null, id?: string, reason?: string } | null} */ (account);
     const s = {
       id: agent === 'orchestrator' ? 'orchestrator' : `s${++this.nSession}`,
       agent, provider, model, effort, parentId, stepId, mode, simulates, fallbackFrom,
-      account: acct?.name || null, accountDir: acct?.dir || null,
+      account: acct?.name || null, accountDir: acct?.dir || null, accountId: acct?.id || null, choiceReason: acct?.reason || null,
       openedAt: Date.now(), closedAt: null,
       turns: 0, activeMs: 0, tokens: emptyUsage(), costUsd: 0,
       status: 'idle', providerSessionId: null,
@@ -174,6 +176,8 @@ const methods = {
       ...(s.fallbackFrom ? { fallback_from: s.fallbackFrom } : {}),
       // #312: the name of the provider account the session runs on (Settings' accounts)
       ...(s.account ? { account: s.account } : {}),
+      // #908: with Accounts v2 on, the account's id and why it was picked
+      ...(s.accountId ? { account_id: s.accountId, choice_reason: s.choiceReason } : {}),
       // #45: the instruction files of the repository the engine gave it (sessionInstructions)
       ...(s.instructions ? { instructions: [...s.instructions.files] } : {}),
       ...this.cacheState(s),
@@ -388,11 +392,12 @@ const methods = {
     return Language.agentsLanguage({ language: this.languageSetting() });
   },
 
-  // #795: the language of the document a workflow writes (a step's output_schema carries `source_text`, write-doc):
-  // the repository's, else the agents'; null for the other workflows (their output instruction is unchanged)
+  // #795: the language of the document a write-doc run writes: the repository's, else the agents'; null for the other
+  // workflows (their output instruction is unchanged). #804 told by the workflow, the one rule for a write-doc run,
+  // never by an output field. Not by writesDocsRepo: a write-doc run may keep its documents in the project, and
+  // sdlc-record writes the documents repository without answering a document
   documentsLanguageCode() {
-    const writesDocument = (this.wf?.steps || []).some((s) => s.output_schema?.properties?.source_text);
-    return writesDocument ? this.repositoryLanguageCode() || this.agentsLanguageCode() : null;
+    return isWriteDocRun(this) ? this.repositoryLanguageCode() || this.agentsLanguageCode() : null;
   },
 
   // #45: the file with the repository's instructions for an isolated session whose CLI loads none by
@@ -496,6 +501,7 @@ const methods = {
         message: `[${agentName}] idle for ${Math.round((Date.now() - warm.lastTurnAt) / 60e3)} min (fresh_after_idle ${agent.fresh_after_idle}): this turn starts a fresh session from its handoff note`,
       });
     }
+    this.leaveOutSession(agentName, agent); // #912
     // the provider this turn starts, chosen by the run's machine adapter (#353): the simulated one
     // gives every agent the mock provider, its session records the agent's own as `simulates`
     const provider = this.machine.provider(agent, this.wf.providers);
@@ -505,15 +511,15 @@ const methods = {
       // #262: the first session after a fallback records what it fell back from
       const fallback = this.fallbackAt.get(agentName);
       // #312: the provider account it runs on (packages/engine/engine/run/accounts.js), the same in a simulation
-      const account = await this.turnAccount(agentName, agent, stepId);
+      const account = await this.turnAccount(agentName, agent, stepId, def);
+      // #912: no account of its provider can take the work and the agent moved to its fallback: the turn starts again there
+      if (account?.fellBack) return this.agentTurn(agentName, prompt, turnOpts);
       session = this.openSession({
         agent: agentName, provider: simulated ? 'mock' : agent.provider, model: agent.model, effort: agent.effort || null,
         parentId: this.orchestrator.id, stepId, mode, simulates: simulated ? agent.provider : null, fallbackFrom: fallback?.pending || null, account,
       });
       if (fallback) fallback.pending = null;
-      if (persistent) this.agentSessions.set(agentName, session.id);
-      // #320: shown in the session's cache state (a fresh session from the note past this idle time)
-      if (persistent && agent.fresh_after_idle !== undefined) session.freshAfterIdleMs = parseDuration(agent.fresh_after_idle, null);
+      if (persistent) this.keepAgentSession(agentName, agent, session);
       this.resumeSession(agentName, session, persistent);
     }
     // #651: turnOpts.cutTurn, what the agent's turn a stop or a crash cut left (resume.js lostTurnNote): this
@@ -637,7 +643,8 @@ const methods = {
       res = await this.workingTurn(call, turn, fullPrompt); // #644: work, even while the run waits for its PR
     } catch (e) {
       // #312 / #262: out of credits / past its usage limit: the next account of the provider, else the
-      // fallback chain, else a wait for credits, each in a fresh session (packages/engine/engine/run/accounts.js)
+      // fallback chain, else a wait for credits, each in a fresh session (packages/engine/engine/run/accounts.js);
+      // #912: the same at the account's own limits with Accounts v2 on
       return this.recoverTurn(e, { session, persistent, agentName, agent, def, providerType, stepId, prompt, turnOpts });
     }
 
@@ -675,6 +682,13 @@ const methods = {
     // #320: the snapshot after the whole turn (its note saved, its last request done)
     else this.emitEvent('session.updated', { session_id: session.id, session: this.snapshot(session) });
     return res;
+  },
+
+  // a persistent agent's new session: its next turns go on in it
+  keepAgentSession(agentName, agent, session) {
+    this.agentSessions.set(agentName, session.id);
+    // #320: shown in the session's cache state (a fresh session from the note past this idle time)
+    if (agent.fresh_after_idle !== undefined) session.freshAfterIdleMs = parseDuration(agent.fresh_after_idle, null);
   },
 
   // A turn that ended without its note, when the next one needs it: one cheap follow-up in the

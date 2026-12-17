@@ -27,9 +27,12 @@
 // this version first opened the workspace); `importReadings`, the import's readings done (project-onboarding.js);
 // #600: `deepAnalysis`, the deep analysis after "Activate" (service/project-onboarding-deep-analysis.js).
 // #721: `importAnalysis: { status: analyzing | analyzed }`, the import's paid analysis asked for (a cut one is resumed).
+// #627: `probeState`, what the last probe confirmed or adjusted (keepProbeState).
 // #742: ownedFolder / folderChanges: the checks before a removal deletes the project's folder.
 // #198: `pushAccess` (true / false), the repository's push permission the onboarding read (readRepoInfo).
 // #633: `workModel` (light / standard / full, spec R9), how work on the project is documented, picked at onboarding.
+// #885: `issueModel` ({ model, effort }, packages/shared/issue-model.js), the model the Product Owner writes this project's
+// issues on; none: the workspace agent's.
 // #105: a folder on this computer given as a file:// URL is the clone's `source` (the clone's origin, where a run
 // pushes), not the project's repository: `repo` is the folder's own origin when it is a git URL, else none (local backlog).
 // #98: `fromFiles` (a plain folder, or a repository without a commit): the job makes the project's repository from a
@@ -40,11 +43,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const { fileURLToPath } = require('url');
 const {
-  engineGitEnv,
-  withSafeGit,
+  gitSync,
 } = require('../../engine/engine-git');
 const {
   cloneArgs,
@@ -65,6 +66,7 @@ const {
   kindEntry,
   projectDefault,
 } = require('@craftorio/shared/default-workflow');
+const IssueModel = require('@craftorio/shared/issue-model');
 const {
   cleanDocsFolder,
   parseAutoMerge,
@@ -149,6 +151,12 @@ function keepProjectsActive(dir) {
 
 /** #607: the project stays active while its questions are answered (`keptActive`, isActive). @param {string} dir @param {string} id */
 const keepActive = (dir, id) => patchMeta(dir, id, { keptActive: true });
+
+/**
+ * #627: the probe's said-and-seen state on the record (`probeState`, fronts/analyser/areas/probe.js); not one of
+ * updateProject's fields, so no screen's save writes it. @param {string} dir @param {string} id @param {any} state
+ */
+const keepProbeState = (dir, id, state) => patchMeta(dir, id, { probeState: state });
 
 // #639: merges `patch` into the saved record (keeps what an edit changed meanwhile); null fields are dropped
 function patchMeta(dir, id, patch) {
@@ -264,9 +272,10 @@ async function folderRemote(source, git) {
   return origin && isGitUrl(origin) ? withoutCredentials(origin) : null;
 }
 
-// #105: an http(s) URL without its user:token part, so the project's record never holds a credential
+// #105: an http(s) URL without its user:token part, so the project's record never holds a credential (#1000: up to
+// the last `@` before the path, as the user may be an e-mail)
 function withoutCredentials(url) {
-  return String(url).replace(/^(https?:\/\/)[^@/]+@/i, '$1');
+  return String(url).replace(/^(https?:\/\/)[^/]+@/i, '$1');
 }
 
 // #105: the given repository, or for a file:// folder its remote (folderRemote) and the folder as the clone's source
@@ -381,6 +390,13 @@ function patchPushAccess(next, patch) {
   else delete next.pushAccess;
 }
 
+// #885: the model that writes this project's issues; null: the workspace agent's again
+function patchIssueModel(next, patch) {
+  if (patch.issueModel === undefined) return;
+  if (patch.issueModel) next.issueModel = IssueModel.checked(patch.issueModel);
+  else delete next.issueModel;
+}
+
 // #259: where the project's SDLC documents live (docs-location.js); none: its own repository, docs/work
 function patchDocs(next, patch, dir, id) {
   if (patch.docs === undefined) return;
@@ -399,7 +415,8 @@ const localDocsDir = (projectsDir, id) => path.join(path.dirname(path.resolve(pr
 function initLocalDocs(folder) {
   if (fs.existsSync(path.join(folder, '.git'))) return;
   fs.mkdirSync(folder, { recursive: true });
-  const git = (args) => execFileSync('git', withSafeGit(args), { cwd: folder, env: engineGitEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  // #657: synchronous, the project's record is written in the same turn: once for a project, on an empty repository
+  const git = (args) => gitSync(folder, args, { timeout: 10000, stderr: 'pipe' });
   git(['init', '-q']);
   git(['symbolic-ref', 'HEAD', 'refs/heads/main']);
   // the run identity's rule (worktree.js identityArgs): the user's own when git has one, else the fixed one
@@ -476,6 +493,7 @@ function updateProject(dir, id, patch, { workflowsOf = null } = {}) {
   patchOnboarding(next, patch);
   // #633: the work model picked at onboarding (light / standard / full); any other value keeps the previous one
   if (WORK_MODELS.includes(patch.workModel)) next.workModel = patch.workModel;
+  patchIssueModel(next, patch);
   patchVisibility(next, patch);
   if (patch.folder !== undefined) moveFolder(next, cur, patch.folder, jobs.has(jobKey(dir, id)));
   fs.writeFileSync(metaFile(dir, id), JSON.stringify(next, null, 2));
@@ -886,6 +904,7 @@ module.exports = {
   FOLDER_IMPORT_LIMIT_BYTES,
   folderChanges,
   keepActive,
+  keepProbeState,
   keepProjectsActive,
   listProjects,
   localDocsDir,

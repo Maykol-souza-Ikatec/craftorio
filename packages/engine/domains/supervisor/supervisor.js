@@ -16,6 +16,10 @@
 //   they were used for, their complexity, patterns and suggestions;
 // - by a person who watches a running run (packages/engine/domains/supervisor/supervisor-watch.js): updates in a chat on each batch
 //   of meaningful events (timelineLine), and answers in the same conversation.
+//
+// With Accounts v2 on, each model call of analyzeRun and analyzeSessions (the second one, after an answer that does not
+// validate, included) is guarded: supportTurn (packages/engine/domains/accounts/support-turn.js, #914) picks its account, the
+// live run's for a run in progress, checks the limits and records it. A refused call rejects with CALL_REFUSED.
 
 const fs = require('fs');
 const path = require('path');
@@ -24,6 +28,7 @@ const registry = require('@craftorio/shared/providers');
 const Language = require('@craftorio/shared/language');
 const OrchestratorModels = require('@craftorio/shared/orchestrator-models');
 const { effectiveWorktreeBase } = require('../../engine/base-ref');
+const { supportTurn } = require('../accounts/support-turn');
 
 // The supervisor's words reach the person and decisions.tsv, and its instructions reach the agents, so
 // the language is pinned instead of following the task's (#94, #121): English, or the AI agents
@@ -366,6 +371,7 @@ function resumeSpec(runDir, fromStep) {
   const handoffs = {};
   const cliTotals = {};
   const sessionAccounts = {}; // #312: agent -> the account of its conversation (null: none)
+  const sessionAccountIds = {}; // #908: agent -> that account's id, only when the run recorded one
   // #262: the run's agent overrides, then the fallbacks its agents took
   const agentOverrides = { ...(started.agent_overrides || {}) };
   // its `type: workflow` steps' child runs (#175): a resume reuses the ones that succeeded and resumes the others
@@ -375,7 +381,7 @@ function resumeSpec(runDir, fromStep) {
     if (ev.type === 'workflow.child_started' && ev.child_run_id) childRuns.set(ev.child_run_id, { run_id: ev.child_run_id, step_id: ev.step_id, ...(ev.index !== undefined ? { index: ev.index } : {}), label: ev.label ?? null, status: 'running' });
     if (ev.type === 'workflow.child_finished' && childRuns.has(ev.child_run_id)) childRuns.get(ev.child_run_id).status = ev.status;
     if (ev.session?.agent && ev.session.provider_session_id && ev.session.provider !== 'mock') sessions[ev.session.agent] = ev.session.provider_session_id;
-    noteSessionAccount(ev, sessionAccounts);
+    noteSessionAccount(ev, sessionAccounts, sessionAccountIds);
     // #233: the CLI's running total per CLI session, so the resumed turn costs only its own part
     if (ev.session?.provider_session_id && ev.session.cli_total_cost_usd != null) cliTotals[ev.session.provider_session_id] = ev.session.cli_total_cost_usd;
     if (ev.type === 'handoff.saved' && ev.agent && ev.note) handoffs[ev.agent] = { text: ev.note, step: ev.step_id, visit: ev.visit, path: ev.path };
@@ -383,19 +389,13 @@ function resumeSpec(runDir, fromStep) {
     const to = ev.type === 'agent.fallback' && ev.agent && /^([^:]+):(.+)$/.exec(String(ev.to || ''));
     if (to) agentOverrides[ev.agent] = { ...agentOverrides[ev.agent], provider: to[1], model: to[2] };
   }
+  const { contractStateOf, runStateFromEvents } = require('../../engine/run/resume');
   // attachments: the images attached to inputs (#129), the previous run's copies (the new run copies them again)
   // orchestrator (#97): the orchestrator AI the run recorded, which its resume keeps (run/orchestrator-choice.js)
   return { runId: path.basename(runDir), file: started.file, inputs: startedInputs(started), attachments: started.attachments || null, mock: !!started.mock, projectId: started.project_id || null, orchestrator: started.orchestrator_ai,
     // runs recorded before groups have a single `issue`
-    issues: started.issues || (started.issue ? [started.issue] : null), personas: started.personas || null, fromStep, stoppedAt: stoppedStep(events), steps, sessions, sessionAccounts, cliTotals, handoffs, worktree: resumeWorktree(events),
-    childRuns: [...childRuns.values()], lightPath: lightPathOf(events), issueContract: issueContractOf(events), issueTasks: started.issue_tasks, agentOverrides: Object.keys(agentOverrides).length ? agentOverrides : null };
-}
-
-// #609: how the run passed the check of what its issue names as its design or contract (run/issue-preconditions.js):
-// passed once a step started after it; missing, what the person chose to go on without (its `contract_missing` log)
-function issueContractOf(events) {
-  const missing = events.findLast((e) => e.type === 'log' && e.kind === 'contract_missing' && Array.isArray(e.missing))?.missing || null;
-  return { passed: events.some((e) => e.type === 'step.started'), missing };
+    issues: started.issues || (started.issue ? [started.issue] : null), personas: started.personas || null, fromStep, stoppedAt: stoppedStep(events), steps, sessions, sessionAccounts, sessionAccountIds, cliTotals, handoffs, worktree: resumeWorktree(events),
+    childRuns: [...childRuns.values()], lightPath: lightPathOf(events), issueContract: contractStateOf(events), vars: runStateFromEvents(events).vars, issueTasks: started.issue_tasks, agentOverrides: Object.keys(agentOverrides).length ? agentOverrides : null };
 }
 
 // #446: the earlier steps' outputs a resumed run carried in ({ id: { output, visits } }): its
@@ -443,8 +443,12 @@ function stoppedStep(events) {
 
 // #312: the account (its name, null for none) of the conversation resumeSpec keeps for an agent: a
 // resumed run continues it only on that account (resumeSession, packages/engine/engine/run/resume.js)
-function noteSessionAccount(ev, accounts) {
-  if (ev.session?.agent && ev.session.provider_session_id && ev.session.provider !== 'mock') accounts[ev.session.agent] = ev.session.account || null;
+function noteSessionAccount(ev, accounts, ids) {
+  const s = ev.session;
+  if (!s?.agent || !s.provider_session_id || s.provider === 'mock') return;
+  accounts[s.agent] = s.account || null;
+  if (s.account_id) ids[s.agent] = s.account_id;
+  else delete ids[s.agent];
 }
 
 /**
@@ -482,6 +486,14 @@ function supervisorConfig(runDir, workflowsDir) {
 const DEFAULT_PROVIDER = (({ type, command, args, skill_args }) => ({ type, command, args, skill_args }))(registry.byId('claude').definition);
 const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
+// #914: the guarded calls of one analysis, (text) => result: the second one stays on the first one's account
+function analysisTurn(request, run) {
+  let accountId = null;
+  return (text) => supportTurn({ ...request, accountId }, ({ account, options }) => {
+    accountId = account?.id ?? null;
+    return run(text, options);
+  });
+}
 
 /**
  * Asks the supervisor about a run (a person's question from the UI). Simulated runs use the mock
@@ -493,8 +505,8 @@ const DEFAULT_MODEL = 'claude-sonnet-5-5';
 async function analyzeRun({ runDir, question, workflowsDir, skillsDirs, resolveCommand, attachments = [], language = null }) {
   const { extractJson, validateSchema } = require('../../engine/run/outputs');
   const { render } = require('../../engine/run/templates');
-  const { runTurn, storeAttachments } = require('../../engine/providers');
-  const images = storeAttachments(attachments, path.join(runDir, 'supervisor', 'attachments'));
+  const providers = require('../../engine/providers');
+  const images = providers.storeAttachments(attachments, path.join(runDir, 'supervisor', 'attachments'));
   const { resolveSkill, skillPrompt } = require('../agents/skills');
   const cfg = supervisorConfig(runDir, workflowsDir);
   const skill = resolveSkill(skillsDirs, 'run-supervisor');
@@ -515,10 +527,10 @@ async function analyzeRun({ runDir, question, workflowsDir, skillsDirs, resolveC
   const { providerArgs, normalize, dedupeFlags } = require('../../engine/capabilities');
   const readOnly = providerArgs(provider.type, { caps: normalize({ tools: ['read'] }) }).args;
   const extraArgs = dedupeFlags([...readOnly, ...(provider.skill_args || []).map((x) => render(x, { skill_dir: skill.path }))], provider.args || []);
-  const turn = (text) => runTurn({
+  const turn = analysisTurn({ type: provider.type, model: cfg.model, runId: path.basename(runDir) }, (text, options) => providers.runTurn({
     provider, model: cfg.model, prompt: text, cwd: runDir, extraArgs, timeoutMs: 15 * 60e3, render, attachments: images,
-    hint: { stepId: 'supervisor', visit: 1, schema }, onItem: () => {},
-  });
+    hint: { stepId: 'supervisor', visit: 1, schema }, onItem: () => {}, ...options,
+  }));
   let res = await turn(prompt);
   let cost = res.costUsd || 0;
   let analysis;
@@ -574,8 +586,8 @@ function sessionsReportMarkdown(r, { from, to, scope, model } = {}) {
 async function analyzeSessions({ report, from, to, scope, question, reportsDir, skillsDirs, resolveCommand, mock = false, provider: forced, model: forcedModel, attachments = [], language = null }) {
   const { extractJson, validateSchema } = require('../../engine/run/outputs');
   const { render } = require('../../engine/run/templates');
-  const { runTurn, storeAttachments } = require('../../engine/providers');
-  const images = storeAttachments(attachments, path.join(reportsDir, 'attachments'));
+  const providers = require('../../engine/providers');
+  const images = providers.storeAttachments(attachments, path.join(reportsDir, 'attachments'));
   const { resolveSkill, skillPrompt } = require('../agents/skills');
   const skill = resolveSkill(skillsDirs, 'run-supervisor');
   const schema = SESSIONS_REPORT_SCHEMA;
@@ -596,10 +608,10 @@ async function analyzeSessions({ report, from, to, scope, question, reportsDir, 
   const { providerArgs, normalize, dedupeFlags } = require('../../engine/capabilities');
   const readOnly = providerArgs(provider.type, { caps: normalize({ tools: ['read'] }) }).args;
   const extraArgs = dedupeFlags([...readOnly, ...(provider.skill_args || []).map((x) => render(x, { skill_dir: skill.path }))], provider.args || []);
-  const turn = (text) => runTurn({
+  const turn = analysisTurn({ type: provider.type, model }, (text, options) => providers.runTurn({
     provider, model, prompt: text, cwd: reportsDir, extraArgs, timeoutMs: 15 * 60e3, render, attachments: images,
-    hint: { stepId: 'supervisor', visit: 1, schema }, onItem: () => {},
-  });
+    hint: { stepId: 'supervisor', visit: 1, schema }, onItem: () => {}, ...options,
+  }));
   let res = await turn(prompt);
   let cost = res.costUsd || 0;
   let out;

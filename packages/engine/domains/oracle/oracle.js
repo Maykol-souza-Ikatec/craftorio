@@ -6,8 +6,8 @@
 //
 // Its files, in <workspace>/oracle/ (written by the service, never by the model):
 //   messages.jsonl   the conversation (user, oracle and system messages), kept across resets
-//   state.json       the provider session id, model, context size, whether the next turn compacts,
-//                    when the last turn ran and whether it started the session
+//   state.json       the provider session id, model, account (`accountId` with Accounts v2 on, #913), context size,
+//                    whether the next turn compacts, when the last turn ran and whether it started the session
 //   state.md         #244: what a fresh session needs (runs watched, open questions, last exchanges
 //                    clipped), rewritten by the service after every turn, without a model call
 //   memory.md        the owner's standing decisions, saved only through oracle:saveMemory; #184: the
@@ -35,8 +35,9 @@
 // at the next question. A question sent during a wake-up turn waits for it (#244).
 // Sessions (#244): a turn resumes the provider session only while it is warm (the last turn less
 // than WARM_MS ago) and under settings.oracle.compactAtTokens; otherwise it starts a fresh session
-// from the skill, the memory and state.md. Past the cap (or on a model change) a handoff note is
-// written from the same state, without a model call. A turn is never cut.
+// from the skill, the memory and state.md. Past the cap (or on a model or account change, #896) a handoff note is
+// written from the same state, without a model call. A turn is never cut. Every real turn is a guarded call
+// (#913, packages/engine/domains/accounts/agent-turn.js); with Accounts v2 on the saved session changes only once it is answered.
 // Budget: settings.oracle.dailyBudgetUsd (0 = no cap) refuses questions once today's spend (the
 // owner's local day, settings.timeZone, #273, like Usage; each turn's own cost) reaches it, with
 // { refused: { reason: 'daily-budget',
@@ -68,6 +69,11 @@ const I18n = require('@craftorio/shared/i18n');
 const knowledge = require('./oracle-knowledge');
 const reviewTurns = require('./oracle-review-turn');
 const RunContext = require('./oracle-run-context');
+const {
+  rotationOf,
+  stateForTurn,
+  turnAccount,
+} = require('./oracle-session');
 const {
   analyzeDecisionPoints,
   refuseDecisionPoints,
@@ -225,7 +231,7 @@ function monthlyBlock(budget) {
  * The Oracle of a workspace. Functions are read at call time (the workspace can change):
  * `dir()` its folder; `tools()` its read-only tools; `bridge` its loopback bridge; `mcpCommand()`
  * how to start packages/engine/domains/supervisor/supervisor-mcp.js; `agent()` { model, effort } (agents.readAgent); `settings()`
- * the workspace settings; `budget()` the monthly budget state with every peer's spend.
+ * the workspace settings; `budget()` the monthly budget state with every peer's spend (or its Promise, #983).
  * Part 2 (#123): `perform(action, { mock })` → { ok, text, backup?, preview? } runs a card (the
  * service's functions); `restore(action, backup)` → { text } puts its backup back; `notify(notice)` a
  * push notification (an action taken under Night watch); `onChange(message)` a message was added;
@@ -370,7 +376,7 @@ function createOracle(/** @type {Record<string, any>} */ {
       ...(dailyBudgetTokens > 0 ? { spentTokens, limitTokens: dailyBudgetTokens, unit: usdPaused || !tokensPaused ? 'usd' : 'tokens' } : {}),
     };
   }
-  function refusal() {
+  async function refusal() {
     const day = budgetState();
     if (day.paused) {
       const resumes = `It resumes at midnight (${TimeZone.formatDateTime(day.resumesAt, timeZone())} ${timeZone()}), or raise the limit in Settings.`;
@@ -385,7 +391,7 @@ function createOracle(/** @type {Record<string, any>} */ {
         text: `Paused by budget: the Oracle spent ${day.spentUsd.toFixed(2)} USD today, its daily limit is ${day.limitUsd.toFixed(2)} USD. ${resumes}`,
       };
     }
-    const month = monthlyBlock(budget());
+    const month = monthlyBlock(await budget());
     return month ? { reason: 'monthly-budget', text: month } : null;
   }
 
@@ -407,9 +413,9 @@ function createOracle(/** @type {Record<string, any>} */ {
   }
 
   // ---- the model, real or simulated ----------------------------------------------------------
-  async function realTurn({ prompt, sessionId = undefined, model, effort = undefined, onItem = null, signal = null, timeoutMs = TIMEOUT_MS, startReason = null, wake = false, bare = false, maxTokens = 0, turnBridge = bridge }) {
+  async function realTurn({ prompt, sessionId = undefined, sessionAccount = null, sessionAccountId = null, freshPrompt = undefined, model, effort = undefined, onItem = null, signal = null, timeoutMs = TIMEOUT_MS, startReason = null, wake = false, bare = false, maxTokens = 0, turnBridge = bridge }) {
     refuseReal('the Oracle\'s CLI (claude)');
-    const { runTurn } = require('../../engine/providers');
+    const { runAgentTurn } = require('../accounts/agent-turn');
     const { render } = require('../../engine/workflow');
     const { dedupeFlags } = require('../../engine/capabilities');
     const { PROVIDERS } = require('../workflow/workflow-builder');
@@ -424,17 +430,19 @@ function createOracle(/** @type {Record<string, any>} */ {
     if (maxTokens) flags = gateTokenArgs(flags, maxTokens);
     ensure();
     let contextTokens = null;
-    const res = await runTurn({
-      provider, model, effort: effort && effort !== 'default' ? effort : undefined, providerSessionId: sessionId, prompt, cwd: dir(),
+    // #913: the ledger gets this call's cost only, also after a restart
+    if (sessionAccountId) require('../../engine/providers').seedClaudeTotal(sessionId, sessionTotal(dir(), sessionId));
+    const res = await runAgentTurn({
+      provider, model, effort: effort && effort !== 'default' ? effort : undefined, providerSessionId: sessionId, sessionAccount, sessionAccountId, freshPrompt, prompt, cwd: dir(),
       extraArgs: dedupeFlags(flags, provider.args || []), timeoutMs, render,
       hint: { stepId: 'oracle', visit: 1, agent: 'oracle' }, signal, oracleTurn: true,
       onItem: (it) => { if (it?.kind === 'context' && Number(it.tokens)) contextTokens = Number(it.tokens); onItem?.(it); },
     });
     const u = res.usage || {};
-    const sid = res.providerSessionId || sessionId;
+    const sid = res.providerSessionId || (res.startedFresh ? null : sessionId);
     const context = contextTokens ?? ((u.input || 0) + (u.cache_read || 0) + (u.cache_write || 0));
-    const own = recordUsage({ model, tokens: u, costUsd: res.costUsd, cumulativeUsd: res.cliTotalCostUsd ?? null, sessionId: sid, startReason, contextTokens: context, wake });
-    return { text: String(res.text || '').trim(), costUsd: startReason === 'gate' || res.costUsd != null || res.cliTotalCostUsd != null ? own : null, tokens: u, sessionId: sid, contextTokens: context };
+    const own = recordUsage({ model, tokens: u, costUsd: res.costUsd, cumulativeUsd: res.cliTotalCostUsd ?? null, sessionId: sid, startReason: res.startedFresh ? 'account-change' : startReason, contextTokens: context, wake });
+    return { text: String(res.text || '').trim(), costUsd: startReason === 'gate' || res.costUsd != null || res.cliTotalCostUsd != null ? own : null, tokens: u, sessionId: sid, contextTokens: context, account: res.account ?? sessionAccount, accountId: res.accountId, startedFresh: !!res.startedFresh };
   }
 
   // The simulated Oracle: what its tools see, the session it is in. `mockContextTokens` lets tests
@@ -559,33 +567,28 @@ function createOracle(/** @type {Record<string, any>} */ {
     };
   }
 
+  async function rotate(st, why, model) {
+    const h = await writeHandoff(why);
+    const full = Number(st.cacheReadTokens) >= cacheReadCap(settings()) ? `The last answer re-read ${st.cacheReadTokens} tokens of cache` : `The context reached ${st.contextTokens} tokens`;
+    const cause = { compaction: full, 'model-change': `The model changed to ${model}`, 'account-change': 'The provider account changed' }[why];
+    post({ role: 'system', kind: why, handoff: path.basename(h.file), text: `${cause}: a new session starts from the skill, the memory and the handoff note ${path.basename(h.file)}.` });
+    const next = { ...st, sessionId: null, compactNext: false, contextTokens: 0, startReason: why };
+    saveState(next);
+    return next;
+  }
+
   // One turn of the conversation (a question or a wake-up): rotates the session first when due, then
   // answers and rewrites state.md. → the Oracle's message. `extra`: fields recorded on that message
   // (e.g. { wake: true }).
   async function exchange({ text, heading, mock, mockContextTokens, screen = null, attachments = [], about = null, wake = null, run = null, extra = {}, onItem = null, signal = null, timeoutMs = TIMEOUT_MS }) {
     const a = agent();
     const model = String(a.model || DEFAULT_MODEL);
-    let st = state();
-    const full = st.compactNext || shouldCompact({ contextTokens: st.contextTokens }, settings());
-    if (st.sessionId && (full || (!mock && st.model !== model))) {
-      const why = full ? 'compaction' : 'model-change';
-      const h = await writeHandoff(why);
-      const reached = Number(st.cacheReadTokens) >= cacheReadCap(settings())
-        ? `The last answer re-read ${st.cacheReadTokens} tokens of cache`
-        : `The context reached ${st.contextTokens} tokens`;
-      post({
-        role: 'system', kind: why, handoff: path.basename(h.file),
-        text: full
-          ? `${reached}: a new session starts from the skill, the memory and the handoff note ${path.basename(h.file)}.`
-          : `The model changed to ${model}: a new session starts from the skill, the memory and the handoff note ${path.basename(h.file)}.`,
-      });
-      st = { ...st, sessionId: null, compactNext: false, contextTokens: 0, startReason: why };
-      saveState(st);
-    } else if (st.sessionId && !(Date.now() - Date.parse(st.lastTurnAt || '') < WARM_MS)) {
-      // #244: idle past the prompt cache's lifetime: resuming would rewrite the whole context at the
-      // cache-write price, a fresh session from state.md costs a fraction of it
-      st = { ...st, sessionId: null, compactNext: false, contextTokens: 0, startReason: 'idle' };
-    }
+    const saved = state();
+    const { account, v2 } = turnAccount(saved, mock);
+    const full = saved.compactNext || shouldCompact({ contextTokens: saved.contextTokens }, settings());
+    const why = rotationOf(saved, { mock, model, account, v2, full });
+    // #913: with Accounts v2 on nothing is written before the answer, as no account may be left to give one
+    let st = why && !v2 ? await rotate(saved, why, model) : stateForTurn(saved, why, WARM_MS);
     const fresh = !st.sessionId;
     // #280: why this session starts, for usage.jsonl (state.json keeps it until a turn answers)
     const startReason = fresh ? st.startReason || 'first' : null;
@@ -595,20 +598,24 @@ function createOracle(/** @type {Record<string, any>} */ {
     const prompt = fresh ? openingPrompt(timed, heading) : timed;
     const res = mock
       ? await mockTurn({ prompt, sessionId: st.sessionId, screen, mockContextTokens, fresh, attachments, about, wake, run })
-      : await realTurn({ prompt, sessionId: st.sessionId, model, effort: a.effort, onItem, signal, timeoutMs, startReason, wake: !!wake });
+      : await realTurn({ prompt, sessionId: st.sessionId, sessionAccount: account, sessionAccountId: st.accountId, freshPrompt: () => openingPrompt(timed, heading), model, effort: a.effort, onItem, signal, timeoutMs, startReason, wake: !!wake });
+    const began = fresh || !!res.startedFresh;
+    const ended = v2 && (why || (res.startedFresh && 'account-change'));
+    if (ended) st = await rotate(saved, ended, model);
     // Stream simulated progress here. Show the answer once, when it is posted to the conversation.
     if (mock && onItem) await mockSteps(onItem, { steps: MOCK_STEPS, signal });
     const now = new Date().toISOString();
     const cacheReadTokens = Number(res.tokens?.cache_read) || 0;
+    const accountId = mock ? saved.accountId : res.accountId;
     saveState({
-      sessionId: res.sessionId || st.sessionId || null, model: mock ? st.model || model : model,
+      sessionId: res.sessionId || st.sessionId || null, model: mock ? st.model || model : model, account: mock ? account : res.account, ...(accountId ? { accountId } : {}),
       contextTokens: res.contextTokens || 0, cacheReadTokens,
       compactNext: shouldCompact({ contextTokens: res.contextTokens, cacheReadTokens }, settings()),
-      sessionStartedAt: fresh ? now : st.sessionStartedAt || null, lastTurnAt: now, lastTurnFresh: fresh,
+      sessionStartedAt: began ? now : st.sessionStartedAt || null, lastTurnAt: now, lastTurnFresh: began,
     });
     const m = post({
       role: 'oracle', text: res.text || '(no answer)', model: mock ? null : model, costUsd: res.costUsd ?? null,
-      tokens: res.tokens || {}, contextTokens: res.contextTokens || 0, session: fresh ? 'fresh' : 'resumed',
+      tokens: res.tokens || {}, contextTokens: res.contextTokens || 0, session: began ? 'fresh' : 'resumed',
       ...(res.simulated ? { simulated: true } : {}), ...extra,
     });
     await writeStateNote();
@@ -692,7 +699,7 @@ function createOracle(/** @type {Record<string, any>} */ {
   };
 
   const questionTurn = async (prompt, { tools = [] } = {}) => {
-    const refused = refusal();
+    const refused = await refusal();
     if (refused) throw new Error(refused.text);
     const a = agent() || {};
     const questionBridge = tools.length ? createQuestionBridge(tools) : null;
@@ -703,6 +710,12 @@ function createOracle(/** @type {Record<string, any>} */ {
   // banner that got thinking ends in failed with the reason
   /** @param {{ gates: any[], banners: any[] }} points @param {string} reason */
   const failDecisionPoints = (points, reason) => refuseDecisionPoints(points, { settings, defaults: DEFAULT_SETTINGS.oracle, agent, gateOpen, appendRunEvent }, reason);
+  async function beginTurn(kind) {
+    const end = begin(kind); // #983: before the budget is read, so that no other turn and no reset slips in meanwhile
+    const refused = await refusal().catch((e) => { end(); throw e; });
+    if (refused) end();
+    return { refused, end };
+  }
   const api = {
     history,
     memory,
@@ -725,16 +738,13 @@ function createOracle(/** @type {Record<string, any>} */ {
       const q = String(question || '').trim() || (pasted.length ? 'See the attached image.' : '');
       if (!q) throw new Error('Type a message for the Oracle.');
       claim();
-      // #244: a question sent during a wake-up turn waits for it
-      while (busy === 'wake') await turnEnd;
+      while (busy === 'wake') await turnEnd; // #244: a question sent during a wake-up turn waits for it
       if (busy) throw new Error('The Oracle is still answering the previous message.');
-      const refused = refusal();
-      if (refused) {
-        // #244: a refused question is kept (no answer is posted for it)
+      const { refused, end } = await beginTurn('ask');
+      if (refused) { // #244: a refused question is kept (no answer is posted for it)
         post({ role: 'user', text: q, screen: String(screen || '').trim() || null, refused: { reason: refused.reason, text: refused.text } });
         return { refused, message: null, messages: history(), state: status() };
       }
-      const end = begin('ask');
       try {
         if (lastUnanswered()) post({ role: 'system', kind: 'unanswered', text: 'The previous question got no answer (the app closed during the turn). This question continues the same conversation.' });
         const where = String(screen || '').trim() || null;
@@ -797,28 +807,27 @@ ${partial}` : ''}`, error: true });
         return { skipped: 'another-process' };
       }
       const posted = news.map((n) => post({ role: 'system', kind: 'notice', runId: String(n.runId || ''), status: String(n.status || ''), runCostUsd: Number(n.costUsd) || null, text: String(n.text), issueKey: n.issueKey ? String(n.issueKey) : null, issueTitle: n.issueTitle ? String(n.issueTitle) : null }));
-      if (busy && hasTurns) return { deferred: true, notices: posted };
       if (!hasTurns) return { message: null, notices: posted };
+      if (busy) return { deferred: true, notices: posted };
       const refuseWake = (refused, events, ids) => post({ role: 'system', kind: 'wake-refused', text: refused.text, refusal: refused.text, events, runIds: ids });
-      const refused = refusal();
+      const { refused, end } = await beginTurn('wake');
       if (refused) {
         refuseWake(refused, [...list, ...asked.map(reviewTurns.reviewEvent), ...approvals.map((g) => `${g.runId}: gate ${g.approvalId}`)], [...new Set([...runIds, ...asked.map((r) => String(r.runId)), ...approvals.map((g) => g.runId)])]);
         // #729: no session starts, yet every gate and banner of the wake gets its failed advice with the reason
         await failDecisionPoints({ gates: approvals, banners }, refused.text);
         return { refused, notices: posted };
       }
-      const end = begin('wake');
       try {
         await analyzeDecisionPoints({ gates: approvals, banners }, mock, { settings, defaults: DEFAULT_SETTINGS.oracle, agent, refusal, gateChecker, gateOpen, gateTurn, post, appendRunEvent, recordUsage,
           turn: (request) => realTurn({ ...request, timeoutMs: WAKE_TIMEOUT_MS, wake: true, bare: !gateBridge, turnBridge: gateBridge || bridge }) });
-        const afterGates = refusal();
+        const afterGates = await refusal();
         if (afterGates && (asked.length || list.length)) {
           refuseWake(afterGates, [...asked.map(reviewTurns.reviewEvent), ...list], [...new Set([...runIds, ...asked.map((r) => String(r.runId))])]);
           return { refused: afterGates, notices: posted, reviews: [] };
         }
         const reviewed = await reviewTurns.reviewEach(asked, { mock, reviewFacts, post, turn: reviewTurn, propose: api.propose, refusal });
         if (!list.length) return { message: null, notices: posted, reviews: reviewed };
-        const blocked = refusal();
+        const blocked = await refusal();
         if (blocked) return { message: refuseWake(blocked, list, runIds), refused: blocked, notices: posted, reviews: reviewed };
         if (lastUnanswered()) post({ role: 'system', kind: 'unanswered', text: 'The previous question got no answer (the app closed during the turn).' });
         post({ role: 'system', kind: 'wake', text: I18n.t('oracle.woken_by_count', { count: list.length }), events: list, runIds });

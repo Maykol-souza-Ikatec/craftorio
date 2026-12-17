@@ -44,6 +44,8 @@
  * @property {string} [simulates]
  * @property {{ from: string, reason: string }} [fallback_from]
  * @property {string} [account] the provider account's name (#312; never its folder)
+ * @property {string} [account_id] its id in accounts/config.json, when Accounts v2 is on for the run (#908)
+ * @property {string} [choice_reason] why that account was picked (#908, domains/accounts/choice.js)
  * @property {string[]} [instructions] the repository's instruction files the engine gave it (#45; empty: none found)
  * @property {string | null} [last_turn_at] the cache state (#320): not on the orchestrator's session
  * @property {number | null} [context_tokens]
@@ -75,9 +77,10 @@
  * @property {string} run_id
  * @property {string} [workflow] the workflow's metadata.name
  * @property {string | null} project_id
- * @property {'success' | 'failed' | 'cancelled' | 'paused' | 'partial'} status
+ * @property {'success' | 'failed' | 'cancelled' | 'paused' | 'resumed' | 'partial'} status
  * @property {string[]} [missing_tasks] a partial run's tasks not done (issue 548)
  * @property {{ step: string, next: string | null, at: string }} [paused] where a paused run stopped, Resume continues there (issue 368)
+ * @property {{ run_id: string, at: string }} [resumed_by] the run that continued this one, and when (issue 789; status `resumed` when it had paused)
  * @property {string} started_at
  * @property {string} finished_at
  * @property {number} duration_ms
@@ -119,8 +122,9 @@
  */
 
 /**
- * @typedef {EventEnvelope & { type: 'workflow.started', workflow: string, version: any, project_id: string | null, file: string, inputs: Record<string, any>, mock: boolean, run_dir: string, cost_accounting: 'per_turn', agent_names: object, agents: Record<string, { provider: string, model: string, effort: string | null }>, display: object, steps: { id: string, type: string, agent: string | null }[], groups: any, issues?: object[], issue_tasks?: IssueTasks, tests_plan?: object[], attachments?: object[], resumed_from?: { run_id: string, step: string }, carried_steps?: Record<string, { output: any, visits: number }>, then?: object, from?: object, parent_run?: object, personas?: object, agent_overrides?: object, run_settings?: { auto_merge?: object } }} WorkflowStartedEvent
+ * @typedef {EventEnvelope & { type: 'workflow.started', workflow: string, version: any, project_id: string | null, file: string, inputs: Record<string, any>, mock: boolean, run_dir: string, cost_accounting: 'per_turn', agent_names: object, agents: Record<string, { provider: string, model: string, effort: string | null }>, display: object, steps: { id: string, type: string, agent: string | null }[], groups: any, issues?: object[], issue_tasks?: IssueTasks, tests_plan?: object[], attachments?: object[], resumed_from?: { run_id: string, step: string }, carried_steps?: Record<string, { output: any, visits: number }>, carried_vars?: Record<string, any>, then?: object, from?: object, parent_run?: object, personas?: object, agent_overrides?: object, run_settings?: { auto_merge?: object }, accounts_v2?: true }} WorkflowStartedEvent
  * @typedef {EventEnvelope & { type: 'workflow.finished', status: RunSummary['status'], error: string | null, summary: RunSummary, outputs?: Record<string, any>, then?: object, missing_tasks?: string[] }} WorkflowFinishedEvent
+ * @typedef {EventEnvelope & { type: 'workflow.resumed', resumed_by: { run_id: string, at: string } }} WorkflowResumedEvent issue 789: a later run continued this one
  * @typedef {EventEnvelope & { type: 'run.then', then: object, by: string }} RunThenEvent
  * @typedef {EventEnvelope & { type: 'log', level: string, message: string, kind?: string, step_id?: string, agent?: string, [field: string]: any }} LogEvent
  * @typedef {EventEnvelope & { type: 'step.started', step_id: string, visit: number, iteration: number, step_type: string, agent: string | null }} StepStartedEvent
@@ -147,6 +151,7 @@
  * @typedef {EventEnvelope & { type: 'oracle.gate_analysis', runId: string, approvalId: string, text: string, baseProof: { verdict: 'inconclusive on base' | 'green on base' | 'red on base', command?: string | null, output: string } | null, model: string, costUsd: number | null, durationMs: number, sessionId?: string, simulated?: boolean, tokens?: object }} OracleGateAnalysisEvent
  * @typedef {{ state: 'thinking' | 'ready' | 'none' | 'failed', option?: string, reason: string, evidence: { kind: string, label: string, ref?: string }[], level: number | null, confidence: 'high' | 'medium' | 'low', at: string, reason_key?: string, reason_params?: object, dropped?: { option: string, why: string } }} OracleAdvice
  * @typedef {EventEnvelope & { type: 'oracle.advice', approval_id?: string, key?: 'banner' | 'wait', step_id?: string, reason_key?: string, oracleAdvice: OracleAdvice | null, cleared?: true, model?: string, costUsd?: number | null, durationMs?: number, sessionId?: string, simulated?: boolean }} OracleAdviceEvent
+ * @typedef {EventEnvelope & { type: 'document.review', step_id: string, status: 'applied' | 'partly_applied' | 'not_applied' | 'no_change', applied: string[], omitted: { section: string, reason: string, problems?: string[], message?: string }[], commit?: string }} DocumentReviewEvent issue 894: what a write-doc run's automatic review changed in the document, and what it left out
  * @typedef {EventEnvelope & { type: 'file.saved', step_id: string, path: string, agent?: string }} FileSavedEvent
  * @typedef {EventEnvelope & { type: 'decision.logged', agent: string, step_id: string, count: number, path: string }} DecisionLoggedEvent
  * @typedef {EventEnvelope & { type: 'screenshots.waiting', step_id: string, holder_pid: number | null, holder: string | null }} ScreenshotsWaitingEvent
@@ -165,8 +170,8 @@
  * @typedef {EventEnvelope & { type: 'tests.refused', agent: string, step_id: string, files: string[], attempt: number, protected?: true, production?: true }} TestsRefusedEvent
  * @typedef {EventEnvelope & { type: 'tests.autocommitted', step_id: string, agent: string, files: string[], commit: string }} TestsAutocommittedEvent
  * @typedef {EventEnvelope & { type: 'agent.fallback', agent: string, step_id: string, from: string, to: string, reason: string }} AgentFallbackEvent
- * @typedef {EventEnvelope & { type: 'agent.account_switch', agent: string, step_id: string | null, provider: string, from: string, to: string, reason: string, until: string | null }} AgentAccountSwitchEvent
- * @typedef {EventEnvelope & { type: 'run.waiting_credits', agent: string, step_id: string | null, provider: string, until: string | null }} RunWaitingCreditsEvent
+ * @typedef {EventEnvelope & { type: 'agent.account_switch', agent: string, step_id: string | null, provider: string, from: string, to: string, reason: string, until: string | null, from_id?: string, to_id?: string, choice_reason?: string }} AgentAccountSwitchEvent
+ * @typedef {EventEnvelope & { type: 'run.waiting_credits', agent: string, step_id: string | null, provider: string, until: string | null, reason?: 'usage-limit' | 'out-of-credits' | 'account-limit' | 'none-eligible' | 'no-accounts', next_attempt?: string, exclusive_use?: string, limited_until?: string }} RunWaitingCreditsEvent
  * @typedef {EventEnvelope & { type: 'handoff.saved', agent: string, step_id: string, visit: number, session_id: string, path: string, note: string, fallback?: any }} HandoffSavedEvent
  * @typedef {EventEnvelope & { type: 'supervisor.started', step_id: string, error: string, kind?: string }} SupervisorStartedEvent
  * @typedef {EventEnvelope & { type: 'supervisor.decision', step_id: string, action: string, explanation: string, instruction: string | null, kind?: string, goto?: string | null, cause_class?: string | null, record?: any, route?: any, recommendation?: string, user_action?: string, command?: string, note?: string, held?: string, safe?: string, recommended?: boolean, label?: string, label_key?: string }} SupervisorDecisionEvent
@@ -176,12 +181,12 @@
 
 /**
  * A line of events.jsonl: one of the event types above, told apart by `type`.
- * @typedef {WorkflowStartedEvent | WorkflowFinishedEvent | RunThenEvent | LogEvent | StepStartedEvent
+ * @typedef {WorkflowStartedEvent | WorkflowFinishedEvent | WorkflowResumedEvent | RunThenEvent | LogEvent | StepStartedEvent
  *   | StepFinishedEvent | StepTransitionEvent | StepGoalEvent | StepProbeEvent | StepWaitingEvent
  *   | ActionExecutedEvent | ReleaseShippedEvent | WorktreeMergedEvent | WorktreeHistoryCleanedEvent | WorktreeReadyEvent | WorktreeRebasedEvent | DepsReadyEvent
  *   | WorktreeRemovedEvent | WorktreeKeptEvent | WorktreeProcessesStoppedEvent | LimitExceededEvent
  *   | LimitsExpandedEvent | BudgetExceededEvent | ApprovalRequestedEvent | ApprovalResolvedEvent | OracleAdviceEvent | OracleGateAnalysisEvent
- *   | FileSavedEvent | DecisionLoggedEvent | ScreenshotsWaitingEvent | MemoryHoldEvent | ChildStartedEvent
+ *   | DocumentReviewEvent | FileSavedEvent | DecisionLoggedEvent | ScreenshotsWaitingEvent | MemoryHoldEvent | ChildStartedEvent
  *   | ChildFinishedEvent | SessionOpenedEvent | SessionStatusEvent | SessionClosedEvent | SessionUpdatedEvent
  *   | MessageSentEvent | SessionStreamEvent | MessageReceivedEvent | AttemptStoppedEvent | ProcessKilledEvent
  *   | TestsRefusedEvent | TestsAutocommittedEvent | AgentFallbackEvent | AgentAccountSwitchEvent
@@ -231,9 +236,35 @@
  * @property {string} [dependsOn] the id of the earlier item it builds on, issue 738 (its run starts from that branch)
  * @property {boolean} [waiting] in memory only, never stored
  * @property {object} [run] in memory only, never stored
- * @property {{state:string, key:string, issueKey?:string|number, question?:string, recommendation?:string, decision?:{question:string,answer:string}, error?:string}} [issueRefresh] PO check before the developer starts (#841).
+ * @property {{state:string, key:string, issueKey?:string|number, question?:string, recommendation?:string, decision?:{question:string,answer:string}, error?:string, sha?:string, proposal?:string, problems?:IssueRefreshProblem[], turnError?:string}} [issueRefresh] PO check before the developer starts (#841). #956: `state` correcting while a rejected `proposal` is being corrected; its `problems` against the base commit `sha`; `turnError` when the correction turn itself failed.
  * @property {{ files: string[], changes: { kind: 'moved' | 'split' | 'gone', from: string, to: string[] }[], review: string[], question?: { text: string, answer?: string[] } }} [fileMap] its expected files checked against the main branch (#640); the issue's text is not rewritten. #698 `question`: its issues name no file ("Which files will this change?"), `answer` the files the Product Owner named (written into the issue)
  * @property {string[]} [changedFiles] what its running run really changed (#640), in memory only, never stored
+ * @property {Record<string, string[] | null> | null} [changedKeys] the keys its running run changed in each translation catalog among `changedFiles` (#618); null for a catalog, or for all, that could not be read; in memory only, never stored
+ * @property {{ waitsFor: number, files: { path: string, why?: 'keys_missing' | 'keys_overlap' | 'keys_undeclared' }[] }} [waitFiles] the running item it shares files with, and why a shared translation catalog holds it (#618); the screen's, never stored
+ */
+
+/**
+ * One planned or real edit of a file (#1035, packages/engine/engine/edit-scopes.js): `path` relative to the repository;
+ * `format` the structure its scope is written in, null when none reads the file; `operation` change stands for add, change
+ * and remove; `scope` the keys it changes, null when none is declared or they could not be read; `source` the issue's text
+ * or a run's diff.
+ * @typedef {{ path: string, format: string | null, operation: 'change', scope: string[] | null, source: 'declared' | 'diff' }} EditRecord
+ */
+
+/**
+ * Two edits of a file compared (#1035): only `independent` lets both run side by side; `edits` the two records compared.
+ * @typedef {{ verdict: 'independent' | 'conflict' | 'unknown', reason: 'keys_disjoint' | 'keys_overlap' | 'keys_missing' | 'keys_undeclared' | 'unsupported_format', edits: (EditRecord | null)[] }} EditVerdict
+ */
+
+/**
+ * Who waits for whom in the order built again (#640); #1035 `overlaps`: a file wait's verdict on each file both name.
+ * @typedef {{ number: number, waitsFor: number, files: string[], reason: string, overlaps?: { path: string, verdict: EditVerdict['verdict'], reason: EditVerdict['reason'] }[] }} RoadmapWait
+ */
+
+/**
+ * Why a refined issue text was rejected (#956), shown on the item and sent to its correction: `path` the invalid entry
+ * of Expected files (marked `(new)` but on the base, or missing on it), `section` the protected section it has.
+ * @typedef {{ rule: 'heading' | 'protected' | 'stamp' | 'tasks' | 'no_files' | 'new_exists' | 'missing', path?: string, section?: string }} IssueRefreshProblem
  */
 
 /**
@@ -274,7 +305,7 @@
  * @property {string} [budgetWaived]
  * @property {string | null} [releaseHold]
  * @property {string[]} [removedReleases]
- * @property {{ waits: object[], changes: object[], clashes: object[] }} [fileOrder] the order built again from the items' file maps (#640, roadmap-schedule.js rebuildOrder)
+ * @property {{ waits: RoadmapWait[], changes: object[], clashes: object[] }} [fileOrder] the order built again from the items' file maps (#640, roadmap-schedule.js rebuildOrder)
  * @property {{ offers: { number: number, title: string, files: string[] }[], why: string } | null} [freeLane] what may use a free lane (#640, roadmap-schedule.js freeLane), in the view only
  */
 
@@ -358,6 +389,8 @@
  * @property {string | null} error
  * @property {boolean} [cut]
  * @property {number} [turnTotalBefore]
+ * @property {string | null} [account] the provider account of a turn outside a run (#896)
+ * @property {boolean} [startedFresh] that turn could not resume the session it was given: the account changed
  */
 
 /**
@@ -382,7 +415,7 @@
 /**
  * The fields of a WorkflowRun its constructor does not set: its areas' (packages/engine/engine/run/) and
  * the service's (`owner`, `pr`).
- * @typedef {{ accountCooldownMs?: number, accountsOutFile?: string | null, agentOverrides?: any, idleWarnMs?: number, owner?: any, endStatus?: { status: string, message: string } | null, ownerAgents?: any, personas?: any, pr?: any,
+ * @typedef {{ accountCooldownMs?: number, accountsOutFile?: string | null, accountsV2?: boolean, accountsWorkspace?: { root: string, settings: string } | null, agentOverrides?: any, idleWarnMs?: number, owner?: any, endStatus?: { status: string, message: string } | null, ownerAgents?: any, personas?: any, pr?: any,
  *   providerAccounts?: any, recovered?: any, resumeImages?: any, sensitiveApproved?: boolean, sensitivePaths?: string[], serverForegroundMs?: number, stoppedFor?: 'owner' | 'restart' }} RunFields
  */
 
@@ -417,6 +450,7 @@
     'budget.exceeded',
     'decision.logged',
     'deps.ready',
+    'document.review',
     'file.saved',
     'handoff.saved',
     'limit.exceeded',
@@ -453,6 +487,7 @@
     'workflow.child_finished',
     'workflow.child_started',
     'workflow.finished',
+    'workflow.resumed',
     'workflow.started',
     'worktree.history_cleaned',
     'worktree.kept',

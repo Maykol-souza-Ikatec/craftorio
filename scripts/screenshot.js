@@ -28,7 +28,7 @@
 //                      than the Dashboard, whose panel reads the answers; the Edit form of its
 //                      memory: --click "#oracle-dock [data-oracle-memory]")
 //   --tab <name>       settings: general | interface | notifications | agents | execution | backlog | budget | oracle | data | advanced | about; workflows: runs | definitions | builder | pipelines;
-//                      project: overview | conflicts | architecture | refactor | security (#154: its modes in views/project.js; conflicts --mode loading | no-runs | not-git;
+//                      project: overview | conflicts | architecture | refactor | probe (#627: its modes and the offer's, --tab summary --mode offer | offer-pr, in screenshot/probe-states.js) | security (#154: its modes in views/project.js; conflicts --mode loading | no-runs | not-git;
 //                      architecture --mode map-refresh: a saved city plan that covers part of the files, #372;
 //                      architecture --mode city: the project city of #373, a demo repository with a city plan;
 //                      architecture --mode city-agents: that city with two simulated runs in progress on it, #374;
@@ -60,6 +60,12 @@
 //                      [data-testid=discovery-card-title]" --click "[data-testid=discovery-commit]";
 //                      #259: Shape's automation runs on a card (Running…), Ready's is off; a column's
 //                      automation settings: --click "[data-testid=discovery-column-automation][data-column=shape]")
+//                      settings (#919, with --tab agents): accounts-v2 (Agents and accounts, each state of an
+//                      account) | accounts-v2-waiting (work waiting for an account) | accounts-v2-empty | accounts-v2-error |
+//                      accounts-v2-add (#920: accounts-v2 with API offered too and a simulated sign-in terminal; the form:
+//                      --click "[data-testid=accounts-v2-add]" --fill "[data-testid=accounts-v2-form-type]=api"
+//                      --fill "[data-testid=accounts-v2-form-billing]=postpaid"; the open sign-in: --click
+//                      "[data-testid=accounts-v2-sign-in]")
 //   --run <mock|dir>   run-chat: a simulated software-development run (default) or a copy of a run folder
 //   --workflow <file>  the workflow of the simulated run (default software-development.yaml)
 //   --pipeline <file>  run: starts this saved pipeline instead (#135, e.g. release-then-refactors.yaml):
@@ -97,7 +103,9 @@
 //                      parked, "Parked at Developer check" and the bar's "1 parked at a gate") |
 //                      memory (#128: running, the next start held for memory, "Waiting for memory: …") |
 //                      files (#698: an item whose issue names no file, "No files named", and one with the
-//                      files the Product Owner named)
+//                      files the Product Owner named) | refresh (#956: an item whose refinement was rejected, its
+//                      problems and the closed proposal; --click "[data-testid=rm-refresh-proposal] summary" opens it) |
+//                      keys (#618: three items waiting for the running one over translation catalogs and a file)
 //   --project <p>      backlog / roadmap: the demo project as gitlab | self-hosted | rust-backend (#735,
 //                      #745; scripts/screenshot/demo-project.js), e.g. its run dialog: --click ".bl-check"
 //                      --click "#btn-bl-assign" --fill "#assign-workflow=feature.yaml"
@@ -175,6 +183,8 @@ const evidence = require('@craftorio/engine/domains/evidence/evidence');
 const I18n = require('@craftorio/shared/i18n');
 const machineSlot = require('@craftorio/engine/engine/machine-slot');
 const {
+  demoAccountsAdd,
+  demoAccountsWaiting,
   demoKeepAwake,
   demoMemoryHold,
   demoMissingClis,
@@ -691,7 +701,7 @@ function main() {
     }
   }
 
-  const answers = { ...demoMissingClis(appDir, args.missingClis), ...demoMemoryHold(appDir, args.roadmap) };
+  const answers = { ...demoMissingClis(appDir, args.missingClis), ...demoMemoryHold(appDir, args.roadmap), ...demoAccountsWaiting(args.mode), ...demoAccountsAdd(args.mode) };
   simulateChannels(ipcMain, demoKeepAwake(appDir, args.keepAwake), Object.keys(answers).length ? answers : null, args.oracle === 'answering', args.po);
   require(path.join(appDir, 'apps', 'desktop', 'host', 'main'));
 }

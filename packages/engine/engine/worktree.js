@@ -674,7 +674,7 @@ async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = fals
   // #394 code: base_missing: the workflow's merge_blocked gate says Approve fails again until the base exists
   if (!base || !(await refExists(root, `refs/heads/${base}`))) throw Object.assign(new Error(`local merge: the local branch "${base}" does not exist.`), { code: 'base_missing' });
   const branch = await currentBranch(dir);
-  if (!branch) throw new Error('local merge: the run\'s worktree is not on a branch (detached HEAD): nothing to merge.');
+  if (!branch) throw Object.assign(new Error(`local merge: the run's worktree is on no branch (detached HEAD), so nothing was merged into ${base}. This is a problem of Craftorio, not of your checkout: merging again would fail the same way.`), { code: 'detached_head' });
   if (branch === base) throw new Error(`local merge: the run's worktree is on ${base} itself.`);
   if (await tryGit(['status', '--porcelain', '--untracked-files=no'], dir)) {
     throw new Error(`local merge: the run's worktree has uncommitted changes on ${branch}; commit them first.`);
@@ -814,12 +814,18 @@ function openGate(runDir) {
 
 // What the cleanup may do with a run folder: { exists, live, endedAt, status }. live: no summary.json and
 // either an owner process alive (this one or another app process, #112) or a human gate waiting; or a
-// run that ended paused (#368): Resume continues in its folder, so it stays as it is.
-function runState(runDir) {
+// run that ended paused (#368): Resume continues in its folder, so it stays as it is. #789: a paused
+// run a later run continued (`resumed`, its summary's resumed_by.run_id) stays live as long as that run
+// is (live, paused, or itself resumed by a live one): the chain works in this run's worktree folder.
+function runState(runDir, seen = new Set()) {
   if (!fs.existsSync(runDir)) return { exists: false, live: false, endedAt: 0 };
   const summary = readJson(path.join(runDir, 'summary.json'));
   const endedAt = Date.parse(summary?.finished_at || '') || mtime(path.join(runDir, 'events.jsonl'));
-  if (summary) return { exists: true, live: summary.status === 'paused', endedAt, status: summary.status || null };
+  if (summary) {
+    const by = summary.status === 'resumed' && !seen.has(runDir) && summary.resumed_by?.run_id; // seen: stops a loop
+    const live = summary.status === 'paused' || (!!by && runState(path.join(path.dirname(runDir), path.basename(String(by))), seen.add(runDir)).live);
+    return { exists: true, live, endedAt, status: summary.status || null };
+  }
   return { exists: true, live: ownerAlive(readOwner(runDir)) || openGate(runDir), endedAt, status: null };
 }
 

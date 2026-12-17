@@ -433,8 +433,8 @@
     afterScreen();
   }
 
-  // #720: every question's screen in order, tests_where right after ai_merge when the tests can run on CI
-  const order = () => parts.answers.asked().flatMap((/** @type {string} */ q) => (q === 'ai_merge' && parts.answers.testsWhere() !== null ? [q, 'tests_where'] : [q]));
+  // every question's screen in order (tests_where included)
+  const order = () => /** @type {string[]} */ (parts.answers.order());
 
   // the answer of the question `id` was given: the next one, else the end
   function goOn(/** @type {string} */ id) {
@@ -604,6 +604,8 @@
     sent.delete(mine.projectId);
     if (cur === mine) close();
     window.Actions.call('openProject', mine.projectId, { nextSteps: true });
+    // #627: the Oracle offers the probe over the project's page; a new empty project has nothing to build or test
+    if (mine.model.source !== 'new') window.Actions.call('offerProbe', mine.projectId);
   }
 
   // each data-act of the screens and what it does (btn is the clicked control)

@@ -36,8 +36,20 @@
 // release; #331 an accepted plan's issues filed at its sign-off when its epic gave none (domains/plan-signoff.js
 // withSignoffIssues). Limits (left out, never guessed): a build run, a merged PR waiting for a release, a stopped write-doc run,
 // the spec's mockups.
+// #859 a paused write-doc run (#368) is no longer live but keeps its worktree: docs:list lists its item (the newest run of
+// the item, runStatus `paused`) and the editor's reads and writes go to that worktree; docs:accept waits for its Resume.
 // #366 at the end of the `review` step the reviewer's output and the commits it read (<runDir>/docs-review.json):
 // docs:changes returns it as `review` ({ visit, output, reviewed }), the verdict of a document opened later.
+// #800 a writer's draft the lint refused is kept with its problems' messages (<runDir>/docs-draft.json): docs:list's item
+// and docs:read of the run's document carry `draftRefused: { problems, at }` until a draft is written (docs:apply-draft
+// with the run, the editor's Write the draft again), and the engine log names the problems.
+// #894 the automatic review (#829) is applied fix by fix: a fix on a protected row, or with no counterpart in the other
+// language, is left out; a protected row added, removed or moved refuses them all. The run's `document.review` event
+// says it: { step_id, status: applied | partly_applied | not_applied | no_change, applied: [section], omitted:
+// [{ section, reason, problems?, message? }], commit? }, section: a label (R27), a heading, `front matter` or `document`
+// (all of it), reason: protected_text | protected_structure | translation_mismatch | document_changed | missing_base | missing_text | document_check | error.
+// #897 the images attached to the run's inputs are saved and linked with its draft (docs-images.js), also by
+// docs:apply-draft with the run; one that cannot be read is named in the engine log.
 
 const fs = require('fs');
 const os = require('os');
@@ -47,8 +59,10 @@ const docs = require('../domains/docs');
 const planIssueJob = require('../domains/plan-issue-job');
 const joiner = require('../domains/docs-join'); // #652 Join both
 const runFiles = require('../domains/run-files');
+const runs = require('@craftorio/engine/domains/run'); // #859 the paused write-doc runs
 const signoff = require('../domains/plan-signoff');
 const DocModel = require('@craftorio/shared/doc-model');
+const { mergeReview } = require('@craftorio/shared/doc-automatic-review');
 const Language = require('@craftorio/shared/language');
 const { docsLocation } = require('@craftorio/engine/domains/project/docs-location');
 const projects = require('@craftorio/engine/domains/project');
@@ -66,6 +80,7 @@ const { args, INT, listOf, nullable, OBJECT, PROJECT_ID, RUN_ID, shape, STRING, 
 const WORKFLOW = 'write-doc';
 const BASE_FILE = 'docs-base.json';
 const REVIEW_FILE = 'docs-review.json';
+const DRAFT_FILE = 'docs-draft.json'; // #800 a refused draft
 const AUTOMATIC_REVIEW_BASE = 'docs-automatic-review-base.json';
 const ITEM = text(100);
 const DOC = text(20);
@@ -104,15 +119,27 @@ module.exports = (ctx) => {
   const runDir = (runId) => runFiles.runDir(ctx, runId);
   const liveRun = (runId) => (runId && ctx.active?.get?.(runId)) || null;
   const isDocRun = (r) => DocModel.isWriteDocRun(r) && !r.inputs?.refine_plan; // #741: the engine's one rule (runs.js isDocumentRun)
+  // #859 a paused write-doc run (#368), ended and no longer live: { runId, paused, inputs, worktree } from its summary.json,
+  // its worktree (kept for Resume) when it is still there; null for any other run
+  const pausedRun = (runId) => {
+    if (!runId || liveRun(runId) || (!ctx.runFolder && !ctx.ws?.runs)) return null;
+    let s = null;
+    try { s = JSON.parse(fs.readFileSync(path.join(runDir(runId), 'summary.json'), 'utf8')); } catch { return null; }
+    if (s?.status !== 'paused' || !isDocRun({ workflow: s.workflow, inputs: s.inputs })) return null;
+    const wd = s.worktree && !s.worktree.removed ? s.worktree.work_dir : null;
+    return { runId, paused: s.paused || null, inputs: s.inputs || {}, worktree: wd && fs.existsSync(wd) ? { workDir: wd } : null };
+  };
+  // the run whose worktree holds the documents: a live one, else a paused one (#859)
+  const keptRun = (runId) => liveRun(runId) || pausedRun(runId);
   // a run's worktree, else the documents' repository folder
-  const dirOf = (projectId, runId) => liveRun(runId)?.worktree?.workDir || repo(projectId);
+  const dirOf = (projectId, runId) => keptRun(runId)?.worktree?.workDir || repo(projectId);
   // #652 the act lands in a run's worktree (published when the run ends), not in the documents' repository
-  const inWorktree = (runId) => !!liveRun(runId)?.worktree?.workDir;
+  const inWorktree = (runId) => !!keptRun(runId)?.worktree?.workDir;
   const runFolderOf = (r) => r.worktree?.workDir || r.inputs?.docs_repo || r.inputs?.project_path || null;
   // #259 the documents folder: a run's own (where it started), else the project's
   const runDocsFolder = (r) => r?.inputs?.docs_folder || DOCS_FOLDER;
   const folderOf = (projectId, runId) => {
-    const r = liveRun(runId);
+    const r = keptRun(runId);
     return r ? runDocsFolder(r) : location(projectId).folder;
   };
   // #652 the location whose documents are published (no run: a run's worktree publishes when the run ends), else null
@@ -179,6 +206,20 @@ module.exports = (ctx) => {
     .filter((r) => isDocRun(r) && r.projectId === projectId && r.inputs?.item)
     .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', title: String(r.inputs.title || '').trim(), dir: runFolderOf(r), folder: runDocsFolder(r), state: runState(r) }));
 
+  // #859 the project's paused write-doc runs, each the newest run of its item (a later run, a resume included, wins):
+  // the same rows as docRuns, runStatus `paused`, their documents read from the kept worktree
+  function pausedDocRuns(projectId) {
+    if (!ctx.ws?.runs) return [];
+    const newest = new Map(); // item → its newest write-doc run (listRuns: newest first)
+    try {
+      for (const r of runs.listRuns(ctx.ws.runs)) {
+        if (r && isDocRun(r) && r.projectId === projectId && r.inputs?.item && !newest.has(r.inputs.item)) newest.set(r.inputs.item, r);
+      }
+    } catch { return []; }
+    return [...newest.values()].filter((r) => r.status === 'paused').map((r) => pausedRun(r.runId)).filter(Boolean)
+      .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', title: String(r.inputs.title || '').trim(), dir: runFolderOf(r), folder: runDocsFolder(r), state: { runStatus: 'paused', ...(r.paused?.step ? { runStep: r.paused.step } : {}) } }));
+  }
+
   function listWithRuns(projectId) {
     const loc = location(projectId);
     if (loc.missing) return []; // #308 never the product's own docs/work
@@ -190,11 +231,11 @@ module.exports = (ctx) => {
     };
     const marked = (it) => (waiting.size || clashing.size ? { ...it, docs: (it.docs || []).map((d) => mark(it, d)) } : it);
     const items = new Map(docs.listItems(loc.repo, { folder: loc.folder }).map((it) => [it.item, marked(it)]));
-    for (const run of docRuns(projectId)) {
+    for (const run of [...pausedDocRuns(projectId), ...docRuns(projectId)]) {
       const there = run.dir ? docs.listItems(run.dir, { folder: run.folder }).find((it) => it.item === run.item) : null;
       const date = DocModel.itemDate(run.item);
       const it = there || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
-      items.set(run.item, { ...it, ...(!it.title && run.title ? { title: run.title } : {}), runId: run.runId, runDoc: run.doc, ...run.state });
+      items.set(run.item, { ...it, ...(!it.title && run.title ? { title: run.title } : {}), runId: run.runId, runDoc: run.doc, ...run.state, ...refusedDraft(run.runId, run.doc) });
     }
     const synced = syncedBacklog(projectId);
     const listed = docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), synced);
@@ -268,10 +309,47 @@ module.exports = (ctx) => {
   function writeDraft(r, output) {
     if (!savedBase(r.runId)?.fresh) return;
     const dir = runFolderOf(r);
-    const { problems } = docs.applyDraft(dir, { item: r.inputs.item, doc: r.inputs.document || 'intent', source: output.source_text, translation: output.translation_text || null, folder: runDocsFolder(r) });
-    // #580 a draft refused (e.g. no translation for a document that keeps one) is said, not dropped in silence
-    if (problems?.length) console.error(`Documents: the draft of ${r.inputs.item} was not written: ${problems.join(' ')}`);
+    const doc = r.inputs.document || 'intent';
+    const { problems, missing } = docs.applyDraft(dir, { item: r.inputs.item, doc, source: output.source_text, translation: output.translation_text || null, folder: runDocsFolder(r), ...attachedImages(r.runId) });
+    logMissing(r.inputs.item, missing);
+    // #580 a draft refused (e.g. no translation for a document that keeps one) is said, not dropped in silence;
+    // #800 with the problems' words, and kept for docs:list / docs:read (the editor says it, Write the draft again)
+    const refusal = recordDraft(r.runId, doc, problems);
+    if (refusal) console.error(`Documents: the draft of ${r.inputs.item} was not written: ${refusal.problems.join(' ')}`);
   }
+
+  // #897 the images attached to the run's inputs, for the draft: a live run's, else (paused, stopped) the ones its first
+  // event recorded. Those of a change request (a gate's feedback) are not inputs: they stay in the run
+  function attachedImages(runId) {
+    const recorded = () => runs.readRunRecord(runDir(runId)).events.find((ev) => ev.type === 'workflow.started');
+    const attachments = (liveRun(runId) || recorded())?.attachments || {};
+    return { images: Object.values(attachments).flat(), run: runId };
+  }
+  const logMissing = (item, missing = []) => {
+    if (missing.length) console.error(`Documents: attached images of ${item} could not be read, so they are not saved with the document: ${missing.join(', ')}`);
+  };
+
+  const problemTexts = (problems) => problems.map((p) => String(typeof p === 'string' ? p : p?.message || JSON.stringify(p)));
+
+  // #800 a refused draft of a run's document (<runDir>/docs-draft.json: { doc, problems: [their messages], at }), the
+  // lint's problems ({ rule, message, line }) or applyDraft's own words; a draft written later removes it.
+  // → the refusal kept, null when the draft was written
+  function recordDraft(runId, doc, problems) {
+    const file = path.join(runDir(runId), DRAFT_FILE);
+    if (!problems?.length) { fs.rmSync(file, { force: true }); return null; }
+    const refusal = { doc, problems: problemTexts(problems), at: new Date().toISOString() };
+    fs.mkdirSync(runDir(runId), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(refusal, null, 2));
+    return refusal;
+  }
+  // #800 what docs:list and docs:read add to a run's document: `draftRefused: { problems, at }` while its draft is refused
+  const refusedDraft = (runId, doc) => {
+    if (!runId) return {};
+    try {
+      const r = JSON.parse(fs.readFileSync(path.join(runDir(runId), DRAFT_FILE), 'utf8'));
+      return r?.doc === doc && Array.isArray(r.problems) ? { draftRefused: { problems: r.problems, at: r.at || null } } : {};
+    } catch { return {}; }
+  };
 
   // Tie the automatic changes to the reviewed text, including its translation. If either
   // changed while the agents were working, keep the current version.
@@ -284,19 +362,40 @@ module.exports = (ctx) => {
     return { dir, target, original, revision };
   }
 
+  // #894 fix by fix: the safe ones are written in one commit, the others left out with their reason
+  // (@craftorio/shared/doc-automatic-review.js). → the fields of the run's `document.review` event
+  const refusedReview = (reason, more = {}) => ({ status: 'not_applied', applied: [], omitted: [{ section: 'document', reason, ...more }] });
   function applyAutomaticReview(r, output) {
     const file = path.join(runDir(r.runId), AUTOMATIC_REVIEW_BASE);
-    if (!fs.existsSync(file) || typeof output?.source_text !== 'string') return;
+    if (!fs.existsSync(file)) return refusedReview('missing_base');
+    if (typeof output?.source_text !== 'string') return refusedReview('missing_text');
     const { dir, target, original, revision } = automaticReviewContext(r);
-    if (fs.readFileSync(file, 'utf8') !== revision) return;
+    if (fs.readFileSync(file, 'utf8') !== revision) return refusedReview('document_changed');
     const proposed = [output.source_text, output.translation_text || null];
-    if (proposed.some((value, i) => {
-      const before = original[i];
-      if (before === null || value === null) return value !== before;
-      return DocModel.automaticReviewSignature(value) !== DocModel.automaticReviewSignature(before);
-    })) return;
-    if (proposed.every((value, i) => value === original[i])) return;
-    docs.applyDraft(dir, { ...target, source: proposed[0], translation: proposed[1] });
+    if ((proposed[1] === null) !== (original[1] === null)) return refusedReview('translation_mismatch');
+    const { texts: [source, translation], applied, omitted } = mergeReview(original, proposed);
+    if (!applied.length) return { status: omitted.length ? 'not_applied' : 'no_change', applied, omitted };
+    let written;
+    try { written = docs.applyDraft(dir, { ...target, source, translation }); } catch (e) {
+      docs.restoreDoc(dir, { ...target, source: original[0], translation: original[1] });
+      throw e;
+    }
+    if (written.problems.length) {
+      const problems = problemTexts(written.problems);
+      return { status: 'not_applied', applied: [], omitted: [...omitted, ...applied.map((section) => ({ section, reason: 'document_check', problems }))] };
+    }
+    return { status: omitted.length ? 'partly_applied' : 'applied', applied, omitted, ...(written.commit ? { commit: written.commit } : {}) };
+  }
+
+  // #894 every automatic_apply that finished says in the run's events what reached the document, what did not and why;
+  // whatever the result, the run goes on to the edit with the last valid text
+  function recordAutomaticReview(r, output) {
+    let result;
+    try { result = applyAutomaticReview(r, output); } catch (e) {
+      console.error('Documents:', e.message);
+      result = refusedReview('error', { message: e.message });
+    }
+    r.emitEvent('document.review', { step_id: 'automatic_apply', ...result });
   }
 
   // #366 the reviewer's verdict kept with the commits it read (the document's live changes when it finished, one undone
@@ -324,7 +423,7 @@ module.exports = (ctx) => {
       else if (ev.type === 'step.started' && ev.step_id === 'automatic_review') {
         fs.writeFileSync(path.join(runDir(r.runId), AUTOMATIC_REVIEW_BASE), automaticReviewContext(r).revision);
       }
-      else if (ev.type === 'step.finished' && ev.step_id === 'automatic_apply' && !ev.error) applyAutomaticReview(r, ev.output);
+      else if (ev.type === 'step.finished' && ev.step_id === 'automatic_apply' && !ev.error) recordAutomaticReview(r, ev.output);
       else if (ev.type === 'step.finished' && ev.step_id === 'review' && ev.output && !ev.error) writeReview(r, ev);
       else if (ev.type === 'workflow.finished') publishRun(r);
     } catch (e) { console.error('Documents:', e.message); }
@@ -427,7 +526,8 @@ module.exports = (ctx) => {
       fn: ({ projectId, item, doc, runId }) => {
         const read = docs.readDoc(dirOf(projectId, runId), { item, doc, folder: folderOf(projectId, runId) });
         const waits = inWorktree(runId) ? null : unpublishedOf(location(projectId)).get(`${read.item}|${doc}`); // #652
-        return waits ? { ...read, unpublished: waits } : read;
+        const said = { ...read, ...refusedDraft(runId, doc) }; // #800 the run's draft refused
+        return waits ? { ...said, unpublished: waits } : said;
       },
     },
     // a new document from the playbook's skeleton (a new item: its intent), one commit
@@ -448,7 +548,13 @@ module.exports = (ctx) => {
       method: 'applyDocDraft',
       params: ['projectId', 'item', 'doc', 'source', 'translation', 'runId'],
       schema: { params: onDoc({ source: STRING, translation: nullable(STRING) }, ['source']), result: OBJECT },
-      fn: ({ projectId, item, doc, source, translation, runId }) => published(projectId, runId, docs.applyDraft(dirOf(projectId, runId), { item, doc, source, translation, folder: folderOf(projectId, runId) })),
+      fn: ({ projectId, item, doc, source, translation, runId }) => {
+        const images = runId ? attachedImages(runId) : {}; // #897
+        const { missing, ...result } = docs.applyDraft(dirOf(projectId, runId), { item, doc, source, translation, folder: folderOf(projectId, runId), ...images });
+        logMissing(item, missing);
+        if (runId) recordDraft(runId, doc, result.problems); // #800 Write the draft again: written, or refused again
+        return published(projectId, runId, result);
+      },
     },
     // one request: the lines swapped in the source and its translation, one commit
     {
@@ -509,6 +615,7 @@ module.exports = (ctx) => {
         const dir = dirOf(projectId, runId);
         const target = { item, doc, folder: folderOf(projectId, runId) };
         const run = runId ? liveRun(runId) : null;
+        if (pausedRun(runId)) throw clientError('Resume the paused run before signing off the document.'); // #859 its gate is the run's
         if (needsSignoff(run) && ![...run.approvals.values()].some(({ gate }) => gate.step_id === 'edit')) {
           throw clientError('Wait for the document to be ready before signing off.');
         }

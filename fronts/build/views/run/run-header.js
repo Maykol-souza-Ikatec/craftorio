@@ -1,5 +1,7 @@
 // @ts-check
 // Run details: status and its actions, identity and controls, compact progress, then tabs.
+// #785: under the failure banner, #run-retro-note: the quiet line on a finished run whose automatic retrospective
+// did not finish (api.runRetrospectives), with a link to that retrospective.
 
 // A failed check can still be polling. Keep the run's actual status separate from its visual tone.
 const RUN_CHECK_ERRORS = new Set(['run.watcher_failed_log', 'run.watcher_failed_running', 'run.watcher_infra_again', 'run.watcher_queue_stuck']);
@@ -51,8 +53,26 @@ function renderRunTabRow() {
 // Keep the gate's actual options, feedback and confirmation. Only the engine can recommend one.
 function runOracleAdvice(advice, options) {
   if (advice?.state !== 'ready' || typeof advice.reason !== 'string' || !advice.reason.trim()) return null;
-  if (options && (advice.option == null || !options.some((o) => o.key === advice.option || o.id === advice.option))) return null;
+  if (options && !runAdvisedOption(options, advice)) return null;
   return advice;
+}
+
+// #767: the gate as its card shows it: the Oracle's ready advice naming one of its options is its one recommendation
+// (the top block, the pre-selected radio, Confirm and data-recommend follow it); the gate as recorded otherwise. The
+// engine sends the advice; nothing is guessed (#724).
+function runGateAdvised(g, advice = g?.oracleAdvice) {
+  const shape = gateShapeOf(g);
+  const a = runOracleAdvice(advice, shape.options);
+  const choice = runAdvisedOption(shape.options, a);
+  if (!choice) return g;
+  const base = g.shape && typeof g.shape === 'object' ? g.shape : { what: shape.what, details: shape.details, before: shape.before };
+  return { ...g, shape: { ...base, recommend: { option: choice.id, reason: a.reason, by: 'oracle' }, no_recommendation: '' } };
+}
+
+// #767: the gate option the Oracle's advice names (by its key or its id), null when none
+function runAdvisedOption(options, advice) {
+  if (advice?.option == null) return null;
+  return options.find((o) => o.key === advice.option || String(o.id) === String(advice.option)) || null;
 }
 
 function confirmRunChoice(card, b, answer) {
@@ -70,9 +90,9 @@ function keepGatePick(parent) {
 
 // #767: the workflow paints the initial default. Advice may arrive later, after
 // the person has picked an option or typed. Keep the live controls in place.
-function syncRunGateAdvice(parent, shape, advice) {
+function syncRunGateAdvice(parent, shape, advice, gate = null) {
   const card = parent.closest('.run-gate');
-  const choice = advice && shape.options.find((o) => o.key === advice.option || o.id === advice.option);
+  const choice = runAdvisedOption(shape.options, advice);
   const recommendation = choice ? { ...choice, reason: advice.reason } : null;
   const key = recommendation?.key ?? shape.recommend?.key;
   const previous = card._oracleRecommendation;
@@ -105,7 +125,22 @@ function syncRunGateAdvice(parent, shape, advice) {
     radio.checked = true;
     gatePickOption(parent, radio);
   }
+  if (gate) repaintGateRecommendation(parent, gate, recommendation ? advice : null);
   return selected;
+}
+
+// #767: the card's top recommendation says the one recommendation (the Oracle's when it advised, runGateAdvised), and
+// no option but the recommended one keeps the workflow's Recommended badge and its "Why" (the Oracle's option wears
+// the Oracle's badge): never two recommendations that disagree
+function repaintGateRecommendation(parent, gate, advice) {
+  const html = gateRecommendationHtml(runGateAdvised(gate, advice));
+  const top = parent.querySelector('[data-testid="gate-recommendation"]');
+  if (top && html) top.outerHTML = html;
+  else if (top) top.remove();
+  else if (html) parent.querySelector('[data-testid="gate-what"]')?.insertAdjacentHTML('afterend', html);
+  for (const mark of parent.querySelectorAll('.gate-recommended-badge, .gate-option-why')) {
+    if (advice || !mark.closest('.gate-option')?.classList.contains('recommended')) mark.remove();
+  }
 }
 
 // Suggest a draft only for the recommended text option. Keep user edits when
@@ -474,7 +509,7 @@ function renderRunOracle() {
     const badge = document.createElement('span');
     badge.className = 'run-oracle-mark';
     badge.innerHTML = window.Robots.svg('oracle', 'idle', { visor: true }) + esc(t('gate_panel.recommended_badge'));
-    const recommended = gate && syncRunGateAdvice(parent, shape, hasAdvice ? advice : null);
+    const recommended = gate && syncRunGateAdvice(parent, shape, hasAdvice ? advice : null, gate);
     if (hasAdvice && recommended) {
       recommended.querySelector('.gate-choice-label')?.after(badge);
       added.push(badge);
@@ -764,8 +799,9 @@ function runTerminalFolder(run) {
   return dirs.size === 1 ? [...dirs][0] : '';
 }
 
+// #785: never on an automatic retrospective (one model turn Night watch started: nothing for the owner to ask about)
 function canAskRunOracle(run) {
-  return !!run && !run.mock && run.status !== 'loading' && typeof api.askOracleQuestion === 'function' && !!window.Question?.mount;
+  return !!run && !run.mock && !run.automaticRetrospective && run.status !== 'loading' && typeof api.askOracleQuestion === 'function' && !!window.Question?.mount;
 }
 
 function openRunOracle() {
@@ -817,7 +853,45 @@ function releaseMap(run) {
 }
 
 // The failure notice at the top of the screen, while the run shown has failed.
+// #785: a finished run's automatic retrospectives (api.runRetrospectives), read once a minute at most per run:
+// runId → { at, list }
+const runRetros = new Map();
+const RETRO_NOTE_MS = 60e3;
+const retroFailed = (x) => !!x.retrospectiveRunId && ['failed', 'interrupted', 'cancelled'].includes(x.status);
+
+// #785: the note on the run an automatic retrospective analysed when that retrospective did not finish: one quiet line
+// with a link to it, never the red banner (it is not this run's failure)
+function renderRetroNote() {
+  const r = state.run;
+  let box = $('#run-retro-note');
+  const banner = $('#run-fail-banner');
+  if (!box && banner) {
+    box = document.createElement('div');
+    box.id = 'run-retro-note';
+    box.className = 'run-retro-note muted small hidden';
+    box.dataset.testid = 'run-retro-note';
+    box.setAttribute('role', 'status');
+    banner.after(box);
+  }
+  if (!box) return;
+  const finished = r && !r.automaticRetrospective && !['running', 'pending', 'waiting', 'loading'].includes(r.status);
+  const known = finished ? runRetros.get(r.id) : null;
+  if (finished && api.runRetrospectives && (!known || Date.now() - known.at > RETRO_NOTE_MS)) {
+    runRetros.set(r.id, { at: Date.now(), list: known?.list || [] });
+    api.runRetrospectives(r.id).then((list) => { runRetros.set(r.id, { at: Date.now(), list }); scheduleRender(); }).catch(() => {});
+  }
+  const failed = (known?.list || []).find(retroFailed);
+  box.classList.toggle('hidden', !failed);
+  const key = failed ? `${r.id}:${failed.retrospectiveRunId}` : '';
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.innerHTML = failed ? `${window.Icons.icon('info')} ${esc(t('run.retro_note', { step: failed.step }))}
+    <button type="button" class="link-btn small" data-testid="run-retro-note-open">${esc(t('run.retro_note_open'))}</button>` : '';
+  if (failed) box.querySelector('button').onclick = () => window.showRun?.(failed.retrospectiveRunId);
+}
+
 function renderRunBanner() {
+  renderRetroNote();
   const r = state.run;
   const box = $('#run-fail-banner');
   const show = r?.status === 'failed';
@@ -826,9 +900,17 @@ function renderRunBanner() {
   // The failure banner shows the failed step and the resume action.
   const at = selectedView().trail?.steps?.at(-1)?.step || '';
   const resume = canResume(r);
-  const key = `${r.id}:${issueRefs(r)}:${r.error || ''}:${at}:${resume}`;
+  const quiet = !!r.automaticRetrospective;
+  const key = `${r.id}:${issueRefs(r)}:${r.error || ''}:${at}:${resume}:${quiet}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
+  box.classList.toggle('fail-banner-quiet', quiet);
+  // #785: an automatic retrospective that did not finish is a small note, not a factory failure: nothing to resume
+  if (quiet) {
+    box.innerHTML = `<span class="fail-banner-icon">${window.Icons.icon('info')}</span>
+      <div class="fail-banner-text" role="status"><span data-testid="run-quiet-note">${esc(t('run.automatic_retrospective_failed', { run: r.inputs?.run_id || '' }))}</span>${r.error ? `<span class="mono small muted" title="${esc(r.error)}">${esc(r.error)}</span>` : ''}</div>`;
+    return;
+  }
   const where = at ? t('run.stopped_at_step', { step: agentLabel(at, window.runStepNames?.(r) ?? r.stepNames) }) : `${t('run.the_workflow_failed')} ${runLabel(r)}`;
   box.innerHTML = `<span class="fail-banner-icon">${window.Icons.icon('circle-alert')}</span>
     <div class="fail-banner-text" role="alert"><b data-testid="run-fail-where">${esc(where)}</b>${r.error ? `<span class="mono small" title="${esc(r.error)}">${esc(r.error)}</span>` : ''}</div>

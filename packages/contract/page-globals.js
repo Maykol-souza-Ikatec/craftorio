@@ -58,6 +58,8 @@ var SetupModel;
 var t;
 /** @type {typeof import('../shared/time-zone')} */
 var TimeZone;
+/** @type {typeof import('../shared/tool-labels')} */
+var ToolLabels;
 
 // ---- the engine's channels (apps/desktop/host/preload.js, apps/web/renderer/api-http.js) ----
 /** @type {Record<string, (...args: any[]) => any>} */
@@ -79,7 +81,9 @@ var api;
 // ---- the UI kit and the fronts (no types of their own yet) ----
 /** @typedef {Record<string, any>} PageObject */
 /** @typedef {(...args: any[]) => any} PageFunction */
+/** @type {PageObject} */ var AccountsSettings; // packages/ui-kit/views/settings/settings-accounts.js
 /** @type {PageObject} */ var Actions;
+/** @type {PageObject} */ var ActivityLine;
 /** @type {PageObject} */ var AgentChat;
 /** @type {PageObject} */ var ArtifactsPanel;
 /** @type {PageObject} */ var AgentColors;
@@ -120,8 +124,10 @@ var api;
 /** @type {PageObject} */ var MockupsShell;
 /** @type {PageObject} */ var MockupsToolbar;
 /** @type {PageFunction} */ var openSupervisorChat;
+/** @type {PageObject} */ var NavGroups;
 /** @type {PageObject} */ var OracleChat;
 /** @type {PageObject} */ var OracleChatModel;
+/** @type {PageObject} */ var PageBoot;
 /** @type {PageObject} */ var PasteImage;
 /** @type {PageObject} */ var PoQueue;
 /** @type {PageObject} */ var PrCard;
@@ -144,9 +150,12 @@ var api;
 /** @type {PageFunction} */ var ProjectImportTerminal;
 /** @type {PageObject} */ var ProjectImportTray;
 /** @type {PageFunction} */ var ProjectImportWorkflows;
+/** @type {PageObject} */ var ProbeStart; // packages/ui-kit/probe-start.js (#627: the probe's words, choice and start)
+/** @type {PageObject} */ var ProjectProbe; // fronts/analyser/views/project/project-probe.js (#627: the Probe screen)
 /** @type {PageObject} */ var ProjectSecurity;
 /** @type {PageObject} */ var ProjectSecurityFile;
 /** @type {PageObject} */ var ProjectSecurityView;
+/** @type {PageObject} */ var ProjectSettingsHow;
 /** @type {PageObject} */ var ProjectSettingsTypes;
 /** @type {PageObject} */ var ProjectsView;
 /** @type {PageObject} */ var PullsActions;
@@ -161,6 +170,7 @@ var api;
 /** @type {PageObject} */ var ReleaseName;
 /** @type {PageObject} */ var ReleasesSource; // fronts/build/views/releases/releases-source.js (#270)
 /** @type {PageFunction} */ var renderSupervisorFab;
+/** @type {PageObject} */ var LastState; // packages/ui-kit/last-state.js (#657: what a list showed last)
 /** @type {PageObject} */ var RunQueue; // packages/ui-kit/run-queue.js (#424: the sidebar's queue indicator)
 /** @type {PageObject} */ var RunsBoard; // fronts/build/views/workflows/workflows-runs.js (Workflows › Runs)
 /** @type {PageObject} */ var RunsBoardData; // fronts/build/views/workflows/workflows-runs-data.js
@@ -183,6 +193,10 @@ var api;
 /** @type {PageObject} */ var RunTimeline;
 /** @type {PageObject} */ var Select;
 /** @type {PageObject} */ var SessionsView;
+/** @type {PageObject} */ var SettingsAccountsActions; // packages/ui-kit/views/settings/settings-accounts-actions.js
+/** @type {PageObject} */ var SettingsAccountsAdd; // packages/ui-kit/views/settings/settings-accounts-add.js
+/** @type {PageObject} */ var SettingsAccountsUsage; // packages/ui-kit/views/settings/settings-accounts-usage.js
+/** @type {PageObject} */ var SettingsAccountsV2; // packages/ui-kit/views/settings/settings-accounts-v2.js
 /** @type {PageObject} */ var StatusPill;
 /** @type {PageFunction} */ var supervisorChatBusy;
 /** @type {PageFunction} */ var supervisorScreenContext;

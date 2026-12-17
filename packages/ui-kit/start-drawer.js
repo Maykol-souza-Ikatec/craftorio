@@ -518,6 +518,15 @@ async function sendStart({ wf, inputs, mock, project, baseChoice }) {
   return api.startRun({ file: wf.file, workspace: true, inputs, mock, ...(project?.id ? { projectId: project.id } : {}), then: drawerChain().value(), ...(attachments ? { attachments } : {}), ...(Object.keys(agentOverrides).length ? { agentOverrides } : {}), ...(baseChoice ? { baseChoice } : {}) });
 }
 
+// The view of the run just started. #657: the engine may answer before the run's first event arrives, so a run the
+// window does not know yet is followed from here, else it would not open.
+function startedView(runId, wf, project) {
+  if (runId && !state.runs.has(runId)) followRunActivity(runId, wf.name);
+  const view = state.runs.get(runId);
+  if (view?.run && project) view.run.project = project.name;
+  return view;
+}
+
 // `keepOpen` (Start and create another): the drawer stays open on the same workflow, project and
 // parameters, with the main field cleared, and the shown run does not change.
 // #805 `baseChoice`: the answer to the notice below, for a local run whose base is behind origin.
@@ -547,17 +556,19 @@ async function startRun({ keepOpen = false, baseChoice = null } = {}) {
     if (out?.confirm && out.baseCheck) return showBaseNotice(out.baseCheck, keepOpen);
     const { runId } = out;
     state.settings = await api.setSettings({ lastWorkflow: wf.file, lastProject: project?.id || null });
-    const view = state.runs.get(runId);
-    if (view?.run && project) view.run.project = project.name;
+    const view = startedView(runId, wf, project);
     const main = mainField();
     if (main) main.value = state.wf?.inputs?.[state.mainKey]?.default ?? '';
     pasteFields().forEach(PasteImage.clear);
-    if (!keepOpen) {
+    // #627: a probe is never opened by itself: its launch leads to the live runs, from where Start was before it hid
+    const closeOnRun = () => {
+      const from = !state.pipeline && wf.name === 'probe' ? $('#btn-start').getBoundingClientRect() : null;
       closeDrawer();
       // the run started here is the one shown
-      if (view) selectRun(runId, { open: state.settings.openRunOnStart });
-      return;
-    }
+      if (view) selectRun(runId, { open: !from && state.settings.openRunOnStart });
+      if (from) window.RunQueue.launch(runId, from);
+    };
+    if (!keepOpen) return closeOnRun();
     // what started, and a way to open it, while the drawer stays on the next one
     const info = $('#start-info');
     info.innerHTML = `<button type="button" class="link-btn" title="${t('start_drawer.open_this_run')}">${t('start_drawer.started')} ${esc(runLabel(view?.run || { workflow: wf.name, project: project?.name }))}</button>`;
