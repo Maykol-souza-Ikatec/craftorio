@@ -89,7 +89,7 @@ function setup(t, { platform = 'github', numbers = [91], answers = [] } = {}) {
   maps.writeRoadmap(store, PROJECT, { state: 'running', stages: [{ id: 'one', items: [{ id: 'pending', workflow: 'feature.yaml', status: 'planned', ...copies[0], issues: copies }] }] });
   const item = () => maps.findItem(maps.readRoadmap(store, PROJECT), 'pending');
   const project = { folder, repo: isLocal ? null : `https://${platform}.com/o/r`, runDefaults: { base_branch: 'main' } };
-  const h = { answers, budget: null, commit, item, remote, store, turns, write };
+  const h = { head: () => git('rev-parse', 'HEAD'), answers, budget: null, commit, item, remote, store, turns, write };
 
   let ended = () => {};
   h.restart = () => {
@@ -198,6 +198,35 @@ test('#956 an engine that stopped during the correction goes on with the correct
   h.restart();
   assert.equal((await h.pass()).calls, 1);
   assert.match(h.turns[2], /Fix only those problems/);
+});
+
+for (const platform of ['github', 'gitlab', 'local']) {
+  test(`${platform}: a merge during a valid refinement keeps the checked commit and costs no extra turn`, async (t) => {
+    const h = setup(t, { platform });
+    const checked = h.head();
+    h.answers.push(() => { h.commit('src/other.js'); return { technical: GOOD }; });
+    assert.equal((await h.pass()).calls, 1);
+    assert.notEqual(h.head(), checked);
+    assert.equal(h.item().issueRefresh, undefined);
+    assert.ok(h.assertOneText(null).includes('(main ' + checked + ')'));
+    h.restart();
+    const next = await h.pass();
+    assert.equal(next.held, false);
+    assert.equal(next.calls, 0);
+    h.assertOneText(next.task);
+  });
+}
+
+test('a concurrent edit still wins when the base also moves during a valid refinement', async (t) => {
+  const h = setup(t);
+  h.answers.push(() => {
+    h.commit('src/other.js');
+    h.write(91, { body: 'Edited by the owner' });
+    return { technical: GOOD };
+  });
+  await h.pass();
+  assert.match(h.item().issueRefresh.error, /issue changed/);
+  assert.equal(h.remote.get(91).body, 'Edited by the owner');
 });
 
 const CHANGES = [

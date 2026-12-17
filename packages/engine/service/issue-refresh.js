@@ -250,7 +250,8 @@ function createRefresh(ctx,{baseCommit,runOf,redispatch,simulateLocal = null}) {
       put(dir,projectId,item.id,{...current,state,question,recommendation,error,proposal,problems,turnError});
       return;
     }
-    await sameBase();
+    // Keep a valid result stamped with the commit the PO actually read, even if the base advanced.
+    // save checks for concurrent edits. The next dispatch checks dependencies and files against the new base.
     maps.refreshCopies(dir,projectId,[await save({...job,issue,next:answer.issue})]);
     put(dir,projectId,item.id,null);
   }
