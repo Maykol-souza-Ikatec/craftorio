@@ -1,6 +1,6 @@
 // @ts-check
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
-// (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
+// (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `from_json`, `shuffle(seed)`,
 // `build_change`, `build_command`, `clamp(lo, hi)`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `git_only_on`, `git_goes_up` and `git_count_only_on` (#613), `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
 // #580 `declared_language`, `project_has`, `project_script`, `screenshot_command`, `doc_translation`,
 // `filed_issues`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_due`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `check_before_answer` (#654), `expected_docs`, `issue_numbers`,
@@ -14,8 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { execFileSync } = require('child_process');
-const { engineGitEnv, withSafeGit } = require('../engine-git');
+const { gitSync } = require('../engine-git');
 const yaml = require('js-yaml');
 const nunjucks = require('nunjucks');
 const I18n = require('@craftorio/shared/i18n');
@@ -63,6 +62,11 @@ const builtinJoin = tpl.getFilter('join');
 tpl.addFilter('join', (arr, ...rest) => builtinJoin(arr ?? [], ...rest));
 tpl.addFilter('to_yaml', (v) => yaml.dump(v ?? null, { lineWidth: 120 }).trim());
 tpl.addFilter('to_json', (v) => JSON.stringify(v, null, 2));
+// #1078: what a `set:` kept with to_json (a run variable is text); null when empty or no JSON
+//   {% set pending = vars.ui_review_pending | from_json %}
+tpl.addFilter('from_json', (text) => {
+  try { return JSON.parse(String(text ?? '')); } catch { return null; }
+});
 // Deterministic shuffle: the same seed (e.g. run_id) gives the same order in every step,
 // so anonymized labels ("Proposal 2") stay consistent within a run but vary across runs.
 tpl.addFilter('shuffle', (arr, seed = '') => {
@@ -129,19 +133,15 @@ tpl.addFilter('clamp', (v, lo = -Infinity, hi = Infinity) => Math.min(Math.max(N
 // The commits of a folder's checkout since a base ref, one `<sha> <subject>` per line, for a gate's
 // message: `{{ worktree_dir | git_commits('origin/' ~ inputs.base_branch) }}`. Empty without a
 // folder (simulations have no worktree) or when git fails: a message never fails on it.
-tpl.addFilter('git_commits', (dir, base) => {
-  if (!dir || !base || !fs.existsSync(String(dir))) return '';
-  try {
-    return execFileSync('git', withSafeGit(['log', '--oneline', '--no-decorate', '-n', '30', `${base}..HEAD`]), { env: engineGitEnv(), cwd: String(dir), encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch { return ''; }
-});
+tpl.addFilter('git_commits', (dir, base) => (base ? gitOut(dir, ['log', '--oneline', '--no-decorate', '-n', '30', `${base}..HEAD`]) : ''));
 
 // #290: what a release review reads instead of the run's logs. Each is '' without a folder or when
-// git or the file fails: a prompt never fails on them.
+// git or the file fails: a prompt never fails on them. #657: a template is rendered in one go, so these wait for git
+// with the engine held: every one is bounded (30 commits, 200 at most, a count, a name) and timed (engine-git.js gitSync).
 const gitOut = (dir, args) => {
   if (!dir || !fs.existsSync(String(dir))) return '';
   try {
-    return execFileSync('git', withSafeGit(args), { env: engineGitEnv(), cwd: String(dir), encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return gitSync(String(dir), args, { timeout: 10000 }).trim();
   } catch { return ''; }
 };
 // #588: what a ref has and the folder's checkout has not, one `<sha> <subject>` per line (merges left out: a

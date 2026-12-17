@@ -3,11 +3,14 @@
 Digests of the skills the other agents follow. The whole skills are in the workspace's `skills/`
 folder (`repo_read` on the app's project, or `seed_status`) when you need a detail.
 
-<!-- skill: backlog-product-owner sha256:eabe708585a6 -->
+<!-- skill: backlog-product-owner sha256:29e92405a758 -->
 ## backlog-product-owner (planning the backlog)
 
 - One group of issues = one run (one branch, one PR). The owner applies a plan; you never edit
   issues, start runs or answer gates.
+- The backlog report holds every open issue (#307): the most relevant with their body, the others on
+  one line each. It names the folder with each issue's whole text: the Product Owner reads an issue's
+  file there before it sizes, groups, splits or reviews it on a body it has not seen.
 - Group issues that change the same files or functions, are one feature split in several issues,
   or where one reuses what the other adds. A tests-only issue never runs alone: group it with the
   production issue its tests cover. A group's complexity sum is at most 6 (7 hit the context limit).
@@ -79,7 +82,7 @@ folder (`repo_read` on the app's project, or `seed_status`) when you need a deta
   (#168); "Cannot find module" only in the project's clone = a stale install there; merged locally
   but not pushed = the issues stay open until the owner pushes.
 
-<!-- skill: issue-writing sha256:8054a103288c -->
+<!-- skill: issue-writing sha256:a0f493c51694 -->
 ## issue-writing (issues someone else can finish)
 
 - Spend the tokens when writing: what is not settled in the issue comes back as a review round, a
@@ -104,12 +107,27 @@ folder (`repo_read` on the app's project, or `seed_status`) when you need a deta
   and decision ID or section. Preserve identifiers, values and engine-read sections across
   languages. Keep optional suggestions outside the acceptance criteria.
 - Body: a product part first (who is affected, what they see today and after, why it matters, no
-  file names), the evidence, the decisions verbatim (`**Decision (who, date): …**`), a technical
-  part (the cause confirmed, side effects, what must not change), `## Expected files` (full paths,
-  one per line, `(new)` for a file to create; the city's impact preview and the roadmap read it,
-  #429), `## Tasks` (a bold lead and one verifiable criterion each, an "Unchanged" task, named
-  tests, docs, a measure task when a gain is claimed), `Related: #n`, and the closing line
+  file names), the evidence, the decisions verbatim (`**Decision (who, date): …**`), then
+  `## Technical part` (`## Parte técnica` in Portuguese, no other heading: a refresh replaces the
+  issue from there; the cause confirmed, side effects, what must not change), `## Expected files` (full paths,
+  one per line, the path first, `(new)` for a file to create; a path named only in a line's
+  description is context; the city's impact preview and the roadmap read it, #429), `## Tasks` (a
+  bold lead and one verifiable criterion each, an "Unchanged" task, named tests, docs, a measure
+  task when a gain is claimed), `## Assumptions` (`## Suposições` in Portuguese: what an unattended
+  agent assumed, one list item each), the dependency links, `Related: #n`, and the closing line
   "Refined against the code on <date> (<base> <sha>)" — the issue's freshness stamp.
+- A translation catalog's line under `## Expected files` declares its keys right after the paths
+  (#618): `: keys`, then every key added, changed or removed, whole and in backticks. Two issues share
+  a catalog only when both declare all their keys and none overlap (`a.b` overlaps `a.b.c`); otherwise
+  the second waits, as it does for any other shared file (#1035).
+- Known keys are always declared (#1047): existing ones checked in the catalog on the base, new ones only
+  with the exact name the issue decides. One undecided key: no keys on that catalog, and the technical
+  part says what is undecided. Never a guessed name, a partial list, a wildcard, a parent key for unknown
+  children, or keys for a generated catalog. One line lists the languages whose keys are the same, else
+  one line each. A refresh starts from the declared keys and updates them with the refined tasks.
+- A refresh merges its assumptions into the issue's section and leaves out what the issue keeps:
+  dependency links, owner decisions, the "Related:" line and the freshness line (#956). Mockup links
+  it repeats are copied exactly, commit included (#938).
 - Dependency links (#381): `## Depends on` when the issue cannot start before another one, `## Blocks`
   on the other side; one `- #n` line each. An issue waiting on files an earlier one creates keeps a
   provisional technical part and the `refine-on-pull` label (plan-to-issues), refreshed when pulled.

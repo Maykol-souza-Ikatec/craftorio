@@ -2,7 +2,7 @@
 name: issue-writing
 description: Writes a GitHub/GitLab issue that someone else (a person or an agent) can pick up and finish without asking - a product part (who is affected, what they see, what they must see, the decisions taken) and a technical part refined against the code (the real cause, the files that change, the side effects), then a checklist of verifiable acceptance criteria. Use when filing a bug, an enhancement or a follow-up, and for each issue cut from a plan.
 summary: "Issue structure: a product part and a technical part refined against the code, decisions taken, verifiable acceptance criteria, dependency links"
-used_by: "via `uses`; Write & Review (`document_skill`); issue (issue_writer); the Product Owner (Register an issue); plan-to-issues (each issue cut from a plan)"
+used_by: "via `uses`; Write & Review (`document_skill`); issue (issue_writer); write-doc (issue_refiner); test, sdlc-test (issue_filer); backlog-refresh (refresher); the Product Owner (Register an issue); plan-to-issues (each issue cut from a plan)"
 uses: [human-writing]
 ---
 
@@ -88,14 +88,17 @@ prefixes, no trailing period, no document prefixes ("Plan:", "Intent:").
 
 <What must be true after: the behaviour in the person's words. Out of scope, when it helps.>
 
-<Technical: where the cause is (file and function, confirmed in the code), the side effects
- checked, the risks and what must not change. A small table when the issue compares roles,
- options, states or modes.>
+## Technical part   ← `## Parte técnica` in a Portuguese issue; no other heading
+
+<Where the cause is (file and function, confirmed in the code), the side effects checked, the
+ risks and what must not change. A small table when the issue compares roles, options, states or
+ modes.>
 
 ## Expected files
 
 - `<repository-relative path>`: <why it changes>
 - `<path of a file to create>` (new): <what it holds>
+- `<translation catalog>.json`, `<its other language>.json`: keys `<area.key>`, `<area.other_key>`
 
 ## Tasks
 
@@ -123,9 +126,71 @@ Refined against the code on <date> (<base branch> <short sha>).
 Put the product part first and keep it free of file names: the person who decides reads it; the
 developer reads both.
 
+`## Technical part` (`## Parte técnica` in Portuguese) is required, with exactly that text, after
+the product decisions and before `## Expected files`: a later refresh replaces the issue from that
+heading on, so instructions under any other name may survive beside the new ones.
+
 The "Refined against the code" line is the issue's freshness stamp. An issue that waits on files
 another issue will create keeps a provisional technical part and the `refine-on-pull` label (the
 `plan-to-issues` skill); it is refreshed against the code when it is pulled, not guessed now.
+
+## The keys of a translation catalog
+
+A translation catalog is a `.json` file in a folder named `i18n`, `locales`, `locale`, `translations`
+or `lang`. Its line under `## Expected files` declares every key the issue adds, changes or removes.
+The roadmap runs two issues on one catalog together only when both declare their keys and none
+overlap (`a.b` overlaps `a.b.c`); otherwise the second issue waits for the whole first run.
+
+- **Format**: straight after the paths, `: keys` in English in every language, then each whole key
+  in backticks, separated by commas, with no other text (a remark goes after a semicolon).
+- **Every key, checked**: look up an existing key in the catalog on the base. List a new key only
+  when the issue decides its exact name. A renamed key is two: the old name and the new one.
+- **One undecided key means no keys on that catalog.** List its path alone and say in the technical
+  part what is undecided: the issue waits, which is safe. The roadmap reads a partial list as the
+  complete edit, so it is worse than none. Never write a guessed name, a wildcard, or a parent key
+  that stands for children you do not know.
+- **Every language**: one line lists the catalogs whose keys are the same. When the keys differ,
+  each catalog has its own line with its own complete list.
+- **A refresh** (`refine-on-pull` included) starts from the keys already declared: keep the ones
+  still needed, add or remove the ones the refined tasks change, and drop the whole list when one
+  becomes undecided. An issue that had no keys gains them when all can be determined.
+- Never declare keys for a catalog that a script generates. Any other kind of shared file makes the
+  second issue wait, whatever its line says.
+
+What the roadmap answers when the first issue lists the line under `first`, for each second issue:
+
+<!-- key examples: start -->
+```
+first
+- `locales/en.json`, `locales/pt-BR.json`: keys `report.title`, `report.filter.month`
+
+- `locales/en.json`, `locales/pt-BR.json`: keys `report.empty`, `menu.open`
+=> keys_disjoint: starts
+
+- `locales/en.json`, `locales/pt-BR.json`: keys `report.title`
+=> keys_overlap: waits
+
+- `locales/en.json`, `locales/pt-BR.json`: keys `report.filter`
+=> keys_overlap: waits
+
+- `locales/en.json`, `locales/pt-BR.json`
+=> keys_missing: waits
+
+- `locales/en.json`, `locales/pt-BR.json`: the new text
+=> keys_missing: waits
+
+- `locales/en.json`, `locales/pt-BR.json`: keys `menu.*`
+=> keys_missing: waits
+
+- `locales/en.json`: keys `menu.open`
+- `locales/pt-BR.json`: the new text
+=> keys_missing: waits
+
+- `locales/en.json`: keys `menu.open`
+- `locales/pt-BR.json`: keys `menu.open`, `report.title`
+=> keys_overlap: waits
+```
+<!-- key examples: end -->
 
 ## Writing the tasks (the acceptance criteria)
 
@@ -198,11 +263,13 @@ form with proper controls and Save/Cancel).
 - Style: the `human-writing` skill (#432): concrete names, numbers, paths, ids; no filler.
 - `## Expected files` lists only the files the change is expected to modify or create, one
   repository-relative path per line in backticks, a file to create marked `(new)`; files read as
-  evidence or context stay in the context. It is an estimate: the project city's impact preview
+  evidence or context stay in the context. Start the line with the path: what comes after it
+  describes the change, and a path named only there is context. It is an estimate: the project city's impact preview
   reads it first and measures it against the run's diff (#429), and the roadmap uses it to keep
   two runs off the same files, so a missing or malformed section holds the item back. Write full
   paths, never a bare file name, also in the tasks: a bare name can be read as a document the
   issue depends on. Omit it only when no file can be named.
+- A translation catalog's line also declares its keys ("The keys of a translation catalog").
 - `## Depends on` / `## Blocks` (#381) are the issue's dependency links, read by the Backlog, the
   roadmap's schedule and the agents: one `- #n` line per issue, nothing else in the section. Write
   `## Depends on` when the issue cannot start before another one (an order of work's "after step n",
@@ -213,8 +280,13 @@ form with proper controls and Save/Cancel).
   without `complexity:n` is sized as 3 by every run.
 - No secrets, tokens, personal data or internal URLs that are not already in the repository.
 - Don't blame people or agents; describe what happened and why.
-- Unattended agents record compatible assumptions in context. A contradiction with a signed
-  requirement or constraint needs reconciliation before filing.
+- Unattended agents record compatible assumptions under `## Assumptions` (`## Suposições` in
+  Portuguese), one list item each, after the tasks and before the dependency links. A refresh merges
+  them into the issue's section: repeat an existing item only to extend it, starting with its whole
+  text. It leaves out `## Depends on`, `## Blocks`, owner decisions, the "Related:" line and the
+  freshness line, which the issue keeps. It copies the mockup links it repeats exactly as they are,
+  commit included. A contradiction with a signed requirement or constraint
+  needs reconciliation before filing.
 
 ## Done when
 

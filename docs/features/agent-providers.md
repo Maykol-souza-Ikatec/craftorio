@@ -30,6 +30,28 @@ Each turn in Activity shows the provider and model that answered it. Other error
 normal retries. With no entry left, the run fails with the provider's message. A fallback never
 skips a step or a gate.
 
+**Add an account and sign in** (#920). With Accounts v2 on, Settings › Agents and accounts has **Add
+account**: choose the provider and the connection type, give it a name, then **Add and sign in**. The
+app opens the provider's own sign-in in the built-in terminal, on a folder of that account only, so
+two accounts of one provider never share a session. You sign in at the provider; the app never asks
+for a key and never keeps one. Close the terminal when you finish: the account becomes Connected, or
+stays as Session expired with **Sign in** to try again. No work goes to it before that. Only
+subscriptions can be added today; Grok has one account only, and so does Claude on macOS.
+
+**Pause, rename or remove an account** (#921). With Accounts v2 on, each row of Settings › Agents and
+accounts has **Pause** or **Resume**, and a ⋯ menu with **Rename** and **Remove**. A paused account
+gets no new run; the runs already on it finish, and a quota that renews does not resume it. Resume
+first checks the sign-in, the quota and the balance: when one of them holds the account back it stays
+paused, and a notice says why, with **Sign in** when it is signed out. A new name changes nothing else:
+the limits and the use of the day stay. Remove asks first and takes the account off the list, never its
+folder or its history; it is refused while a run or an exclusive use is on the account.
+
+**See what used up a subscription** (#922). With Accounts v2 on, the arrow button on a subscription's row in
+Settings › Agents and accounts opens its details, on the week; **5 hours** switches to the shorter window.
+They show the quota left and where that figure comes from (official, estimate or unknown), when the window
+started and when it ends, the total tokens, and each model from most to least used. The tokens are what the
+factory used, not the provider's quota, and they count from the day Accounts v2 was first turned on.
+
 **Limits that follow the model** (#262). Declare them once per model, in a workflow
 (`models: { claude-fable-5-2: { timeout_factor: 3 } }`) or in Settings › Agents & CLIs › Limits per
 model. An agent on that model gets its turn timeout multiplied by the factor. A run with an agent on

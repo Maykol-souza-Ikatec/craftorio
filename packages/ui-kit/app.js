@@ -108,6 +108,7 @@ function followRunActivity(runId, workflow) {
 // ---------------------------------------------------------------------------
 async function init() {
   // #412: Stop and Pause sit on the Run screen's tab row (run.js mount)
+  window.ViewRegistry.settle(); // #657: every screen of this page is in
 
   // navigation (delegated: one listener for the static entries and those views/ added with registerView)
   $('nav.sidebar').addEventListener('click', (e) => {
@@ -177,9 +178,14 @@ async function init() {
   $('#sim-only-badge').classList.toggle('hidden', !state.simulationOnly);
   applySimulationMode();
   applyDeveloperMode();
+  // #657: the projects as the last window knew them, until the engine's list arrives
+  state.projects = window.LastState.read('projects') || state.projects;
+  if (state.projects.length) window.CurrentProject.refresh(state.projects, { recalled: true });
   [state.workflows, state.projects, state.skills] = await Promise.all([api.listWorkflows(), api.listProjects(), api.listSkills()]);
+  window.LastState.save('projects', state.projects);
   window.CurrentProject.refresh(); // #794: reads the workflows waiting for acceptance too
   renderWorkspacePaths();
+  const asked = window.ViewRegistry.ready(); // #657: an item clicked since the menu was drawn opens now
   await loadActiveRuns();
   PageBoot.run('runs'); // the code banner (code-banner.js), once the runs in progress are known
   initKeepAwake();
@@ -187,7 +193,7 @@ async function init() {
   PageBoot.run('home'); // #389: the usage widget's slow reads, once Home is drawn
   // a Run App copy opens on the screen the change is about (#119)
   // (#215, #388: a lab screen while Developer mode is off shows its lab panel, showView)
-  if (viewRegistry.has(appInfo.startView)) showView(appInfo.startView);
+  if (!asked && viewRegistry.has(appInfo.startView)) showView(appInfo.startView);
   else paintNav(); // #622: the open screen's area and item, before the first click
   PageBoot.run('opened'); // #319: the first-run Setup (setup.js)
   PageBoot.run('ready'); // the Start drawer's CLI status (start-drawer.js loadCliStatus)
@@ -235,6 +241,7 @@ async function loadActiveRuns() {
     v.approvals.clear();
     v.answered?.clear();
   }
+  window.RunQueue?.activeRead?.(); // #657
   scheduleRender();
 }
 // after run events: one read for a burst of them
@@ -424,6 +431,8 @@ const hydrating = new Map(); // run id -> live events held back while hydrateRun
 function reduceEvent(ev, live) {
   if (ev.type === 'workflow.started' || ev.type === 'workflow.finished') reportNotifyContext();
   if (live) scheduleActiveSync();
+  // #789: the mark of an ended run this window does not hold: nothing to update (its row reads it from disk)
+  if (ev.type === 'workflow.resumed' && !state.runs.has(ev.run_id)) return null;
   const v = viewOf(ev);
   if (live && hydrating.has(ev.run_id)) { hydrating.get(ev.run_id).push(ev); return null; }
   const effects = applyRunEvent(v, ev);
@@ -510,6 +519,13 @@ const RUN_EVENT_REDUCERS = {
     if (liveRuns().length) effects.push({ toast: [`${Actions.call('runLabel', v.run)}: ${statusLabel(v.run)}`, ev.error, ev.run_id] });
     if (v.saveToIssue) effects.push({ openSaveToIssue: true });
     effects.push({ loadUsage: true });
+  },
+  // #789: a later run continued this paused one: it no longer waits for the person, so the sidebar's
+  // queue drops it; the run that continued it lists it as an earlier attempt
+  'workflow.resumed': (v, ev) => {
+    if (!v.run || !ev.resumed_by?.run_id) return;
+    if (v.run.status === 'paused') Object.assign(v.run, { status: 'resumed', pause: null });
+    v.run.resumedBy = { runId: ev.resumed_by.run_id, status: state.runs.get(ev.resumed_by.run_id)?.run?.status || 'running' };
   },
   'session.opened': (v, ev) => {
     v.sessions.set(ev.session_id, { ...ev.session, turnLog: new Map(), localOpenedAt: Date.parse(ev.ts) });
@@ -710,6 +726,8 @@ function runInfo(x) {
   return {
     id: x.run_id || x.runId, startedAt: Date.parse(x.ts || x.startedAt) || Date.now(), mock: !!x.mock, workflow: x.workflow,
     document: !!x.document, // #741: a document run (write-doc), on hold without an attention badge
+    // #785: started by Night watch (its trigger recorded in workflow.started): a failure is a quiet note
+    ...(x.retrospective_trigger || x.automaticRetrospective ? { automaticRetrospective: true } : {}),
     version: x.version, inputs, issues: Actions.call('issuesOfRun', x), project: project?.name || null, projectId: project?.id || null,
     // agent key → name: the YAML's display (#245), the Agents menu's own names winning
     agentNames: x.display?.agents || x.agent_names ? { ...x.display?.agents, ...x.agent_names } : null,
@@ -720,6 +738,8 @@ function runInfo(x) {
     parentRun: x.parent_run || x.parentRun || null, childRuns: [...(x.childRuns || [])],
     // the run a roadmap Retry replaced (#112), when the source carries it (#199, RunAttempts)
     retryOf: x.retryOf || x.retry_of || null,
+    // #789: the run this one resumes (workflow.started resumed_from): RunAttempts folds it under this one
+    resumedFrom: x.resumed_from?.run_id || x.resumedFrom || null,
     breaking: !!x.breaking, // a breaking change (#288): the run title's badge
     contract: x.contract || null, // a Refactor run's move or change kind (#495): the run title's badge
   };
@@ -856,5 +876,7 @@ document.addEventListener('drop', (e) => { if (navigatingDrop(e)) e.preventDefau
 
 // The screens of views/ load after this script and register their markup as they load; the page may
 // yield between scripts (an IPC reply can run then), so init starts once every screen is in place.
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
-else init();
+// #657: a start that failed half way still lets the menu open its screens, as they can.
+const start = () => init().catch((err) => console.error('the start failed', err)).finally(() => window.ViewRegistry.ready());
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+else start();

@@ -128,8 +128,24 @@ const BAD_CARD = { arg: { projectId: 'p', cardId: 42 } };
 const BAD_RUN = { arg: { runId: 42 } };
 const BAD_FILE = { arg: '../outside.yaml' };
 const BAD_SCREEN = { arg: { projectId: 'p', slug: 42 } };
+// #907: the suite's engine has Accounts v2 off, so each valid call answers 200 with a refusal and changes nothing
+const onAccount = (fields = {}) => ({ arg: { revision: 0, accountId: 'contract', ...fields }, invalid: { arg: { revision: 0, accountId: 42 } } });
 
 module.exports = {
+  'accounts:add': { arg: { revision: 0, name: 'Contract', provider: 'claude', type: 'subscription', dir: null }, invalid: NOT_AN_OBJECT },
+  'accounts:confirmType': onAccount({ type: 'api' }),
+  'accounts:endExclusiveUse': { arg: { revision: 0 }, invalid: { arg: {} } },
+  'accounts:exclusiveOptions': { arg: { accountId: 'contract' }, invalid: { arg: { accountId: 42 } } },
+  'accounts:list': { arg: {}, invalid: { arg: { projectId: 'p' } } },
+  'accounts:nextRun': { arg: {}, invalid: { arg: { projectId: 'p' } } },
+  'accounts:pause': onAccount(),
+  'accounts:remove': onAccount(),
+  'accounts:rename': onAccount({ name: 'Contract' }),
+  'accounts:resume': onAccount(),
+  'accounts:saveDistribution': { arg: { revision: 0, threshold: 75 }, invalid: { arg: { revision: 0, reserve: 'yes' } } },
+  'accounts:setLimits': onAccount({ limits: { dailyUsd: 5 } }),
+  'accounts:startExclusiveUse': onAccount({ duration: 'five-hours', confirmCharges: true }),
+  'accounts:updateBalance': onAccount({ usd: 5 }),
   'agents:create': { arg: AGENT, invalid: NOT_AN_OBJECT },
   'agents:list': { arg: null },
   'agents:remove': { setup: agent, arg: ({ id }) => id, invalid: { arg: '..' } },
@@ -232,6 +248,7 @@ module.exports = {
     arg: ({ projectId }) => ({ projectId, item: 'contract-plan', runId: null, created: [{ number: 1, title: 'A contract issue' }], epic: null }),
     invalid: { arg: { projectId: 'p', item: 'contract-plan', created: 'not a list' } },
   },
+  'engine:load': { arg: null },
   'env:check': { arg: null },
   'env:details': { arg: null },
   'findings:list': { arg: null },
@@ -355,6 +372,8 @@ module.exports = {
   'phonegates:state': { arg: null },
   'po:clear': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'po:history': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  'probe:report': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  'probe:undo': { setup: project, arg: ({ projectId }) => ({ projectId, key: 'test_command' }), invalid: BAD_PROJECT },
   // #257: a contract project's folder is empty and not a repository: the file reads as missing
   'project:readFile': { setup: project, arg: ({ projectId }) => ({ projectId, file: 'README.md' }), invalid: { arg: { projectId: 'p', file: 42 } } },
   'projects:create': { arg: () => ({ name: unique('Contract project') }), invalid: NOT_AN_OBJECT },
@@ -496,7 +515,10 @@ module.exports = {
   'skills:learnings': { arg: null },
   'skills:list': { arg: null },
   'skills:remove': { setup: skill, arg: ({ id }) => id, invalid: { arg: 42 } },
+  // #785: a run with no automatic retrospective answers an empty list
+  'skills:runRetrospectives': { arg: { runId: 'missing-run' }, invalid: { arg: { runId: 42 } } },
   'skills:save': { setup: skill, arg: ({ id }) => ({ id, data: { ...SKILL, body: 'Do the work again.' } }), invalid: { arg: { id: 42 } } },
+  'skills:selfImprovement': { arg: null }, // #785
   'supervisor:chatHistory': { arg: null },
   'supervisor:tools': { arg: null },
   'supervisor:watchState': onRun({ arg: ({ runId }) => runId, invalid: { arg: 42 } }),

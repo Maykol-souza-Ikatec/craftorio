@@ -1,7 +1,9 @@
 // @ts-check
 // Validates the plan-to-issues turn before any write and materializes bodies with real issue numbers.
+const { isCatalog, validKeys } = require('@craftorio/engine/engine/edit-scopes');
 const { withIssueLinks } = require('@craftorio/shared/issue-links');
 const { deliveryNote, normalizeEpic } = require('./plan-issue-epic');
+const { addMockups } = require('./plan-issue-mockups');
 
 const PHASES = ['base', 'behaviour', 'surfaces', 'integration', 'cleanup'];
 const clean = (value) => typeof value === 'string' ? value.trim() : '';
@@ -67,10 +69,41 @@ function assertReconciliations(value, conflictBases, current) {
   if (verified.size !== conflictBases.length) throw new Error('Provide new evidence that resolves each previously reported signed-plan conflict.');
 }
 
-function normalizeDraft(value, { requirements, stamp, language, plan = '' }) {
+// #938 a screen may differ from its image only where a signed document says so: the decision is one the document has
+function signedDifferences(item, sources) {
+  const all = list(item?.mockup_differences).map((entry) => ({ image: lines(entry?.image).split('/').pop() || '', difference: lines(entry?.difference), document: clean(entry?.document), decision: lines(entry?.decision) }))
+    .filter((entry) => entry.image && entry.difference);
+  const signed = (entry) => documents.includes(entry.document) && !!entry.decision && saysDecision(lines(sources[entry.document]), entry.decision);
+  return { signed: all.filter(signed), unsigned: all.filter((entry) => !signed(entry)) };
+}
+const plainText = (text) => text.replace(/[*_`]/g, '');
+// an ID (`D4`) as a word of its own, or the decision's own words
+function saysDecision(source, decision) {
+  const text = plainText(source);
+  const said = plainText(decision);
+  return /^[A-Z]+\d+$/.test(said) ? new RegExp(`\\b${said}\\b`).test(text) : said.length >= 12 && text.includes(said);
+}
+
+/**
+ * #1047 the keys of a translation catalog as expected-files.js declaredKeys reads them. One bad key drops the whole list:
+ * a partial one would pass for the complete edit, a catalog without keys waits.
+ * @param {string} file @param {unknown} keys
+ */
+function keysOf(file, keys) {
+  const declared = list(keys);
+  if (!declared.length || !isCatalog(file) || !declared.every((key) => typeof key === 'string') || !validKeys(declared)) return '';
+  return `: keys ${unique(declared).map((key) => `\`${key}\``).join(', ')}`;
+}
+
+/**
+ * @param {any} value
+ * @param {{ requirements: string[], stamp: Record<string, any>, language: string, plan?: string, mockups?: import('./plan-issue-mockups').Image[], sources?: Record<string, string> }} options
+ */
+function normalizeDraft(value, { requirements, stamp, language, plan = '', mockups = [], sources = {} }) {
   const fail = (reason) => { throw new Error(`Invalid plan-to-issues output: ${reason}`); };
   const stages = list(value?.stages);
   const positions = new Map();
+  const unsigned = [];
   let lastPhase = -1;
   if (!stages.length || !stamp?.sha) fail('no stages or code revision');
   const cooked = stages.map((stage, at) => {
@@ -97,17 +130,20 @@ function normalizeDraft(value, { requirements, stamp, language, plan = '' }) {
       if (provisional) labels.push(provisionalLabel);
       // A provisional draft can only name paths the turn identified as existing or certain to be created.
       const expected = unique(list(item.expected_files).filter((file) => file?.certainty === 'existing' || file?.certainty === 'certain')
-        .map(({ path, certainty }) => {
+        .map(({ path, certainty, keys }) => {
           const name = clean(path).replace(/\\/g, '/');
           if (!name || /[\r\n`]|^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(name)) fail(`invalid expected file for ${key}`);
           const previous = stageFiles.get(name);
           if (previous && previous !== key) fail(`shared file in parallel issues ${previous} and ${key}: ${name}`);
           stageFiles.set(name, key);
-          return `- \`${name}\`${certainty === 'certain' ? ' (new)' : ''}`;
+          return `- \`${name}\`${certainty === 'certain' ? ' (new)' : ''}${keysOf(name, keys)}`;
         }));
       const heading = `## Expected files\n\n${expected.join('\n')}\n\n`;
       if (!fileSection.test(body)) fail(`missing Expected files section for ${key}`);
-      return { key, title, complexity, impact, body: body.replace(fileSection, () => heading).trim(), labels, requirements: assigned, dependsOn, provisional };
+      const differences = signedDifferences(item, sources);
+      unsigned.push(...differences.unsigned.map(({ image, difference }) => `${image}: ${difference}`));
+      const text = addMockups({ body: body.replace(fileSection, () => heading).trim(), requirements: assigned }, mockups, differences.signed, language);
+      return { key, title, complexity, impact, body: text, labels, requirements: assigned, dependsOn, provisional };
     });
     return { phase: stage.phase, name, issues };
   });
@@ -124,7 +160,7 @@ function normalizeDraft(value, { requirements, stamp, language, plan = '' }) {
     if (!question || !assumption || !issues.length || issues.some((key) => !positions.has(key))) fail('invalid owner assumption');
     return { question, assumption, alternatives, issues, source: lines(item?.source) };
   });
-  const suggestions = unique(list(value.suggestions).map(lines).filter(Boolean));
+  const suggestions = unique([...list(value.suggestions).map(lines).filter(Boolean), ...unsigned]);
   const epic = normalizeEpic(value.epic, plan, positions);
   return { stages: cooked, requirements, questions, stamp, language, suggestions, epic };
 }

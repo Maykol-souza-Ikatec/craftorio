@@ -57,6 +57,7 @@ const ENGINE_ROOT_UTILITIES = [
   'packages/engine/domains/machine/pool.js',
   'packages/engine/domains/machine/shell.js',
   'packages/engine/domains/machine/tool-download.js',
+  'packages/engine/domains/machine/worker-client.js',
   'packages/engine/domains/project/lock-entries.js',
   'packages/engine/domains/project/npm-workspaces.js',
   'packages/engine/domains/run/run-owner.js',
@@ -69,6 +70,7 @@ const ENGINE_ROOT_UTILITIES = [
   'packages/engine/domains/session/app-sessions.js',
   'packages/engine/domains/session/session-cache.js',
   'packages/engine/domains/workspace-files/atomic-state.js',
+  'packages/engine/domains/workspace-files/settings.js',
   'packages/engine/domains/workspace/app-root.js',
   'packages/engine/domains/workspace/json-schema.js',
   'packages/engine/domains/workspace/settings.js',
@@ -464,6 +466,8 @@ const MODULE_PATHS = {
     'engine/flaky-tests.js',
     'engine/format-only.js',
     'engine/front-module-selection.js',
+    'engine/import-graph-worker.js',
+    'engine/import-graph.js',
     'engine/json-file.js',
     'engine/measure-step.js',
     'engine/scenarios.js',
@@ -501,13 +505,17 @@ const MODULE_PATHS = {
     'domains/machine/',
     'domains/workspace/app-root.js',
     'domains/workspace/legacy-env.js',
-    'domains/workspace/worker-client.js',
     'engine/base-ref.js',
+    'engine/blocking.js',
     'engine/child-env.js',
     'engine/engine-git.js',
+    'engine/git-head.js',
+    'engine/login-path.js',
     'engine/machine-slot.js',
     'engine/manifests.js',
     'engine/push-access.js',
+    'engine/read-once.js',
+    'engine/run-log.js',
     'engine/run/field-rules.js',
     'engine/simulation.js',
     'engine/task-list.js',
@@ -523,7 +531,7 @@ const MODULE_PATHS = {
   po: ['domains/discovery/discovery-commit.js'],
   project: ['domains/discovery/', 'domains/local/', 'domains/seed/'],
   // #177: the agents' capabilities and the mock provider's plan are the providers' own; #584: their limits too
-  providers: ['engine/capabilities.js', 'engine/mock-interview.js', 'engine/mock-plan.js', 'engine/mock-tasks.js', 'engine/provider-limits.js', 'engine/providers.js'],
+  providers: ['engine/capabilities.js', 'engine/mock-interview.js', 'engine/mock-plan.js', 'engine/mock-spec.js', 'engine/mock-tasks.js', 'engine/provider-limits.js', 'engine/providers.js', 'engine/turn-account.js'],
   // #177: the push of local work (the base pushed, the issues it closes and the platform left open) is what a
   // release ships (releases.js re-exports it), so project requires no backlog file for it
   releases: ['domains/local/local-push.js'],
@@ -563,6 +571,7 @@ const MODULE_PATHS = {
     'engine/run/context-allowance.js',
     'engine/run/costs.js',
     'engine/run/delivered-issues.js',
+    'engine/run/first-agent.js',
     'engine/run/gate-shape.js',
     'engine/run/gates.js',
     'engine/run/human-text.js',
@@ -607,7 +616,15 @@ const MODULE_PATHS = {
     'engine/suite-counts.js',
     'engine/suite-failures.js',
   ],
-  transport: ['bin/', 'control/', 'server/'],
+  // #975: engine-guard.js is the served process's parent: it starts the bin and stops its process tree;
+  // #1001: instance-identity.js is the identity it claims and gives to the engine
+  transport: [
+    'bin/',
+    'control/',
+    'domains/machine/engine-guard.js',
+    'domains/machine/instance-identity.js',
+    'server/',
+  ],
   // #177: cli-trust.js trusts the workspace's own folders (its layout): a workspace rule, not a platform one
   workspace: ['domains/account/', 'domains/cli/cli-trust.js', 'domains/session/'],
   // #177: the git runner, the closing trailer and the run's owner are what worktrees build on

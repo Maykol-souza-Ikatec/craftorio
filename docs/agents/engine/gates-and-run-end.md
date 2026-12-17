@@ -166,6 +166,8 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   (memory `st.prWatch`, kept across turns); a new head waits for its checks. An infrastructure failure (`classifyFailure`)
   is re-run once (`machine.rerunJobs`: `gh run rerun --failed` / the GitLab job retry), then `infra_output`. Every
   `step.probe` carries `reason` (+ `reason_key`, `wake`); the Merge station shows it while the step polls.
+  #819 a comment the run's agents posted (`gh pr comment`, `glab mr note`) never wakes: told by the link its command
+  printed (`run.ownComments`), never by its login, which the person shares.
 - #639 how a run reads a red CI (`engine/check-logs.js readFailedJob`, `engine/ci-reports.js`): the engine, not the
   agent, reads each failed job of the run's own PR/MR by more than one way and stops at the first that gives text.
   GitHub: `gh run view --log-failed`, then the job's log through the REST API (`actions/jobs/<id>/logs`), then its
@@ -216,6 +218,16 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   run chat shows it (`run-waiting-credits`) and a `fallback` notice is sent. The owner can add or
   enable an account for the next run, or Stop (the run ends `cancelled`). It is not a gate: nothing
   is answered, and a human gate still waits for its answer as before.
+  **With Accounts v2 on (#912)** the run waits only after every eligible account of the provider and the fallbacks, also
+  when out of credits. The event also has `reason` (after a stopped call `usage-limit`, `out-of-credits` or
+  `account-limit`, the API account's own limits; `none-eligible` or `no-accounts` when a session could not open) and
+  `next_attempt` (the same instant as `until`): the earliest known return, else now plus `accountCooldownMinutes`, the
+  owner's interval. Then the run chooses again among the accounts as they are by then, and each new wait is an event of
+  its own. The wait is no work for `max_total_duration` (`asWait`). The general budget, the ledger and a damaged accounts
+  file still fail the step.
+  **Under exclusive use (#917)** the run waits with no fallback tried, and the event also has `exclusive_use`, the chosen
+  account's id, and after a provider's limit `limited_until`, the limited account's own return (both absent otherwise). The wait looks every minute whether exclusive use still holds for that account: when it
+  expired, was turned off or changed account, the run chooses again with the rules in force then, fallback included.
 - **Parked roadmap items** (#395, Move on): a roadmap item whose run waits at a human gate (live, or
   interrupted there by a closed app) can be parked: `roadmap:item` `action: 'park'`, a stage's
   `roadmap:park-stage` (its gate items parked, its planned items skipped; refused while one of its
@@ -352,3 +364,16 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   findings outside it non-blocking; `test` runs the related tests + a smoke check, then `suite` runs whatever the
   number of files (#578); `build` unchanged; `evidence` is skipped (its earlier evidence is kept); `verify_change`
   re-checks only the claims whose files were touched.
+- After a merge conflict, every workflow (#671, owner 2026-12-11): a resolution is never merged as it is, since
+  both sides passed alone and only their combination is new. The local merge that fails (or the push rejected
+  because origin moved, #370) goes to `resolve_merge`; once resolved, the run goes to the workflow's `suite` (its
+  `e2e` after it when due), whatever the number of files, and the merge follows through the workflow's own way to
+  it (verify_change, clean_history, perf's and refactor's review, revert's regression check). A red suite goes back
+  to the developer like any red suite, in the same rounds. `behaviour_changed: true` goes through the full checks:
+  `code_review` first when the workflow has one (fragment's `if_step`). Per workflow: the fragment
+  (`fragments/local-merge-pipeline.yaml`: fix, security, deps, perf, refactor, revert) goes to `suite`; feature to
+  its scoped re-check above (#99, #578); chore to `suite` (`code_review` when behaviour changed); sync-fork to
+  `suite`, then `approve_sync` again (you approve the result with its tests); revert lands after its regression
+  check with no second reopen comment (`steps.reopen_issue.output`). Only `merge_blocked` (a human gate) merges
+  with no new suite: the owner decides. `npm run check` (scripts/workflow-recheck-rule.js) walks every bundled
+  workflow from `resolve_merge` and reports one that reaches the merge without its `suite` step.

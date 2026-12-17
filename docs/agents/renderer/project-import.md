@@ -19,6 +19,21 @@ from every door; there is no switch any more.
   drawer's +, the header's project menu and the Setup's last step all open it. An import left half done in the old
   dialog (its saved step `repository`, `analysis` or `review`) goes on here, its project kept.
 
+## Changing the choices later (#608)
+
+- Project settings › How it works (`fronts/analyser/views/project/project-settings-how.js`) shows the same questions as
+  rows and opens the same cards. It builds its own `ProjectImportAnswers` / `ProjectImportQuestions` over its own state;
+  `ProjectImportQuestions` takes the title's `heading`, the main button's words (`mainButton`) and the element it is
+  mounted in (`place`), the import's being the defaults.
+- `answers.inForce(record, kept)` gives the answers of the settings in force over the ones kept in
+  `onboarding.picks.answers`: the setting wins when they disagree; the kept answer adds what the setting does not say
+  (`solo-pr` / `remote`, `local` / `team-direct`, `ask_when_unsure` / `always`).
+- Saved with the page's one `updateProject`: each answer in its setting, the others in `onboarding.picks.answers`, the
+  rest of `onboarding` as it was. A project with no onboarding gets a finished one whose step is not `summary`, so it
+  stays active and the Projects card still offers the questions.
+- A new question of `import-rules-data.js` gets a row by itself; it needs a short label (`short`, or
+  `project_import.<id>_short`), and a line in `write()` when it has a setting.
+
 ## The screens
 
 - The root `#project-import` (`data-testid="project-import"`) takes the whole window: not a dialog, `data-screen` =
@@ -57,7 +72,8 @@ from every door; there is no switch any more.
   `import-unanswered` button that opens it, then the warnings, what the paid analyses may cost
   (`import-summary-cost`) and `import-activate`.
 - Activate saves the settings (`updateProject`), then `finishOnboarding` makes the project active (#599) and its page
-  opens with the Next steps card (#629). A failure stays on the end with its reason and Activate again. Once active,
+  opens with the Next steps card (#629). Over it, the Oracle offers the probe (#627, `project-probe-offer.js`, the action
+  `offerProbe`; not for a new empty project). A failure stays on the end with its reason and Activate again. Once active,
   `analyzeOnboarding` starts what `import-summary-cost` priced (the project map, the Oracle's turn on the ways of working)
   in the background, the progress tray following it; a refusal there is a toast, the project stays active. #600 adds the
   rest of the deep analysis (security, quality) and its notice. A new project has nothing to read: no analysis, no cost.

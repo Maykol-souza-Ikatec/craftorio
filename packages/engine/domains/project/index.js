@@ -32,10 +32,20 @@ module.exports = {
    */
   get gradeProject() { return require('./project-grades').gradeProject; },
   /**
+   * The files and lines of a conflict map that many runs change (#150, #307).
+   * @returns {typeof import('./conflict-map').hotSpots}
+   */
+  get hotSpots() { return require('./conflict-map').hotSpots; },
+  /**
    * The import's readings by code and what each import question waits for (#599).
    * @returns {typeof import('./import-readings')}
    */
   get importReadings() { return require('./import-readings'); },
+  /**
+   * Keeps what a probe checked and adjusted on the project's record (#627).
+   * @returns {typeof import('./projects').keepProbeState}
+   */
+  get keepProbeState() { return require('./projects').keepProbeState; },
   /**
    * The entries of a lock file's packages.
    * @returns {typeof import('./lock-entries').lockEntries}
@@ -97,6 +107,11 @@ module.exports = {
    */
   get runBranches() { return require('./project-branches').runBranches; },
   /**
+   * The import's answers compared with what the probe saw: adjust, undo, check (#601).
+   * @returns {typeof import('./said-and-seen')}
+   */
+  get saidAndSeen() { return require('./said-and-seen'); },
+  /**
    * A project's id from its name.
    * @returns {typeof import('./projects').slugify}
    */
@@ -106,6 +121,11 @@ module.exports = {
    * @returns {typeof import('./npm-workspaces').subfolders}
    */
   get subfolders() { return require('./npm-workspaces').subfolders; },
+  /**
+   * Changes a project's saved settings (#627).
+   * @returns {typeof import('./projects').updateProject}
+   */
+  get updateProject() { return require('./projects').updateProject; },
   /**
    * A run's inputs with the repository's language.
    * @returns {typeof import('./project-manifest').withRepositoryLanguage}

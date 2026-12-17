@@ -1,7 +1,7 @@
 // The view registry: a screen in `apps/desktop/renderer/views/<view>/` registers itself, so adding one only
 // adds files (its folder; `npm run docs` lists its <script>/<link> lines in index.html).
 // load: early (registerView exists before app.js and the views)
-//   registerView({ id, nav: { area, label, icon, title, tab, lab }, section, menu, navTab, markup, modals, mount, show })
+//   registerView({ id, nav: { area, label, icon, title, tab, lab }, section, menu, navTab, navSection, markup, modals, mount, show })
 // `lab: true` (#215): a screen not finished yet, in the menu only in Developer mode, with a LAB badge.
 // `markup` is the screen's whole `<section id="view-<id>" class="view hidden">`, added to the content
 // container; `modals` its own dialogs, added to the body; `nav` the screen's label, icon and tooltip in the
@@ -11,9 +11,14 @@
 // items in `.sidebar-menu`, #411); `nav.area` only names the area (checked by a test). Each item opens its
 // view with showView(view, { tab, section }); paintNav lights the open screen's item (aria-current page)
 // and its area (aria-current true) on every showView, so deep links, notifications and shortcuts follow.
+// #657 the bar and every area's items are drawn from AREAS alone as this file loads, before any screen: a screen
+// that registers fills its items in. Until the page is ready (ViewRegistry.ready, app.js init: the screens are in and
+// the workspace is read) an item opens `#view-loading`, a line naming the screen, and then the screen itself.
+// ViewRegistry.settle, once every script ran, takes out the items of the screens this page does not have.
 // `section`: the screen is drawn in another screen's section (the Roadmap, in the Backlog's);
 // `menu`: the view whose item is lit on a screen that has none (Analytics lights Home); `navTab()`: the tab
-// the screen shows, which picks its item (Workflows' Runs or Workflows, a project's tab, a Settings section).
+// the screen shows, which picks its item (Workflows' Runs or Workflows, a project's screen, a Settings section);
+// `navSection()` (#985): the section open on that tab, for items that differ by section (a project's settings).
 // `panel` (#255): the markup of a screen that is a tab of another one (Analytics, in Home), instead
 // of `markup`: that screen places it in its own section, or draws an empty `#view-<id>` placeholder
 // when the panel's screen registers later (a front's screen loads after the shell's, phase 3), which
@@ -51,7 +56,7 @@ const navKey = (id, entry) => (entry.tab ? `nav.${id}.${entry.tab}` : `nav.${id}
 const markupOf = (markup) => (typeof markup === 'function' ? markup() : markup);
 
 // #622 the bar of areas (nav.nav-rail) and the menu beside it (nav.sidebar, data-testid area-menu): drawn from
-// NavGroups.AREAS on the first registerView. Each area has its list of items in the menu's scrolling part
+// NavGroups.AREAS as this file loads (#657). Each area has its list of items in the menu's scrolling part
 // (.sidebar-menu), the shown one first and the others hidden, so a badge a screen hangs on its item
 // (`nav.sidebar .nav-item[data-view="pulls"]`) is there whatever the area. Kept here, not looked up in the page.
 const nav = {
@@ -59,12 +64,17 @@ const nav = {
   collapsed: false, // the menu folded now
   saved: false, // the user's choice in a wide window (MENU_COLLAPSED)
   narrow: false, // the window is below NARROW_MENU's width (#868)
-  pending: 0,
+  pending: 0, // the folded runs button's number
+  live: false, // #627 that number counts live runs (a launch), not pending actions
   rail: new Map(), // an area's id → its button in the bar
   lists: new Map(), // an area's id → its list in the menu
   groups: new Map(), // `<area>:<group>` → { el, box, title, label }
-  items: [], // { area, item, index, btn, entry } in AREAS' order, once their view registered
+  items: [], // { area, item, index, btn, entry } in AREAS' order; entry: the view's nav entry, null until it registers
+  settled: false, // every script of the page ran: an item without a screen has none (#657)
+  ready: false, // the screens may be opened (#657)
+  waiting: null, // the item clicked before that, opened once ready
   shown: null, // the area whose menu shows
+  lit: null, // the open screen's item
   picked: null, // the item last clicked: of two items on the same view and tab (Quality, Tests), the lit one
   last: new Map(), // an area's id → its item last open (the bar's button opens it again)
 };
@@ -82,7 +92,7 @@ function labelRailButton(btn, area) {
 const MENU_COLLAPSED = 'craftorio.menu.collapsed';
 function paintMenuControls() {
   if (!nav.toggle) return;
-  const { toggle, queue, collapsed, pending } = nav;
+  const { toggle, queue, collapsed, pending, live } = nav;
   toggle.title = collapsed ? navText('nav.expand_menu', 'Expand menu') : navText('nav.collapse_menu', 'Collapse menu');
   toggle.setAttribute('aria-label', toggle.title);
   toggle.setAttribute('aria-expanded', String(!collapsed));
@@ -90,7 +100,7 @@ function paintMenuControls() {
   if (queue.hidden) return;
   queue.querySelector('strong').textContent = pending ? String(pending) : '';
   queue.querySelector('.rail-label').textContent = navText('nav.rail.queue', 'Runs');
-  queue.title = pending ? window.I18n.t('nav.open_pending', { count: pending }) : navText('nav.rail.queue', 'Runs');
+  queue.title = pending ? window.I18n.t(live ? 'nav.open_live' : 'nav.open_pending', { count: pending }) : navText('nav.rail.queue', 'Runs');
   queue.setAttribute('aria-label', queue.title);
 }
 
@@ -225,7 +235,13 @@ function drawNav() {
     menu.append(list);
     nav.lists.set(area.id, list);
     for (const id of Object.keys(area.groups || {})) groupBox(list, area, id);
+    area.items.forEach((item, index) => placeItem(area, item, index));
   }
+  // app.js takes the menu's clicks once it starts
+  menu.addEventListener?.('click', (e) => {
+    const n = nav.settled ? null : e.target.closest?.('.nav-item')?._navItem;
+    if (n) openNavItem(n);
+  });
   drawMenuControls();
   document.getElementById('nav-rail').addEventListener('keydown', railKeys);
   return true;
@@ -247,44 +263,97 @@ function railKeys(e) {
 
 // an item's label, tooltip and icon: the item's own (a project's tab, a Settings section), else its view's nav
 // entry (`nav.<id>` in the catalog, else the entry's English)
+const entryOf = (n) => n.entry || { tab: n.item.tab };
 function itemLabel(n) {
   if (n.item.label) return navText(n.item.label, n.entry?.label || n.item.view);
-  return n.entry ? navText(navKey(n.item.view, n.entry), n.entry.label) : n.item.view;
+  return navText(navKey(n.item.view, entryOf(n)), n.entry?.label || n.item.view);
 }
 // an item's tooltip: its view's, else its label, which the menu may cut with an ellipsis (an item with a label of
 // its own is another place of the view)
-const itemTitle = (n) => (n.entry?.title && !n.item.label ? navText(`${navKey(n.item.view, n.entry)}.title`, n.entry.title) : itemLabel(n));
+const itemTitle = (n) => (n.item.label ? itemLabel(n) : navText(`${navKey(n.item.view, entryOf(n))}.title`, n.entry?.title || itemLabel(n)));
 
-// the items of `id`'s view, each in its area's list at its place (AREAS' order)
+// an item's texts, icon and LAB badge, from AREAS and from its view's entry once it registered. Written again only
+// when they changed: what a screen hung on the button meanwhile (a count) stays
+function paintItem(n) {
+  const { btn, item, entry } = n;
+  const lab = !!(item.lab || entry?.lab);
+  const html = `${item.icon ? window.Icons.icon(item.icon) : entry?.icon || ''}<span class="nav-label">${itemLabel(n)}</span>${lab ? LAB_BADGE : ''}`;
+  btn._navEntry = entry;
+  if (itemTitle(n)) btn.title = itemTitle(n);
+  if (n.html === html) return;
+  n.html = html;
+  btn.innerHTML = html;
+  if (!lab) return;
+  btn.dataset.lab = '1';
+  btn.classList.toggle('hidden', !labShown());
+}
+
+// an item in its area's list at its place (AREAS' order)
+function placeItem(area, item, index) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'nav-item';
+  btn.dataset.view = item.view;
+  if (item.tab) btn.dataset.tab = item.tab;
+  if (item.section) btn.dataset.section = item.section;
+  btn.dataset.area = area.id;
+  const n = { area, item, index, btn, entry: null, html: null };
+  btn._navItem = n;
+  paintItem(n);
+  const group = item.group && nav.groups.get(`${area.id}:${item.group}`);
+  const box = group ? group.box : nav.lists.get(area.id);
+  const later = nav.items.find((o) => o.area === area && o.index > index && (o.item.group || '') === (item.group || ''));
+  const firstGroup = !group && [...nav.groups.entries()].find(([k]) => k.startsWith(`${area.id}:`))?.[1].el;
+  box.insertBefore(btn, later?.btn || firstGroup || null);
+  nav.items.push(n);
+  nav.items.sort((a, b) => window.NavGroups.AREAS.indexOf(a.area) - window.NavGroups.AREAS.indexOf(b.area) || a.index - b.index);
+  return n;
+}
+
+// the items of `id`'s view take what its nav entries say (one taken out by settle comes back)
 function drawItems(id, entries) {
   if (!drawNav()) return;
   window.NavGroups.AREAS.forEach((area) => area.items.forEach((item, index) => {
     if (item.view !== id) return;
-    const entry = entries.find((e) => e.tab && e.tab === item.tab) || entries.find((e) => !e.tab) || entries[0] || null;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'nav-item';
-    btn.dataset.view = id;
-    if (item.tab) btn.dataset.tab = item.tab;
-    if (item.section) btn.dataset.section = item.section;
-    btn.dataset.area = area.id;
-    const n = { area, item, index, btn, entry };
-    btn._navItem = n;
-    btn._navEntry = entry;
-    if (itemTitle(n)) btn.title = itemTitle(n);
-    btn.innerHTML = `${item.icon ? window.Icons.icon(item.icon) : entry?.icon || ''}<span class="nav-label">${itemLabel(n)}</span>${entry?.lab ? LAB_BADGE : ''}`;
-    if (entry?.lab) {
-      btn.dataset.lab = '1';
-      btn.classList.toggle('hidden', !labShown());
-    }
-    const group = item.group && nav.groups.get(`${area.id}:${item.group}`);
-    const box = group ? group.box : nav.lists.get(area.id);
-    const later = nav.items.find((o) => o.area === area && o.index > index && (o.item.group || '') === (item.group || ''));
-    const firstGroup = !group && [...nav.groups.entries()].find(([k]) => k.startsWith(`${area.id}:`))?.[1].el;
-    box.insertBefore(btn, later?.btn || firstGroup || null);
-    nav.items.push(n);
-    nav.items.sort((a, b) => window.NavGroups.AREAS.indexOf(a.area) - window.NavGroups.AREAS.indexOf(b.area) || a.index - b.index);
+    const n = nav.items.find((o) => o.item === item) || placeItem(area, item, index);
+    n.entry = entries.find((e) => e.tab && e.tab === item.tab) || entries.find((e) => !e.tab) || entries[0] || null;
+    paintItem(n);
   }));
+}
+
+// #657 every script of the page ran: the items of the screens it does not have (a front left out) go
+function settleNav() {
+  nav.settled = true;
+  const gone = nav.items.filter((n) => !viewRegistry.has(n.item.view));
+  nav.items = nav.items.filter((n) => !gone.includes(n));
+  for (const n of gone) n.btn.remove?.();
+  if (gone.includes(nav.waiting)) showView(state.view);
+}
+
+// #657 the screens may be opened: the one asked for meanwhile opens now. True when there was one
+function readyNav() {
+  nav.ready = true;
+  const asked = nav.waiting;
+  if (asked) openNavItem(asked);
+  return !!asked;
+}
+
+// #657 an item clicked before its screen can open: the line that says so in the screen's place, its item lit
+function showLoading(n) {
+  nav.waiting = n;
+  const text = window.I18n?.t('nav.opening_screen', { screen: itemLabel(n) }) || itemLabel(n);
+  let section = document.getElementById('view-loading');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'view-loading';
+    section.className = 'view';
+    section.dataset.testid = 'view-loading';
+    document.querySelector('main.content').appendChild(section);
+  }
+  if (window.ActivityLine) section.innerHTML = window.ActivityLine.html({ state: 'running', text, testid: 'view-loading-line' });
+  else section.textContent = text; // clicked before activity-line.js loaded
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.id !== section.id));
+  paintNav();
 }
 
 /** Shows the menu of the area `id` beside the bar and makes it the bar's current one. */
@@ -309,16 +378,32 @@ function showArea(id) {
 /** Opens an item of the menu: its screen, on its tab and section (#622). */
 function openNavItem(n) {
   nav.picked = n;
+  if (!nav.ready) return showLoading(n);
   const { view, tab, section } = n.item;
   if (view === 'workflows') state.workflowsTab = tab || 'runs';
   viewRegistry.get(view)?.fromMenu?.();
   showView(view, tab ? { tab, section } : undefined);
 }
 
+/**
+ * #985: the items of the areas `ids` as the menu shows them, for a screen that draws on them or offers them too
+ * (a project's counts and compact select): [{ id, name, items: [{ key, label, lit, item, btn, navItem }] }], without
+ * an area that has none. `navItem` is what openNavItem takes.
+ */
+function areaItems(ids) {
+  return ids.map(areaById).map((area) => ({
+    id: area.id,
+    name: areaName(area),
+    items: nav.items.filter((n) => n.area === area && !n.btn.classList.contains('hidden'))
+      .map((n) => ({ key: `${area.id}-${n.index}`, label: itemLabel(n), lit: n === nav.lit, item: n.item, btn: n.btn, navItem: n })),
+  })).filter((area) => area.items.length);
+}
+
 /** The bar's button of an area: its menu, and the screen last open in it (else its first one shown). */
 function openArea(id) {
   showArea(id);
-  const shown = (n) => n.area.id === id && viewAvailable(n.item.view) && !(n.item.group && n.area.groups[n.item.group]?.lab && !labShown());
+  const opens = ({ item }) => viewAvailable(item.view) || (!nav.settled && !viewRegistry.has(item.view) && (!item.lab || labShown()));
+  const shown = (n) => n.area.id === id && opens(n) && !(n.item.group && n.area.groups[n.item.group]?.lab && !labShown());
   const n = [nav.last.get(id)].find((x) => x && shown(x)) || nav.items.find(shown);
   if (n) openNavItem(n);
 }
@@ -430,6 +515,7 @@ function relabelNav() {
     if (title) n.btn.title = title;
     const span = n.btn.querySelector('.nav-label');
     if (span) span.innerHTML = itemLabel(n);
+    n.html = null; // the next paint compares nothing with the language before
   }
   for (const g of nav.groups.values()) {
     const text = navText(g.def.label, g.el.dataset.group);
@@ -488,10 +574,12 @@ function redrawMarkup() {
   }
 }
 window.ViewRegistry = {
+  areaItems,
   available: viewAvailable,
-  setQueueCount(count) {
-    if (nav.pending === count) return;
-    nav.pending = count;
+  /** @param {number} count @param {{ live?: boolean }} [opts] live: the count of live runs, shown after a launch (#627) */
+  setQueueCount(count, { live = false } = {}) {
+    if (nav.pending === count && nav.live === live) return;
+    Object.assign(nav, { live, pending: count });
     paintMenuControls();
   },
   draw: (container, source) => drawInto(container, source),
@@ -503,9 +591,11 @@ window.ViewRegistry = {
   openArea,
   openNavItem,
   paintLabNav,
+  ready: readyNav,
   redrawMarkup,
   relabelNav,
   repaintNodes,
+  settle: settleNav,
 };
 
 // #245 navigation by view id and tab, out of app.js: showView opens a screen (and passes `opts`, e.g.
@@ -519,6 +609,7 @@ function showView(view, opts) {
   // #215, #388: a lab screen hidden from the menu, reached by a link elsewhere (a Home card, a
   // notification, a deep link), shows its lab panel in its place: what it is and the switch
   const locked = labScreenBlocked(view);
+  nav.waiting = null; // what opens now wins over an item still waiting (#657)
   state.view = view;
   const def = viewRegistry.get(view);
   // a screen drawn in another one's section (#254: the Roadmap, in the Backlog's)
@@ -531,23 +622,29 @@ function showView(view, opts) {
   window.reportNotifyContext?.(); // the frame tells the engine what the window shows (app.js)
 }
 // #622 the open screen's item in the menu (a screen without one names the view whose item it lights in `menu`),
-// matched on the tab its view says it shows (`navTab()`: Workflows, a project, Settings), and its area in the bar.
+// matched on the tab its view says it shows (`navTab()`: Workflows, a project, Settings) and on its open section (`navSection()`), and its area in the bar.
 // A screen no area holds (the run) keeps the area shown.
 function paintNav() {
   const view = viewRegistry.get(state.view)?.menu || state.view;
   const tab = viewRegistry.get(view)?.navTab?.() || null;
+  const section = viewRegistry.get(view)?.navSection?.() || null;
+  const onSection = (item) => !item.section || !section || item.section === section || (item.lights || []).includes(section);
   const fits = nav.items.filter((n) => n.item.view === view
-    && (!n.item.tab || !tab || n.item.tab === tab || (n.item.lights || []).includes(tab)));
-  const lit = fits.find((n) => n === nav.picked) || fits[0] || null;
+    && (!n.item.tab || !tab || n.item.tab === tab || (n.item.lights || []).includes(tab))
+    && onSection(n.item));
+  const lit = nav.waiting || fits.find((n) => n === nav.picked) || fits[0] || null;
+  nav.lit = lit;
   for (const n of nav.items) {
     n.btn.classList.toggle('active', n === lit);
     if (n === lit) n.btn.setAttribute('aria-current', 'page');
     else n.btn.removeAttribute('aria-current');
   }
   const area = lit?.area.id || window.NavGroups.areaOf(view) || nav.shown;
-  if (lit) nav.last.set(area, lit);
+  if (lit && !nav.waiting) nav.last.set(area, lit);
   showArea(area);
 }
+// #657 the whole menu at once, Home's shown: no screen has loaded yet (a page without the menu draws none)
+if (window.NavGroups?.AREAS && document.getElementById?.('sidebar-menu') && drawNav()) paintNav();
 /** True when `view` is a lab screen hidden while Developer mode is off (#215); showView then draws its lab panel (#388). */
 function labScreenBlocked(view) {
   return !developerMode() && !!window.ViewRegistry?.isLabView(view);

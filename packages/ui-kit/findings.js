@@ -47,7 +47,9 @@
     const s = g();
     if (s.view === 'run') return s.tab || null;
     if (s.view === 'workflows') return s.workflowsTab || null;
-    if (s.view === 'settings') return document.querySelector('.settings-tab.active')?.dataset.stab || null;
+    if (s.view === 'settings') return document.querySelector('.settings-page:not(.hidden)')?.dataset.spage || null;
+    // #985: a project's page has no tabs: its open screen (the Code screen's view), never a tab inside its settings
+    if (s.view === 'project') return (s.pv?.tab === 'code' ? s.pv.codeView : s.pv?.tab) || null;
     const tab = document.querySelector('.view:not(.hidden) [role="tab"][aria-selected="true"]');
     return tab ? cut(tab.textContent.trim(), 40) || null : null;
   }
@@ -87,14 +89,14 @@
     button.addEventListener('click', (e) => { e.stopPropagation(); open(); });
   }
 
-  // #622 in Automation's Developer-mode group (nav-groups.js), at its end. The first refresh runs as this file
-  // loads, before view-registry.js draws the areas: a later one moves the button there from the menu's root,
-  // where it would show in every area
+  // #622 in Automation's Developer-mode group (nav-groups.js), at its end, and nowhere else in the menu (#657: at the
+  // menu's root it showed in every area). The first refresh may run before view-registry.js draws the areas: the
+  // button waits for the page to be parsed. A page without the menu holds it in its body
   function placeButton() {
     const menu = document.querySelector('nav.sidebar .area-list[data-area="automation"] .nav-group[data-group="developer"] .nav-group-items')
-      || document.querySelector('nav.sidebar .sidebar-menu')
-      || document.body;
-    if (button.parentNode !== menu) menu.appendChild(button);
+      || (document.querySelector('nav.sidebar') ? null : document.body);
+    if (menu && button.parentNode !== menu) menu.appendChild(button);
+    if (!menu && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeButton, { once: true });
   }
 
   async function refresh() {

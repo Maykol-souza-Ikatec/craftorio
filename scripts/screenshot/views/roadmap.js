@@ -63,6 +63,33 @@ function demoWorkItems(folder) {
       `# Plan: ${w.title}`, '', '## Progress', '', '| Step | Status | Run | Last commit |', '| --- | --- | --- | --- |', ...rows, ''].join('\n'));
   }
 }
+// #956 (--roadmap refresh): a refinement rejected for an invalid file of each kind and a protected section
+const REJECTED = {
+  state: 'failed', key: 'demo', issueKey: 12, sha: '139e0976e7f61c40a03797d221e2796d858ed73c', error: 'The refinement was rejected.',
+  problems: [
+    { rule: 'protected', section: 'Depends on' },
+    { rule: 'missing', path: 'packages/engine/server/reports/weekly/formatters/monthly-summary-with-a-very-long-file-name-for-the-export.js' },
+    { rule: 'new_exists', path: 'packages/engine/server/routes.js' },
+  ],
+  proposal: ['## Technical part', '', 'Register the <health> route beside the export.', '', '## Expected files', '',
+    '- `packages/engine/server/reports/weekly/formatters/monthly-summary-with-a-very-long-file-name-for-the-export.js`: the formatter',
+    '- `packages/engine/server/routes.js` (new): the two routes', '', '## Tasks', '', '- [ ] **Health**: the endpoint answers 200', '', '## Depends on', '', '- #9'].join('\n'),
+};
+// `more` keys (#618, --roadmap keys): beside the running #16, which lists its keys of the translation catalogs, three
+// planned items that wait for it: no keys listed, the same key, and an ordinary file. The files are marked new (the demo
+// repository has none of them); the startup dispatch builds the order under the stages
+const CATALOG_LINE = '`packages/shared/i18n/en.json` (new), `packages/shared/i18n/pt-BR.json` (new)';
+const KEYS_RUNNING = `## Expected files\n- ${CATALOG_LINE}: keys \`dialog.close\`, \`dialog.focus_hint\`\n- \`packages/ui-kit/dialog.js\` (new): the focus\n`;
+const KEYS_WAITING = [
+  [21, 'Rename the filters of the Runs list', `${CATALOG_LINE}: the new names`],
+  [22, 'Say what Escape does in every dialog', `${CATALOG_LINE}: keys \`dialog.close\``],
+  [23, 'Trap the focus inside a dialog', '`packages/ui-kit/dialog.js` (new): the trap'],
+];
+const keysRunning = (more) => (more === 'keys' ? { body: KEYS_RUNNING } : {});
+const keysItems = (more, item) => (more === 'keys' ? KEYS_WAITING.map(([number, title, line]) => item(`item-keys-${number}`, 'feature.yaml', [10], {
+  number, title, url: `${DEMO_REPO}/issues/${number}`, body: `## Expected files\n- ${line}\n`, inputs: {},
+})) : []);
+const rejectedRefinement = (more) => (more === 'refresh' ? { issueRefresh: REJECTED } : {});
 function demoRoadmap(ws, projectId, live = 'off', budget = null, more = null) {
   const states = more === 'states';
   const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -102,7 +129,8 @@ function demoRoadmap(ws, projectId, live = 'off', budget = null, more = null) {
     stages: [
       { id: 'stage-1', name: 'Stability first', note: 'The rename crash blocks the rest.', items: [item('item-1', 'software-development-local-hero.yaml', [11], { status: 'done', runId: '20260118-120000-demo0011', runs: ['20260118-120000-demo0011'] })] },
       ...(tonight ? [{ id: 'stage-tonight', name: 'Tonight', note: 'Three runs at once, then the refused start waits for your answer.', items: [
-        item('item-4', 'software-development-local-hero.yaml', [16], { runId: tonight.running, runs: [tonight.resumed, tonight.running] }),
+        item('item-4', 'software-development-local-hero.yaml', [16], { runId: tonight.running, runs: [tonight.resumed, tonight.running], ...keysRunning(more) }),
+        ...keysItems(more, item),
         item('item-5', 'software-development-local-hero.yaml', [15], {
           runId: tonight.waiting, runs: [tonight.waiting], inputs: { language: 'js', mode: 'validated' },
           // #395 (--roadmap parked): the roadmap moved on past it, its run still waits at the gate
@@ -123,6 +151,7 @@ function demoRoadmap(ws, projectId, live = 'off', budget = null, more = null) {
         modeReason: 'Auto: server code with no screen to try.',
         ...(merge ? { files: [MERGE_FILES[0], 'packages/engine/server/health.js'] } : {}),
         ...question(['packages/engine/server/health.js', 'packages/engine/server/report-export.js']),
+        ...rejectedRefinement(more),
         origin: new Date(Date.UTC(2026, 0, 20, 10, 1, 50)).toISOString(), // the demo Product Owner's plan answer
         inputs: { language: 'js', mode: 'auto', unit_tests: 'run_existing', e2e_tests: 'write', screenshots: 'off', ...(tonight ? { base_branch: 'release/2026-01-reports-and-health-with-a-very-long-branch-name-for-the-roadmap-card' } : {}) },
         cost: { level: 1, name: 'Economy', inputs: { unit_tests: 'run_existing', e2e_tests: 'write', screenshots: 'off' }, grouping: 'Grouped to pay the run overhead once (same area or files).', notAdjustable: ['Agents: not adjustable (the workflow has no model or effort input)'] },

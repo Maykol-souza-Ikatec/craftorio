@@ -190,6 +190,50 @@ test('#841 a marked issue is refreshed once and retains its product text, decisi
   assert.deepEqual(issue, original);
 });
 
+// #940: the sections of an issue cut from a plan, whose old instructions sit under "Technical notes".
+const PLANNED = [
+  '## Product',
+  '',
+  'Show the owner a weekly expense summary.',
+  '',
+  '## Decisions that apply',
+  '',
+  '- D1: a week starts on Monday.',
+].join('\n');
+const DESIGN = [
+  '## Design',
+  '',
+  '- [Summary](https://example.com/app/blob/a1b2c3d4e/mockups/summary.html)',
+  '- ![Empty state](https://example.com/app/raw/a1b2c3d4e/mockups/empty.png)',
+].join('\n');
+
+const planned = [
+  { name: 'Technical notes', product: PLANNED, notes: '## Technical notes', heading: '## Technical part' },
+  { name: 'Notas técnicas', product: PLANNED, notes: '## Notas técnicas', heading: '## Parte técnica' },
+  { name: 'Technical notes after pinned mockups', product: PLANNED + '\n\n' + DESIGN, notes: '## Technical notes', heading: '## Technical part' },
+];
+for (const { name, product, notes, heading } of planned) {
+  test('#940 a refresh replaces the old technical section: ' + name, async () => {
+    const old = TECHNICAL.replace('## Technical part', notes);
+    const technical = REFRESHED.replace('## Technical part', heading);
+    const issue = { ...sample({ labels: ['refine-on-pull'] }), body: [product, old, SUFFIX].join('\n\n') };
+    const result = await refreshIssue({ ...request(issue), base: 'main', sha: NEXT_SHA, ask: async () => ({ technical }) });
+    assert.equal(result.state, 'updated', result.error);
+    const { body } = result.issue;
+    assert.doesNotMatch(body, /Technical notes|Notas técnicas|legacy/);
+    // Everything around the technical part is kept as it was, and nothing is left between them.
+    assert.equal(body.replace(/\n\nRefined against the code on .+$/, ''), [product, technical, SUFFIX].join('\n\n'));
+  });
+}
+
+test('#940 an issue whose only Portuguese heading is "Notas técnicas" is refreshed in Portuguese', () => {
+  const { refreshLanguage } = require('../../service/issue-refresh');
+  const body = '## Notas técnicas\n\n## Expected files';
+  assert.deepEqual(refreshLanguage({ agents: 'en', issues: 'en' }, body), { agents: 'pt-BR', issues: 'pt-BR' });
+  const repo = { repository: 'en' };
+  assert.equal(refreshLanguage(repo, body), repo);
+});
+
 test('#841 a decision for the owner returns a question and keeps the unrefreshed issue', async () => {
   const issue = sample({ labels: ['refine-on-pull'] });
   const question = 'Should the report use the saved currency or the account currency?';
@@ -253,6 +297,151 @@ test('#841 a failed refresh explains what failed and leaves the issue available 
   assert.ok(result.issue.labels.includes('refine-on-pull'));
 });
 
+// #956: one answer of the Product Owner for the marked issue, checked against the files of request().
+const proposed = technical => refreshIssue({
+  ...request(sample({ labels: ['refine-on-pull'] })),
+  base: 'main',
+  sha: NEXT_SHA,
+  ask: async () => ({ technical }),
+});
+const LISTED = '- `src/expenses.js` — share the weekly totals.';
+
+const problems = async technical => {
+  const result = await proposed(technical);
+  assert.equal(result.state, 'failed');
+  assert.equal(result.proposal, technical);
+  return result.problems;
+};
+const answered = async (assumptions, body) => {
+  const issue = { ...sample({ labels: ['refine-on-pull'] }), ...(body ? { body } : {}) };
+  const technical = [REFRESHED, assumptions].filter(Boolean).join('\n\n');
+  const result = await refreshIssue({ ...request(issue), base: 'main', sha: NEXT_SHA, ask: async () => ({ technical }) });
+  assert.equal(result.state, 'updated', result.error);
+  return result.issue;
+};
+const KEPT = '- Keep the saved expense dates unchanged.';
+const CENTS = '- Totals are rounded to cents.';
+
+test('#956 an answer that ends with its assumptions is accepted and merged into one section, after the tasks and before the links', async () => {
+  const { body } = await answered('## Assumptions\n\n' + CENTS);
+  assert.ok(body.includes(`${REFRESHED}\n\n## Assumptions\n\n${KEPT}\n${CENTS}\n\n## Depends on\n\n- #90`), body);
+  assert.equal(body.match(/^## Assumptions$/gm).length, 1);
+});
+
+test('#956 the merged section has the language of the issue, whatever heading the answer used', async () => {
+  assert.match((await answered('## Suposições\n\n' + CENTS)).body, /^## Assumptions\n\n- Keep.*\n- Totals/m);
+  const own = [PRODUCT, '## Parte técnica\n\nUsar a tela antiga.', '## Suposições\n\n- As datas não mudam.', '## Depends on\n\n- #90'].join('\n\n');
+  const { body } = await answered('## Assumptions\n\n- Os totais têm centavos.', own);
+  assert.match(body, /^## Suposições\n\n- As datas não mudam\.\n- Os totais têm centavos\.\n\n## Depends on$/m);
+  assert.doesNotMatch(body, /## Assumptions/);
+});
+
+test('#956 an assumption the answer repeats or extends takes the place of the issue\'s, none is lost', async () => {
+  const extended = KEPT + ' Their zone stays too.';
+  assert.equal((await answered('## Assumptions\n\n' + KEPT)).body.split(KEPT).length, 2);
+  const { body } = await answered(`## Assumptions\n\n${CENTS}\n${extended}\n  It is the owner's.`);
+  assert.ok(body.includes(`## Assumptions\n\n${extended}\n  It is the owner's.\n${CENTS}\n\n## Depends on`), body);
+});
+
+test('#956 an assumption that only starts with the same letters is another one', async () => {
+  const own = [PRODUCT, TECHNICAL, '## Assumptions\n\n- Keep 1'].join('\n\n');
+  assert.match((await answered('## Assumptions\n\n- Keep 10 weeks', own)).body, /^- Keep 1\n- Keep 10 weeks$/m);
+});
+
+test('#956 an issue gets an assumptions section only from an answer that has some', async () => {
+  const own = [PRODUCT, TECHNICAL, '## Depends on\n\n- #90'].join('\n\n');
+  assert.ok((await answered('## Assumptions\n\n' + CENTS, own)).body.includes(`## Assumptions\n\n${CENTS}\n\n## Depends on`));
+  for (const none of ['', '## Assumptions', '## Assumptions\n\nNone.']) {
+    assert.doesNotMatch((await answered(none, own)).body, /Assumptions/);
+    assert.ok((await answered(none)).body.includes(SUFFIX), 'the section of the issue stays as it is');
+  }
+});
+
+test('#956 a path named only in the description of an expected file is not checked, and the refreshed issue is fresh', async () => {
+  const lines = [
+    '- `src/expenses.js`: `accounts/runs.json`, and that runs now use the choice.',
+    '- `src/expenses.js` (with `accounts/runs.json`), `src/legacy.js` — both read `accounts/runs.json`',
+    '- `src/expenses.js` writes the totals\n  to `accounts/runs.json`',
+    '- src/expenses.js: reads accounts/runs.json',
+  ];
+  for (const line of lines) {
+    const result = await proposed(REFRESHED.replace(LISTED, line));
+    assert.equal(result.state, 'updated', `${line}: ${result.error}`);
+    const again = { ...request(result.issue), sha: NEXT_SHA, dependencies: [], ask: () => assert.fail('no second refinement') };
+    assert.equal((await refreshIssue(again)).state, 'fresh', line);
+  }
+});
+
+test('#956 every path a line lists before its description is checked', async () => {
+  const lines = [
+    '- `src/expenses.js`, `src/missing.js` — share the totals.',
+    '- `src/expenses.js` and `src/missing.js`: share the totals.',
+    '- `src/expenses.js` (the totals), `src/missing.js`',
+    '- src/expenses.js, src/missing.js: share the totals',
+  ];
+  for (const line of lines) assert.deepEqual(await problems(REFRESHED.replace(LISTED, line)), [{ rule: 'missing', path: 'src/missing.js' }], line);
+});
+
+const rules = [
+  ['the technical heading is not first', 'Here it is.\n\n' + REFRESHED, [{ rule: 'heading' }]],
+  ['a Depends on section (the message of #908)', REFRESHED + '\n\n## Depends on\n\n- #999', [{ rule: 'protected', section: 'Depends on' }]],
+  ['a Blocks section', REFRESHED + '\n\n## Blocks\n\n- #999', [{ rule: 'protected', section: 'Blocks' }]],
+  ['owner decisions', REFRESHED + '\n\n## Owner decisions\n\n- Monday', [{ rule: 'protected', section: 'Owner decisions' }]],
+  ['a Related line', REFRESHED + '\n\nRelated: #999', [{ rule: 'protected', section: 'Related' }]],
+  ['a stamp', REFRESHED + '\n\n' + STAMP, [{ rule: 'stamp' }]],
+  ['no task', REFRESHED.replaceAll('- [ ]', '-'), [{ rule: 'tasks' }]],
+  ['no path under Expected files', REFRESHED.replace(/^- `.*\n/gm, ''), [{ rule: 'no_files' }]],
+  ['a missing file (the message of #904)', REFRESHED.replace(LISTED, '- `src/missing.js`'), [{ rule: 'missing', path: 'src/missing.js' }]],
+  ['a new file already on the base', REFRESHED.replace(LISTED, '- `src/legacy.js` (new)'), [{ rule: 'new_exists', path: 'src/legacy.js' }]],
+];
+for (const [name, technical, expected] of rules) {
+  test('#956 a rejection names its rule: ' + name, async () => {
+    assert.deepEqual(await problems(technical), expected);
+  });
+}
+
+test('#956 a rejection names every problem of both checks at once, in its message too', async () => {
+  const technical = REFRESHED.replace(LISTED, '- `src/missing.js` — read the totals.\n- `src/legacy.js` (new) — show them.') + '\n\n## Depends on\n\n- #999\n\n## Blocks\n\n- #998';
+  const result = await proposed(technical);
+  assert.deepEqual(result.problems, [
+    { rule: 'protected', section: 'Depends on' },
+    { rule: 'protected', section: 'Blocks' },
+    { rule: 'missing', path: 'src/missing.js' },
+    { rule: 'new_exists', path: 'src/legacy.js' },
+  ]);
+  for (const name of ['Depends on', 'Blocks', 'src/missing.js', 'src/legacy.js']) assert.ok(result.error.includes(name), result.error);
+});
+
+test('#956 a problem of the issue itself keeps its message and asks for no correction', async () => {
+  const decided = TECHNICAL.replace('## Tasks', '**Decision (owner): keep this.**\n\n## Tasks');
+  for (const [body, message] of [[PRODUCT, /No safe boundary/], [PRODUCT + '\n\n' + decided, /protected owner decision/]]) {
+    let calls = 0;
+    const issue = { ...sample({ labels: ['refine-on-pull'] }), body };
+    const result = await refreshIssue({ ...request(issue), base: 'main', sha: NEXT_SHA, ask: async () => { calls += 1; return { technical: REFRESHED }; } });
+    assert.match(result.error, message);
+    assert.deepEqual([calls, result.proposal], [1, undefined]);
+  }
+});
+
+test('#956 the real answer of #908 is accepted as it was written', async () => {
+  const { issue, answer, tree } = require('../fixtures/issue-refresh-answer-908.json');
+  const dependencies = [{ number: 906, mergedAt: '2026-12-16T11:00:00Z' }];
+  let calls = 0;
+  const result = await refreshIssue({ issue, tree: new Set(tree), dependencies, base: 'main', sha: NEXT_SHA, ask: async () => { calls += 1; return answer; } });
+  assert.equal(result.state, 'updated', result.error);
+  assert.equal(calls, 1);
+  const { body, links } = result.issue;
+  assert.match(body, /^The owner wants a run to stay on one account from start to end/);
+  assert.match(body, /^- \*\*One account per provider per run\*\* \(Intent D5\)\.$/m);
+  assert.deepEqual(links, { dependsOn: [906], blocks: [909, 911, 912, 915] });
+  const sections = body.split(/^## /m).filter((x) => x.startsWith('Assumptions'));
+  assert.equal(sections.length, 1);
+  const items = answer.technical.split('## Assumptions\n\n')[1].split('\n');
+  assert.equal(items.length, 4);
+  assert.deepEqual(sections[0].trim().split('\n').slice(2), items);
+  assert.equal(reasonFor({ issue: result.issue, tree: new Set(tree), dependencies, sha: NEXT_SHA }), '');
+});
+
 test('#841 the next read sees the updated text and keeps the running copy and history intact', async t => {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -280,4 +469,43 @@ test('#841 the next read sees the updated text and keeps the running copy and hi
   const history = path.join(dir, 'issue-refresh', projectId);
   assert.equal(JSON.parse(fs.readFileSync(path.join(history, fs.readdirSync(history)[0]))).body, issue.body);
   await assert.rejects(save({ dir, projectId, issue, next: result.issue }), /changed during refinement/);
+});
+
+// #938: the mockup links an issue has, in its product part and in the section the answer replaces.
+const at = (commit, name) => `https://github.com/acme/docs/blob/${commit.repeat(40)}/intents/x/images/${name}?raw=true`;
+const refreshed = async (product, old, technical, correction) => {
+  const issue = { ...sample({ labels: ['refine-on-pull'] }), body: [product, old, SUFFIX].join('\n\n') };
+  const answers = [technical, correction];
+  const result = await refreshIssue({ ...request(issue), docsFolder: 'intents', base: 'main', sha: NEXT_SHA, ask: async () => ({ technical: answers.shift() }) });
+  assert.equal(result.state, 'updated', result.error);
+  return result.issue.body;
+};
+
+test('#938 a refresh keeps the mockup links of the product part, and their commits where the answer changes them', async () => {
+  const product = `${PRODUCT}\n\n## Mockups\n\n- [menu.png](${at('a', 'menu.png')}) (R1)`;
+  for (const other of [at('b', 'menu.png'), 'intents/x/images/menu.png', 'images/menu.png']) {
+    const body = await refreshed(product, TECHNICAL, REFRESHED.replace('Use the selector', `Follow [menu.png](${other}). Use the selector`));
+    assert.ok(body.startsWith(product + '\n\n'), body);
+    assert.ok(body.includes(`Follow [menu.png](${at('a', 'menu.png')}).`), body);
+    assert.equal(body.includes(other + ')'), false, other);
+  }
+});
+
+test('#938 a mockup only the replaced section linked goes to the product part, with the decision under it', async () => {
+  const lines = [`- [menu.png](${at('a', 'menu.png')}) (R1)`, '  - Differs from the image: the menu is on the right.'];
+  const old = TECHNICAL.replace('Use the legacy', `${lines.join('\n')}\n\nSee [list.png](${at('a', 'list.png')}) too. Use the legacy`);
+  const moved = [...lines, `- [list.png](${at('a', 'list.png')})`].join('\n');
+  const body = await refreshed(PRODUCT, old, REFRESHED);
+  assert.ok(body.startsWith(`${PRODUCT}\n\n## Mockups\n\n${moved}\n\n## Technical part`), body);
+  const own = `${PRODUCT}\n\n## Mockups\n\n- [home.png](${at('a', 'home.png')})`;
+  assert.ok((await refreshed(own, old, REFRESHED)).startsWith(`${own}\n${moved}\n\n## Technical part`), 'one Mockups section');
+  const kept = await refreshed(PRODUCT, old, REFRESHED.replace('Use the selector', `${lines[0]}\n- [list.png](${at('b', 'list.png')})\n\nUse the selector`));
+  assert.doesNotMatch(kept, /## Mockups/, 'nothing moves when the answer keeps them');
+  assert.ok(kept.includes(at('a', 'list.png')) && !kept.includes(at('b', 'list.png')));
+});
+
+test('#938 a correction turn keeps the mockup links too', async () => {
+  const old = TECHNICAL.replace('Use the legacy', `- [menu.png](${at('a', 'menu.png')})\n\nUse the legacy`);
+  const body = await refreshed(PRODUCT, old, 'Here it is.\n\n' + REFRESHED, REFRESHED);
+  assert.ok(body.startsWith(`${PRODUCT}\n\n## Mockups\n\n- [menu.png](${at('a', 'menu.png')})\n\n## Technical part`), body);
 });

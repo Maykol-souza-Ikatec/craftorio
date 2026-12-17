@@ -98,12 +98,14 @@ test('Automation holds Runs (the Workflows screen on its Runs tab), Workflows, A
   assert.ok(firstDeveloper >= regular.length, 'a Developer-mode item comes before a regular one');
 });
 
-test('Understand holds no What matters or Probe item yet, and each of its items opens a registered view', () => {
+test('Understand holds Probe right after Tests (#627) and no What matters item yet, and each of its items opens a registered view', () => {
   const app = loadApp();
   const items = itemsOf('understand');
   assert.ok(items.length > 0, 'Understand holds no item');
   const names = items.map((i) => `${i.view}:${i.tab ?? ''}`);
-  for (const n of names) assert.doesNotMatch(n, /matters|probe|importa|sonda/i);
+  for (const n of names) assert.doesNotMatch(n, /matters|importa/i);
+  const tests = items.findIndex((i) => i.label === 'nav.item.tests');
+  assert.deepEqual(names.slice(tests + 1, tests + 3), ['project:probe', 'project:runs'], names.join(', '));
   const unknown = items.map((i) => i.view).filter((v) => !app.defs.has(v));
   assert.deepEqual(unknown, []);
 });
@@ -227,28 +229,29 @@ test('changing the project on Understand › Security stays on Security: the sam
   assert.deepEqual(currentRail(app), ['rail-understand']);
 });
 
-test('a click on a tab of the project page lights that tab\'s item in Understand\'s menu', async () => {
+test('a Summary card\'s link to another screen of the project lights that screen\'s item in Understand\'s menu', async () => {
   const app = await projectPage('summary');
   assert.deepEqual(litItem(app), ['project:summary'], 'Summary is lit before the click');
   const section = app.el('#view-project');
   const target = app.sandbox.document.createElement('button');
-  target.dataset.pvTab = 'security';
+  target.dataset.pvGoto = 'security';
   const ev = { type: 'click', target, currentTarget: section, preventDefault() {}, stopPropagation() {} };
   await section.onclick?.(ev);
   for (const fn of section.listeners.click || []) await fn(ev);
   await app.settle();
-  assert.equal(app.state().pv?.tab, 'security', 'the click opened the Security tab');
+  assert.equal(app.state().pv?.tab, 'security', 'the click opened the Security screen');
   assert.deepEqual(litItem(app), ['project:security']);
 });
 
-test('Understand › Security opened before any project is chosen shows the "no project chosen" state and no tab', async () => {
+test('Understand › Security opened before any project is chosen shows the "no project chosen" state and no screen of a project', async () => {
   const app = loadApp({ api: { listProjects: async () => [], getSettings: async () => ({}) } });
   await app.boot();
   app.run("showView('project', { tab: 'security' })");
   await app.settle(20);
   assert.equal(app.state().view, 'project');
   assert.match(String(app.el('#project-head').innerHTML), /data-testid="project-none"/);
-  assert.equal(String(app.el('#project-tabs').innerHTML).trim(), '');
+  const shown = ['summary', 'runs', 'code', 'quality', 'security', 'reports', 'settings'].filter((id) => !app.el(`#project-panel-${id}`).classList.contains('hidden'));
+  assert.deepEqual(shown, []);
   assert.deepEqual(currentRail(app), ['rail-understand']);
 });
 
@@ -275,6 +278,22 @@ test('changing the project on Projects › General keeps General: its item lit a
   const box = String(app.el('#project-settings-box').innerHTML);
   const open = /data-testid="project-settings-nav-(\w+)" aria-current="page"/.exec(box)?.[1] ?? null;
   assert.equal(open, 'general', 'the open section of the project\'s settings');
+});
+
+// #608: the menu's How it works opens the project's own How it works section (it opened Workflows before)
+test('Projects › How it works lights its item and opens the How it works section of the project\'s settings', async () => {
+  const app = await projectPage('summary');
+  // the first of the project's settings items, whatever section it names
+  const how = navButtons(app).find((el) => el.dataset.view === 'project' && el.dataset.tab === 'settings');
+  assert.ok(how, 'no How it works item in the Projects menu');
+  app.sandbox.__pick608 = how._navItem;
+  app.run('ViewRegistry.openNavItem(__pick608)');
+  await app.settle(20);
+  assert.deepEqual(litWithSection(app), ['project:settings:how']);
+  assert.deepEqual(currentRail(app), ['rail-projects']);
+  const box = String(app.el('#project-settings-box').innerHTML);
+  const open = /data-testid="project-settings-nav-(\w+)" aria-current="page"/.exec(box)?.[1] ?? null;
+  assert.equal(open, 'how', 'the open section of the project\'s settings');
 });
 
 test('a switch of the interface language repaints the bar\'s names and tooltips, the groups\' titles and the area menu\'s name', async (t) => {

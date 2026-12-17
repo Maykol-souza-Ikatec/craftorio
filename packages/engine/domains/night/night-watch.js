@@ -461,6 +461,13 @@ function regressionFindings(runs, /** @type {{ issues?: any[], prices?: any, thr
     });
 }
 
+// #785: whether automatic retrospectives may start now, by the owner's switch (settings `retrospectives.mode`, Skills ›
+// Self-improvement): 'on' always, 'night' only while Night watch watches (`watching()`), 'off' never
+function retrospectivesAllowed(policy, watching) {
+  const mode = policy?.mode ?? 'off';
+  return mode === 'on' || (mode === 'night' && !!watching());
+}
+
 const retrospectiveNames = namesOf('retrospective.yaml');
 const isRetrospective = (workflow) => retrospectiveNames.includes(label(path.win32.basename(workflow || '')));
 
@@ -495,8 +502,10 @@ function appendFailureRetrospectives(candidates, finished, failures, isRecent) {
   }
 }
 
+// `mayStart(trigger)`: whether a finding could start now, asked before `prepare` reads its run's log (#975)
+// → false when another process moved the scan meanwhile: nothing was queued, to be asked again (#983)
 async function queueRetrospectives(root, { runs, runEvents, limits, enqueue, regressionOptions = {}, since = -Infinity,
-  scan, prepare = async () => ({ limits }) }) {
+  scan, mayStart = () => true, prepare = async () => ({ limits }) }) {
   const finished = runEvents.flatMap(({ runId, events }) => {
     const head = events.find((ev) => ev.type === 'workflow.started');
     const end = events.findLast((ev) => ev.type === 'workflow.finished');
@@ -521,7 +530,7 @@ async function queueRetrospectives(root, { runs, runEvents, limits, enqueue, reg
   appendFailureRetrospectives(candidates, finished, failures, isRecent);
   if (scan && !saveRetrospectiveScan(root, scan.previous, {
     since: scan.next, failures: [...failures], unreadIds: scan.unreadIds || [],
-  }, candidates)) return;
+  }, candidates)) return false;
   const newest = new Map();
   for (const trigger of [...deferredRetrospectives(root), ...(scan ? [] : candidates)]) {
     newest.set(triggerKey(trigger), trigger);
@@ -529,6 +538,7 @@ async function queueRetrospectives(root, { runs, runEvents, limits, enqueue, reg
   for (const trigger of newest.values()) {
     if (unread.has(trigger.runId)) continue;
     try {
+      if (!mayStart(trigger)) continue;
       const prepared = await prepare(trigger);
       await reserveRetrospective(root, trigger, prepared.limits, (entry) => enqueue(entry, prepared));
     } catch (error) {
@@ -540,6 +550,7 @@ async function queueRetrospectives(root, { runs, runEvents, limits, enqueue, reg
       }
     }
   }
+  return true;
 }
 
 /**
@@ -903,6 +914,7 @@ module.exports = {
   readPermissions,
   regressionFindings,
   RESOLVE_WINDOW_MS,
+  retrospectivesAllowed,
   roadmapIncidents,
   runFacts,
   savePermissions,

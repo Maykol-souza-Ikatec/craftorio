@@ -3,7 +3,8 @@
 // Workflows › Runs (the redesigned screen; it replaced the shared run list there, which Projects ›
 // Project still uses): it reads window.RunsBoardData (workflows-runs-data.js: the engine's runs:board and
 // runs:board-detail) and draws a summary strip (now, waiting for you, last 24 h, spent today, average
-// duration), the "Needs you" band (open gates, paused runs, failures nobody resumed), the status chips
+// duration), the "Needs you" band (open gates, paused runs, runs out of credits, failures nobody resumed;
+// #821: the same runs as the "Waiting for you" card and the Waiting chip), the status chips
 // and filters, the run queue and the runs that only wait (#424: runs:board's queue, areas/runs.js runQueue; texts from
 // run-queue.js RunQueue), the runs in progress in one lane per workflow with the Roadmap's stations as columns,
 // the finished runs by the owner's day (a parent's child runs under it; older days as totals until
@@ -229,7 +230,7 @@
     const head = `<div class="rnb-grid-run rnb-head" style="${grid}" aria-hidden="true"><span>${t('runsboard.col_run')}</span>${cols.map((c) => `<span class="rnb-c text-cut" title="${esc(stationName(c))}">${esc(stationName(c))}</span>`).join('')}<span>${t('runsboard.col_progress')}</span><span></span></div>`;
     const row = (r) => {
       const by = new Map(r.stations.map((st) => [st.key, st]));
-      const activity = r.chip === 'waiting'
+      const activity = r.waitsCredits ? `<span class="text-cut">${t('runsboard.attention_credits')}</span>` : r.chip === 'waiting'
         ? `<button type="button" class="link-btn" data-rb-act="review" data-rb-id="${esc(r.id)}">${t('runsboard.open_review')}</button>`
         : r.at ? `<span class="text-cut">${esc(stationName(r.at))}${r.at.agents?.length ? ` · ${esc(r.at.agents.join(', '))}` : ''}${r.rounds > 1 ? ` · ${t('runsboard.round_n', { n: r.rounds })}` : ''}</span>` : '';
       const header = `<div class="fit-box">${titleLine(r)}
@@ -363,7 +364,16 @@
     wr().runs = res?.runs || [];
     noteRunMeta(wr().runs);
   }
+  // #657: the board as it last showed for the same filters, drawn until the engine answers; { query, data }. Only the
+  // board without filters is kept for the next window, which starts on it (#310: a filter is not saved)
+  const queryKey = (query = rb.query) => JSON.stringify({ ...query, open: null });
+  const unfiltered = (key) => key === queryKey({ ...DEFAULT_QUERY, showSim: rb.query.showSim });
+  function recall() {
+    const last = rb.data ? null : window.LastState?.read('runs-board');
+    if (last?.query === queryKey()) rb.data = last.data;
+  }
   async function load() {
+    const query = queryKey();
     const seq = ++rb.seq;
     rb.lastLoad = Date.now();
     try {
@@ -374,6 +384,7 @@
       const detail = rb.selected ? await D().detail(rb.selected) : null;
       if (seq !== rb.seq) return;
       rb.data = data;
+      window.LastState?.save('runs-board', { query, data }, { disk: unfiltered(query) });
       rb.detail = detail;
       rb.error = null;
     } catch (e) {
@@ -489,7 +500,7 @@
     rb.simFor = on;
     rb.query.showSim = on;
   }
-  function show() { wire(); decideSim(); render(); load(); startRefresh(); }
+  function show() { wire(); decideSim(); recall(); render(); load(); startRefresh(); }
   // a deep link (app.js openPastRun, Home): every period, the run's day listed, its card open, scrolled to
   function showRun(runId) {
     rb.simFor = simulationMode();

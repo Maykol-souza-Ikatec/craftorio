@@ -1,5 +1,11 @@
 {
   "modules": {
+    "accounts": {
+      "layer": 3,
+      "paths": [
+        "domains/accounts/"
+      ]
+    },
     "agents": {
       "layer": 3,
       "paths": [
@@ -34,6 +40,8 @@
         "engine/flaky-tests.js",
         "engine/format-only.js",
         "engine/front-module-selection.js",
+        "engine/import-graph-worker.js",
+        "engine/import-graph.js",
         "engine/json-file.js",
         "engine/measure-step.js",
         "engine/scenarios.js",
@@ -50,6 +58,12 @@
         "engine/test-paths.js",
         "engine/test-reads.js",
         "engine/test-timeouts.js"
+      ]
+    },
+    "events": {
+      "layer": 3,
+      "paths": [
+        "domains/events/"
       ]
     },
     "evidence": {
@@ -121,13 +135,17 @@
         "domains/platform/",
         "domains/workspace/app-root.js",
         "domains/workspace/legacy-env.js",
-        "domains/workspace/worker-client.js",
         "engine/base-ref.js",
+        "engine/blocking.js",
         "engine/child-env.js",
         "engine/engine-git.js",
+        "engine/git-head.js",
+        "engine/login-path.js",
         "engine/machine-slot.js",
         "engine/manifests.js",
         "engine/push-access.js",
+        "engine/read-once.js",
+        "engine/run-log.js",
         "engine/run/field-rules.js",
         "engine/simulation.js",
         "engine/task-list.js"
@@ -162,9 +180,11 @@
         "engine/capabilities.js",
         "engine/mock-interview.js",
         "engine/mock-plan.js",
+        "engine/mock-spec.js",
         "engine/mock-tasks.js",
         "engine/provider-limits.js",
-        "engine/providers.js"
+        "engine/providers.js",
+        "engine/turn-account.js"
       ]
     },
     "refactor": {
@@ -230,6 +250,7 @@
         "engine/run/corrections.js",
         "engine/run/costs.js",
         "engine/run/delivered-issues.js",
+        "engine/run/first-agent.js",
         "engine/run/gate-shape.js",
         "engine/run/gates.js",
         "engine/run/human-text.js",
@@ -327,6 +348,7 @@
     "service-runs": {
       "layer": 4,
       "paths": [
+        "service/areas/accounts.js",
         "service/areas/app-update.js",
         "service/areas/artifacts.js",
         "service/areas/base-health.js",
@@ -348,6 +370,7 @@
         "service/areas/sessions.js",
         "service/areas/terminals.js",
         "service/areas/usage.js",
+        "service/channels/accounts.js",
         "service/channels/analytics.js",
         "service/channels/app-update.js",
         "service/channels/app.js",
@@ -363,6 +386,8 @@
       "layer": 4,
       "paths": [
         "service/areas/cli-setup.js",
+        "service/areas/engine-load.js",
+        "service/areas/engine-stalls.js",
         "service/areas/findings.js",
         "service/areas/index-db.js",
         "service/areas/interface-language.js",
@@ -406,6 +431,8 @@
       "paths": [
         "bin/",
         "control/",
+        "domains/machine/engine-guard.js",
+        "domains/machine/instance-identity.js",
         "server/"
       ]
     },

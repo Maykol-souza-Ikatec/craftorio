@@ -25,6 +25,20 @@
 // (`### Expected files`) is read the same. textEntries(text): the paths an issue names anywhere in its text (code spans,
 // words that look like a path, `file.js:123` mentions), for an issue with no section; the Roadmap keeps only the ones
 // on the base or marked `(new)` (domains/roadmap/roadmap-files.js). norm(path): a path with forward slashes, no `./`.
+// #956 listedEntries(text): the entries of expectedEntries a line lists, without the ones only its description names
+// (after "docs/files.md:", a workspace file it explains). Its readers: the refresh of an issue, which checks only these
+// on the base (domains/po/issue-refresh.js), and #967 the Roadmap: an item's file map, its fallback with no map yet and
+// the free lane (domains/roadmap/roadmap-files.js, roadmap-schedule.js). The others read every path of a line. A remark in
+// parentheses is description too, except parentheses with only paths before any other path of the line: its list,
+// unless a colon or a dash and a path follow them (the list is what follows).
+// #804 plainMarks(text): `(to create)` and a mark in bold or italics (`**(new)**`) written as `(new)`, so every reader
+// here and the issue contract (issue-contract.js) take them for the same mark.
+// #618 the translation keys a line declares for its catalogs, what lets the Roadmap run two items beside each other on
+// one catalog (domains/roadmap/roadmap-schedule.js): `` `i18n/en.json`, `i18n/pt-BR.json`: keys `a.b`, `a.c` ``.
+// declaredKeys(text): each listed path → its keys, null when a line that lists it declares none or declares them badly;
+// changedCatalogKeys(before, after): the keys whose value differs between two contents of a catalog. #1035
+// declaredEdits(text): the same as edit records (edit-scopes.js, which says what a catalog is and compares the records;
+// its isCatalog and norm are exported here too).
 
 'use strict';
 
@@ -32,10 +46,21 @@
 const { HEADING } = require('@craftorio/shared/issue-links');
 const { globMatcher } = require('@craftorio/shared/globs');
 const cityImpact = require('@craftorio/shared/city-impact');
+const {
+  editOf,
+  isCatalog,
+  norm,
+  validKeys,
+} = require('./edit-scopes');
+
+/** @typedef {import('@craftorio/shared/types').EditRecord} EditRecord */
+
 const EXPECTED = /^expected files\b/i;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/;
 
-const norm = (p) => String(p ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+// #804: a new file's mark however it is written, `**(new)**` or `(to create)`, as the plain `(new)` the rules below read
+const ANY_NEW_MARK = /([*_]{0,3})\((?:new|to create)\)\1/gi;
+const plainMarks = (/** @type {unknown} */ text) => String(text || '').replace(ANY_NEW_MARK, '(new)');
 
 const NEW_MARK = /\s*\(new\)\s*$/i;
 const CODE = /`([^`]+)`(\s*\(new\))?/gi;
@@ -101,6 +126,39 @@ function addLine(out, paths, { lead: first = true } = {}) {
 }
 
 /**
+ * The lines under every `## Expected files` section: a list item's text, `more` (an indented line that continues the
+ * item above) or `bare` (a line without a marker).
+ * @param {string} text
+ * @returns {Array<{ kind: 'item' | 'more' | 'bare', line: string }>}
+ */
+function sectionLines(text) {
+  /** @type {Array<{ kind: 'item' | 'more' | 'bare', line: string }>} */
+  const out = [];
+  let inSection = false;
+  let afterItem = false;
+  for (const line of plainMarks(text).split(/\r?\n/)) {
+    const heading = HEADING.exec(line);
+    if (heading) {
+      inSection = EXPECTED.test(heading[1]);
+      afterItem = false;
+      continue;
+    }
+    if (!inSection || !line.trim()) continue;
+    const item = LIST_ITEM.exec(line);
+    if (item) {
+      afterItem = true;
+      out.push({ kind: 'item', line: item[1] });
+    } else if (afterItem && /^\s/.test(line)) {
+      out.push({ kind: 'more', line });
+    } else {
+      afterItem = false;
+      out.push({ kind: 'bare', line });
+    }
+  }
+  return out;
+}
+
+/**
  * #640: the entries under every `## Expected files` section, in order, each path once: `isNew` when the
  * issue marks it `(new)`, inside the backticks or right after them (a file the issue creates).
  * #647: every path of a line counts, in any position; `lead` when the path is the first of its line (the
@@ -112,30 +170,173 @@ function addLine(out, paths, { lead: first = true } = {}) {
 function expectedEntries(text) {
   /** @type {Array<{ path: string, isNew: boolean, lead: boolean }>} */
   const out = [];
-  let inSection = false;
-  let afterItem = false;
-  for (const line of String(text || '').split(/\r?\n/)) {
-    const heading = HEADING.exec(line);
-    if (heading) {
-      inSection = EXPECTED.test(heading[1]);
-      afterItem = false;
+  for (const { kind, line } of sectionLines(text)) {
+    if (kind === 'item') addLine(out, linePaths(line));
+    // an indented line under a list item continues it: its paths are context, never the first of a line
+    else if (kind === 'more') addLine(out, linePaths(line), { lead: false });
+    // a line without a marker: only what looks like a path (a folder or an extension), never a bare word in backticks
+    else addLine(out, linePaths(line).filter((e) => pathOf(e.path, true)));
+  }
+  return out;
+}
+
+// #956: what may stand between two paths of one list: separators and the words that join it (English, Portuguese)
+const JOINS = /^(?:[\s,;&+|/[\])*_]|\b(?:and|or|e|ou)\b)*$/i;
+// a remark in parentheses, never `(new)`; a code span is matched first, so its own parentheses stay
+const REMARK = /(`[^`]*`)|\((?!\s*new\s*\))[^()]*\)/gi;
+// #967: parentheses with only paths, before any path of the line, are its list: "the screen (`src/a.js`, `src/b.js`)"
+const onlyPaths = (/** @type {string} */ text) => linePaths(text).length > 0
+  && text.replace(CODE, ' ').split(/[\s,;()]+/).every((word) => JOINS.test(word) || pathOf(word));
+// a colon or a dash and then a path: the list starts there, "the settings (`accounts/runs.json`): `src/a.js`"
+const LIST_AFTER = /^\s*(?:[:—–]|-\s)\s*(?:`([^`]+)`|([^\s,;]+))/;
+const listAfter = (/** @type {string} */ rest) => {
+  const [, code, word] = LIST_AFTER.exec(rest) || [];
+  return !!pathOf((code || word || '').replace(NEW_MARK, ''), !!code);
+};
+const withoutRemarks = (/** @type {string} */ line) => line.replace(REMARK, (group, code, at) => {
+  if (code) return code;
+  const isList = onlyPaths(group) && !linePaths(line.slice(0, at)).length && !listAfter(line.slice(at + group.length));
+  return isList ? group : ' ';
+});
+
+/**
+ * #956: the paths a line lists: its first one of `known` and the ones joined to it; the first other word starts the
+ * line's description.
+ * @param {string} line
+ * @param {Set<string>} known the paths expectedEntries reads
+ * @returns {string[]}
+ */
+function listedPaths(line, known) {
+  const text = withoutRemarks(line);
+  const spans = [...text.matchAll(CODE)];
+  if (!spans.length) return listedWords(line);
+  /** @type {string[]} */
+  const out = [];
+  let end = 0;
+  for (const span of spans) {
+    const p = cleanPath(span[1].replace(NEW_MARK, ''));
+    if (out.length ? !JOINS.test(text.slice(end, span.index)) : !known.has(p)) {
+      if (out.length) break;
       continue;
     }
-    if (!inSection || !line.trim()) continue;
-    const item = LIST_ITEM.exec(line);
-    if (item) {
-      afterItem = true;
-      addLine(out, linePaths(item[1]));
-    } else if (afterItem && /^\s/.test(line)) {
-      // an indented line under a list item continues it: its paths are context, never the first of a line
-      addLine(out, linePaths(line), { lead: false });
-    } else {
-      // a line without a marker: only what looks like a path (a folder or an extension), never a bare word in backticks
-      afterItem = false;
-      addLine(out, linePaths(line).filter((e) => pathOf(e.path, true)));
+    out.push(p);
+    end = span.index + span[0].length;
+  }
+  return out;
+}
+
+/** listedPaths of a line without backticks: a path that ends with ":" closes the list too. @param {string} line */
+function listedWords(line) {
+  /** @type {string[]} */
+  const out = [];
+  for (const word of withoutRemarks(cityImpact.linkText(line)).split(/[\s,;]+/)) {
+    const mark = /^\(new\)/i.test(word);
+    const p = !mark && word ? pathOf(word) : null;
+    if (p) out.push(p);
+    if (out.length && ((!p && !mark && !JOINS.test(word)) || word.endsWith(':'))) break;
+  }
+  return out;
+}
+
+/**
+ * #956: the entries of expectedEntries the lines list, without the ones only a description names (context: a file of
+ * the workspace, a setting). A continuation line goes on with its item, so it lists a path only when the item's list is
+ * still open.
+ * @param {string} text
+ */
+function listedEntries(text) {
+  const entries = expectedEntries(text);
+  const listed = new Set(listedLines(text, entries).flatMap((l) => l.paths));
+  return entries.filter((e) => listed.has(e.path));
+}
+
+/**
+ * Each line of the sections, its continuation lines joined to it, with the paths it lists.
+ * @param {string} text
+ * @param {Array<{ path: string }>} entries expectedEntries of the text
+ * @returns {Array<{ line: string, paths: string[] }>}
+ */
+function listedLines(text, entries) {
+  const known = new Set(entries.map((e) => e.path));
+  /** @type {string[]} */
+  const lines = [];
+  for (const { kind, line } of sectionLines(text)) {
+    if (kind === 'more') lines[lines.length - 1] += ` ${line.trim()}`;
+    else lines.push(line);
+  }
+  return lines.map((line) => ({ line, paths: listedPaths(line, known) }));
+}
+
+// ---- #618 translation catalogs and the keys an issue declares for them
+// ": keys" straight after the paths, then only keys in backticks, separated by commas; a final period or "; remark"
+const KEYS_LINE = /^(.*?):\s*keys\b(.*)$/i;
+const KEYS_LIST = /^\s*(`[^`]+`(?:\s*,\s*`[^`]+`)*)\s*(?:\.\s*|;(.*))?$/;
+const SAYS_GENERATED = /\bgenerated\b|\bgerad[oa]s?\b/i;
+
+/** The keys a line declares, or null: none, not only keys, or a file the line calls generated. @param {string} line */
+function lineKeys(line) {
+  const [, head = '', tail = ''] = KEYS_LINE.exec(line) || [];
+  const [, list = '', remark = ''] = KEYS_LIST.exec(tail) || [];
+  if (!list || !JOINS.test(withoutRemarks(head).replace(CODE, ' ')) || SAYS_GENERATED.test(line.replace(CODE, ' '))) return null;
+  // "; and `c.d`": a key after the semicolon is not a remark
+  if (remark.includes('`') && JOINS.test(remark.slice(0, remark.indexOf('`')))) return null;
+  const keys = [...list.matchAll(CODE)].map((code) => code[1].trim());
+  return validKeys(keys) ? keys : null;
+}
+
+/**
+ * #618: the keys the sections declare for each path they list: all its lines' keys, or null (the evidence is incomplete)
+ * when one of its lines declares none or declares them badly.
+ * @param {string} text
+ * @returns {Map<string, string[] | null>}
+ */
+function declaredKeys(text) {
+  /** @type {Map<string, string[] | null>} */
+  const out = new Map();
+  for (const { line, paths } of listedLines(text, expectedEntries(text))) {
+    const keys = lineKeys(line);
+    for (const p of paths) {
+      const before = out.has(p) ? out.get(p) : [];
+      out.set(p, keys && before ? [...before, ...keys] : null);
     }
   }
   return out;
+}
+
+/**
+ * #1035: the edits the sections declare, one record per path they list, in order: its scope only where its lines declare
+ * one for a format that reads the file, never guessed from the file's content.
+ * @param {string} text
+ * @returns {EditRecord[]}
+ */
+function declaredEdits(text) {
+  const keys = declaredKeys(text);
+  return listedEntries(text).map(({ path: p }) => editOf(p, keys.get(p), 'declared'));
+}
+
+// a catalog's values by dotted key, nested objects opened (a flat "a.b" and a nested a: { b } are the same key)
+function keyValues(/** @type {string} */ text) {
+  /** @type {Map<string, string[]>} */
+  const out = new Map();
+  const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const walk = (/** @type {any} */ value, /** @type {string} */ key) => {
+    if (isObject(value) && Object.keys(value).length) for (const [k, v] of Object.entries(value)) walk(v, `${key}.${k}`);
+    else out.set(key, [...(out.get(key) || []), JSON.stringify(value)]);
+  };
+  const root = JSON.parse(text);
+  if (!isObject(root)) throw new Error('a catalog is a JSON object');
+  for (const [k, v] of Object.entries(root)) walk(v, k);
+  return out;
+}
+
+/**
+ * #618: the keys added, changed or removed between two contents of a catalog; throws when one is not a JSON object.
+ * @param {string} before @param {string} after
+ * @returns {string[]}
+ */
+function changedCatalogKeys(before, after) {
+  const [was, now] = [keyValues(before), keyValues(after)];
+  return [...new Set([...was.keys(), ...now.keys()])].filter((k) => JSON.stringify(was.get(k)) !== JSON.stringify(now.get(k))).sort();
 }
 
 /**
@@ -148,7 +349,7 @@ function expectedEntries(text) {
 function textEntries(text) {
   /** @type {Array<{ path: string, isNew: boolean, lead: boolean }>} */
   const out = [];
-  for (const line of String(text || '').split(/\r?\n/)) {
+  for (const line of plainMarks(text).split(/\r?\n/)) {
     if (!line.trim() || HEADING.test(line)) continue;
     const item = LIST_ITEM.exec(line);
     // every path of a prose line counts (no #647 rule: the tree decides)
@@ -270,12 +471,18 @@ function present(entry, tree) {
 }
 
 module.exports = {
+  changedCatalogKeys,
   checkExpectedDocs,
+  declaredEdits,
+  declaredKeys,
   docsEntries,
   expectedDocs,
   expectedEntries,
+  isCatalog,
+  listedEntries,
   norm,
   parseExpectedFiles,
+  plainMarks,
   present,
   textEntries,
   touches,

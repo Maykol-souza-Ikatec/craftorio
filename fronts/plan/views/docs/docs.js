@@ -207,6 +207,8 @@
     try {
       const run = (await api.listActiveRuns?.() || []).find((r) => r.runId === o.runId);
       if (docs.open !== o) return;
+      o.paused = !run && DocsPrimary.isPausedRun(o, docs.items); // #859 its run paused: kept, Resume offered
+      if (o.paused) return;
       if (!run) { await recallIssuesFailed(o); DocsPrimary.forgetRun(o, docs.items); await refresh(); return; }
       const g = (run.gates || [])[0];
       if (g && !interview.event(o, { ...g, type: 'approval.requested' })) o.gate = g.edit || g.step_id !== 'edit' ? g : { ...g, edit: { agent: 'writer' } }; // #333 the interview's gate is its own
@@ -392,7 +394,8 @@
   }); // #328 the run's moments; #566 the step's state on top
   const language = DocsLanguage.create({ docs, liveChanges, renderToolbar, settings: () => (typeof state !== 'undefined' ? state.settings : null), // #332
     redraw: (on) => { if (on && docs.open) writer.closeDrawer(docs.open); else if (on) setDrawer(false); renderSections(); /* #567 the original ends a queue edit too */ review.render(); renderChip(); renderReader(); renderDiff(); renderGate(); if (!on) requests.pump(); } });
-  const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, retry: (o, id) => requests.retry(o, id), wake: (o) => requests.wake(o), reopenNote: (o, n) => notes.answered(o, n, { ok: false }), readOnly: (o) => language.readOnly(o) }); // #328; #332 readOnly
+  const writer = DocsWriter.create({ docs, moment: (o) => run.moment(o), setDrawer, drawerOpen, retry: (o, id) => requests.retry(o, id), wake: (o) => requests.wake(o), reopenNote: (o, n) => notes.answered(o, n, { ok: false }), readOnly: (o) => language.readOnly(o), undo: (c) => review.undo(c) }); // #328; #332 readOnly; #858 the last request's Undo
+  const draftRefused = DocsDraftRefused.create({ docs, reload: () => reload(), editorError: (m) => editorError(m) }); // #800
   const interview = DocsInterview.controller({ docs, renderGate: () => renderGate(), error: (m) => editorError(m), reload: () => reload() }); // #333
 
   // #671 the toolbar of mock-2: the view tabs, the Markdown source and Versions; #332 the More menu with the original,
@@ -561,6 +564,7 @@
 
   function renderGate() {
     const o = docs.open;
+    draftRefused.render(o); // #800 the writer's draft the check refused, said with its problems; Write it again at the gate
     const box = $('#docs-gate');
     if (!o || !box) return;
     const status = o.data?.status;
@@ -636,7 +640,7 @@
   const applyRecommended = (o) => { decisions.acceptRecommended(o); return notes.applyAll(); };
   // #568 Try again after a run that ended failed while filing the plan's issues: filed again without a run (fileIssues)
   const retryIssues = (o) => { o.issuesFailed = null; return fileIssues(o); };
-  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => fileIssues(o), retryIssues: () => retryIssues(o), write: (doc) => startDoc(o.item, doc, o.title),
+  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => fileIssues(o), retryIssues: () => retryIssues(o), resume: () => window.showRun(o.runId), write: (doc) => startDoc(o.item, doc, o.title),
     applyRecommended: () => applyRecommended(o), skipReview: () => { o.skipReview = true; renderHead(); renderGate(); }, accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { accepted: notes.onAccepted(o), refresh, reload, render: renderGate, error: editorError, next: next(o) }) });
 
   // #671 ⋯ › Pause this document: the run stops after a confirmation (nothing is approved); #566 one word: pause
@@ -703,7 +707,7 @@
     if (reviewed) return markReviewed(reviewed.dataset.docsReviewed);
     const adjust = el('[data-docs-adjust]'); // #326 Ask for an adjustment
     if (adjust) return review.adjust(adjust.dataset.docsAdjust);
-    if (decisions.click(el)) return undefined; // #327 an option, "Other", a question's row
+    if (DocsInterview.selecting?.(e) || decisions.click(el)) return undefined; // #857 a text selection chooses nothing; #327 an option, "Other", a question's row
     return onEditorAction(el, o);
   }
 
@@ -720,7 +724,7 @@
     if (el('[data-docs-toc]')?.dataset.docsToc === 'source') return toggleSource();
     const step = el('[data-docs-step-open]'); // #566 a step on top only shows its document (the Roadmap: the plan's issues)
     if (step) return sectionsStep(step.dataset.docsStepOpen, o);
-    if (onWriterClick(el, o)) return undefined;
+    if (onWriterClick(el, o) || draftRefused.click(el, o)) return undefined; // #800 Write the draft again
     const change = el('[data-docs-change]');
     if (change) { o.changeOpen = change.dataset.docsChange; return showTab('diff'); }
     return undefined;
@@ -821,7 +825,7 @@
       inputEnabled: () => requests.canAsk(docs.open),
       sendTitle: () => sectionSelection(docs.open) && requests.canAsk(docs.open) ? '' : requests.sendWhy(docs.open), // #322 a disabled Send says what it waits for
       emptyHtml: () => `<p class="muted small docs-normal-hint">${t('docs.the_writer_answers_here')}</p><p class="muted small docs-help-hint">${t('docs.read_help_hint')}</p>`,
-      afterHtml: () => DocsPanels.waitingHtml(docs.open), // #566 the requests waiting
+      afterHtml: () => DocsWriter.lastChangeHtml(docs.open) + DocsPanels.waitingHtml(docs.open), // #858 the last request's change; #566 the requests waiting
     });
     $('#docs-chat textarea')?.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || !e.ctrlKey || e.isComposing) return;

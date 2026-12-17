@@ -42,6 +42,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { timedAs } = require('../../engine/blocking');
 const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const conventional = require('../../engine/conventional-commits');
 const actions = require('../../domains/oracle/oracle-actions');
@@ -59,7 +60,6 @@ const roadmaps = require('../../domains/roadmap/roadmap');
 const runs = require('../../domains/run/runs');
 const simulation = require('../../engine/simulation');
 const supervisor = require('../../domains/supervisor/supervisor');
-const usage = require('../../domains/usage/usage');
 const {
   productOwnerWorkflows,
   runDefaultsNow,
@@ -151,7 +151,7 @@ module.exports = (ctx) => {
   const runMock = (runId) => {
     const live = ctx.liveRun(runId);
     if (live) return !!live.mock;
-    try { return !!supervisor.readEvents(ctx.runFolder(runId)).find((e) => e.type === 'workflow.started')?.mock; } catch { return false; }
+    try { return !!runs.firstEvent(path.join(ctx.runFolder(runId), 'events.jsonl'))?.mock; } catch { return false; }
   };
 
   // ---- performing the actions (#123) ---------------------------------------------------------
@@ -199,7 +199,7 @@ module.exports = (ctx) => {
   async function checkGateBase({ runId, files, failures, mock }) {
     if (mock || runMock(runId)) return { text: 'Simulated run: no base test was executed.' };
     const runDir = ctx.runFolder(runId);
-    const events = supervisor.readEvents(runDir);
+    const events = await runs.runEventsAsync(runDir);
     const wt = runWorktree(runDir, events);
     const relativeFiles = files.map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''));
     const base = await runBase(runDir, events);
@@ -265,7 +265,7 @@ module.exports = (ctx) => {
     return { command: replies.map((reply) => reply.command).filter(Boolean).join('\n'), text: text.join('\n\n'), ok };
   }
 
-  const gateOpen = (runId, approvalId) => openGateIndex(supervisor.readEvents(ctx.runFolder(runId)), approvalId) >= 0;
+  const gateOpen = (runId, approvalId) => openGateIndex(runs.runEvents(ctx.runFolder(runId)), approvalId) >= 0;
 
   function appendRunEvent(runId, event) {
     const live = ctx.liveRun(runId);
@@ -532,7 +532,7 @@ module.exports = (ctx) => {
       ...productOwnerWorkflows(ctx, p), // #790, #791: the project's workflows, its default and its kinds
       folder: p.folder, agent: agents.readAgent(ctx.ws.agents, agents.PRODUCT_OWNER_ID),
       skillsDirs: [ctx.ws.skills, ctx.BUNDLED_SKILLS_DIR], resolveCommand,
-      budget: sim ? null : usage.budgetBaseline({ runsDir: ctx.ws.runs, settings, extraRuns: ctx.agentUsageRuns() }),
+      budget: sim ? null : () => ctx.monthBudget({ settings }),
       mock: sim, mode, timeZone: settings.timeZone,
       contextGuardRail: settings.contextGuardRail, // #309
       runDefaults: runDefaultsNow(ctx, p), // #785
@@ -714,10 +714,7 @@ module.exports = (ctx) => {
         agent: () => agents.readAgent(ctx.ws.agents, agents.ORACLE_ID),
         settings: () => workspace.readSettings(ctx.ws),
         // the runs' spend, the Oracle's own days, the Supervisor chat's (#280) and the Product Owner's calls this month
-        budget: () => {
-          const settings = workspace.readSettings(ctx.ws);
-          return usage.budgetBaseline({ runsDir: ctx.ws.runs, settings, extraRuns: ctx.agentUsageRuns() });
-        },
+        budget: () => ctx.monthBudget(),
         perform, restore,
         notify: (n) => ctx.notify?.(notifier.oracleNotice(n)),
         onChange: (m) => ctx.events.emit('oracle:changed', { id: m.id, role: m.role, kind: m.kind || null }),
@@ -750,7 +747,7 @@ module.exports = (ctx) => {
       message: `Gate briefing failed for ${approvalId}: ${error.message || error}`,
     }),
     issuesOf: async (runId) => {
-      const started = supervisor.readEvents(ctx.runFolder(runId)).find((event) => event.type === 'workflow.started');
+      const started = runs.firstEvent(path.join(ctx.runFolder(runId), 'events.jsonl'));
       const issues = started?.issues || (started?.issue ? [started.issue] : []);
       const copies = started?.project_id ? synced(started.project_id) : [];
       return Promise.all(issues.map((issue) => started?.issue_tasks?.[issueKey(issue)] || typeof issue.body === 'string'
@@ -763,7 +760,7 @@ module.exports = (ctx) => {
       const o = ctx.resumeOptions({ runId });
       if (o.active) return null;
       const options = o.allowedSteps.map((id) => ({ id, label: id }));
-      const finished = supervisor.readEvents(ctx.runFolder(runId)).findLast((e) => e.type === 'workflow.finished');
+      const finished = runs.runEvents(ctx.runFolder(runId)).findLast((e) => e.type === 'workflow.finished');
       return { runId: o.runId, options, level: 2, stoppedAt: o.stoppedAt, failedStep: o.failedStep, suggested: o.suggested, error: finished?.error || '', mock: false };
     },
     projectOf: (runId) => ctx.liveRun(runId)?.projectId || null,
@@ -791,16 +788,19 @@ module.exports = (ctx) => {
   };
   // runs of this workspace in progress in another app process (#112): each wakes the Oracle once
   const seenElsewhere = new Set();
-  const elsewhere = setInterval(() => {
+  const elsewhere = setInterval(timedAs('runs of other processes', async () => {
     try {
-      if (!ctx.ws || wake.state().wakeScope === 'off') return;
-      for (const r of runs.listRuns(ctx.ws.runs)) {
+      const { ws } = ctx;
+      if (!ws || wake.state().wakeScope === 'off') return;
+      const list = await runs.listRunsAsync(ws.runs); // #975: never holds the thread
+      if (ctx.ws !== ws) return;
+      for (const r of list) {
         if (r.status !== 'running' || seenElsewhere.has(r.runId) || ctx.runIsLive(r.runId) || !ctx.runAlive(r.runId)) continue;
         seenElsewhere.add(r.runId);
         wake.take({ type: 'run.elsewhere', run_id: r.runId, ts: new Date().toISOString() });
       }
     } catch { /* checked again next minute */ }
-  }, ELSEWHERE_MS);
+  }), ELSEWHERE_MS);
   elsewhere.unref?.();
 
   // #602: the Oracle beside a question (domains/oracle/oracle-question.js): one per service, the limit of typed

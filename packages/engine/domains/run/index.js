@@ -12,6 +12,21 @@ module.exports = {
    */
   get artifactIndex() { return require('./run-artifacts').artifactIndex; },
   /**
+   * One run as the lists show it, or null (#785: an automatic retrospective's state and cost).
+   * @returns {typeof import('./runs').findRun}
+   */
+  get findRun() { return require('./runs').findRun; },
+  /**
+   * Keeps a one-process record with a heartbeat until it is released (#1001: the claim of an engine's identity).
+   * @returns {typeof import('./run-owner').hold}
+   */
+  get hold() { return require('./run-owner').hold; },
+  /**
+   * The runs of a runs folder, newest first (#859: the Documents' paused write-doc runs).
+   * @returns {typeof import('./runs').listRuns}
+   */
+  get listRuns() { return require('./runs').listRuns; },
+  /**
    * Whether the process that owns a run is alive.
    * @returns {typeof import('./run-owner').ownerAlive}
    */

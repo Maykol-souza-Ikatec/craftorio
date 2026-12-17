@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="../../../packages/ui-kit/occupancy-chip.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/paste-image.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/po-calibration.css" />
+  <link rel="stylesheet" href="../../../packages/ui-kit/probe-start.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/question.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/run-queue.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/run3d.css" />
@@ -29,6 +30,7 @@
   <link rel="stylesheet" href="../../../packages/ui-kit/workflow-inputs.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/workflow-tiles.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/views/dashboard/dashboard.css" />
+  <link rel="stylesheet" href="../../../packages/ui-kit/views/settings/settings-accounts-v2.css" />
   <link rel="stylesheet" href="../../../packages/ui-kit/views/settings/settings.css" />
   <link rel="stylesheet" href="../../../fronts/ai/views/agents/agents.css" />
   <link rel="stylesheet" href="../../../fronts/ai/views/errors/errors.css" />
@@ -42,11 +44,13 @@
   <link rel="stylesheet" href="../../../fronts/analyser/views/project/project-city-impact.css" />
   <link rel="stylesheet" href="../../../fronts/analyser/views/project/project-city-release.css" />
   <link rel="stylesheet" href="../../../fronts/analyser/views/project/project-city.css" />
+  <link rel="stylesheet" href="../../../fronts/analyser/views/project/project-probe.css" />
   <link rel="stylesheet" href="../../../fronts/analyser/views/project/project-settings.css" />
   <link rel="stylesheet" href="../../../fronts/analyser/views/project/project.css" />
   <link rel="stylesheet" href="../../../fronts/build/views/artifacts/artifacts.css" />
   <link rel="stylesheet" href="../../../fronts/build/views/backlog/backlog.css" />
   <link rel="stylesheet" href="../../../fronts/build/views/projects/project-import.css" />
+  <link rel="stylesheet" href="../../../fronts/build/views/projects/project-probe-offer.css" />
   <link rel="stylesheet" href="../../../fronts/build/views/pulls/pulls-preview.css" />
   <link rel="stylesheet" href="../../../fronts/build/views/pulls/pulls.css" />
   <link rel="stylesheet" href="../../../fronts/build/views/releases/releases.css" />
@@ -394,8 +398,10 @@
   <script src="../../../packages/shared/code-complexity.js"></script>
   <script src="../../../packages/shared/default-workflow.js"></script>
   <script src="../../../packages/shared/display-name.js"></script>
+  <script src="../../../packages/shared/doc-automatic-review.js"></script>
   <script src="../../../packages/shared/doc-item-state.js"></script>
   <script src="../../../packages/shared/doc-model.js"></script>
+  <script src="../../../packages/shared/event-record.js"></script>
   <script src="../../../packages/shared/findings-model.js"></script>
   <script src="../../../packages/shared/gate-facts.js"></script>
   <script src="../../../packages/shared/globs.js"></script>
@@ -404,6 +410,7 @@
   <script src="../../../packages/shared/import-rules.js"></script>
   <script src="../../../packages/shared/issue-complexity.js"></script>
   <script src="../../../packages/shared/issue-links.js"></script>
+  <script src="../../../packages/shared/issue-model.js"></script>
   <script src="../../../packages/shared/issue-refs.js"></script>
   <script src="../../../packages/shared/issue-types.js"></script>
   <script src="../../../packages/shared/json-schema.js"></script>
@@ -447,6 +454,7 @@
   <script src="../../../packages/ui-kit/dom.js"></script>
   <script src="../../../packages/ui-kit/home-cards.js"></script>
   <script src="../../../packages/ui-kit/icons.js"></script>
+  <script src="../../../packages/ui-kit/last-state.js"></script>
   <script src="../../../packages/ui-kit/menu.js"></script>
   <script src="../../../packages/ui-kit/nav-groups.js"></script>
   <script src="../../../packages/ui-kit/page-boot.js"></script>
@@ -492,6 +500,7 @@
   <script src="../../../packages/ui-kit/live-turn.js"></script>
   <script src="../../../packages/ui-kit/notification-center.js"></script>
   <script src="../../../packages/ui-kit/occupancy-chip.js"></script>
+  <script src="../../../packages/ui-kit/probe-start.js"></script>
   <script src="../../../packages/ui-kit/question.js"></script>
   <script src="../../../packages/ui-kit/release-banner.js"></script>
   <script src="../../../packages/ui-kit/release-name.js"></script>
@@ -517,6 +526,10 @@
   <script src="../../../packages/ui-kit/workflow-tiles.js"></script>
   <script src="../../../packages/ui-kit/workflows-acceptance.js"></script>
   <script src="../../../packages/ui-kit/views/dashboard/dashboard.js"></script>
+  <script src="../../../packages/ui-kit/views/settings/settings-accounts-actions.js"></script>
+  <script src="../../../packages/ui-kit/views/settings/settings-accounts-add.js"></script>
+  <script src="../../../packages/ui-kit/views/settings/settings-accounts-usage.js"></script>
+  <script src="../../../packages/ui-kit/views/settings/settings-accounts-v2.js"></script>
   <script src="../../../packages/ui-kit/views/settings/settings-accounts.js"></script>
   <script src="../../../packages/ui-kit/views/settings/settings-clis.js"></script>
   <script src="../../../packages/ui-kit/views/settings/settings-engine.js"></script>
@@ -551,10 +564,12 @@
   <script src="../../../fronts/analyser/views/project/project-city.js"></script>
   <script src="../../../fronts/analyser/views/project/project-conflict-map.js"></script>
   <script src="../../../fronts/analyser/views/project/project-health.js"></script>
+  <script src="../../../fronts/analyser/views/project/project-probe.js"></script>
   <script src="../../../fronts/analyser/views/project/project-security-file.js"></script>
   <script src="../../../fronts/analyser/views/project/project-security-view.js"></script>
   <script src="../../../fronts/analyser/views/project/project-security.js"></script>
   <script src="../../../fronts/analyser/views/project/project-seeds.js"></script>
+  <script src="../../../fronts/analyser/views/project/project-settings-how.js"></script>
   <script src="../../../fronts/analyser/views/project/project-settings-types.js"></script>
   <script src="../../../fronts/analyser/views/project/project-settings.js"></script>
   <script src="../../../fronts/analyser/views/project/project-summary.js"></script>
@@ -599,6 +614,7 @@
   <script src="../../../fronts/build/views/projects/project-import-tray.js"></script>
   <script src="../../../fronts/build/views/projects/project-import-workflows.js"></script>
   <script src="../../../fronts/build/views/projects/project-import.js"></script>
+  <script src="../../../fronts/build/views/projects/project-probe-offer.js"></script>
   <script src="../../../fronts/build/views/projects/project-remove.js"></script>
   <script src="../../../fronts/build/views/projects/project-triggers.js"></script>
   <script src="../../../fronts/build/views/projects/project-workflows.js"></script>
@@ -647,6 +663,7 @@
   <script src="../../../fronts/plan/views/docs/docs-conflict.js"></script>
   <script src="../../../fronts/plan/views/docs/docs-decisions.js"></script>
   <script src="../../../fronts/plan/views/docs/docs-diff.js"></script>
+  <script src="../../../fronts/plan/views/docs/docs-draft-refused.js"></script>
   <script src="../../../fronts/plan/views/docs/docs-interview.js"></script>
   <script src="../../../fronts/plan/views/docs/docs-language.js"></script>
   <script src="../../../fronts/plan/views/docs/docs-list.js"></script>

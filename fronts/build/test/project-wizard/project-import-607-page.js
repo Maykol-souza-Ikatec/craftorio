@@ -48,16 +48,17 @@ const HINTS = {
 };
 
 /**
- * The page booted. `facts`: what the readings say; `access`: the repository's push permission; `wizard`: the saved step
+ * The page booted. `facts`: what the readings say; `access`: the repository's push permission; `fork`: the fork offer's
+ * state (#865: { status: 'declined' } once "Work locally" was chosen); `wizard`: the saved step
  * and picks; `project`: more of the project's record (null: no project yet); `manifest`, `hints`, `lang`, `settings`;
  * `api`: more window.api methods, over these. page.record: the fake engine's { project, wizard }.
  */
-async function importPage({ facts = ALONE, access = { push: true }, wizard = UNDERSTOOD, project = {}, manifest = null, repoWorkflows = [], hints = {}, lang = 'en', settings = {}, api = {} } = {}) {
+async function importPage({ facts = ALONE, access = { push: true }, fork = null, wizard = UNDERSTOOD, project = {}, manifest = null, repoWorkflows = [], hints = {}, lang = 'en', settings = {}, api = {} } = {}) {
   const record = {
     wizard: clone(wizard),
     project: project && { id: PID, name: 'Web Shop', repo: REPO, folder: '/ws/repos/web-shop', status: 'ready', exists: true, active: false, onboarding: { ...clone(wizard), finished: false }, ...clone(project) },
   };
-  const state = () => ({ ...clone(W.ANALYZED), access: clone(access), readings: readingsOf(facts), wizard: clone(record.wizard) });
+  const state = () => ({ ...clone(W.ANALYZED), access: clone(access), ...(fork ? { fork: clone(fork) } : {}), readings: readingsOf(facts), wizard: clone(record.wizard) });
   const page = await loadPage({
     api: {
       getSettings: async () => ({ setupDone: true, language: { interface: lang }, ...settings }),
@@ -184,10 +185,15 @@ async function pickBranch(page, name, typed = name) {
 /** The project's record as Activate saved it: every updateProject patch, the later ones over the earlier. */
 const savedPatch = (page) => Object.assign({}, ...page.callsTo('updateProject').map(([, patch]) => clone(patch)));
 
-async function activate(page) {
+/** Activate. The probe is offered on the project's page after it (#627): left for later, unless `offer` is 'open'. */
+async function activate(page, { offer = 'later' } = {}) {
   onScreen(page, 'summary');
   await press(page, 'import-activate');
   await settle(20);
+  const dialog = page.$('[data-testid="probe-offer"]');
+  if (offer === 'open' || !dialog || dialog.closest('.hidden') || dialog.closest('[hidden]')) return;
+  page.$('[data-testid="probe-offer-later"]').click();
+  await settle(5);
 }
 
 module.exports = {

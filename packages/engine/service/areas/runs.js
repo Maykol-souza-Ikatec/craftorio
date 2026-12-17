@@ -30,6 +30,7 @@ const {
   sharedMemoryGuard,
 } = require('../../engine/memory-guard');
 const {
+  agentOptionsFromSettings,
   configureGuardFromSettings,
   runOptionsFromSettings,
 } = require('../../engine/run-settings');
@@ -56,6 +57,7 @@ const nightLimits = require('../../domains/night/night-limits');
 const machineProfile = require('../../domains/machine/machine-profile');
 const DocModel = require('@craftorio/shared/doc-model');
 const { createRunQueue, givesSlotBack } = require('../run-queue');
+const { createRunQueuePush } = require('../run-queue-push');
 const { createRunsOverview } = require('../runs-overview');
 const { prActions, prCardChanged, prMonitorProbe } = require('../run-pr-actions');
 const {
@@ -63,6 +65,7 @@ const {
   identityNotice,
 } = require('../../domains/machine/git-identity');
 const { clientError, num, refuseConfiguring } = require('../common');
+const { named } = require('../../engine/blocking');
 
 // how often a child run waiting for a slot of Settings › Execution checks again (#175)
 const SLOT_POLL_MS = 1000;
@@ -107,6 +110,7 @@ module.exports = (ctx) => {
     for (const t of dispatchTimers) clearTimeout(t);
     dispatchTimers.clear();
     stopOverviewPush();
+    stopQueuePush();
     if (memoryRetry) { clearInterval(memoryRetry); memoryRetry = null; }
     // the stray check (#390) runs again with the next workspace
     sharedMemoryGuard()?.watchStrays(null);
@@ -303,7 +307,8 @@ module.exports = (ctx) => {
     };
   }
 
-  const { addWaiter, childEntry, dropWaiter, runQueue } = createRunQueue({ active, onlyWaits, runLabel, isDocumentRun: isDocumentOnHold, ctx }); // #424, #741
+  const { addWaiter, childEntry, dropWaiter, nextNewRun, runQueue } = createRunQueue({ active, onlyWaits, runLabel, isDocumentRun: isDocumentOnHold, ctx }); // #424, #741
+  const { queueMoved, stopQueuePush } = createRunQueuePush({ runQueue: () => runQueue(), ctx }); // #657
 
   // #423: a run that only waited has work again (a human gate's answer, a PR monitor's fix round): it waits for a
   // free slot like any run (not counted meanwhile), then counts again in the tick its reservation goes
@@ -312,6 +317,7 @@ module.exports = (ctx) => {
     const slot = { mock: !!run.mock, projectId: run.projectId || null, parentRunId: parentOf(run), file: run.file, wf: run.wf };
     const signal = run.abort?.signal || null;
     Object.assign(run, { slotQueued: true, slotQueuedAt: Date.now() }); // #424: the run queue's "since"
+    queueMoved();
     try {
       await waitForSlot(slot, signal, (busy) => run.emitEvent?.('log', { level: 'info', message: `Waiting for a free run slot before working again: ${busy}` }));
     } catch (e) {
@@ -319,6 +325,7 @@ module.exports = (ctx) => {
       throw e;
     } finally {
       run.slotQueued = false;
+      queueMoved();
       reserved.delete(slot);
     }
   }
@@ -400,6 +407,8 @@ module.exports = (ctx) => {
     ctx.afterFlowSwitch?.(run, ev)?.catch((e) => console.error('release flow:', e.message));
     // #405: a base check deferred while this release run held the base runs now
     try { ctx.afterBaseReleased(run); } catch (e) { console.error('base health:', e.message); }
+    // #627: a probe's commands that worked replace the saved ones that differ (the Analyser front's, optional)
+    try { ctx.afterProbeRun?.(run, ev); } catch (e) { console.error('probe:', e.message); }
     // a merged run changes the conflict map the Product Owner plans with (#150)
     ctx.afterRunConflictMap(run, ev).catch((e) => console.error('conflict map:', e.message));
     dispatchSoon();
@@ -442,6 +451,7 @@ module.exports = (ctx) => {
         startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
         status: r.status, waiting: gates.length, gates, holdsSlot: holders.has(r), inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
         document: isDocumentOnHold(r), // #741: a document run waits on hold, no attention badge
+        automaticRetrospective: !!r.retrospectiveTrigger, // #785: its failure is a quiet note, not a sidebar card
 
         // #368: pausing after the current turn ({ state: 'pausing', step, agents?, command?, at }), else null
         pause: r.pauseState(),
@@ -489,6 +499,44 @@ module.exports = (ctx) => {
     if (edited && !resumed && !project.preferRepositoryWorkflows) return { file: path.join(ctx.ws.workflows, edited), dir: ctx.ws.workflows, fallback: false };
     const wf = loadRepositoryWorkflow(fromRepo.path, { accepted: fromRepo.accepted, policy: { tools: settings.repositoryWorkflowTools }, commit: fromRepo.commit });
     return { file: fromRepo.path, fallback: false, repository: true, ownerCopy: edited ? ownerCopy(path.join(ctx.ws.workflows, edited), wf) : null };
+  }
+
+  // #97: whether the file runWorkflowFile found is a bundled default, which follows the chosen orchestrator AI
+  const isBundledRun = (wfFile) => (wfFile.repository || ctx.isRepositoryCopy?.(wfFile.file) ? false : workflows.isBundledWorkflowFile(wfFile.file, ctx.ws.workflows));
+
+  // The project of a run: the one its start names, else the one whose folder is among its inputs
+  // #259 docs_repo (a separate documents repository, itself a project) never names the run's project
+  function projectOfRun(forcedProject, inputs) {
+    const all = projects.listProjects(ctx.ws.projects);
+    if (forcedProject) return all.find((p) => p.id === forcedProject) || null;
+    const folders = Object.entries(inputs || {}).filter(([k, v]) => k !== 'docs_repo' && typeof v === 'string' && /[\\/]/.test(v)).map(([, v]) => path.resolve(v).toLowerCase());
+    return all.find((p) => p.folder && folders.includes(path.resolve(p.folder).toLowerCase())) || null;
+  }
+
+  // A run's inputs as its workflow gets them: where the project's documents are, then
+  // #630: an old workflow name brings its variant's inputs, under the run's own (an old
+  // `mode: validated` is the validation, so the alias's mode stays); #579: the project's platform
+  const workflowInputs = async (project, wfFile, inputs) => projectPlatformInputs(project, wfFile.file, aliasInputs(wfFile, await withDocsInputs(project, wfFile.file, inputs)));
+
+  // #916: the queue's first new run, for the account forecast (areas/accounts.js): `start()` gives what decides its agents
+  // (engine/run/first-agent.js), by the functions startWorkflowRun uses, and throws where the start would. Nothing starts
+  function nextQueuedRun() {
+    const next = nextNewRun();
+    if (!next) return null;
+    const { run } = next;
+    const queued = next.child ?? ctx.queuedItemStart(run);
+    const start = async () => {
+      const settings = workspace.readSettings(ctx.ws);
+      const given = typeof queued.inputs === 'function' ? await queued.inputs() : queued.inputs;
+      const project = projectOfRun(run.projectId, given);
+      const wfFile = runWorkflowFile(project, queued.file, settings, queued.workspaceWorkflow);
+      const options = agentOptionsFromSettings(settings);
+      return {
+        ...options, orchestrator: queued.orchestrator || options.orchestrator, file: wfFile.file, bundledWorkflow: isBundledRun(wfFile),
+        ownerCopy: wfFile.ownerCopy, agentOverrides: queued.agentOverrides, inputs: await workflowInputs(project, wfFile, given), runsDir: ctx.ws.runs,
+      };
+    };
+    return { run, file: queued.file, simulated: !!queued.mock, resumed: !!queued.resume, parent: active.get(run.parentRunId) || null, start };
   }
 
   // #554: { agents: { <agent>: { provider?, model?, effort? } }, providers } of the owner's workspace
@@ -598,7 +646,7 @@ module.exports = (ctx) => {
     // #809: a run recovered in its PR monitor (areas/recover.js) needs no slot: it never waits for one; #423: nor
     // does one recovered at an open human gate (it waits for a slot again after the answer, slotAgain)
     const slot = { mock: !!mock, projectId: forcedProject, parentRunId: parent?.run_id || null, waits: recoveredWaiting(recover), file }; // #741: file, a document slot or a code one
-    const queued = childEntry(parent, file, inputs, issues);
+    const queued = childEntry(parent, issues, { file, inputs, mock: !!mock, agentOverrides, orchestrator, resume, workspaceWorkflow });
     // a child waits for its slot (waitForSlot reserves it); any other run fails when none is free
     if (parent) await waitForSlot(slot, signal, onSlotWait, queued);
     else {
@@ -612,10 +660,8 @@ module.exports = (ctx) => {
       const fromUrl = workspace.isGitUrl(inputs?.repo_path);
       if (fromUrl) inputs = { ...inputs, repo_path: (await workspace.cloneRepo(inputs.repo_path, ws.repos)).dir };
       const settings = workspace.readSettings(ws);
-      // #259 docs_repo (a separate documents repository, itself a project) never names the run's project
-      const folders = Object.entries(inputs || {}).filter(([k, v]) => k !== 'docs_repo' && typeof v === 'string' && /[\\/]/.test(v)).map(([, v]) => path.resolve(v).toLowerCase());
-      const projectId = forcedProject || projects.listProjects(ws.projects).find((p) => p.folder && folders.includes(path.resolve(p.folder).toLowerCase()))?.id || null;
-      const project = projectId ? projects.listProjects(ws.projects).find((p) => p.id === projectId) : null;
+      const project = projectOfRun(forcedProject, inputs);
+      const projectId = forcedProject || project?.id || null;
       if (!recover) refuseConfiguring(project); // #599: a project in configuration starts no run (a recovered one is that run)
       // the project is known now: its own limit applies (a child already waited with its parent's
       // project; one whose project only shows now waits again for a slot of that project)
@@ -630,12 +676,10 @@ module.exports = (ctx) => {
         const busyProject = slot.waits ? '' : slotProblem(slot, slot);
         if (busyProject) throw new Error(busyProject);
       }
-      // budgets that count usage outside the orchestrator need the CLIs' own logs
-      const needsLocal = Object.values(settings.budgets || {}).some((b) => b?.countOutside);
-      const local = needsLocal ? await ctx.localUsage() : null;
+      // the finished runs', the Oracle's and the Product Owner's spend, and the CLIs' own for the budgets that count
+      // it; a simulated run checks no budget. A run that ends from here on counts as a peer (finishedPeers)
+      const budget = mock ? {} : await ctx.monthBudget({ ws, settings, outside: true });
       const baselineAt = Date.now();
-      // the Oracle's and the Product Owner's spend (in no run folder) counts too
-      const budget = usage.budgetBaseline({ runsDir: ws.runs, settings, local, extraRuns: ctx.agentUsageRuns() });
       const wfFile = automaticRetrospective ? { file: path.join(workflows.BUNDLED_WORKFLOWS_DIR, 'retrospective.yaml'), fallback: false, repository: false, ownerCopy: null } :
         runWorkflowFile(project, file, settings, workspaceWorkflow);
       const notices = [...(startNotices || [])];
@@ -645,10 +689,7 @@ module.exports = (ctx) => {
         notices.push({ level: 'warn', message: msg });
       }
       await warnGitIdentity({ mock, inputs, project }, notices);
-      inputs = await withDocsInputs(project, wfFile.file, inputs);
-      // #630: an old workflow name brings its variant's inputs, under the run's own (an old
-      // `mode: validated` is the validation, so the alias's mode stays); #579: the project's platform
-      inputs = await projectPlatformInputs(project, wfFile.file, aliasInputs(wfFile, inputs));
+      inputs = await workflowInputs(project, wfFile, inputs);
       run = new WorkflowRun({
         file: wfFile.file, inputs, mock, runsDir: ws.runs, skillsDirs: [ws.skills], notices,
         retrospectiveTrigger: automaticRetrospective?.trigger,
@@ -660,8 +701,7 @@ module.exports = (ctx) => {
         ignoreInstallScripts: installScriptsOff(project, fromUrl, notices),
         budget, prices: settings.prices, projectId, issues: runIssues(projectId, issues, resume, recover), issueTasks, resume, recover, attachments, mockSequences: mock ? mockSequences : null, then, from,
         agentOverrides, ownerCopy: wfFile.ownerCopy, docs: runDocs(project),
-        // #97: a bundled default follows the chosen orchestrator AI (runOptionsFromSettings' orchestrator)
-        bundledWorkflow: wfFile.repository || ctx.isRepositoryCopy?.(wfFile.file) ? false : workflows.isBundledWorkflowFile(wfFile.file, ws.workflows),
+        bundledWorkflow: isBundledRun(wfFile),
         // #862: the options Settings give every run (memory guard, idle warning, models, fallbacks,
         // accounts, language, test workers), shared with the CLI (scripts/run.js)
         // #272: the real runs holding a slot when a suite step starts share the machine's test workers
@@ -669,6 +709,8 @@ module.exports = (ctx) => {
         ...runOptionsFromSettings({ settings, ws, mock, activeRuns: () => Math.max(1, slotHolders([...active.values()]).length) }),
         // #97: a child run's parent's orchestrator AI over the setting (a resumed or recovered run keeps its recorded one)
         ...(orchestrator ? { orchestrator } : {}),
+        // #908: and its parent's Accounts v2 flag and workspace (a resumed child too)
+        ...active.get(parent?.run_id)?.childAccountOptions(),
         // #337: tonight's limits, read at each check (a raise reaches the run at its next one)
         nightLimits: () => nightLimits.tonightLimits(ws.oracle || path.join(ws.root, 'oracle')),
         // `type: workflow` steps (#174): each child is a normal run of this service, linked to this one
@@ -764,7 +806,7 @@ module.exports = (ctx) => {
     }
     run.once('interrupted', () => runEnded(run)); // #651: stopped for a restart, no workflow.finished; its mark stays
     adoptResumedRun(run, resume);
-    run.start();
+    named('run', () => run.start()); // #975: what the run does later is the run's, not its start channel's
     return { runId: run.runId, runDir: run.runDir };
   }
 
@@ -785,10 +827,10 @@ module.exports = (ctx) => {
     let told = false;
     for (let busy = slotProblem(slot, slot); busy; busy = slotProblem(slot, slot)) {
       if (signal?.aborted) break;
-      if (!told) { told = true; onWait?.(busy); addWaiter(slot, queued); }
+      if (!told) { told = true; onWait?.(busy); addWaiter(slot, queued); queueMoved(); }
       await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
     }
-    dropWaiter(slot);
+    if (dropWaiter(slot)) queueMoved();
     if (signal?.aborted) throw new Error('Cancelled: the parent run was stopped before this child run could start.');
     reserved.add(slot);
   }
@@ -883,7 +925,7 @@ module.exports = (ctx) => {
   // cache's entries no worktree links any more (#198: unused for 14 days, or over the size cap)
   let cleaning = null;
   const cleanupRunWorktrees = () => {
-    cleaning ??= cleanupPass().finally(() => { cleaning = null; });
+    cleaning ??= named('worktree cleanup', cleanupPass).finally(() => { cleaning = null; });
     return cleaning;
   };
   // the worktree folders the runs of `active` use (a resumed run's is the earlier run's, #406)
@@ -921,6 +963,7 @@ module.exports = (ctx) => {
     liveRunForIssues,
     memoryHold,
     mergeRunPr,
+    nextQueuedRun,
     notifyInterruptedRun,
     passedGates,
     prepareRestart,

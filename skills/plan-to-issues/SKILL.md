@@ -86,7 +86,8 @@ anyway, but honestly:
   `Technical part provisional: refine when #<n> lands (it creates <what>).`
 - **The label `refine-on-pull`** (created when missing), so the Backlog and the Roadmap show it.
 - Its `## Expected files` lists only what exists or is certain; the rest is named in the
-  provisional note, never invented.
+  provisional note, never invented. A translation catalog declares its keys only when all of them
+  are certain; otherwise it is listed without keys until the issue is refined.
 
 **When reviewing a pulled issue**, use the label and refinement stamp to identify what needs
 checking. Read the code and pull requests from dependencies that have landed, confirm the
@@ -105,9 +106,19 @@ engine reads.
 - **Product part**: who is affected and what they will see, from the intent and the spec; the
   requirements it serves as `R<n>` and one concise statement of each applicable signed decision's
   effect, with the source document and decision ID or section.
-- **Technical part**: the cause or the place, confirmed in the code; the design choices from the
+- **The mockups of a screen issue**: the images the requirements it serves cite. The caller adds
+  their links (`## Mockups`, before the technical part), so write neither the section nor a link,
+  and never say that a requirement has no image when the spec cites one. Where a signed decision
+  makes the screen differ from an older image, report the difference with its document and
+  decision: the decision prevails. A requirement that cites no image asks for none.
+- **`## Technical part`** (`## Parte técnica` in Portuguese; no other heading), after the product
+  decisions and before `## Expected files`: the cause or the place, confirmed in the code; the design choices from the
   spec that apply; the plan's risk for this unit and what must not change.
 - **`## Expected files`**: full paths, checked on the current base, `(new)` for files to create.
+  Each translation catalog declares every key the unit adds, changes or removes (the
+  `issue-writing` skill, "The keys of a translation catalog"); one undecided key means no keys on
+  that catalog, and the technical part says what is undecided. When the caller takes the file list
+  as data, give the keys there too.
 - **`## Tasks`**: the acceptance criteria, including the plan's proof for this unit (each proof
   item becomes a test or a check), an "Unchanged" task, named tests, docs.
 - **`## Depends on` / `## Blocks`** from step 4; the **epic** of the item as the parent.
