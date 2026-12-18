@@ -348,6 +348,27 @@
     if (ending !== 'pr' && ending !== 'fork') return groups;
     return (groups || []).map((g) => (g.name === MERGE ? { ...g, name: OPEN_PR } : g));
   }
+  /**
+   * #1011: the groups a run is drawn with: the ones it recorded when it started, so renaming a workflow's groups
+   * leaves its past runs as they were; without any, the installed workflow's. A step only the installed workflow
+   * groups (added since) joins the recorded group of its neighbours, so it is no station of its own.
+   */
+  function runGroups(recorded, installed) {
+    if (!recorded?.length) return installed || [];
+    // a run ending in a PR recorded its Merge group as OPEN_PR (endingGroups): the drawn name stays the workflow's Merge
+    const ownOpenPr = !installed?.length || installed.some((g) => g.name === OPEN_PR);
+    const out = recorded.map((g) => ({ ...g, name: g.name === OPEN_PR && !ownOpenPr ? MERGE : g.name, steps: [...(g.steps || [])] }));
+    const known = new Set(out.flatMap((g) => g.steps));
+    for (const g of installed || []) {
+      const steps = g.steps || [];
+      const added = steps.filter((id) => !known.has(id));
+      if (!added.length) continue;
+      const host = out.find((o) => o.steps.some((id) => steps.includes(id)));
+      if (host) host.steps.push(...added);
+      else out.push({ ...g, steps: added });
+    }
+    return out;
+  }
   /** #792: a group's name on screen (`t`: the screen's translator): OPEN_PR is translated. #36: a name the catalog knows
    * (run_list.group_<name>, the bundled workflows' Tests, Develop, Review, …) follows the interface language, the
    * workflow's own name in English and for any other name. */
@@ -566,6 +587,7 @@
     runClock,
     runEnded,
     runFailed,
+    runGroups,
     startStep,
     timerTone,
     trailOf,

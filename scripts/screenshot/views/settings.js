@@ -9,10 +9,23 @@
 // accounts-v2 (#919, with --tab agents): Agents and accounts, Accounts v2 on, an account in each state, the use of the
 // day and every kind of figure (official, estimate, unknown); a row expands (#922) with --click
 // "[data-testid=accounts-v2-usage-toggle][data-account-id=personal]": personal has several models in both windows, grok
-// unknown ones, old-import an outdated reading with an estimate; accounts-v2-waiting: the same with a run in progress and
+// unknown ones, old-import an outdated reading with an estimate; of the API accounts (#923), codex-api is prepaid with several
+// models today, claude-product postpaid with three caps, claude-lab has an unknown balance, claude-trial incomplete spending
+// and claude-company reached its cap; accounts-v2-waiting: the same with a run in progress and
 // the next queued one waiting (scripts/screenshot/channels.js demoAccountsWaiting); accounts-v2-empty: no account;
 // accounts-v2-error: a damaged accounts file; accounts-v2-add (#920): accounts-v2 with API offered too (channels.js
 // demoAccountsAdd) and simulation-only on, so Sign in opens a simulated terminal and never a real CLI.
+// accounts-v2-distribution (#924): accounts-v2 with no account in exclusive use, which would refuse every change of the
+// Distribution tab: --click "#agents-tab-distribution"; the limits of a prepaid account: --click
+// "[data-testid=accounts-v2-dist-limits][data-account-id=codex-api]", of a postpaid one: data-account-id=claude-product.
+// accounts-v2-next-<state> (#925): the next run's card of that tab, with the two accounts of the Smart example (Personal 38% of
+// the week, Work 70% and renewing in 15 minutes) and both strategies' flags on: priority, alternating and smart (the strategy in
+// force), missing (Smart, and Claude night has no reading), wait (every Claude account at its limit) and failed (no forecast);
+// the forecasts are only in the answers (channels.js demoNextRun).
+// accounts-v2-exclusive-<state> (#927, #928): menu (Work's ⋯ menu), dialog (its start dialog), api (Codex API's, with the
+// charges box), until (Work in exclusive use for 3 more hours, first in the list, Smart suspended) and distribution (the
+// same with no end, on the read-only Distribution tab). accounts-v2-more and accounts-v2-narrow-menu (#929, with --size
+// 1100x800 --oracle conversation): the Oracle open beside the page, then the More menu or Work's ⋯ menu on its stacked card.
 // #984, with the command's own options: the sidebar collapsed (the compact select) is
 // --click "[data-testid=area-menu-toggle]"; the search is --fill "#set-search=language" (a name no setting has: no match).
 // --stable <state> (#171): the stable release check, answered by its simulation hook (no git):
@@ -89,6 +102,8 @@ function demoStableRelease(ws, workspace, state) {
 }
 
 const HOUR = 36e5;
+// the owner's prices (US$ per million tokens) of the models of Codex API, whose CLI reports no cost (#923)
+const CODEX_PRICES = { 'gpt-5.5': { input: 2, output: 10 }, 'gpt-5.5-mini': { input: 0.4, output: 2 } };
 // The accounts of --mode accounts-v2 (#919), in the order of registration: the account, its limits, what the app
 // learned of it and its calls { tokens, usd, hours (from now; just now when left out), model (the provider's name when left out) }
 function demoAccounts(now) {
@@ -106,6 +121,15 @@ function demoAccounts(now) {
     { hours: -2, model: 'claude-sonnet-5-5', tokens: 298000 },
     { hours: -1, model: 'claude-opus-5-5', tokens: 122000 },
   ];
+  // #923: no cost reported, so the dollars are calculated; then costs as reported, and a call whose cost is not known
+  const codexToday = [{ model: 'gpt-5.5', tokens: 640000 }, { model: 'gpt-5.5-mini', tokens: 210000 }];
+  const productCalls = [
+    { hours: -30, model: 'claude-opus-5-5', tokens: 1300000, usd: 60.1 },
+    { model: 'claude-opus-5-5', tokens: 460000, usd: 21.4 },
+    { model: 'claude-sonnet-5-5', tokens: 310000, usd: 9.8 },
+    { model: 'claude-haiku-5-5-20261001-batch-preview', tokens: 130000, usd: 1.5 },
+  ];
+  const partlyKnown = [{ model: 'claude-sonnet-5-5', tokens: 380000, usd: 12.4 }, { model: 'claude-preview', tokens: 90000 }];
   // a week that renewed 20 hours ago, after a limit that was reached: the next one is an estimate
   const outdatedWeek = { reading: { usedPercent: 82, readAt: at(-50), end: at(-20), noLimit: false }, reference: { end: at(-20), tokens: 900000, unreported: 0 } };
   return [
@@ -113,9 +137,12 @@ function demoAccounts(now) {
     { name: 'Codex team', provider: 'codex', paused: true, learned: windows(reading(72, 1.1), noLimit) },
     { name: 'Work', provider: 'claude', learned: { ...windows(reading(100, 1.6), reading(84, 30)), blockedUntil: at(1.6) } },
     { name: 'Projects of the whole consulting team, second subscription', provider: 'codex', learned: { ...windows(reading(12, 3), reading(20, 120)), signIn: { state: 'sign-in-again', at: at(-1) } } },
-    { name: 'Codex API', provider: 'codex', type: 'api', limits: { minBalanceUsd: 5 }, learned: balance(47.8), calls: [{ tokens: 90000, usd: 1.35 }] },
+    { name: 'Codex API', provider: 'codex', type: 'api', limits: { minBalanceUsd: 5 }, learned: balance(47.8), calls: codexToday },
     { name: 'Claude API', provider: 'claude', type: 'api', limits: { minBalanceUsd: 10 }, learned: balance(9.4) },
-    { name: 'Claude company', provider: 'claude', type: 'api', limits: { dailyUsd: 30, monthlyUsd: 500 }, calls: [{ tokens: 2100000, usd: 31.2 }] },
+    { name: 'Claude company', provider: 'claude', type: 'api', limits: { dailyUsd: 30, monthlyUsd: 500 }, calls: [{ tokens: 2100000, usd: 31.2, model: 'claude-opus-5-5' }] },
+    { name: 'Claude product', provider: 'claude', type: 'api', limits: { dailyUsd: 100, weeklyUsd: 300, monthlyUsd: 1200 }, calls: productCalls },
+    { name: 'Claude lab', provider: 'claude', type: 'api', limits: { minBalanceUsd: 10 } },
+    { name: 'Claude trial', provider: 'claude', type: 'api', limits: { dailyUsd: 40 }, calls: partlyKnown },
     { name: 'Grok', provider: 'grok', calls: [{ tokens: 8300 }] },
     { name: 'Grok reserve', provider: 'grok', learned: { signIn: { state: 'unavailable', at: at(-0.1) } } },
     { name: 'Claude night', provider: 'claude', learned: windows(reading(4, 4.2), reading(33, 100)), exclusive: true },
@@ -123,19 +150,58 @@ function demoAccounts(now) {
   ].map((a) => ({ type: 'subscription', ...a, id: a.name.toLowerCase().replace(/\W+/g, '-'), learned: { signIn: signedIn, ...a.learned } }));
 }
 
+// The accounts of --mode accounts-v2-next-<state> (#925), in priority order: demoAccounts' with the use the forecast speaks of
+function nextRunAccounts(now, state) {
+  const at = (hours) => new Date(now + hours * HOUR).toISOString();
+  const reading = (usedPercent, hours) => ({ reading: { usedPercent, readAt: at(-0.2), end: at(hours), noLimit: false } });
+  const fiveHour = (usedPercent, hours) => (state === 'wait' ? reading(100, 1.6) : reading(usedPercent, hours));
+  const windows = {
+    personal: { 'five-hour': fiveHour(38, 2.3), weekly: reading(38, 3 + 1 / 6) },
+    work: { 'five-hour': fiveHour(60, 3.6), weekly: reading(70, 0.25) },
+    'claude-night': {},
+  };
+  const shown = ['personal', 'work', 'codex-api', 'claude-product', ...(state === 'missing' ? ['claude-night'] : [])];
+  return demoAccounts(now).filter((a) => shown.includes(a.id))
+    .map((a) => (windows[a.id] ? { ...a, exclusive: false, learned: { signIn: a.learned.signIn, windows: windows[a.id] } } : a));
+}
+
+// The accounts of --mode accounts-v2-exclusive-until|distribution (#928): demoAccounts' with Work first and in exclusive use
+function exclusiveAccounts(now) {
+  const at = (hours) => new Date(now + hours * HOUR).toISOString();
+  const reading = (usedPercent, hours) => ({ reading: { usedPercent, readAt: at(-0.2), end: at(hours), noLimit: false } });
+  const accounts = demoAccounts(now).map((a) => (a.id === 'work'
+    ? { ...a, exclusive: true, learned: { signIn: a.learned.signIn, windows: { 'five-hour': reading(60, 3.6), weekly: reading(70, 30) } } }
+    : { ...a, exclusive: false }));
+  return [...accounts.filter((a) => a.exclusive), ...accounts.filter((a) => !a.exclusive)];
+}
+
+// the strategy each of them has in force
+const NEXT_STRATEGY = { alternating: 'alternating', missing: 'smart', smart: 'smart' };
+
 async function seedAccounts(ws, workspace, mode) {
   const { writeConfig, writeState } = require('@craftorio/engine/domains/accounts/store');
   const { recordCall } = require('@craftorio/engine/domains/accounts/ledger');
   const now = Date.now();
-  const list = mode === 'accounts-v2-empty' ? [] : demoAccounts(now);
-  const exclusive = list.find((a) => a.exclusive);
+  const next = /^accounts-v2-next-(.+)$/.exec(mode)?.[1];
+  // #928, as in the mockups: Work in exclusive use, first in the list, with 60% and 70% of its windows used, and Smart the
+  // strategy suspended meanwhile (both strategies' flags on)
+  const during = /^accounts-v2-exclusive-(until|distribution)$/.test(mode);
+  const all = next ? nextRunAccounts(now, next) : during ? exclusiveAccounts(now) : demoAccounts(now);
+  const list = mode === 'accounts-v2-empty' ? [] : all;
+  // #927: the menu and the start dialog need no exclusive use yet; #928: -exclusive-until has one with an end
+  const starting = /^accounts-v2-(exclusive-(menu|dialog|api)|narrow-menu)$/.test(mode);
+  const exclusive = mode === 'accounts-v2-distribution' || starting ? null : list.find((a) => a.exclusive);
+  const until = mode === 'accounts-v2-exclusive-until' ? new Date(now + 3 * HOUR).toISOString() : null;
   const config = {
     accounts: list.map(({ id, name, provider, type, paused = false }) => ({ id, name, provider, type, dir: null, paused })),
     order: list.map((a) => a.id),
+    ...(next && { strategy: NEXT_STRATEGY[next] ?? 'priority' }),
+    ...(during && { strategy: 'smart' }),
     limits: Object.fromEntries(list.filter((a) => a.limits).map((a) => [a.id, a.limits])),
-    exclusiveUse: exclusive ? { accountId: exclusive.id, since: new Date(now - HOUR).toISOString(), until: null } : null,
+    exclusiveUse: exclusive ? { accountId: exclusive.id, since: new Date(now - HOUR).toISOString(), until } : null,
     importedAt: new Date(now - 72 * HOUR).toISOString(), // before every call, and after the week of Personal began (#922)
   };
+  workspace.writeSettings(ws, { accountsV2: true, prices: CODEX_PRICES, ...((next || during) && { accountsAlternating: true, accountsSmart: true }) });
   await writeConfig(ws, config, { revision: 0 });
   await writeState(ws, { accounts: Object.fromEntries(list.map((a) => [a.id, a.learned])) }, { revision: 0 });
   for (const { id, provider, calls = [] } of list) {
@@ -144,7 +210,6 @@ async function seedAccounts(ws, workspace, mode) {
       await recordCall(ws, { ...call, tokens: { input: tokens, output: 0, cache_read: 0, cache_write: 0 }, usd });
     }
   }
-  workspace.writeSettings(ws, { accountsV2: true });
   if (mode === 'accounts-v2-error') fs.writeFileSync(path.join(ws.root, 'accounts', 'config.json'), '{ "accounts": [');
 }
 
@@ -183,8 +248,32 @@ function pickProjectFolder() {
 // #984: a section opens from the app's submenu, its only menu
 const sectionItem = (tab) => `.nav-item[data-view="settings"][data-tab="${tab}"]`;
 
-async function afterOpen({ args, click }) {
+// #927: the account whose ⋯ menu (and start dialog) the -exclusive-<state> modes open, as in the mockups
+const EXCLUSIVE_ACCOUNT = { 'accounts-v2-exclusive-menu': 'work', 'accounts-v2-exclusive-dialog': 'work', 'accounts-v2-exclusive-api': 'codex-api' };
+
+// The modes that click on the accounts page: with no --tab (the every-view capture test) they open it themselves
+const ON_ACCOUNTS = new Set([...Object.keys(EXCLUSIVE_ACCOUNT), 'accounts-v2-exclusive-distribution', 'accounts-v2-more', 'accounts-v2-narrow-menu']);
+
+async function afterOpen({ args, click, pause }) {
   if (args.tab) await click(sectionItem(args.tab));
+  else if (ON_ACCOUNTS.has(args.mode)) { await click(sectionItem('agents')); await pause?.(400); }
+  // #927: the menu, then the dialog, opened by the mode itself (the capture keeps no --click of its own)
+  const account = EXCLUSIVE_ACCOUNT[args.mode];
+  if (account) {
+    await click(`[data-testid="accounts-v2-more"][data-account-id="${account}"]`);
+    if (args.mode !== 'accounts-v2-exclusive-menu') await click('[data-testid="accounts-v2-menu-exclusive"]');
+    await pause?.(800);
+  }
+  // #929: the More menu of a narrow page (--size 1100x800 --oracle conversation)
+  // #928: the Distribution tab, read-only under the banner (the capture keeps no --click of its own)
+  if (args.mode === 'accounts-v2-exclusive-distribution') { await click('#agents-tab-distribution'); await pause?.(400); }
+  // --oracle only sets the Oracle's demo state: its drawer opens from the header button, as --view oracle does
+  if (args.mode === 'accounts-v2-more' || args.mode === 'accounts-v2-narrow-menu') {
+    if (args.oracle) { await click('#nav-oracle'); await pause?.(400); }
+    // -narrow-menu: the stacked card of Work with its ⋯ menu open (Use only this account, Rename, Remove), as in Exclusiva-menu.png
+    await click(args.mode === 'accounts-v2-more' ? '[data-testid="accounts-v2-tab-more"]' : '[data-testid="accounts-v2-more"][data-account-id="work"]');
+    await pause?.(400);
+  }
   if (args.mode === 'workspace-refused') {
     if (!args.tab) await click(sectionItem('general'));
     await click('#btn-ws-change');
@@ -198,8 +287,22 @@ module.exports = {
   modes: [
     'accounts-v2',
     'accounts-v2-add',
+    'accounts-v2-distribution',
     'accounts-v2-empty',
     'accounts-v2-error',
+    'accounts-v2-exclusive-api',
+    'accounts-v2-exclusive-dialog',
+    'accounts-v2-exclusive-distribution',
+    'accounts-v2-exclusive-menu',
+    'accounts-v2-exclusive-until',
+    'accounts-v2-more',
+    'accounts-v2-narrow-menu',
+    'accounts-v2-next-alternating',
+    'accounts-v2-next-failed',
+    'accounts-v2-next-missing',
+    'accounts-v2-next-priority',
+    'accounts-v2-next-smart',
+    'accounts-v2-next-wait',
     'accounts-v2-waiting',
     'machine-auto',
     'machine-manual',

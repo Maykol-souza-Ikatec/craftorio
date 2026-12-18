@@ -3,7 +3,7 @@
 // Locators are roles and data-testid only (skills/ui-conventions).
 //
 // What the scenario expects of the UI (NEW: added by #919):
-//   tabs       a tablist of role tab: Accounts, Tools, Fallbacks, Model limits (no Distribution yet)
+//   tabs       a tablist of role tab: Accounts, Distribution (#924: distribution.steps.js), Tools, Fallbacks, Model limits
 //   accounts-v2-count     the header's count, "4 of 8 available"
 //   accounts-v2-row       one account, in the order the accounts were registered; inside it
 //                         accounts-v2-name (the name) and accounts-v2-state (the state's words, nothing else)
@@ -26,6 +26,21 @@
 //   accounts-v2-usage        the details, shown only while the row is open, with role radio "Weekly" (first) and "5 hours";
 //                            inside it accounts-v2-usage-left (the quota left), accounts-v2-usage-total (the tokens) and one
 //                            accounts-v2-usage-model per model, with its name, tokens and share, most used first
+// and (NEW: added by #923), what an API account spent and its balance, in the same expander and details:
+//   accounts-v2-usage-balance  the balance with its source, and "Minimum to keep"; only with a minimum
+//   accounts-v2-usage-period   one per cap set, with data-period day, week or month, in that order: the amount spent, the
+//                              cap, what is left and the source
+//   accounts-v2-usage-total    today's tokens and dollars; accounts-v2-usage-model has the model's dollars too
+//   the button "Update balance" in the details opens a role dialog with one empty textbox (the amount in US$), the note
+//                            that the balance is an estimate from then on, and the buttons "Save" and "Cancel"
+// and (NEW: added by #929), a narrow page (its container under 900 px wide):
+//   accounts-v2-row          stacked: its accounts-v2-state under its accounts-v2-name; wide: on the name's line, to its right
+//   tabs                     narrow: Accounts, Distribution and More (role tab, accounts-v2-tab-more); More opens a role menu
+//                            (accounts-v2-tab-more-menu) with the menuitems Tools, Fallbacks and Model limits; while one of
+//                            them is open, More is the selected tab (aria-selected="true")
+//   the Oracle               opened by the sidebar (fronts/ai/features/steps/oracle.steps.js), beside the page, which narrows
+// and (NEW: added by #927), the situations "... signed in on its own folder ...": the folder holds a made-up sign-in file,
+// as the start of exclusive use checks the folder's sign-in now (features/steps/exclusive-use.steps.js).
 // and of the dock: region "Terminals", its tabs (role tab) with their Close button, term-pane and xterm's
 // textbox "Terminal input" (all existing).
 //
@@ -48,8 +63,7 @@ const {
 const LOAD_TIMEOUT = 30000;
 const HOUR = 3600e3;
 const engine = (m) => require(path.join(__dirname, '..', '..', 'packages', 'engine', m));
-const visibleTestId = (page, id) => page.getByTestId(id).filter({ visible: true });
-const accountId = (name) => name.toLowerCase().replace(/\W+/g, '-');
+const { visibleTestId, accountId, accountRow: rowOf } = require('../support/accounts');
 const configFile = (e2e) => path.join(e2e.scratch, 'workspace', 'accounts', 'config.json');
 // where the service puts the folder of an account it adds: under the app's home, which is in the scratch folder
 const profileFolder = (e2e, name) => path.join(e2e.scratch, 'home', '.craftorio', 'accounts', accountId(name));
@@ -63,6 +77,11 @@ const CALLS = [
   [1, 'claude-sonnet-5-5', 1500, 500],
   [0.5, 'claude-haiku-5-5', 400, 100],
 ];
+// The calls of a postpaid account, made just now with the cost they reported (the fifth figure): the least used model first
+const CALLS_NOW = [
+  [0, 'claude-sonnet-5-5', 3000, 1000, 3.5],
+  [0, 'claude-opus-5-5', 5000, 1000, 9],
+];
 // the provider's own reading of a window that renews `hoursLeft` from now
 const readingOf = (now, usedPercent, hoursLeft) => (
   { reading: { usedPercent, readAt: new Date(now).toISOString(), end: new Date(now + hoursLeft * HOUR).toISOString(), noLimit: false } });
@@ -74,23 +93,46 @@ const SITUATIONS = {
     learned: { signIn: 'signed-in', windows: { 'five-hour': readingOf(now, 55, 2), weekly: readingOf(now, 30, 72) } },
     calls: CALLS,
   }),
+  'signed in, at 94 percent of its 5 hours': (now) => ({ learned: { signIn: 'signed-in', windows: { 'five-hour': readingOf(now, 94, 2), weekly: readingOf(now, 30, 72) } } }),
+  // the two accounts of the Smart example (#925, domains/accounts/smart.js); the 5 hours are far from any limit
+  'signed in, at 70 percent of its week, renewing in 15 minutes': (now) => ({ learned: { signIn: 'signed-in', windows: { 'five-hour': readingOf(now, 10, 2), weekly: readingOf(now, 70, 0.25) } } }),
+  'signed in, at 38 percent of its week, renewing in 3 h 10 min': (now) => ({ learned: { signIn: 'signed-in', windows: { 'five-hour': readingOf(now, 10, 2), weekly: readingOf(now, 38, 3 + 1 / 6) } } }),
   'signed in, on its own folder': (now, dir) => ({ account: { dir }, learned: { signIn: 'signed-in' } }),
   'signed out': () => ({ learned: { signIn: 'sign-in-again' } }),
   paused: () => ({ account: { paused: true }, learned: { signIn: 'signed-in' } }),
   'at its usage limit': (now) => ({ learned: { signIn: 'signed-in', blockedUntil: new Date(now + 2 * HOUR).toISOString() } }),
   'above its minimum': () => ({ limits: { minBalanceUsd: 5 }, learned: { signIn: 'signed-in', balance: 42 } }),
   'below its minimum': () => ({ limits: { minBalanceUsd: 5 }, learned: { signIn: 'signed-in', balance: 2 } }),
+  'used just now, under its daily and monthly caps': () => ({ limits: { dailyUsd: 20, monthlyUsd: 100 }, learned: { signIn: 'signed-in' }, calls: CALLS_NOW }),
+  // #927, #928: the start of exclusive use checks the sign-in of the folder now, so these folders hold a made-up one
+  // (SIGN_IN_FILES)
+  'signed in on its own folder, its 5 hours renewing in 2 hours': (now, dir) => ({
+    account: { dir }, signInFile: true, learned: { signIn: 'signed-in', windows: { 'five-hour': readingOf(now, 40, 2), weekly: readingOf(now, 30, 72) } },
+  }),
+  'signed in on its own folder, nothing read yet': (now, dir) => ({ account: { dir }, signInFile: true, learned: { signIn: 'signed-in' } }),
+  'above its minimum, signed in on its own folder': (now, dir) => ({
+    account: { dir }, signInFile: true, limits: { minBalanceUsd: 5 }, learned: { signIn: 'signed-in', balance: 42 },
+  }),
+};
+
+// What the app's sign-in check reads in an account's own folder (domains/cli/provider-accounts.js): Claude's
+// .credentials.json, Codex's auth.json. A made-up text in no provider's format: no CLI is called with it
+const MADE_UP_SIGN_IN = 'made-up-sign-in-of-issue-927';
+const SIGN_IN_FILES = {
+  claude: ['.credentials.json', { claudeAiOauth: { accessToken: MADE_UP_SIGN_IN } }],
+  codex: ['auth.json', { OPENAI_API_KEY: MADE_UP_SIGN_IN }],
 };
 
 function seedOf(rows, now, folderOf) {
   const at = new Date(now).toISOString();
-  const seed = { accounts: [], limits: {}, state: {}, calls: [] };
+  const seed = { accounts: [], limits: {}, state: {}, calls: [], signIns: [] };
   for (const { account: name, provider, type, situation } of rows) {
     if (!SITUATIONS[situation]) throw new Error(`no account situation "${situation}" (known: ${Object.keys(SITUATIONS).join(', ')})`);
     const id = accountId(name);
-    const { account = {}, limits, calls = [], learned: { signIn, balance, ...learned } } = SITUATIONS[situation](now, folderOf(name));
-    seed.calls.push(...calls.map(([hoursAgo, model, input, output], n) => (
-      { id: `${id}-${n}`, time: new Date(now - hoursAgo * HOUR).toISOString(), accountId: id, model, tokens: { input, output } })));
+    const { account = {}, limits, calls = [], signInFile, learned: { signIn, balance, ...learned } } = SITUATIONS[situation](now, folderOf(name));
+    if (signInFile) seed.signIns.push({ provider, dir: account.dir });
+    seed.calls.push(...calls.map(([hoursAgo, model, input, output, usd = null], n) => (
+      { id: `${id}-${n}`, time: new Date(now - hoursAgo * HOUR).toISOString(), accountId: id, model, tokens: { input, output }, usd })));
     seed.accounts.push({ id, name, provider, type, dir: null, ...account });
     if (limits) seed.limits[id] = limits;
     seed.state[id] = { ...learned, signIn: { state: signIn, at }, ...(balance === undefined ? {} : { balance: { usd: balance, updatedAt: at } }) };
@@ -98,33 +140,54 @@ function seedOf(rows, now, folderOf) {
   return seed;
 }
 
-Given('the app is open with Accounts v2 on and these accounts, the last one first in priority:', async ({ e2e }, table) => {
+// The two other strategies have flags of their own (#925), off unless the phrase names them
+Given(/^the app is open with Accounts v2(, Alternating and Smart)? on and these accounts, the last one first in priority:$/, async ({ e2e }, strategies, table) => {
   await e2e.open();
   const workspace = engine('domains/workspace/workspace');
   const { writeConfig, writeState } = engine('domains/accounts/store');
   const ws = workspace.setupWorkspace(path.join(e2e.scratch, 'workspace'), { persist: false });
+  e2e.accountsWorkspace = ws;
   const now = Date.now();
   const { recordCall } = engine('domains/accounts/ledger');
-  const { accounts, limits, state, calls } = seedOf(table.hashes(), now, (name) => profileFolder(e2e, name));
+  const { accounts, limits, state, calls, signIns } = seedOf(table.hashes(), now, (name) => profileFolder(e2e, name));
   for (const { dir } of accounts.filter((a) => a.dir)) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, HISTORY), '{}\n');
+  }
+  for (const { provider, dir } of signIns) {
+    const [file, content] = SIGN_IN_FILES[provider];
+    fs.writeFileSync(path.join(dir, file), JSON.stringify(content));
   }
   const order = accounts.map((a) => a.id).reverse();
   await writeConfig(ws, { accounts, limits, order, importedAt: new Date(now).toISOString() }, { revision: 0 });
   await writeState(ws, { accounts: state }, { revision: 0 });
   for (const call of calls) await recordCall(ws, call);
-  workspace.writeSettings(ws, { accountsV2: true });
+  workspace.writeSettings(ws, { accountsV2: true, ...(strategies && { accountsAlternating: true, accountsSmart: true }) });
   await e2e.window.reload();
   await e2e.window.waitForLoadState('domcontentloaded');
 });
 
+// More (#929) is found by its test id, not by its role: a tab at the end of the tab row today, it may become a menu
+// button beside the tabs. Open: the tab's aria-selected, or More's aria-selected / aria-current while one of its
+// tabs is shown. The row reads the visible tabs of the tab list, then More when it is shown
+const moreOfTabs = (page) => visibleTestId(page, 'accounts-v2-tab-more');
+const tabOrMore = (page, name) => (name === 'More'
+  ? moreOfTabs(page)
+  : page.getByRole('tab', { name, exact: true }).filter({ visible: true }));
+
 Then('Agents and accounts has the tabs {string}, with {string} open', async ({ e2e }, names, open) => {
   const page = e2e.window;
-  const tab = (name) => page.getByRole('tab', { name, exact: true }).filter({ visible: true });
-  await expect(tab(open)).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });
-  const tabs = page.getByRole('tablist').filter({ visible: true }).filter({ has: page.getByRole('tab', { name: open, exact: true }) }).getByRole('tab');
-  await expect(tabs).toHaveText(names.split(',').map((name) => name.trim()));
+  const isOpen = () => tabOrMore(page, open).first().evaluate((el) => el.getAttribute('aria-selected') === 'true'
+    || !['false', null].includes(el.getAttribute('aria-current')));
+  await expect.poll(isOpen, { timeout: LOAD_TIMEOUT, message: `"${open}" is the open tab` }).toBe(true);
+  const shown = async () => {
+    const tabs = await visibleTestId(page, 'accounts-v2-tabs').getByRole('tab').filter({ visible: true })
+      .and(page.locator(':not([data-testid="accounts-v2-tab-more"])')).allTextContents();
+    // an icon-only menu button names itself with aria-label
+    const more = await moreOfTabs(page).evaluateAll((els) => els.map((el) => el.textContent.trim() || el.getAttribute('aria-label') || ''));
+    return [...tabs, ...more].map((name) => name.trim());
+  };
+  await expect.poll(shown, { timeout: LOAD_TIMEOUT }).toEqual(names.split(',').map((name) => name.trim()));
 });
 
 Then('the accounts list reads, top to bottom:', async ({ e2e }, table) => {
@@ -165,6 +228,66 @@ When('I open the {string} tab of Agents and accounts', async ({ e2e }, name) => 
 
 Then('Agents and accounts says {string}', async ({ e2e }, text) => {
   await expect(e2e.window.getByText(text, { exact: true }).filter({ visible: true })).toBeVisible({ timeout: LOAD_TIMEOUT });
+});
+
+// ---- #929: a narrow page -----------------------------------------------------------------------------------------
+
+// The width the window gave the accounts when it was resized, per window: the stacked cards are then checked against
+// it, so a page that the Oracle narrows (not a window that shrinks) is what stacks them
+const widthWhenResized = new WeakMap();
+const accountsWidth = (page) => visibleTestId(page, 'accounts-v2-row').first().evaluate((row) => row.getBoundingClientRect().width);
+
+// The window's content, as a person resizes it (the main window's minimum is 1100x700); the height stays
+When('the window is {int} pixels wide', async ({ e2e }, width) => {
+  const native = await e2e.app.browserWindow(e2e.window);
+  await native.evaluate((win, w) => { win.setContentSize(w, win.getContentSize()[1]); }, width);
+  await expect.poll(() => e2e.window.evaluate(() => window.innerWidth), { timeout: LOAD_TIMEOUT }).toBe(width);
+  await expect(visibleTestId(e2e.window, 'accounts-v2-row').first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  widthWhenResized.set(e2e.window, { window: width, accounts: await accountsWidth(e2e.window) });
+});
+
+// Stacked cards: in each row the state is under the name, nothing passes the row's edge, and every button of the row
+// is the element a click at its centre reaches (no Oracle or other panel over it). After a resize, the window kept its
+// width and the accounts got narrower (the Oracle took the space). Rows of a table: the state is on the name's line,
+// to its right
+Then(/^the accounts are shown as (stacked cards|rows of a table)$/, async ({ e2e }, layout) => {
+  const page = e2e.window;
+  const rows = visibleTestId(page, 'accounts-v2-row');
+  await expect(rows.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const stacked = layout === 'stacked cards';
+  const check = async () => rows.evaluateAll((els, isStacked) => els.map((row) => {
+    const name = row.querySelector('[data-testid="accounts-v2-name"]').getBoundingClientRect();
+    const state = row.querySelector('[data-testid="accounts-v2-state"]').getBoundingClientRect();
+    const below = state.top >= name.bottom - 1;
+    const beside = state.left >= name.right && state.top < name.bottom && state.bottom > name.top;
+    const inside = row.scrollWidth <= row.clientWidth + 1;
+    if (!isStacked) return beside;
+    const reachable = Array.from(row.querySelectorAll('button')).filter((b) => b.offsetParent !== null).every((b) => {
+      b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return r.right <= window.innerWidth && !!hit && (hit === b || b.contains(hit));
+    });
+    return below && inside && reachable;
+  }).every(Boolean), stacked);
+  // the layout follows the page's width when it changes: it may take a frame or two
+  await expect.poll(check, { timeout: LOAD_TIMEOUT, message: `every account row is laid out as ${layout}, its buttons reachable` }).toBe(true);
+  const before = widthWhenResized.get(page);
+  if (!stacked || !before) return;
+  expect(await page.evaluate(() => window.innerWidth), 'the window kept its width').toBe(before.window);
+  expect(await accountsWidth(page), `the accounts got narrower than the ${Math.round(before.accounts)} px the window gave them`).toBeLessThan(before.accounts);
+  expect(await accountsWidth(page), 'the accounts have less than 900 px').toBeLessThan(900);
+});
+
+// The tabs that do not fit are in the menu of More (a tab or a menu button, found by its test id)
+When('I open the More tab of Agents and accounts, which lists {string}, and choose {string}', async ({ e2e }, names, entry) => {
+  const page = e2e.window;
+  await expect(moreOfTabs(page)).toHaveAttribute('aria-haspopup', 'menu', { timeout: LOAD_TIMEOUT });
+  await moreOfTabs(page).click({ timeout: LOAD_TIMEOUT });
+  const menu = page.getByRole('menu').filter({ visible: true });
+  await expect(menu.getByRole('menuitem')).toHaveText(names.split(',').map((name) => name.trim()), { timeout: LOAD_TIMEOUT });
+  await menu.getByRole('menuitem', { name: entry, exact: true }).click();
+  await expect(menu).toHaveCount(0);
 });
 
 // ---- #920: add an account and sign in ------------------------------------------------------------------------
@@ -231,7 +354,6 @@ Then('the workspace and its runs keep the account {string} and no test key', asy
 
 // ---- #921: pause, rename and remove --------------------------------------------------------------------------
 
-const rowOf = (page, name) => visibleTestId(page, 'accounts-v2-row').filter({ has: page.getByText(name, { exact: true }) });
 
 async function chooseInMenu(page, name, entry) {
   const opener = rowOf(page, name).getByRole('button', { name }).and(page.locator('[aria-haspopup="menu"]'));
@@ -294,6 +416,59 @@ Then('the use of {string} shows {string}, an official {string} left, {string} to
   for (const [n, { model, tokens, share }] of expected.entries()) {
     for (const text of [model, tokens, share]) await expect(models.nth(n)).toContainText(text);
   }
+});
+
+// ---- #923: what an API account spent, and its balance ------------------------------------------------------------
+
+const detailsOf = (page, name) => rowOf(page, name).getByTestId('accounts-v2-usage').filter({ visible: true });
+
+Then('the details of {string} show these periods, with an official source:', async ({ e2e }, name, table) => {
+  const periods = detailsOf(e2e.window, name).getByTestId('accounts-v2-usage-period');
+  const expected = table.hashes();
+  await expect(periods).toHaveCount(expected.length, { timeout: LOAD_TIMEOUT });
+  for (const [n, { period, spent, cap, left }] of expected.entries()) {
+    await expect(periods.nth(n)).toHaveAttribute('data-period', period);
+    for (const text of [spent, cap, left, /official/i]) await expect(periods.nth(n)).toContainText(text);
+  }
+});
+
+Then('the details of {string} show {string} tokens and {string} today, with these models, most used first:', async ({ e2e }, name, tokens, usd, table) => {
+  const details = detailsOf(e2e.window, name);
+  const total = details.getByTestId('accounts-v2-usage-total');
+  for (const text of [tokens, usd]) await expect(total).toContainText(text, { timeout: LOAD_TIMEOUT });
+  const models = details.getByTestId('accounts-v2-usage-model');
+  const expected = table.hashes();
+  await expect(models).toHaveCount(expected.length);
+  for (const [n, row] of expected.entries()) {
+    for (const text of [row.model, row.tokens, row.share, row.cost]) await expect(models.nth(n)).toContainText(text);
+  }
+});
+
+Then('the details of {string} show an estimated balance of {string} and a minimum to keep of {string}', async ({ e2e }, name, usd, minimum) => {
+  const balance = detailsOf(e2e.window, name).getByTestId('accounts-v2-usage-balance');
+  for (const text of [usd, /estimate/i, /minimum to keep/i, minimum]) await expect(balance).toContainText(text, { timeout: LOAD_TIMEOUT });
+});
+
+When('I update the balance of the account {string} to {string}', async ({ e2e }, name, amount) => {
+  const page = e2e.window;
+  const opener = detailsOf(page, name).getByRole('button', { name: 'Update balance' });
+  await opener.click({ timeout: LOAD_TIMEOUT });
+  const dialog = page.getByRole('dialog').filter({ visible: true }).filter({ has: page.getByRole('textbox') });
+  await expect(dialog).toContainText(/estimate/i);
+  await expect(dialog.getByRole('textbox')).toHaveValue('');
+  await dialog.getByRole('textbox').fill(amount);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+  await expect(opener).toBeFocused();
+});
+
+// A made-up line of the ledger: no model is called. The page is told of no line written from outside, so it shows it
+// when the list is read again
+When('a made-up call of the account {string} that cost {float} dollars is recorded', async ({ e2e }, name, usd) => {
+  const { recordCall } = engine('domains/accounts/ledger');
+  await recordCall(e2e.accountsWorkspace, {
+    id: 'made-up-call-923', time: new Date().toISOString(), accountId: accountId(name), model: 'claude-sonnet-5-5', tokens: { input: 900, output: 100 }, usd,
+  });
 });
 
 // The run as another process of the app records it: an open session on the account, and an owner that is alive. The

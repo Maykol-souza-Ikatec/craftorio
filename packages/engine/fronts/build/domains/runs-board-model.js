@@ -113,7 +113,7 @@ const agentView = (a) => ({ agent: a.agent, human: !!a.human, provider: a.provid
 function stationsOf(r, wf = {}) {
   const steps = wf.steps?.length ? wf.steps : [...new Map((r.progress || []).map((e) => [e.step, { id: e.step, type: e.type }])).values()];
   if (!steps.length) return [];
-  const groups = wf.groups?.length ? wf.groups : r.groups || [];
+  const groups = RunProgress.runGroups(r.groups, wf.groups); // #1011: the names it ran with
   const start = RunProgress.startStep({ steps, inputs: wf.inputs || {}, values: r.inputs || {} });
   const list = RunProgress.pipeline({ steps, groups, start, values: r.inputs || null, progress: r.progress || [], status: isLive(r) ? 'running' : r.status, merged: r.localMerge?.commit || null });
   const waiting = isWaiting(r);
@@ -317,12 +317,15 @@ function countsOf(c) {
   }
   return counts;
 }
-/** In progress, one lane per workflow (the Roadmap's): its columns are every station of its runs, in order. */
+/** In progress, one lane per workflow (the Roadmap's): its columns are every station of its runs, in order. A run that
+ * recorded other stage names than the workflow's current ones (#1011) has its own lane, as on the Roadmap. */
 function lanesOf(c) {
   const lanes = new Map();
   for (const row of tops(c).filter((x) => isLive(x.r))) {
-    const key = keyOf(row.r);
-    if (!lanes.has(key)) lanes.set(key, { workflow: key, name: nameOf(row.r), columns: [], runs: [] });
+    // the final group under one name whatever the run's ending (Merge or Open PR, #792): only the stage names split a lane
+    const names = RunProgress.endingGroups(RunProgress.runGroups(row.r.groups, c.wfOf(row.r).groups), 'pr').map((g) => g.name);
+    const key = [keyOf(row.r), ...names].join('|');
+    if (!lanes.has(key)) lanes.set(key, { workflow: keyOf(row.r), name: nameOf(row.r), columns: [], runs: [] });
     const lane = lanes.get(key);
     for (const st of row.stations) if (!lane.columns.some((col) => col.key === st.key)) lane.columns.push({ key: st.key, name: st.name, grouped: st.grouped, gate: st.gate });
     lane.runs.push(runView(c, row.r.runId));
@@ -473,7 +476,7 @@ function detail({ run: r, workflow = {}, now = Date.now(), roadmapOf = () => nul
     runStatus: r.status,
     current: !!r.current,
     progress: r.progress || [],
-    groups: (workflow.groups?.length ? workflow.groups : r.groups) || [],
+    groups: RunProgress.runGroups(r.groups, workflow.groups),
     workflow: r.workflow || null,
     agentNames: r.agentNames || null,
     stepNames: r.stepNames || null,
