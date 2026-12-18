@@ -6,8 +6,8 @@ Feature: Agents and accounts, every account of every provider in one list
 
   # Simulated data only: the accounts are written into the scratch workspace in the order of the table,
   # with the opposite order as the owner's priority, so a list sorted by priority fails.
-  @issue-919 @issue-921 @issue-922
-  Scenario: The owner sees every account in one list, whose order neither an open row nor a pause changes, reads the week and the 5 hours of one, keeps the chosen interval, and pauses, renames and removes accounts
+  @issue-919 @issue-921 @issue-922 @issue-924 @issue-929
+  Scenario: The owner sees every account in one list, whose order neither an open row nor a pause changes, reads the week and the 5 hours of one, keeps the chosen interval, pauses, renames and removes accounts, and still finds every tab on a narrow page
     Given the app is open with Accounts v2 on and these accounts, the last one first in priority:
       | account      | provider | type         | situation                               |
       | Work         | claude   | subscription | signed in, used this week and just now  |
@@ -20,7 +20,9 @@ Feature: Agents and accounts, every account of every provider in one list
       | Codex client | codex    | subscription | signed out                              |
     When I open "Settings" in the sidebar
     And I open the "Agents and accounts" settings tab
-    Then Agents and accounts has the tabs "Accounts, Tools, Fallbacks, Model limits", with "Accounts" open
+    # the app opens at 1400x900: the page is wider than 900 px, so the five tabs and the table stay as they were (#929)
+    Then Agents and accounts has the tabs "Accounts, Distribution, Tools, Fallbacks, Model limits", with "Accounts" open
+    And the accounts are shown as rows of a table
     And Agents and accounts says "4 of 8 available"
     And the accounts list reads, top to bottom:
       | account      | state             |
@@ -107,6 +109,14 @@ Feature: Agents and accounts, every account of every provider in one list
       | Personal     | Paused            |
       | Codex API    | Protected balance |
       | Codex client | Session expired   |
+    # a narrow page (#929): at the window's minimum width the Oracle opens beside the page, which narrows under 900 px
+    # with no further resize of the window
+    When the window is 1100 pixels wide
+    And I open the Oracle
+    Then the accounts are shown as stacked cards
+    And Agents and accounts has the tabs "Accounts, Distribution, More", with "Accounts" open
+    When I open the More tab of Agents and accounts, which lists "Tools, Fallbacks, Model limits", and choose "Fallbacks"
+    Then Agents and accounts has the tabs "Accounts, Distribution, More", with "More" open
 
   # The terminal is simulated: no CLI starts and nobody signs in, so the new account is still signed out
   # once the terminal closes. What is typed there belongs to the provider: the app saves none of it.
@@ -128,3 +138,41 @@ Feature: Agents and accounts, every account of every provider in one list
       | Codex client | Session expired |
     And Agents and accounts says "1 of 2 available"
     And the workspace and its runs keep the account "Codex client" and no test key
+
+  # Made-up calls only: they are written into the ledger of the scratch workspace, and no provider is asked.
+  @issue-923
+  Scenario: The owner reads what a postpaid account spent, then updates the balance of an account below its minimum, which becomes available and falls with the next call
+    Given the app is open with Accounts v2 on and these accounts, the last one first in priority:
+      | account       | provider | type | situation                                       |
+      | Claude team   | claude   | api  | used just now, under its daily and monthly caps |
+      | Claude client | claude   | api  | below its minimum                               |
+    When I open "Settings" in the sidebar
+    And I open the "Agents and accounts" settings tab
+    Then Agents and accounts says "1 of 2 available"
+    And the accounts list reads, top to bottom:
+      | account       | state             |
+      | Claude team   | Connected         |
+      | Claude client | Protected balance |
+    When I press "the expander" on the row of the account "Claude team"
+    Then the details of "Claude team" show these periods, with an official source:
+      | period | spent  | cap     | left   |
+      | day    | $12.50 | $20.00  | $7.50  |
+      | month  | $12.50 | $100.00 | $87.50 |
+    And the details of "Claude team" show "10k" tokens and "$12.50" today, with these models, most used first:
+      | model             | tokens | share | cost  |
+      | claude-opus-5-5   | 6k     | 60%   | $9.00 |
+      | claude-sonnet-5-5 | 4k     | 40%   | $3.50 |
+    When I press "the expander" on the row of the account "Claude client"
+    Then the details of "Claude client" show an estimated balance of "$2.00" and a minimum to keep of "$5.00"
+    When I update the balance of the account "Claude client" to "20"
+    Then Agents and accounts says "2 of 2 available"
+    And the accounts list reads, top to bottom:
+      | account       | state     |
+      | Claude team   | Connected |
+      | Claude client | Connected |
+    And the details of "Claude client" show an estimated balance of "$20.00" and a minimum to keep of "$5.00"
+    When a made-up call of the account "Claude client" that cost 1.25 dollars is recorded
+    And I open "Home" in the sidebar
+    And I open "Settings" in the sidebar
+    And I open the "Agents and accounts" settings tab
+    Then the details of "Claude client" show an estimated balance of "$18.75" and a minimum to keep of "$5.00"

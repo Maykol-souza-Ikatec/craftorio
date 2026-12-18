@@ -404,8 +404,8 @@
         "fronts/build/views/sessions/**"
       ],
       "budget": {
-        "scenarios": 21,
-        "stepDefinitions": 106
+        "scenarios": 24,
+        "stepDefinitions": 114
       }
     },
     {
@@ -593,8 +593,8 @@
         "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 14,
-        "stepDefinitions": 103
+        "scenarios": 21,
+        "stepDefinitions": 139
       }
     },
     {

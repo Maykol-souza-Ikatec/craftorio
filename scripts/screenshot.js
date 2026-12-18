@@ -65,7 +65,15 @@
 //                      accounts-v2-add (#920: accounts-v2 with API offered too and a simulated sign-in terminal; the form:
 //                      --click "[data-testid=accounts-v2-add]" --fill "[data-testid=accounts-v2-form-type]=api"
 //                      --fill "[data-testid=accounts-v2-form-billing]=postpaid"; the open sign-in: --click
-//                      "[data-testid=accounts-v2-sign-in]")
+//                      "[data-testid=accounts-v2-sign-in]") |
+//                      accounts-v2-distribution (#924: no account in exclusive use; the tab: --click "#agents-tab-distribution") |
+//                      accounts-v2-next-priority | -alternating | -smart | -missing | -wait | -failed (#925: the same tab
+//                      with the next run's card: each strategy in force, Smart with missing data, an expected wait, no forecast) |
+//                      accounts-v2-exclusive-menu | -dialog | -api (#927: no exclusive use yet; each opens itself Work's
+//                      ⋯ menu, its start dialog, or Codex API's dialog with the charges box) |
+//                      accounts-v2-exclusive-until (#928: the banner with an end; accounts-v2 shows it with no end;
+//                      accounts-v2-exclusive-distribution opens the read-only Distribution tab under it); a
+//                      narrow page (#929): --size 1100x800 --oracle conversation, accounts-v2-more opens its More menu
 //   --run <mock|dir>   run-chat: a simulated software-development run (default) or a copy of a run folder
 //   --workflow <file>  the workflow of the simulated run (default software-development.yaml)
 //   --pipeline <file>  run: starts this saved pipeline instead (#135, e.g. release-then-refactors.yaml):
@@ -188,6 +196,7 @@ const {
   demoKeepAwake,
   demoMemoryHold,
   demoMissingClis,
+  demoNextRun,
   simulateChannels,
 } = require('./screenshot/channels');
 const { writeChecks } = require('./screenshot/checks');
@@ -701,7 +710,7 @@ function main() {
     }
   }
 
-  const answers = { ...demoMissingClis(appDir, args.missingClis), ...demoMemoryHold(appDir, args.roadmap), ...demoAccountsWaiting(args.mode), ...demoAccountsAdd(args.mode) };
+  const answers = { ...demoMissingClis(appDir, args.missingClis), ...demoMemoryHold(appDir, args.roadmap), ...demoAccountsWaiting(args.mode), ...demoAccountsAdd(args.mode), ...demoNextRun(args.mode) };
   simulateChannels(ipcMain, demoKeepAwake(appDir, args.keepAwake), Object.keys(answers).length ? answers : null, args.oracle === 'answering', args.po);
   require(path.join(appDir, 'apps', 'desktop', 'host', 'main'));
 }

@@ -3,11 +3,14 @@
 // the options, what it serves and its token are described in craftorio-engine.js.
 
 require('../domains/workspace/legacy-env'); // MULTIAGENT_* → CRAFTORIO_* for scripts and shells written before the rename (T2b)
+// #1006: before every other engine module, so a failure from here on is recorded
+require('../domains/events').startEvents({ identity: () => require('../domains/machine/engine-guard').instanceIdentity() });
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
+const { recordEvent } = require('@craftorio/shared/event-record');
 const workspace = require('../domains/workspace/workspace');
 const { createControlChannel } = require('../control');
 const { createService, warmLoginShellPath } = require('../service');
@@ -25,7 +28,12 @@ const {
   resolveListenHost,
 } = require('../server/listen-host');
 const { onStop } = require('../domains/machine/engine-guard');
-const { startWatchdog, STALL_MS } = require('../domains/machine/engine-watchdog');
+const {
+  endedStallOf,
+  interruptedHeartbeat,
+  startWatchdog,
+  STALL_MS,
+} = require('../domains/machine/engine-watchdog');
 const { appPackage, appRoot } = require('../domains/workspace/app-root');
 
 function parseArgs(/** @type {string[]} */ argv) {
@@ -88,10 +96,15 @@ function uiComposition() {
   return Array.isArray(def.fronts) ? def.fronts : null;
 }
 
+// #1006: a start refused without an error to throw. The cause is fixed: no address and no path, as no workspace is
+// open for the hub to take its path out
+const startRefused = (/** @type {string} */ cause) => recordEvent({ kind: 'failure', name: 'engine.startup.failed', module: 'transport', cause });
+
 const args = parseArgs(process.argv.slice(2));
 const listen = resolveListenHost(args.host, os.networkInterfaces(), { insecureHttp: args.insecureHttp });
 if (listen.error) {
   console.error(listen.error);
+  startRefused('The address to listen on was refused.');
   process.exit(1);
 }
 /** @type {{ dir: string | null, source: string | null, fallback?: string }} */
@@ -106,14 +119,19 @@ if (!lock.ok) {
   const h = lock.holder;
   console.error(`This workspace is already open${h ? ` in process ${h.pid} on ${h.host}, since ${h.started_at}` : ' in another copy of the app'}: ${ws.root}`);
   console.error('Close the desktop app (or the other server) on this computer first, or pass --workspace <another folder>.');
+  startRefused('The workspace is already open in another engine.');
   process.exit(1);
 }
+
+// #1008: the lock is ours, so the previous engine on this workspace is gone: read before the new watchdog replaces it
+const heartbeatFile = path.join(ws.root, 'engine-heartbeat.json');
+const interrupted = interruptedHeartbeat(heartbeatFile);
 
 // #975: from here on, what holds this thread is seen from outside it. CRAFTORIO_ENGINE_STALL_MS: a shorter stall, for checks
 /** @type {ReturnType<typeof createService> | null} */
 let started = null;
 const watchdog = startWatchdog({
-  folder: ws.engineStalls, port: healthPortOf(args), stallMs: Number(process.env.CRAFTORIO_ENGINE_STALL_MS) || STALL_MS,
+  folder: ws.engineStalls, heartbeat: heartbeatFile, port: healthPortOf(args), stallMs: Number(process.env.CRAFTORIO_ENGINE_STALL_MS) || STALL_MS,
   onStall: (stall) => started?.reportStall(stall), onError: (message) => console.error('health check:', message),
 });
 
@@ -160,6 +178,17 @@ const service = createService({
 });
 started = service;
 service.setWorkspace(ws);
+// #1008: once, in the workspace's events. The cause is unknown (R22); names and times only. A stall in progress when it
+// was ended is told by its own notice (reportEarlierStalls): the record only links it, and sends none (its policy)
+if (interrupted) {
+  try {
+    const stall = endedStallOf(ws.engineStalls, interrupted.pid);
+    recordEvent({
+      kind: 'failure', name: 'engine.process.interrupted', module: 'transport', cause: 'unknown',
+      evidence: { facts: { lastBeatAt: interrupted.lastBeatAt, startedAt: interrupted.startedAt ?? null, stall: stall?.id ?? null } },
+    });
+  } catch (e) { console.error('engine interrupted:', e.message); }
+}
 const cleanup = () => service.cleanupWorktrees().catch((e) => console.error('worktree cleanup:', e.message));
 cleanup();
 // then every 30 minutes, as in the app (#202)
@@ -237,6 +266,8 @@ let stopping = false;
 const stop = async () => {
   if (stopping) return; // Ctrl+C reaches this process and its guard, which asks too
   stopping = true;
+  // #1008: first, so an exit forced by the timeout below is an orderly stop too, and before the lock goes to the next engine
+  watchdog.markStopped();
   setTimeout(() => process.exit(0), 3000).unref();
   service.shutdown();
   const closed = new Promise((resolve) => { if (server) server.close(resolve); else resolve(null); });

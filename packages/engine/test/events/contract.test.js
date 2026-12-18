@@ -27,12 +27,32 @@ const POLICY_EVENTS = {
   'run.workflow.failed': 'run-kernel',
 };
 
-test('#999 the events entry keeps its contract', async () => {
+test('#999 the events entry keeps its contract', async (t) => {
+  // #1006: startEvents connects this process's recorder and listens to the process: both undone after the test
+  const PROCESS_EVENTS = ['uncaughtExceptionMonitor', 'exit'];
+  const before = new Map(PROCESS_EVENTS.map((name) => [name, process.listeners(name)]));
+  t.after(() => {
+    require('@craftorio/shared/event-record').connectHub(null);
+    for (const [name, kept] of before) for (const fn of process.listeners(name)) if (!kept.includes(fn)) process.removeListener(name, fn);
+  });
   const fixtures = {
+    // #1006: with no record, nothing is asked of the identity or written in the workspace
+    startEvents: { args: [{ identity: () => ({ id: null, folder: null, cause: 'no identity in this test' }) }] },
+    openWorkspaceEvents: { args: [path.join(__dirname, 'no-workspace')] },
     EVENT_CATALOG: {},
     catalogProblems: { args: [{ 'release.deploy.failed': { module: 'nowhere' } }, ['releases']] },
     // #1002: creating a hub touches no disk, so the folders need not exist
     createEventHub: { args: [{ root: path.join(__dirname, 'no-workspace'), instanceId: null, home: path.join(__dirname, 'no-home') }] },
+    // #1004: an unknown caller (null) is a valid argument of each rule
+    canSee: { args: [null, { scope: { projectId: 'shop' } }] },
+    createCallerContext: { args: [{ projects: ['shop'], globalEvents: true }] },
+    createOwnerContext: { args: [] },
+    visibleCursor: { args: [null, 'shop', null] },
+    visibleHistory: { args: [null, 'shop', { records: [], skipped: 0 }] },
+    visibleRecords: { args: [null, []] },
+    // #1007: no router is a valid argument: it disconnects the one there was
+    connectEventRouter: { args: [null] },
+    createEventRouter: { args: [{ ruleFor: () => null }] },
   };
   const r = await checkContract({ entryFile: ENTRY, fixtures, allowance: allowanceOf('events') });
   assert.deepEqual(r.problems, []);
